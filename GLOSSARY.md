@@ -15,6 +15,8 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Family | (não aparece) | `family` | Uma Story e todas as Sub-tasks dela. |
 | Plan | Plan | `Plan` | O conjunto dos arquivos de plano de uma Sub-task. |
 | Plan ticket | (nome do arquivo) | `PlanTicket` | Um arquivo de plano, `NN-slug.md`, escrito por uma skill e seguido por outra. Não é issue do rastreador. |
+| Plan folder | (não aparece) | `planFolder` | A pasta dos plan tickets dentro de uma Sub-task. Configuração `ticketree.plan.folder`. |
+| Own plan | (não aparece) | `hasOwnPlan` | Uma pasta tem plano próprio quando a pasta de plano está diretamente dentro dela, com pelo menos um plan ticket. Decide se uma pasta sem issue file é Story. |
 | Issue file | (não aparece) | `IssueFile` | O `ticket.md` de uma Story ou Sub-task: a issue como foi buscada do rastreador, com a data da busca. |
 | Notes | Notes | `notes` | Os outros arquivos da pasta da Story (`spec.md`, ADRs, anotações). Ficam ao lado dos worktrees, nunca dentro. |
 | Other folders | Other folders | `OtherFolder` | Tudo o que está na pasta das Stories e não é uma Story no layout aninhado. Só é listado. |
@@ -26,7 +28,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Workspace root | (não aparece) | `workspaceRoot` | A pasta aberta no VS Code, onde os repos ficam lado a lado. |
 | Stories folder | (não aparece) | `storiesRoot` | A pasta que guarda as Stories. Fica dentro do workspace root. Configuração `ticketree.storiesFolder`. |
 | Reference | Reference, `REF` | `Reference` | O clone de um repo no workspace root. Fica sempre na default branch e é somente leitura no editor. Serve para ler e buscar. |
-| Worktree | worktree | `Worktree` | A cópia editável de um repo (um `git worktree`), dentro da pasta da Sub-task, na branch dela. |
+| Worktree | worktree | `Worktree` | A cópia editável de um repo (um `git worktree`), dentro da pasta da Sub-task, na branch dela. A extensão reconhece um worktree pela pasta que o `git` confirma ser a raiz de um worktree; o nome da pasta é o repo. |
 | Default branch | (o nome dela, como `main`) | `defaultBranch` | A branch padrão de cada repo, lida do próprio repo. Nunca é fixa no código. |
 | Extra repo | `101/web-app` | `extraRepo` | Um segundo worktree na mesma Sub-task. É exceção: a regra é um repo por Sub-task. |
 | File owner | (os três sinais) | `FileOwner` | De quem é um arquivo aberto: de uma Sub-task (`subtask`), da Reference (`reference`) ou de ninguém (`none`). |
@@ -49,6 +51,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | No access | `no access` | `noAccess` | O token do ambiente não alcança aquele repo. |
 | No worktree | `no worktree` | `noWorktree` | A Sub-task existe, mas ainda não tem cópia do código. |
 | Hooks missing | `hooks missing` | `hooksMissing` | Os hooks de commit do repo não estão instalados naquele worktree. |
+| Detached HEAD | `Detached HEAD in {repo} ({shortKey}).` | `detachedHead` | O worktree não está em nenhuma branch. A linha `branch` não aparece e sai um aviso de erro. |
 
 ## As ações sobre uma Sub-task
 
@@ -90,5 +93,8 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Adaptador | `src/node` | Quem fala com o disco, o `git` e o `gh`. |
 | Camada fina | `src/vscode` | O único lugar que importa `vscode`. |
 | Port | um `interface` no núcleo | O que o núcleo pede ao mundo de fora. Os adaptadores implementam; os testes imitam. |
+| Disk port | `DiskPort` | O port pelo qual o núcleo lista pastas e lê arquivos de texto. |
+| Git port | `GitPort` | O port pelo qual o núcleo pergunta ao `git`; hoje, se uma pasta é a raiz de um worktree e qual é a branch atual de um worktree. |
+| Row | `Row` | Uma linha da árvore como dado puro, devolvida pelo núcleo com os campos do C4: rótulo, destaque, descrição, ícone, cor, tooltip, tipo, abertura e filhos. A camada fina só a converte em `TreeItem`. |
 | Simulador | `sim/` | Uma página web que imita o VS Code e desenha o que a camada fina registrou. É o que a captura de tela fotografa. Não é o produto. |
 | Sandbox | `scripts/sandbox.ts` | Um workspace de mentira, com repos, remotos locais e Stories, criado por script para os testes. |
