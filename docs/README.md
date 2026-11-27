@@ -6,7 +6,7 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 
 ## Features
 
-- `docs/features/01-stories-tree.md`: ver as Stories e as Sub-tasks na sidebar, com o repo e a branch de cada uma. Estado: em implementação.
+- `docs/features/01-stories-tree.md`: ver as Stories e as Sub-tasks na sidebar, com o repo e a branch de cada uma. Estado: entregue.
 - `docs/features/02-file-identity.md`: saber de quem é o arquivo aberto, pelo rótulo da aba, pela cor com sigla e pela status bar. Estado: rascunho.
 - `docs/features/03-reference.md`: ver a Reference de cada repo, com cadeado no editor e alerta quando ela sai da default ou ganha alteração. Estado: rascunho.
 
