@@ -7,7 +7,7 @@ Você não tem acesso à conversa que deu origem a este projeto. O que não est�
 ## Como o trabalho anda
 
 1. `docs/README.md` é o índice. Só o que está em "Features" entra na fila, na ordem em que aparece.
-2. Para cada feature: uma spec e os tickets, que vivem nas issues do Paperclip e não em arquivos deste repositório. A spec é o documento da issue da feature; cada ticket é uma issue filha dela. Quem escreve só pergunta ao dono se o documento da feature tiver item em "Em aberto (para o grill)".
+2. Para cada feature: uma spec e os tickets, que vivem nas issues do Paperclip e não em arquivos deste repositório. A spec é o documento da issue da feature; cada ticket é uma issue filha dela. Antes de escrever a spec, quem planeja sempre pergunta ao dono: os itens de "Em aberto (para o grill)" e toda escolha que o documento não faz. Nenhuma decisão de planejamento é tomada sem o dono.
 3. Cada ticket é implementado com TDD, numa branch, e vira um pull request.
 4. Outro agente revisa contra o `CODING_STANDARDS.md`, a spec e o `DESIGN.md`, e faz o merge.
 5. O estado da feature no índice acompanha: rascunho, em grill, com spec, em implementação, entregue.
