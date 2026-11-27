@@ -7,7 +7,7 @@
 import type * as vs from 'vscode';
 import { Disposable, EventEmitter } from './events.ts';
 import { FakeOutputChannel, FakeStatusBarItem, FakeTreeView, state, type ShownMessage } from './state.ts';
-import { StatusBarAlignment, Uri } from './types.ts';
+import { StatusBarAlignment, Uri, type RelativePattern } from './types.ts';
 
 export { Disposable, EventEmitter } from './events.ts';
 export {
@@ -15,6 +15,7 @@ export {
   ExtensionMode,
   FileDecoration,
   MarkdownString,
+  RelativePattern,
   StatusBarAlignment,
   ThemeColor,
   ThemeIcon,
@@ -196,8 +197,9 @@ export const workspace = {
     disposables?: Disposable[],
   ): Disposable => state.configurationChanged.event(listener, thisArgs, disposables),
 
-  createFileSystemWatcher(globPattern: string | { pattern: string }) {
+  createFileSystemWatcher(globPattern: string | RelativePattern) {
     const watcher = {
+      base: typeof globPattern === 'string' ? undefined : globPattern.base,
       pattern: typeof globPattern === 'string' ? globPattern : globPattern.pattern,
       created: new EventEmitter<Uri>(),
       changed: new EventEmitter<Uri>(),

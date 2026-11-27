@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import * as vscode from 'vscode';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../package.json';
 import { findRow, readView, collectWorkbench, type RowSnapshot } from '../../sim/host/snapshot.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -18,9 +19,11 @@ import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
 
-function open(disk: DiskPort = createExampleDisk('/workspace'), folders = ['/workspace'], git: GitPort = createExampleGit('/workspace')): void {
+function open(disk: DiskPort = createExampleDisk('/workspace'), folders = ['/workspace'], git: GitPort = createExampleGit('/workspace')): vscode.ExtensionContext {
   host.setWorkspaceFolders(folders);
-  start(host.createContext(), { disk, git });
+  const context = host.createContext();
+  start(context, { disk, git });
+  return context;
 }
 
 /** The example workspace with the worktree of ACME-101 in another state. */
@@ -318,6 +321,207 @@ describe('the Stories view, when a worktree has no branch to show', () => {
     expect(host.messages).toEqual([]);
     expect(host.outputLines('Ticketree')).toContain('/workspace/z-tickets/ACME-100/ACME-101/billing-api: spawn git ENOENT');
     expect(findRow(view.rows, '101 billing-api')).toMatchObject({ description: 'no worktree' });
+  });
+});
+
+/** A workspace whose folders and worktrees change under the extension, as they do when a session or the user works. */
+function openChanging(files: Record<string, string>, worktrees: Record<string, BranchReading> = {}): vscode.ExtensionContext {
+  const disk: DiskPort = { list: (path) => createMemoryDisk(files).list(path), readText: (path) => createMemoryDisk(files).readText(path) };
+  const git: GitPort = {
+    isWorktreeRoot: (path) => createMemoryGit(worktrees).isWorktreeRoot(path),
+    currentBranch: (path) => createMemoryGit(worktrees).currentBranch(path),
+  };
+  return open(disk, ['/workspace'], git);
+}
+
+/** How many times the window has been asked to draw again since the call. */
+function countChanges(): { readonly count: number } {
+  const counter = { count: 0 };
+  host.onDidChange(() => counter.count++);
+  return counter;
+}
+
+const SUBTASK = '/workspace/z-tickets/ACME-1/ACME-2';
+
+describe('the Stories view, keeping up with the Stories folder', () => {
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('announces the change and shows the new row when the watcher reports a new Sub-task folder in a Story', async () => {
+    const files: Record<string, string> = { '/workspace/z-tickets/ACME-1/': '' };
+    openChanging(files);
+    expect((await readView(VIEW, manifest)).rows[0]?.children).toEqual([]);
+    const changes = countChanges();
+
+    files[`${SUBTASK}/`] = '';
+    expect(host.fireWatchers('created', SUBTASK)).toBe(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(changes.count).toBe(1);
+    expect((await readView(VIEW, manifest)).rows[0]?.children.map((row) => row.label)).toEqual(['2']);
+  });
+
+  it('shows the Sub-task with a worktree when the watcher reports the .git entry the new worktree wrote', async () => {
+    const files: Record<string, string> = { [`${SUBTASK}/tickets/01-first.md`]: '**Repo:** `web-app`\n' };
+    const worktrees: Record<string, BranchReading> = {};
+    openChanging(files, worktrees);
+    expect(findRow((await readView(VIEW, manifest)).rows, '2 web-app')).toMatchObject({ description: 'no worktree', children: [] });
+    const changes = countChanges();
+
+    files[`${SUBTASK}/web-app/.git`] = 'gitdir: /somewhere/.git/worktrees/web-app';
+    worktrees[`${SUBTASK}/web-app`] = { kind: 'branch', name: 'ACME-2-first' };
+    expect(host.fireWatchers('created', `${SUBTASK}/web-app/.git`)).toBe(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(changes.count).toBe(1);
+    const row = findRow((await readView(VIEW, manifest)).rows, '2 web-app');
+    expect(row).toMatchObject({ description: '', iconColor: 'charts.blue' });
+    expect(row?.children.map((child) => child.label)).toEqual(['ACME-2-first']);
+  });
+
+  it('turns a burst of notices from the watcher into one announcement', async () => {
+    open();
+    const changes = countChanges();
+    for (let index = 0; index < 5; index++) {
+      host.fireWatchers('created', `/workspace/z-tickets/ACME-100/ACME-11${index}`);
+      host.fireWatchers('created', `/workspace/z-tickets/ACME-100/ACME-11${index}/ticket.md`);
+      await vi.advanceTimersByTimeAsync(1);
+    }
+    expect(changes.count).toBe(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(changes.count).toBe(1);
+  });
+
+  it('announces again for a notice that comes after the burst was answered', async () => {
+    open();
+    const changes = countChanges();
+    host.fireWatchers('created', '/workspace/z-tickets/ACME-100/ACME-110');
+    await vi.advanceTimersByTimeAsync(10_000);
+    host.fireWatchers('created', '/workspace/z-tickets/ACME-100/ACME-111');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(changes.count).toBe(2);
+  });
+
+  it('turns a notice from the watcher and a return of the focus that come together into one announcement', async () => {
+    open();
+    const changes = countChanges();
+    host.fireWatchers('created', '/workspace/z-tickets/ACME-100/ACME-110');
+    host.setWindowFocused(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(changes.count).toBe(1);
+  });
+
+  it('announces a change when the window gets the focus back, and reads the folder again', async () => {
+    const files: Record<string, string> = { '/workspace/z-tickets/ACME-1/': '' };
+    openChanging(files);
+    expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['1']);
+    host.setWindowFocused(false);
+    files['/workspace/z-tickets/ACME-3/'] = '';
+    const changes = countChanges();
+
+    host.setWindowFocused(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(changes.count).toBe(1);
+    expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['1', '3']);
+  });
+
+  it('does not announce a change when the window loses the focus', async () => {
+    open();
+    const changes = countChanges();
+    host.setWindowFocused(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(changes.count).toBe(0);
+  });
+
+  it('shows the warning of a detached HEAD again at each reading that the focus of the window asks for', async () => {
+    openWithBranchOfAcme101({ kind: 'detachedHead' });
+    await readView(VIEW, manifest);
+    for (let times = 0; times < 2; times++) {
+      host.setWindowFocused(true);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await readView(VIEW, manifest);
+    }
+    expect(host.messages.map((message) => message.text)).toEqual(Array(3).fill('Detached HEAD in billing-api (101).'));
+  });
+
+  it.each([
+    ['the issue file of a Story', '/workspace/z-tickets/ACME-100/ticket.md'],
+    ['a plan ticket', '/workspace/z-tickets/ACME-100/ACME-102/tickets/01-first.md'],
+    ['a folder that is not a Story', '/workspace/z-tickets/scratch'],
+  ])('hears about %s', (_what, path) => {
+    open();
+    expect(host.fireWatchers('changed', path)).toBe(1);
+  });
+
+  it.each([
+    ['a code file in a worktree', '/workspace/z-tickets/ACME-100/ACME-101/billing-api/src/index.ts'],
+    ['a file outside the Stories folder', '/workspace/web-app/src/index.ts'],
+  ])('does not hear about %s', (_what, path) => {
+    open();
+    expect(host.fireWatchers('changed', path)).toBe(0);
+  });
+
+  it('watches the Stories folder of the first folder of the window', () => {
+    open(createExampleDisk('/workspace'), ['/workspace', '/other']);
+    expect(host.fireWatchers('created', '/other/z-tickets/ACME-1')).toBe(0);
+    expect(host.fireWatchers('created', '/workspace/z-tickets/ACME-1')).toBe(1);
+  });
+
+  it('watches the Stories folder of the settings', () => {
+    host.setConfiguration({ 'ticketree.storiesFolder': 'work' });
+    open();
+    expect(host.fireWatchers('created', '/workspace/work/ACME-1')).toBe(1);
+    expect(host.fireWatchers('created', '/workspace/z-tickets/ACME-1')).toBe(0);
+  });
+
+  it('creates no watcher when no folder is open in the window', () => {
+    open(createExampleDisk('/workspace'), []);
+    expect(host.fireWatchers('created', '/workspace/z-tickets/ACME-1')).toBe(0);
+  });
+
+  it('does not react to a change of the Stories folder setting, and reads the new value at the next focus', async () => {
+    const files: Record<string, string> = { '/workspace/z-tickets/ACME-1/': '', '/workspace/work/ACME-5/': '' };
+    openChanging(files);
+    expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['1']);
+
+    await vscode.workspace.getConfiguration('ticketree').update('storiesFolder', 'work');
+    const changes = countChanges();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(changes.count).toBe(0);
+
+    host.setWindowFocused(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['5']);
+  });
+
+  it('lets go of the watcher and of the focus when the extension is turned off', async () => {
+    const context = open();
+    for (const subscription of context.subscriptions) subscription.dispose();
+    const changes = countChanges();
+
+    expect(host.fireWatchers('created', '/workspace/z-tickets/ACME-1')).toBe(0);
+    host.setWindowFocused(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(changes.count).toBe(0);
+  });
+
+  it('does not announce a change that was waiting when the extension was turned off', async () => {
+    const context = open();
+    host.fireWatchers('created', '/workspace/z-tickets/ACME-1');
+    expect(vi.getTimerCount()).toBe(1);
+    for (const subscription of context.subscriptions) subscription.dispose();
+    const changes = countChanges();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(changes.count).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

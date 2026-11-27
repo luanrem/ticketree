@@ -190,6 +190,8 @@ export interface ShownMessage {
 }
 
 export interface FakeWatcher {
+  /** The folder a `RelativePattern` is relative to. A string pattern has none. */
+  base: string | undefined;
   pattern: string;
   created: EventEmitter<Uri>;
   changed: EventEmitter<Uri>;
