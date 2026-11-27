@@ -3,6 +3,7 @@
 
 import type * as vs from 'vscode';
 import type { Disposable } from './events.ts';
+import { globMatches } from './glob.ts';
 import { resetState, state, type FakeStatusBarItem, type FakeTreeView, type OpenEditor, type ShownMessage } from './state.ts';
 import { ExtensionMode, Uri } from './types.ts';
 
@@ -86,9 +87,18 @@ export const host = {
     state.windowStateChanged.fire({ focused });
   },
 
-  /** Acts as the file system: tells every watcher whose pattern contains `patternPart` that a path changed. */
+  /**
+   * Acts as the file system: tells every watcher whose pattern matches the path that it changed, and returns how many there were.
+   * A pattern with a base is matched on the path below the base; a string pattern, on the whole path.
+   * `patternPart`, when given, narrows the watchers to those whose pattern contains it.
+   */
   fireWatchers(kind: 'created' | 'changed' | 'deleted', path: string, patternPart = ''): number {
-    const watchers = state.watchers.filter((watcher) => watcher.pattern.includes(patternPart));
+    const watchers = state.watchers.filter((watcher) => {
+      if (!watcher.pattern.includes(patternPart)) return false;
+      const base = watcher.base?.replace(/\/+$/, '');
+      if (base === undefined) return globMatches(watcher.pattern, path.replace(/^\/+/, ''));
+      return path.startsWith(`${base}/`) && globMatches(watcher.pattern, path.slice(base.length + 1));
+    });
     for (const watcher of watchers) watcher[kind].fire(Uri.file(path));
     return watchers.length;
   },

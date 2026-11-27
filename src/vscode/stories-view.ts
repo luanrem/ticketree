@@ -1,10 +1,14 @@
 import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
-import { resolveStoriesSettings } from '../core/settings.ts';
+import { resolveStoriesSettings, type StoriesSettings } from '../core/settings.ts';
 import { loadStoriesView, type StoriesView, type Warning } from '../core/stories-view.ts';
+import { storiesWatchPattern } from '../core/stories-watch.ts';
 import type { Ports } from './start.ts';
 
 const VIEW_ID = 'ticketree.stories';
+
+// A change comes in bursts: git writes many files to create a worktree. The tree is read again once the burst is quiet.
+const QUIET_TIME_MS = 300;
 
 const COLLAPSIBLE_STATES = {
   none: vscode.TreeItemCollapsibleState.None,
@@ -35,21 +39,58 @@ function showWarning(warning: Warning, output: vscode.OutputChannel): void {
   );
 }
 
+/** Reads the settings the Stories tree depends on, with the value they have now. */
+function currentSettings(): StoriesSettings {
+  const settings = vscode.workspace.getConfiguration('ticketree');
+  return resolveStoriesSettings({
+    storiesFolder: settings.get('storiesFolder'),
+    storyIssueTypes: settings.get('storyIssueTypes'),
+    planFolder: settings.get('plan.folder'),
+    repoMarker: settings.get('plan.repoMarker'),
+  });
+}
+
+/**
+ * Says the tree changed when something in the Stories folder changes and when the window gets the focus back, once per burst.
+ * Whoever listens asks for the rows again, and they come from the disk. Everything it creates goes to `context.subscriptions`.
+ */
+function announceChanges(context: vscode.ExtensionContext): vscode.Event<void> {
+  const changed = new vscode.EventEmitter<void>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const soon = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = undefined;
+      changed.fire();
+    }, QUIET_TIME_MS);
+  };
+
+  context.subscriptions.push(changed, { dispose: () => clearTimeout(timer) });
+  context.subscriptions.push(
+    vscode.window.onDidChangeWindowState((state) => {
+      if (state.focused) soon();
+    }),
+  );
+
+  // A new setting for the Stories folder is not watched until the window is loaded again; the rows already follow it at the next focus.
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  if (folder) {
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, storiesWatchPattern(currentSettings())));
+    context.subscriptions.push(watcher, watcher.onDidCreate(soon), watcher.onDidChange(soon), watcher.onDidDelete(soon));
+  }
+  return changed.event;
+}
+
 /** Registers the `Stories` view. The tree reads the Stories folder each time VS Code asks for its first level. */
 export function registerStoriesView(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel): void {
   const treeView: { current?: vscode.TreeView<Row> } = {};
 
   const provider: vscode.TreeDataProvider<Row> = {
+    onDidChangeTreeData: announceChanges(context),
     getTreeItem: toTreeItem,
     async getChildren(row) {
       if (row) return row.children;
-      const settings = vscode.workspace.getConfiguration('ticketree');
-      const resolved = resolveStoriesSettings({
-        storiesFolder: settings.get('storiesFolder'),
-        storyIssueTypes: settings.get('storyIssueTypes'),
-        planFolder: settings.get('plan.folder'),
-        repoMarker: settings.get('plan.repoMarker'),
-      });
+      const resolved = currentSettings();
       const view: StoriesView = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, resolved).catch(
         (error: unknown) => {
           // A failure is not "no Stories": no rows and no empty message, and the detail goes to the output channel.

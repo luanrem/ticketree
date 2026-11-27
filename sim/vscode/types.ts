@@ -91,6 +91,21 @@ export class Uri {
   }
 }
 
+/** A glob pattern that is matched on the paths below a base folder. */
+export class RelativePattern {
+  baseUri: Uri;
+  pattern: string;
+
+  constructor(base: Uri | string | { uri: Uri }, pattern: string) {
+    this.baseUri = typeof base === 'string' ? Uri.file(base) : base instanceof Uri ? base : base.uri;
+    this.pattern = pattern;
+  }
+
+  get base(): string {
+    return this.baseUri.fsPath;
+  }
+}
+
 export const TreeItemCollapsibleState = { None: 0, Collapsed: 1, Expanded: 2 } as const;
 export type TreeItemCollapsibleState = (typeof TreeItemCollapsibleState)[keyof typeof TreeItemCollapsibleState];
 
