@@ -81,25 +81,39 @@ function announceChanges(context: vscode.ExtensionContext): vscode.Event<void> {
   return changed.event;
 }
 
+/**
+ * What `activate` hands back, only for the test inside VS Code. It is not a command and not a screen.
+ * The test reads the Stories from here because VS Code gives no way to read the rows of a native tree.
+ */
+export interface TestApi {
+  /** The whole key of each Story the view shows at its first level, read the same way the view reads them. */
+  storyKeys(): Promise<string[]>;
+}
+
 /** Registers the `Stories` view. The tree reads the Stories folder each time VS Code asks for its first level. */
-export function registerStoriesView(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel): void {
+export function registerStoriesView(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel): TestApi {
   const treeView: { current?: vscode.TreeView<Row> } = {};
+
+  const readView = async (): Promise<StoriesView> => {
+    const resolved = currentSettings();
+    const view: StoriesView = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, resolved).catch(
+      (error: unknown) => {
+        // A failure is not "no Stories": no rows and no empty message, and the detail goes to the output channel.
+        output.appendLine(`Could not read ${resolved.storiesFolder}: ${error instanceof Error ? error.message : String(error)}`);
+        return { rows: [], message: undefined, warnings: [], diagnostics: [], storyKeys: [] };
+      },
+    );
+    for (const line of view.diagnostics) output.appendLine(line);
+    for (const warning of view.warnings) showWarning(warning, output);
+    return view;
+  };
 
   const provider: vscode.TreeDataProvider<Row> = {
     onDidChangeTreeData: announceChanges(context),
     getTreeItem: toTreeItem,
     async getChildren(row) {
       if (row) return row.children;
-      const resolved = currentSettings();
-      const view: StoriesView = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, resolved).catch(
-        (error: unknown) => {
-          // A failure is not "no Stories": no rows and no empty message, and the detail goes to the output channel.
-          output.appendLine(`Could not read ${resolved.storiesFolder}: ${error instanceof Error ? error.message : String(error)}`);
-          return { rows: [], message: undefined, warnings: [], diagnostics: [] };
-        },
-      );
-      for (const line of view.diagnostics) output.appendLine(line);
-      for (const warning of view.warnings) showWarning(warning, output);
+      const view = await readView();
       // Only on a change: setting the message makes the view draw again, and that asks for the rows again.
       if (treeView.current && treeView.current.message !== view.message) treeView.current.message = view.message;
       return view.rows;
@@ -108,4 +122,5 @@ export function registerStoriesView(context: vscode.ExtensionContext, ports: Por
 
   treeView.current = vscode.window.createTreeView(VIEW_ID, { treeDataProvider: provider });
   context.subscriptions.push(treeView.current);
+  return { storyKeys: async () => (await readView()).storyKeys };
 }

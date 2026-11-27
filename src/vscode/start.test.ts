@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import manifest from '../../package.json';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { host } from '../../sim/vscode/host.ts';
@@ -12,6 +13,13 @@ describe('start', () => {
     expect(() => start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') })).not.toThrow();
     expect(host.views.map((view) => view.viewId)).toEqual(['ticketree.stories']);
     expect(host.statusBarItems).toEqual([]);
+  });
+
+  it('returns the keys of the Stories the view shows, for the test inside VS Code', async () => {
+    host.setWorkspaceFolders(['/workspace']);
+    host.loadConfigurationDefaults(manifest);
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });
+    expect(await api.storyKeys()).toEqual(['ACME-100', 'ACME-200', 'ACME-300']);
   });
 
   it('hands what it registered to the context, so that deactivating disposes it', () => {

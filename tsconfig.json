@@ -16,5 +16,5 @@
     "skipLibCheck": true,
     "types": ["node", "vscode"]
   },
-  "include": ["src", "sim", "scripts", "test", "vitest.config.ts"]
+  "include": ["src", "sim", "scripts", "test", "test-in-vscode", "vitest.config.ts"]
 }

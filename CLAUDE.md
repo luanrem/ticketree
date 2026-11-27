@@ -33,7 +33,8 @@ Você não tem acesso à conversa que deu origem a este projeto. O que não est�
 | `src/extension.ts` | A entrada da extensão: monta os adaptadores e chama a camada fina |
 | `sim/` | O simulador: a imitação do `vscode` (`sim/vscode`), a página que desenha (`sim/host`) e os cenários (`sim/scenarios`). Ver `sim/README.md` |
 | `fixtures/` | Os dados de exemplo. Ver `fixtures/README.md` |
-| `scripts/` | `build.ts`, `shot.ts`, `sandbox.ts` |
+| `test-in-vscode/` | O teste que roda dentro de um VS Code de verdade (Mocha, `@vscode/test-cli`). Fora do `pnpm test` |
+| `scripts/` | `build.ts`, `shot.ts`, `sandbox.ts`, `test-in-vscode.ts` |
 | `media/` | O ícone da extensão |
 | `shots/`, `dist/`, `.sandbox/` | Gerados. Ficam fora do git |
 
@@ -47,6 +48,7 @@ A máquina tem Node 24 e pnpm. Os scripts são TypeScript rodado direto pelo Nod
 | `pnpm typecheck` | Confere os tipos |
 | `pnpm lint` | Roda o lint, que também impõe a direção dos imports entre as camadas |
 | `pnpm test` | Roda todos os testes. Um arquivo só: `pnpm test src/core/arquivo.test.ts` |
+| `pnpm test:vscode` | Roda o teste dentro de um VS Code de verdade: monta o sandbox numa pasta temporária, baixa o VS Code e abre a extensão nele. Só roda na verificação do GitHub (`xvfb-run -a pnpm test:vscode`); aqui não há VS Code nem rede para os testes |
 | `pnpm build` | Gera `dist/extension.cjs` e a página do simulador em `dist/sim/` |
 | `pnpm shot` | Captura de tela: gera a página, abre num Chromium da máquina e grava uma imagem por cenário e por tema em `shots/`. O navegador vem de `CHROME_PATH`; sem ela, `/usr/bin/chromium-headless-shell` |
 | `pnpm sandbox` | Monta o workspace de exemplo em `.sandbox/`, com repos e worktrees de verdade |
