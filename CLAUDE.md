@@ -22,6 +22,7 @@ Você não tem acesso à conversa que deu origem a este projeto. O que não est�
 | `docs/specs/NN-nome/spec.md` e `tickets/MM-slug.md` | A spec e os tickets de uma feature da fila |
 | `docs/adr/` | Decisões difíceis de reverter. Leia antes de propor outra arquitetura |
 | `docs/validation/` | Como o dono roda e valida cada feature entregue, e o roteiro de cada uma |
+| `docs/prompts/` | Prompts que o dono roda no Claude Code. Não são features |
 | `docs/reference/` | Fatos verificados: comandos de git, API do VS Code, Claude Code, formatos de arquivo, configurações, e o que só o dono testa |
 | `GLOSSARY.md` | Os termos do domínio e o nome de cada um no código |
 | `DESIGN.md` | Toda a tela: cores, textos, ícones, componentes |
@@ -69,7 +70,8 @@ A máquina tem Node 24 e pnpm. Os scripts são TypeScript rodado direto pelo Nod
 12. **Não use a rede nos testes.** Remoto é o remoto local do sandbox; `gh` e CLI do Claude são imitados com as saídas de `fixtures/`.
 13. **O que você não consegue verificar, diga.** Você não tem VS Code. O que depende dele fica como teste da camada fina, e o que só o dono confere está em `docs/reference/manual-checks.md`. Não escreva que algo "funciona no VS Code" sem um teste que rode nele.
 14. **Publicar não é trabalho seu.** Nem mexer nas skills do autor, nem proteger branch no GitHub. O pacote de teste é gerado pela verificação do GitHub, para o dono validar; não mude como ele é feito sem pedido.
-15. **Feature entregue tem roteiro de validação.** O último ticket de uma feature escreve `docs/validation/NN-nome.md`, no modelo de `docs/validation/README.md`, e acrescenta a linha na tabela de lá.
+15. **O que está em `docs/prompts/` não é feature.** Buscar uma issue no rastreador é trabalho do Claude Code, a pedido do usuário. A extensão só lê o arquivo que resulta disso, e funciona sem ele. Não implemente busca de issue na extensão.
+16. **Feature entregue tem roteiro de validação.** O último ticket de uma feature escreve `docs/validation/NN-nome.md`, no modelo de `docs/validation/README.md`, e acrescenta a linha na tabela de lá.
 
 ## Não confunda o produto com o repositório
 

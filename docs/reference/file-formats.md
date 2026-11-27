@@ -27,7 +27,7 @@ Os exemplos estão em `fixtures/workspace/z-tickets/`, no formato que as skills 
 
 Escrito por uma skill, a partir do rastreador. A primeira linha é `Fetched from Jira on <data>`. Depois vêm, nesta ordem, `Key`, `Type`, `Parent`, `Status`, `Assignee`, `Sprint`, `Summary`, e as seções de descrição, critérios, comentários, Sub-tasks, links e anexos.
 
-A extensão usa só cinco campos e a data. Quem busca a issue e grava este arquivo é a skill, com o conector dela; a extensão nunca consulta o rastreador. O formato exato de cada linha não é fixo, então vale a primeira linha que começar com o nome do campo, com ou sem negrito, seguida de dois-pontos: `Summary: x`, `**Summary:** x`. O formato real dos arquivos do autor **não foi conferido**; o dos fixtures usa negrito.
+A extensão usa só cinco campos e a data. Quem busca a issue e grava este arquivo é o Claude Code, a pedido do usuário, por uma skill ou pelo prompt de `docs/prompts/fetch-issue.md`. A extensão nunca consulta o rastreador, e funciona sem o arquivo. O formato exato de cada linha não é fixo, então vale a primeira linha que começar com o nome do campo, com ou sem negrito, seguida de dois-pontos: `Summary: x`, `**Summary:** x`. O formato real dos arquivos do autor **não foi conferido**; o dos fixtures usa negrito.
 
 | Campo | Vira |
 |---|---|

@@ -48,6 +48,12 @@ Na ordem em que entrariam na fila. Ao promover um, ele ganha o próximo número 
 - `docs/backlog/first-run.md`: o primeiro uso: achar a Stories folder, sugerir a lista de Reference e detectar o CLI.
 - `docs/backlog/own-github-login.md`: a configuração que faz as chamadas da extensão usarem o login do usuário no GitHub.
 
+## Fora da aplicação
+
+Não entra na fila e não vira código da extensão. São prompts que o dono roda no Claude Code.
+
+- `docs/prompts/fetch-issue.md`: o prompt que busca uma issue no rastreador e grava o issue file na pasta da Story ou da Sub-task.
+
 ## Referência
 
 - `GLOSSARY.md`: os termos do domínio e o nome de cada um no código.

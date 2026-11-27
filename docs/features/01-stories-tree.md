@@ -50,7 +50,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Decisões já tomadas
 
 - O layout é aninhado: Story, dentro dela a Sub-task, dentro dela o worktree. É o que as skills do autor já gravam (ADR 0001).
-- Quem decide o que é Story é o rastreador. A extensão não o consulta: a skill busca a issue, com o conector dela, quando o usuário dá o link, e grava o tipo no issue file. A extensão lê dali (ADR 0006).
+- Quem decide o que é Story é o rastreador. A extensão não o consulta e não há busca automática de issue: o usuário pede ao Claude Code, que busca a issue e grava o issue file na pasta. A extensão lê dali, e funciona sem ele (ADR 0006).
 - Pasta sem issue file conta como Story se o nome é issue key e ela não tem plano próprio. Sem isso, a Story recém-criada só apareceria depois da primeira busca.
 - O padrão de `ticketree.storiesFolder` é `z-tickets`: é o nome que o autor já usa.
 - A árvore é a nativa do VS Code, sem tela própria. É mais barata e fica igual ao resto do editor (ADR 0002).
