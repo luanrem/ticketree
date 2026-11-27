@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { realpath } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import type { BranchReading, GitPort } from '../core/ports.ts';
 
@@ -27,18 +28,18 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPor
 
   return {
     async isWorktreeRoot(path) {
-      // `--show-prefix` alone also answers "root" (an empty line, exit 0) for a bare repo and for the inside of a `.git` folder.
-      // `--is-inside-work-tree` is what tells those apart (docs/reference/git-commands.md).
-      const answer = await git(path, 'rev-parse', '--is-inside-work-tree', '--show-prefix').then(
+      // From a subfolder `--show-toplevel` gives the folder above, so the folder is a root only when the answer is the folder itself.
+      // It exits 128 for a bare repo, for the inside of a `.git` folder and for a fake `.git` outside a repo (docs/reference/git-commands.md).
+      const answer = await git(path, 'rev-parse', '--show-toplevel').then(
         (stdout) => ({ stdout }),
         (error: unknown) => ({ error: error as GitFailure }),
       );
       if ('error' in answer) {
-        // An exit code is git saying "no": not a repo, or a fake `.git`. Anything else means git did not run.
+        // An exit code is git saying "no". Anything else means git did not run.
         return typeof answer.error.code === 'number' ? { root: false } : { root: false, problem: describeFailure(answer.error) };
       }
-      const [inside = '', prefix = ''] = answer.stdout.split(/\r?\n/);
-      return { root: inside === 'true' && prefix === '' };
+      const [top, here] = await Promise.all([realpath(answer.stdout.trim()), realpath(path)]);
+      return { root: top === here };
     },
 
     async currentBranch(path): Promise<BranchReading> {

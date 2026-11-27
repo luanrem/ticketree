@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -90,5 +90,27 @@ describe('the sandbox', () => {
   it('gives shared-types an alpha version and the other repos a stable one', async () => {
     expect(await sandbox.git(sandbox.reference('shared-types'), 'show', 'HEAD:package.json')).toContain('"version": "1.4.0-alpha.2"');
     expect(await sandbox.git(sandbox.reference('billing-api'), 'show', 'HEAD:package.json')).toContain('"version": "2.3.0"');
+  });
+
+  // The command behind "is this folder the root of a worktree?" (docs/reference/git-commands.md): the answer is the folder itself, or it is not a root.
+  describe('git rev-parse --show-toplevel', () => {
+    const toplevel = (folderPath: string): Promise<string> => sandbox.git(folderPath, 'rev-parse', '--show-toplevel');
+
+    it('gives the folder itself for a worktree, and the folder above for a folder inside it', async () => {
+      const tree = sandbox.worktree('ACME-100', 'ACME-101', 'billing-api');
+      expect(await realpath(await toplevel(tree))).toBe(await realpath(tree));
+      expect(await realpath(await toplevel(join(tree, 'src')))).toBe(await realpath(tree));
+    });
+
+    it('exits 128 in a bare repo, in a .git folder and in a fake .git outside a repo', async () => {
+      const fake = join(folder, 'fake-git');
+      await mkdir(join(fake, '.git'), { recursive: true });
+      const fakeFile = join(folder, 'fake-git-file');
+      await mkdir(fakeFile, { recursive: true });
+      await writeFile(join(fakeFile, '.git'), 'gitdir: /nowhere\n');
+      for (const path of [join(sandbox.remotes, 'billing-api.git'), join(sandbox.reference('billing-api'), '.git'), fake, fakeFile]) {
+        await expect(toplevel(path)).rejects.toMatchObject({ code: 128 });
+      }
+    });
   });
 });

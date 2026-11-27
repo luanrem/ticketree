@@ -10,7 +10,7 @@ Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido po
 |---|---|---|
 | Default branch do repo | `git symbolic-ref --short refs/remotes/origin/HEAD` | refeito |
 | Branch atual | `git branch --show-current` (vazio com HEAD solto) | refeito |
-| A pasta é a raiz de um worktree? | `git rev-parse --is-inside-work-tree --show-prefix`, rodado na pasta; saída 0 com `true` e uma segunda linha vazia = raiz de um worktree (ou de um clone completo); qualquer outra saída, ou saída diferente de 0, = não | refeito |
+| A pasta é a raiz de um worktree? | `git rev-parse --show-toplevel`, rodado na pasta; saída 0 com o caminho real da própria pasta = raiz de um worktree (ou de um clone completo); outro caminho (a pasta está dentro de um repo), ou saída diferente de 0, = não | refeito |
 | Clone raso? | `git rev-parse --is-shallow-repository` | refeito |
 | Estado local, sem disputar o índice | `git --no-optional-locks status --porcelain` | testado |
 | Atrás da default | primeiro número de `git rev-list --left-right --count origin/<default>...HEAD` | refeito |
@@ -35,8 +35,8 @@ Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido po
 
 | Situação | O que acontece | O que fazer |
 |---|---|---|
-| `git rev-parse --show-prefix` sozinho para saber se a pasta é a raiz de um worktree | Sai 0 com a linha vazia também num repo bare e dentro de uma pasta `.git`, que não têm work tree. | Juntar `--is-inside-work-tree`: dentro deles ele diz `false`. |
-| Pasta com uma entrada `.git` que não é de um repo | Fora de qualquer repo, o git sai com 128. Dentro de um repo, ele procura mais acima e o prefixo vem preenchido (`src/fake/`). Um `.git` arquivo com `gitdir:` para um lugar que não existe também sai com 128. | Nunca olhar a entrada `.git`: só vale o que o comando acima confirma. |
+| `git rev-parse --show-prefix` para saber se a pasta é a raiz de um worktree | Sai 0 com a linha vazia também num repo bare e dentro de uma pasta `.git`, que não têm work tree. | Usar `--show-toplevel`, que sai com 128 nos dois casos. |
+| Pasta com uma entrada `.git` que não é de um repo | Fora de qualquer repo, o git sai com 128. Dentro de um repo, ele procura mais acima e devolve a raiz do repo de cima. Um `.git` arquivo com `gitdir:` para um lugar que não existe também sai com 128. | Nunca olhar a entrada `.git`: só vale o que o comando acima confirma. Numa subpasta de um repo, `--show-toplevel` devolve o caminho de cima, que difere da pasta. |
 | Saída 128 do git | Serve para "não é um repo" e para "falhou". Só o git que não inicia (não instalado) não tem código de saída. | Código de saída numérico é "não é worktree", sem aviso. Git que não inicia vai para o canal de saída, e a pasta também conta como "não é worktree". |
 | `git branch --show-current` num worktree que o git não consegue ler | Sai 128 e a mensagem vem em `stderr` (`fatal: not a git repository ...`). | Mostrar a primeira linha do erro. Saída vazia com código 0 é HEAD solto, não falha. |
 | Clone `--depth=1` | É raso e também traz uma branch só. | Marcar `shallow` e desabilitar Update e Start em branch existente. |
