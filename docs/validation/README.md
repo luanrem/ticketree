@@ -84,4 +84,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 
 | Feature | Roteiro | Validado pelo dono |
 |---|---|---|
-| (nenhuma ainda) | | |
+| 01 Stories e Sub-tasks na sidebar | `docs/validation/01-stories-tree.md` | não |

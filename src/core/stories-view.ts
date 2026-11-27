@@ -18,6 +18,8 @@ export interface StoriesView {
   warnings: Warning[];
   /** Lines for the output channel that are not worth a notice. */
   diagnostics: string[];
+  /** The whole key of each Story of the first level, in the order of the rows. The test inside VS Code reads it. */
+  storyKeys: string[];
 }
 
 // The color of the icon of a Story and of a Sub-task with a worktree, until each Story has its own (feature 02).
@@ -140,6 +142,7 @@ export function buildStoriesView(model: StoriesModel, settings: StoriesSettings)
     message: model.stories.length === 0 ? `No Stories found in ${settings.storiesFolder}.` : undefined,
     warnings: warningsOf(model),
     diagnostics: model.diagnostics,
+    storyKeys: model.stories.map((story) => story.key.key),
   };
 }
 

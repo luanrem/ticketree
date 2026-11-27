@@ -27,6 +27,10 @@ describe('buildStoriesView, with the example data', () => {
     expect(rows.map((row) => row.label)).toEqual(['100 Late fees on invoices', '200 Invoice list filters', '300 Export invoices to CSV', 'Other folders']);
   });
 
+  it('lists the whole keys of the Stories of the first level, in the order of the rows and without Other folders', async () => {
+    expect((await exampleView()).storyKeys).toEqual(['ACME-100', 'ACME-200', 'ACME-300']);
+  });
+
   it('gives the Story ACME-100 its label, highlight, icon and kind', async () => {
     const story = (await exampleView()).rows[0];
     expect(story).toMatchObject({
@@ -140,11 +144,11 @@ describe('buildStoriesView, Stories', () => {
 
 describe('buildStoriesView, the empty view', () => {
   it('has no rows and says where it looked when the Stories folder does not exist', async () => {
-    expect(await viewOf({ [`${ROOT}/web-app/package.json`]: '{}' })).toEqual({ rows: [], message: 'No Stories found in z-tickets.', warnings: [], diagnostics: [] });
+    expect(await viewOf({ [`${ROOT}/web-app/package.json`]: '{}' })).toEqual({ rows: [], message: 'No Stories found in z-tickets.', warnings: [], diagnostics: [], storyKeys: [] });
   });
 
   it('has no rows and the message when the Stories folder is empty', async () => {
-    expect(await viewOf({ [`${ROOT}/z-tickets/`]: '' })).toEqual({ rows: [], message: 'No Stories found in z-tickets.', warnings: [], diagnostics: [] });
+    expect(await viewOf({ [`${ROOT}/z-tickets/`]: '' })).toEqual({ rows: [], message: 'No Stories found in z-tickets.', warnings: [], diagnostics: [], storyKeys: [] });
   });
 
   it('names the configured Stories folder in the message', async () => {
@@ -174,6 +178,7 @@ describe('loadStoriesView', () => {
       message: 'No Stories found in z-tickets.',
       warnings: [],
       diagnostics: [],
+      storyKeys: [],
     });
   });
 });
