@@ -4,6 +4,7 @@ import { build } from 'esbuild';
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { exampleWorkspaceEsbuildPlugin } from './example-workspace.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
@@ -38,6 +39,7 @@ export async function buildSimulator(): Promise<string> {
     format: 'esm',
     target: 'es2022',
     alias: { vscode: join(root, 'sim/vscode/index.ts') },
+    plugins: [exampleWorkspaceEsbuildPlugin()],
     sourcemap: true,
     logLevel: 'warning',
   });

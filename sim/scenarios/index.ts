@@ -1,6 +1,7 @@
+import { storiesBasic } from './stories-basic.ts';
 import { testCard } from './test-card.ts';
 import type { Scenario } from './types.ts';
 
 // Every scenario here gets a button in the simulator and two images from `pnpm shot`.
 // A feature that shows something adds its scenarios to this list, after the test card.
-export const scenarios: Scenario[] = [testCard];
+export const scenarios: Scenario[] = [testCard, storiesBasic];
