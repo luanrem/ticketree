@@ -21,7 +21,50 @@
     "workspace"
   ],
   "activationEvents": [],
-  "contributes": {},
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ticketree",
+          "title": "Ticketree",
+          "icon": "media/ticketree.svg"
+        }
+      ]
+    },
+    "views": {
+      "ticketree": [
+        {
+          "id": "ticketree.stories",
+          "name": "Stories"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Ticketree",
+      "properties": {
+        "ticketree.storiesFolder": {
+          "type": "string",
+          "default": "z-tickets",
+          "description": "The Stories folder, relative to the workspace root."
+        },
+        "ticketree.storyIssueTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "Story"
+          ],
+          "description": "The issue types that count as a Story, as written in the issue file. The comparison ignores case."
+        },
+        "ticketree.plan.folder": {
+          "type": "string",
+          "default": "tickets",
+          "description": "The folder of the plan tickets, inside a Sub-task."
+        }
+      }
+    }
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

@@ -110,6 +110,11 @@ export const host = {
     return state.statusBarItems;
   },
 
+  /** What was written to the output channel with this name, one entry per line. Empty when there is no such channel. */
+  outputLines(name: string): string[] {
+    return state.outputChannels.find((channel) => channel.name === name)?.lines ?? [];
+  },
+
   get messages(): ShownMessage[] {
     return state.messages;
   },
