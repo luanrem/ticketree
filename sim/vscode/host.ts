@@ -115,6 +115,11 @@ export const host = {
     return state.outputChannels.find((channel) => channel.name === name)?.lines ?? [];
   },
 
+  /** Whether the channel with this name was brought to the user's eyes with `show`. False when there is no such channel. */
+  outputShown(name: string): boolean {
+    return state.outputChannels.find((channel) => channel.name === name)?.shown ?? false;
+  },
+
   get messages(): ShownMessage[] {
     return state.messages;
   },

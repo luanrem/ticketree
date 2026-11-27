@@ -1,10 +1,11 @@
 import * as vscode from 'vscode';
-import type { DiskPort } from '../core/ports.ts';
+import type { DiskPort, GitPort } from '../core/ports.ts';
 import { registerStoriesView } from './stories-view.ts';
 
 /** What the thin layer asks the outside world for. `src/extension.ts` builds the real ones, the simulator builds examples. */
 export interface Ports {
   disk: DiskPort;
+  git: GitPort;
 }
 
 /**

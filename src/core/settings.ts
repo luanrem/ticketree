@@ -6,12 +6,15 @@ export interface StoriesSettings {
   storyIssueTypes: string[];
   /** The folder of the plan tickets, inside a Sub-task. */
   planFolder: string;
+  /** The start of the line of a plan ticket that says the repo. */
+  repoMarker: string;
 }
 
 export const DEFAULT_STORIES_SETTINGS: StoriesSettings = {
   storiesFolder: 'z-tickets',
   storyIssueTypes: ['Story'],
   planFolder: 'tickets',
+  repoMarker: '**Repo:**',
 };
 
 /** Fills what is missing or has the wrong type with the default, so a bad value in settings.json cannot break the tree. */
@@ -22,5 +25,6 @@ export function resolveStoriesSettings(raw: { [K in keyof StoriesSettings]?: unk
     storiesFolder: text(raw.storiesFolder, DEFAULT_STORIES_SETTINGS.storiesFolder),
     storyIssueTypes: types ?? DEFAULT_STORIES_SETTINGS.storyIssueTypes,
     planFolder: text(raw.planFolder, DEFAULT_STORIES_SETTINGS.planFolder),
+    repoMarker: text(raw.repoMarker, DEFAULT_STORIES_SETTINGS.repoMarker),
   };
 }

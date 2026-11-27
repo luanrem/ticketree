@@ -1,6 +1,7 @@
 import { compareNames, parseIssueKey, type IssueKey } from './issue-key.ts';
 import { readIssueFile, type IssueFile } from './issue-file.ts';
-import type { DiskPort } from './ports.ts';
+import { readPlanTicketRepo } from './plan-ticket.ts';
+import type { BranchReading, DiskPort, GitPort } from './ports.ts';
 import type { StoriesSettings } from './settings.ts';
 
 /** The state folder, inside the Stories folder. It holds the extension's own data and is never shown. */
@@ -8,10 +9,30 @@ export const stateDir = '.ticketree';
 
 const ISSUE_FILE = 'ticket.md';
 
+/** The copy of a repo inside a Sub-task, which git confirms is the root of a worktree. */
+export interface Worktree {
+  /** The name of its folder, which is the name of the repo. */
+  name: string;
+  path: string;
+  branch: BranchReading;
+}
+
+export interface Subtask {
+  key: IssueKey;
+  /** What the issue file says; undefined when the folder has no issue file. */
+  issue: IssueFile | undefined;
+  /** The name of the worktree folder; without a worktree, the repo of the first plan ticket; empty when neither is known. */
+  repo: string;
+  /** Undefined for a Sub-task with no worktree. */
+  worktree: Worktree | undefined;
+}
+
 export interface Story {
   key: IssueKey;
   /** What the issue file says; undefined when the folder has no issue file yet. */
   issue: IssueFile | undefined;
+  /** In ascending order of number. */
+  subtasks: Subtask[];
 }
 
 /** A folder of the Stories folder that is not a Story. It is only listed. */
@@ -24,6 +45,8 @@ export interface StoriesModel {
   stories: Story[];
   /** In the order of the Explorer. */
   otherFolders: OtherFolder[];
+  /** Lines for the output channel about what could not be asked of git. They do not make a warning. */
+  diagnostics: string[];
 }
 
 /** A folder has its own plan when the plan folder is directly inside it and holds at least one plan ticket. */
@@ -32,12 +55,57 @@ async function hasOwnPlan(disk: DiskPort, folder: string, planFolder: string): P
   return entries.some((entry) => entry.kind === 'file' && entry.name.toLowerCase().endsWith('.md'));
 }
 
-/** Reads the Stories folder: which folders are Stories and which are not. */
-export async function readStoriesFolder(disk: DiskPort, workspaceRoot: string, settings: StoriesSettings): Promise<StoriesModel> {
+/** The repo of the first plan ticket, in order of file name; empty without a plan or without a marker line. */
+async function planRepo(disk: DiskPort, folder: string, settings: StoriesSettings): Promise<string> {
+  const entries = await disk.list(`${folder}/${settings.planFolder}`);
+  const first = entries
+    .filter((entry) => entry.kind === 'file' && entry.name.toLowerCase().endsWith('.md'))
+    .sort((a, b) => compareNames(a.name, b.name))[0];
+  if (!first) return '';
+  const text = await disk.readText(`${folder}/${settings.planFolder}/${first.name}`);
+  return text === undefined ? '' : readPlanTicketRepo(text, settings.repoMarker);
+}
+
+/** The first folder of the Sub-task, in alphabetical order, that git confirms is the root of a worktree. */
+async function findWorktree(disk: DiskPort, git: GitPort, folder: string, settings: StoriesSettings, diagnostics: string[]): Promise<Worktree | undefined> {
+  const candidates = (await disk.list(folder))
+    .filter((entry) => entry.kind === 'directory' && entry.name !== settings.planFolder)
+    .sort((a, b) => compareNames(a.name, b.name));
+  for (const candidate of candidates) {
+    const path = `${folder}/${candidate.name}`;
+    const reading = await git.isWorktreeRoot(path);
+    if (reading.problem !== undefined) diagnostics.push(`${path}: ${reading.problem}`);
+    if (reading.root) return { name: candidate.name, path, branch: await git.currentBranch(path) };
+  }
+  return undefined;
+}
+
+/** The Sub-tasks of a Story: the folders named as an issue key, less those whose issue file says another Story is the parent. */
+async function readSubtasks(disk: DiskPort, git: GitPort, storyFolder: string, story: IssueKey, settings: StoriesSettings, diagnostics: string[]): Promise<Subtask[]> {
+  const subtasks: Subtask[] = [];
+  for (const entry of await disk.list(storyFolder)) {
+    const key = entry.kind === 'directory' ? parseIssueKey(entry.name) : undefined;
+    if (!key) continue;
+
+    const folder = `${storyFolder}/${entry.name}`;
+    const text = await disk.readText(`${folder}/${ISSUE_FILE}`);
+    const issue = text === undefined ? undefined : readIssueFile(text);
+    // A blank Parent, like a missing issue file, does not take the folder out: an issue file written badly only leaves the field blank.
+    if (issue && issue.parent !== '' && issue.parent !== story.key) continue;
+
+    const worktree = await findWorktree(disk, git, folder, settings, diagnostics);
+    subtasks.push({ key, issue, repo: worktree?.name ?? (await planRepo(disk, folder, settings)), worktree });
+  }
+  return subtasks.sort((a, b) => a.key.number - b.key.number || compareNames(a.key.key, b.key.key));
+}
+
+/** Reads the Stories folder: which folders are Stories, their Sub-tasks and worktrees, and which folders are not Stories. */
+export async function readStoriesFolder(disk: DiskPort, git: GitPort, workspaceRoot: string, settings: StoriesSettings): Promise<StoriesModel> {
   const storiesRoot = `${workspaceRoot}/${settings.storiesFolder}`;
   const storyTypes = new Set(settings.storyIssueTypes.map((type) => type.trim().toLowerCase()).filter((type) => type !== ''));
   const stories: Story[] = [];
   const otherFolders: OtherFolder[] = [];
+  const diagnostics: string[] = [];
 
   const entries = await disk.list(storiesRoot);
   for (const entry of entries) {
@@ -53,16 +121,16 @@ export async function readStoriesFolder(disk: DiskPort, workspaceRoot: string, s
     if (text === undefined) {
       // The Story that was just created and not fetched yet. A folder with a plan of its own is a ticket without a parent.
       if (await hasOwnPlan(disk, folder, settings.planFolder)) otherFolders.push({ name: entry.name });
-      else stories.push({ key, issue: undefined });
+      else stories.push({ key, issue: undefined, subtasks: await readSubtasks(disk, git, folder, key, settings, diagnostics) });
       continue;
     }
 
     const issue = readIssueFile(text);
-    if (storyTypes.has(issue.type.toLowerCase())) stories.push({ key, issue });
+    if (storyTypes.has(issue.type.toLowerCase())) stories.push({ key, issue, subtasks: await readSubtasks(disk, git, folder, key, settings, diagnostics) });
     else otherFolders.push({ name: entry.name });
   }
 
   stories.sort((a, b) => a.key.number - b.key.number || compareNames(a.key.key, b.key.key));
   otherFolders.sort((a, b) => compareNames(a.name, b.name));
-  return { stories, otherFolders };
+  return { stories, otherFolders, diagnostics };
 }

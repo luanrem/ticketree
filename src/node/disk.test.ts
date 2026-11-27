@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
+import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import type { DiskEntry } from '../core/ports.ts';
 import { readStoriesFolder } from '../core/stories.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
@@ -85,7 +86,7 @@ describe('the disk adapter, against the sandbox', () => {
   });
 
   it('lets the core find the three Stories and the three other folders of the sandbox', async () => {
-    const model = await readStoriesFolder(disk, sandbox.workspace, DEFAULT_STORIES_SETTINGS);
+    const model = await readStoriesFolder(disk, createMemoryGit({}), sandbox.workspace, DEFAULT_STORIES_SETTINGS);
     expect(model.stories.map((story) => story.key.key)).toEqual(['ACME-100', 'ACME-200', 'ACME-300']);
     expect(model.otherFolders.map((other) => other.name)).toEqual(['_retro', 'OPS-7', 'scratch']);
   });

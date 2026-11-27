@@ -1,5 +1,5 @@
 /** The kinds of row (`contextValue`) of DESIGN.md C4 that the tree has so far. */
-export type RowKind = 'story' | 'otherFolders' | 'otherFolder';
+export type RowKind = 'story' | 'subtask' | 'branch' | 'otherFolders' | 'otherFolder';
 
 /** A row of the tree as plain data, with the fields of DESIGN.md C3 and C4. The thin layer only converts it. */
 export interface Row {

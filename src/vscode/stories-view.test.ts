@@ -1,17 +1,33 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
 import { findRow, readView, collectWorkbench, type RowSnapshot } from '../../sim/host/snapshot.ts';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
+import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
+import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { host } from '../../sim/vscode/host.ts';
-import type { DiskPort } from '../core/ports.ts';
+import { createNodeDisk } from '../node/disk.ts';
+import { createNodeGit } from '../node/git.ts';
+import type { BranchReading, DiskPort, GitPort } from '../core/ports.ts';
 import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
 
-function open(disk: DiskPort = createExampleDisk('/workspace'), folders = ['/workspace']): void {
+function open(disk: DiskPort = createExampleDisk('/workspace'), folders = ['/workspace'], git: GitPort = createExampleGit('/workspace')): void {
   host.setWorkspaceFolders(folders);
-  start(host.createContext(), { disk });
+  start(host.createContext(), { disk, git });
+}
+
+/** The example workspace with the worktree of ACME-101 in another state. */
+function openWithBranchOfAcme101(branch: BranchReading): void {
+  const [acme101, ...rest] = EXAMPLE_WORKTREES;
+  const worktrees = Object.fromEntries([...rest, { path: acme101?.path ?? '', branch }].map((worktree) => [`/workspace/${worktree.path}`, worktree.branch]));
+  open(createExampleDisk('/workspace'), ['/workspace'], createMemoryGit(worktrees));
 }
 
 describe('the Stories view', () => {
@@ -63,8 +79,8 @@ describe('the Stories view', () => {
     expect(children?.map((row) => [row.icon, row.contextValue, row.collapsible])).toEqual(Array(3).fill(['folder', 'otherFolder', 'none']));
   });
 
-  it('delivers a Story with no arrow while it has no children', async () => {
-    open();
+  it('delivers a Story with no Sub-task with no arrow', async () => {
+    open(createMemoryDisk({ '/workspace/z-tickets/ACME-400/': '' }));
     const workbench = await collectWorkbench(manifest);
     expect(workbench.containers[0]?.views[0]?.rows[0]).toMatchObject({ collapsible: 'none', children: [] });
   });
@@ -159,5 +175,179 @@ describe('the Stories view, asking for the rows again and again', () => {
     host.onDidChange(() => changes++);
     await readView(VIEW, manifest);
     expect(changes).toBe(0);
+  });
+});
+
+describe('the Stories view, Sub-tasks and branches', () => {
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  it('delivers the Sub-task ACME-101 with its label, icon, color, kind, no description and one child, the branch', async () => {
+    open();
+    const subtask = findRow((await readView(VIEW, manifest)).rows, '101 billing-api');
+    expect(subtask).toMatchObject({
+      label: '101 billing-api',
+      highlights: [[0, 3]],
+      description: '',
+      icon: 'repo',
+      iconColor: 'charts.blue',
+      contextValue: 'subtask',
+    });
+    expect(subtask?.children).toHaveLength(1);
+    expect(subtask?.children[0]).toMatchObject({ label: 'ACME-101-late-fee', icon: 'git-branch', contextValue: 'branch', collapsible: 'none', children: [] });
+  });
+
+  it('delivers the Sub-task ACME-102, with a plan and no worktree, with no worktree, a faded icon and no children', async () => {
+    open();
+    expect(findRow((await readView(VIEW, manifest)).rows, '102 web-app')).toMatchObject({
+      label: '102 web-app',
+      description: 'no worktree',
+      icon: 'repo',
+      iconColor: 'disabledForeground',
+      contextValue: 'subtask',
+      collapsible: 'none',
+      children: [],
+    });
+  });
+
+  it('delivers the Sub-task with the same tooltip as a Story', async () => {
+    open();
+    expect(findRow((await readView(VIEW, manifest)).rows, '101 billing-api')?.tooltip.split('\n')).toEqual([
+      'ACME-101 [billing-api] Calculate late fees',
+      'In Progress, as of 2026-11-20',
+    ]);
+  });
+
+  it('starts the Story 100, which has a worktree, open, and the Story 300, which has none, closed', async () => {
+    open();
+    const rows = (await collectWorkbench(manifest)).containers[0]?.views[0]?.rows ?? [];
+    expect(rows.map((row) => [row.label, row.collapsible])).toEqual([
+      ['100 Late fees on invoices', 'expanded'],
+      ['200 Invoice list filters', 'expanded'],
+      ['300 Export invoices to CSV', 'collapsed'],
+      ['Other folders', 'collapsed'],
+    ]);
+    expect(rows[0]?.children.map((row) => [row.label, row.collapsible])).toEqual([
+      ['101 billing-api', 'expanded'],
+      ['102 web-app', 'none'],
+    ]);
+  });
+
+  it('shows no warning when every worktree is on a branch', async () => {
+    open();
+    await readView(VIEW, manifest);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('takes the marker line of the plan tickets from the settings', async () => {
+    host.setConfiguration({ 'ticketree.plan.repoMarker': '**Sub-task:**' });
+    open(createMemoryDisk({ '/workspace/z-tickets/ACME-1/ACME-2/tickets/01-first.md': '**Repo:** `web-app`\n**Sub-task:** `ACME-2` (Story `ACME-1`)\n' }));
+    const view = await readView(VIEW, manifest);
+    expect(view.rows[0]?.children.map((row) => row.label)).toEqual(['2 ACME-2']);
+  });
+});
+
+describe('the Stories view, when a worktree has no branch to show', () => {
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  it('keeps the Sub-task as one with a worktree but with no branch row, and warns about detached HEAD with a Show output button', async () => {
+    openWithBranchOfAcme101({ kind: 'detachedHead' });
+    const view = await readView(VIEW, manifest);
+    expect(findRow(view.rows, '101 billing-api')).toMatchObject({ label: '101 billing-api', description: '', icon: 'repo', iconColor: 'charts.blue', children: [] });
+    expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons, message.modal])).toEqual([
+      ['error', 'Detached HEAD in billing-api (101).', ['Show output'], false],
+    ]);
+  });
+
+  it('writes the path of the worktree and detached HEAD to the Ticketree output channel', async () => {
+    openWithBranchOfAcme101({ kind: 'detachedHead' });
+    await readView(VIEW, manifest);
+    expect(host.outputLines('Ticketree')).toEqual(['/workspace/z-tickets/ACME-100/ACME-101/billing-api: detached HEAD']);
+  });
+
+  it('warns that reading the branch failed, and writes the path and the first line of the error to the output channel', async () => {
+    openWithBranchOfAcme101({ kind: 'failed', detail: 'fatal: bad object HEAD' });
+    const view = await readView(VIEW, manifest);
+    expect(findRow(view.rows, '101 billing-api')).toMatchObject({ iconColor: 'charts.blue', children: [] });
+    expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons])).toEqual([
+      ['error', 'Reading the branch failed in billing-api (101).', ['Show output']],
+    ]);
+    expect(host.outputLines('Ticketree')).toEqual(['/workspace/z-tickets/ACME-100/ACME-101/billing-api: fatal: bad object HEAD']);
+  });
+
+  it('opens the output channel when the user picks Show output', async () => {
+    openWithBranchOfAcme101({ kind: 'detachedHead' });
+    await readView(VIEW, manifest);
+    expect(host.outputShown('Ticketree')).toBe(false);
+    const [message] = host.openMessages;
+    if (!message) throw new Error('no warning was shown');
+    host.answer(message, 'Show output');
+    await Promise.resolve();
+    expect(host.outputShown('Ticketree')).toBe(true);
+  });
+
+  it('does not open the output channel when the user closes the warning without picking the button', async () => {
+    openWithBranchOfAcme101({ kind: 'detachedHead' });
+    await readView(VIEW, manifest);
+    const [message] = host.openMessages;
+    if (!message) throw new Error('no warning was shown');
+    host.answer(message, undefined);
+    await Promise.resolve();
+    expect(host.outputShown('Ticketree')).toBe(false);
+  });
+
+  it('warns again at every reading while the problem lasts', async () => {
+    openWithBranchOfAcme101({ kind: 'detachedHead' });
+    await readView(VIEW, manifest);
+    await readView(VIEW, manifest);
+    expect(host.messages.map((message) => message.text)).toEqual(['Detached HEAD in billing-api (101).', 'Detached HEAD in billing-api (101).']);
+  });
+
+  it('writes to the output channel, and does not warn, when git cannot be asked at all', async () => {
+    const git: GitPort = {
+      isWorktreeRoot: () => Promise.resolve({ root: false, problem: 'spawn git ENOENT' }),
+      currentBranch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+    };
+    open(createExampleDisk('/workspace'), ['/workspace'], git);
+    const view = await readView(VIEW, manifest);
+    expect(host.messages).toEqual([]);
+    expect(host.outputLines('Ticketree')).toContain('/workspace/z-tickets/ACME-100/ACME-101/billing-api: spawn git ENOENT');
+    expect(findRow(view.rows, '101 billing-api')).toMatchObject({ description: 'no worktree' });
+  });
+});
+
+describe('the Stories view, with the real adapters and the sandbox', () => {
+  let folder: string;
+  let sandbox: Sandbox;
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-view-'));
+    sandbox = await buildSandbox(join(folder, 'sandbox'));
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  it('delivers the Sub-task ACME-101 with the branch of its worktree, and ACME-102 with no worktree', async () => {
+    // The machine's git configuration never counts (CODING_STANDARDS.md 15).
+    const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
+    open(createNodeDisk(), [sandbox.workspace], git);
+    const view = await readView(VIEW, manifest);
+    const acme101 = findRow(view.rows, '101 billing-api');
+    expect(acme101).toMatchObject({ icon: 'repo', iconColor: 'charts.blue', contextValue: 'subtask', description: '' });
+    expect(acme101?.children.map((row) => [row.label, row.icon, row.contextValue])).toEqual([['ACME-101-late-fee', 'git-branch', 'branch']]);
+    expect(findRow(view.rows, '102 web-app')).toMatchObject({ description: 'no worktree', iconColor: 'disabledForeground', children: [] });
+    expect(host.messages).toEqual([]);
   });
 });

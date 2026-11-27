@@ -1,20 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
+import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
+import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import type { BranchReading, GitPort } from './ports.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
 import { readStoriesFolder } from './stories.ts';
 import { buildStoriesView, loadStoriesView, type StoriesView } from './stories-view.ts';
 
 const ROOT = '/workspace';
 
-async function viewOf(files: Record<string, string>, settings: Partial<StoriesSettings> = {}): Promise<StoriesView> {
+async function viewOf(files: Record<string, string>, settings: Partial<StoriesSettings> = {}, git: GitPort = createMemoryGit({})): Promise<StoriesView> {
   const merged = { ...DEFAULT_STORIES_SETTINGS, ...settings };
-  return buildStoriesView(await readStoriesFolder(createMemoryDisk(files), ROOT, merged), merged);
+  return buildStoriesView(await readStoriesFolder(createMemoryDisk(files), git, ROOT, merged), merged);
 }
 
 async function exampleView(settings: Partial<StoriesSettings> = {}): Promise<StoriesView> {
   const merged = { ...DEFAULT_STORIES_SETTINGS, ...settings };
-  return buildStoriesView(await readStoriesFolder(createExampleDisk(ROOT), ROOT, merged), merged);
+  return buildStoriesView(await readStoriesFolder(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, merged), merged);
 }
 
 describe('buildStoriesView, with the example data', () => {
@@ -56,7 +59,7 @@ describe('buildStoriesView, with the example data', () => {
 
   it('shows no row with the name of the state folder, at any level', async () => {
     const disk = createExampleDisk(ROOT, { [`${ROOT}/z-tickets/.ticketree/colors.json`]: '{}' });
-    const view = buildStoriesView(await readStoriesFolder(disk, ROOT, DEFAULT_STORIES_SETTINGS), DEFAULT_STORIES_SETTINGS);
+    const view = buildStoriesView(await readStoriesFolder(disk, createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS), DEFAULT_STORIES_SETTINGS);
     const labels = (rows: StoriesView['rows']): string[] => rows.flatMap((row) => [row.label, ...labels(row.children)]);
     expect(labels(view.rows)).not.toContain('.ticketree');
   });
@@ -66,7 +69,23 @@ describe('buildStoriesView, with the example data', () => {
     const second = await exampleView();
     const ids = (rows: StoriesView['rows']): string[] => rows.flatMap((row) => [row.id, ...ids(row.children)]);
     expect(ids(first.rows)).toEqual(ids(second.rows));
-    expect(ids(first.rows)).toEqual(['story:ACME-100', 'story:ACME-200', 'story:ACME-300', 'otherFolders', 'otherFolder:_retro', 'otherFolder:OPS-7', 'otherFolder:scratch']);
+    expect(ids(first.rows)).toEqual([
+      'story:ACME-100',
+      'subtask:ACME-100/ACME-101',
+      'branch:ACME-100/ACME-101',
+      'subtask:ACME-100/ACME-102',
+      'story:ACME-200',
+      'subtask:ACME-200/ACME-201',
+      'branch:ACME-200/ACME-201',
+      'subtask:ACME-200/ACME-202',
+      'branch:ACME-200/ACME-202',
+      'story:ACME-300',
+      'subtask:ACME-300/ACME-301',
+      'otherFolders',
+      'otherFolder:_retro',
+      'otherFolder:OPS-7',
+      'otherFolder:scratch',
+    ]);
   });
 });
 
@@ -109,7 +128,7 @@ describe('buildStoriesView, Stories', () => {
     expect(byKind('otherFolder')).toEqual([undefined]);
   });
 
-  it('gives a Story no arrow while Stories have no children', async () => {
+  it('gives a Story with no Sub-task no arrow', async () => {
     expect((await viewOf({ [`${ROOT}/z-tickets/ACME-400/`]: '' })).rows[0]).toMatchObject({ initialState: 'none', children: [] });
   });
 
@@ -121,11 +140,11 @@ describe('buildStoriesView, Stories', () => {
 
 describe('buildStoriesView, the empty view', () => {
   it('has no rows and says where it looked when the Stories folder does not exist', async () => {
-    expect(await viewOf({ [`${ROOT}/web-app/package.json`]: '{}' })).toEqual({ rows: [], message: 'No Stories found in z-tickets.' });
+    expect(await viewOf({ [`${ROOT}/web-app/package.json`]: '{}' })).toEqual({ rows: [], message: 'No Stories found in z-tickets.', warnings: [], diagnostics: [] });
   });
 
   it('has no rows and the message when the Stories folder is empty', async () => {
-    expect(await viewOf({ [`${ROOT}/z-tickets/`]: '' })).toEqual({ rows: [], message: 'No Stories found in z-tickets.' });
+    expect(await viewOf({ [`${ROOT}/z-tickets/`]: '' })).toEqual({ rows: [], message: 'No Stories found in z-tickets.', warnings: [], diagnostics: [] });
   });
 
   it('names the configured Stories folder in the message', async () => {
@@ -145,14 +164,199 @@ describe('buildStoriesView, the empty view', () => {
 
 describe('loadStoriesView', () => {
   it('reads the Stories folder of the workspace and builds the view', async () => {
-    const view = await loadStoriesView(createExampleDisk(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
+    const view = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
     expect(view.rows.map((row) => row.label)).toEqual(['100 Late fees on invoices', '200 Invoice list filters', '300 Export invoices to CSV', 'Other folders']);
   });
 
   it('treats a workspace with no folder open as a Stories folder that does not exist', async () => {
-    expect(await loadStoriesView(createExampleDisk(ROOT), undefined, DEFAULT_STORIES_SETTINGS)).toEqual({
+    expect(await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), undefined, DEFAULT_STORIES_SETTINGS)).toEqual({
       rows: [],
       message: 'No Stories found in z-tickets.',
+      warnings: [],
+      diagnostics: [],
     });
+  });
+});
+
+const STORY = `${ROOT}/z-tickets/ACME-100`;
+const treeOf = (subtask: string, repo: string): string => `${STORY}/${subtask}/${repo}`;
+const subtaskRows = (view: StoriesView, story = 0): StoriesView['rows'] => view.rows[story]?.children ?? [];
+
+describe('buildStoriesView, Sub-tasks, with the example data', () => {
+  it('gives the Sub-task ACME-101 its label, highlight, icon, color, kind and one child, the branch', async () => {
+    const subtask = subtaskRows(await exampleView())[0];
+    expect(subtask).toMatchObject({
+      id: 'subtask:ACME-100/ACME-101',
+      kind: 'subtask',
+      label: '101 billing-api',
+      highlights: [[0, 3]],
+      description: '',
+      icon: 'repo',
+      iconColor: 'charts.blue',
+      initialState: 'expanded',
+    });
+    expect(subtask?.children).toEqual([
+      {
+        id: 'branch:ACME-100/ACME-101',
+        kind: 'branch',
+        label: 'ACME-101-late-fee',
+        highlights: [],
+        description: '',
+        icon: 'git-branch',
+        iconColor: undefined,
+        tooltip: undefined,
+        initialState: 'none',
+        children: [],
+      },
+    ]);
+  });
+
+  it('gives the Sub-task ACME-102, with a plan and no worktree, the repo of the plan, no worktree, a faded icon, no arrow and no children', async () => {
+    expect(subtaskRows(await exampleView())[1]).toMatchObject({
+      label: '102 web-app',
+      highlights: [[0, 3]],
+      description: 'no worktree',
+      icon: 'repo',
+      iconColor: 'disabledForeground',
+      initialState: 'none',
+      children: [],
+    });
+  });
+
+  it('gives the Sub-task the same tooltip rules as the Story, from its own issue file', async () => {
+    expect(subtaskRows(await exampleView())[0]?.tooltip).toBe('ACME-101 [billing-api] Calculate late fees\nIn Progress, as of 2026-11-20');
+  });
+
+  it('opens the Story 100 and 200, which have worktrees, and closes the Story 300, which has none', async () => {
+    const { rows } = await exampleView();
+    expect(rows.slice(0, 3).map((row) => row.initialState)).toEqual(['expanded', 'expanded', 'collapsed']);
+  });
+
+  it('orders the Sub-tasks of each Story by number, and gives the Story the rows of its Sub-tasks', async () => {
+    const view = await exampleView();
+    expect(view.rows.slice(0, 3).map((story) => story.children.map((row) => row.label))).toEqual([
+      ['101 billing-api', '102 web-app'],
+      ['201 web-app', '202 shared-types'],
+      ['301'],
+    ]);
+  });
+
+  it('has no warning with the example data', async () => {
+    expect(await exampleView()).toMatchObject({ warnings: [], diagnostics: [] });
+  });
+
+  it('shows no row with the name of the state folder, in the Sub-tasks either', async () => {
+    const disk = createExampleDisk(ROOT, { [`${STORY}/ACME-101/.ticketree/colors.json`]: '{}' });
+    const view = buildStoriesView(await readStoriesFolder(disk, createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS), DEFAULT_STORIES_SETTINGS);
+    const labels = (rows: StoriesView['rows']): string[] => rows.flatMap((row) => [row.label, ...labels(row.children)]);
+    expect(labels(view.rows)).not.toContain('.ticketree');
+  });
+});
+
+describe('buildStoriesView, Sub-tasks, edge cases', () => {
+  it('gives a Sub-task with no worktree and no plan the short key as label, and no worktree as description', async () => {
+    const subtask = subtaskRows(await viewOf({ [`${STORY}/ACME-101/`]: '' }))[0];
+    expect(subtask).toMatchObject({ label: '101', highlights: [[0, 3]], description: 'no worktree', iconColor: 'disabledForeground', initialState: 'none', children: [] });
+  });
+
+  it('gives a Sub-task with no issue file a tooltip with only the whole key', async () => {
+    expect(subtaskRows(await viewOf({ [`${STORY}/ACME-101/`]: '' }))[0]?.tooltip).toBe('ACME-101');
+  });
+
+  it('orders the Sub-tasks by number', async () => {
+    const view = await viewOf({ [`${STORY}/ACME-1001/`]: '', [`${STORY}/ACME-110/`]: '', [`${STORY}/ACME-102/`]: '' });
+    expect(subtaskRows(view).map((row) => row.label)).toEqual(['102', '110', '1001']);
+  });
+
+  it('opens a Story that has a worktree in only one of its Sub-tasks', async () => {
+    const tree = treeOf('ACME-102', 'web-app');
+    const view = await viewOf({ [`${STORY}/ACME-101/`]: '', [`${tree}/package.json`]: '{}' }, {}, createMemoryGit({ [tree]: { kind: 'branch', name: 'main' } }));
+    expect(view.rows[0]?.initialState).toBe('expanded');
+  });
+
+  it('closes a Story whose Sub-tasks have no worktree', async () => {
+    expect((await viewOf({ [`${STORY}/ACME-101/`]: '', [`${STORY}/ACME-102/`]: '' })).rows[0]?.initialState).toBe('collapsed');
+  });
+
+  it('gives the branch row the name of the branch as it is', async () => {
+    const tree = treeOf('ACME-101', 'billing-api');
+    const view = await viewOf({ [`${tree}/x`]: '' }, {}, createMemoryGit({ [tree]: { kind: 'branch', name: 'feature/ACME-101_late fee' } }));
+    expect(subtaskRows(view)[0]?.children.map((row) => row.label)).toEqual(['feature/ACME-101_late fee']);
+  });
+
+  it('does not show a Sub-task whose issue file has another Story as Parent', async () => {
+    const view = await viewOf({ [`${STORY}/ACME-101/ticket.md`]: '**Parent:** ACME-200\n', [`${STORY}/ACME-102/ticket.md`]: '**Parent:** ACME-100\n' });
+    expect(subtaskRows(view).map((row) => row.label)).toEqual(['102']);
+  });
+
+  it('gives the ids of the Sub-tasks and branches in a way that does not change between readings', async () => {
+    const tree = treeOf('ACME-101', 'billing-api');
+    const git = createMemoryGit({ [tree]: { kind: 'branch', name: 'main' } });
+    const ids = (view: StoriesView): string[] => view.rows.flatMap((row) => [row.id, ...row.children.flatMap((child) => [child.id, ...child.children.map((leaf) => leaf.id)])]);
+    const first = await viewOf({ [`${tree}/x`]: '' }, {}, git);
+    expect(ids(first)).toEqual(ids(await viewOf({ [`${tree}/x`]: '' }, {}, git)));
+    expect(new Set(ids(first)).size).toBe(ids(first).length);
+  });
+});
+
+describe('buildStoriesView, the warnings about the branch', () => {
+  const tree = treeOf('ACME-101', 'billing-api');
+  const files = { [`${tree}/package.json`]: '{}' };
+
+  async function withBranch(branch: BranchReading): Promise<StoriesView> {
+    return viewOf(files, {}, createMemoryGit({ [tree]: branch }));
+  }
+
+  it('warns about detached HEAD, and puts the path of the worktree and detached HEAD in the output', async () => {
+    const view = await withBranch({ kind: 'detachedHead' });
+    expect(view.warnings).toEqual([{ text: 'Detached HEAD in billing-api (101).', button: 'Show output', outputLine: `${tree}: detached HEAD` }]);
+  });
+
+  it('warns that reading the branch failed, and puts the path of the worktree and the error of git in the output', async () => {
+    const view = await withBranch({ kind: 'failed', detail: 'fatal: bad object HEAD' });
+    expect(view.warnings).toEqual([
+      { text: 'Reading the branch failed in billing-api (101).', button: 'Show output', outputLine: `${tree}: fatal: bad object HEAD` },
+    ]);
+  });
+
+  it('gives a Sub-task with detached HEAD no branch row, but keeps its label, icon, color and opening as a Sub-task with a worktree', async () => {
+    const subtask = subtaskRows(await withBranch({ kind: 'detachedHead' }))[0];
+    expect(subtask).toMatchObject({ label: '101 billing-api', description: '', icon: 'repo', iconColor: 'charts.blue', initialState: 'expanded', children: [] });
+  });
+
+  it('gives a Sub-task whose branch could not be read no branch row, and keeps it as a Sub-task with a worktree', async () => {
+    const view = await withBranch({ kind: 'failed', detail: 'fatal: bad HEAD' });
+    expect(subtaskRows(view)[0]).toMatchObject({ label: '101 billing-api', description: '', iconColor: 'charts.blue', children: [] });
+    expect(view.rows[0]?.initialState).toBe('expanded');
+  });
+
+  it('has no warning for a worktree on a branch', async () => {
+    expect((await withBranch({ kind: 'branch', name: 'main' })).warnings).toEqual([]);
+  });
+
+  it('gives one warning for each worktree with a problem, in the order of the tree', async () => {
+    const other = treeOf('ACME-102', 'web-app');
+    const view = await viewOf(
+      { ...files, [`${other}/package.json`]: '{}' },
+      {},
+      createMemoryGit({ [other]: { kind: 'failed', detail: 'boom' }, [tree]: { kind: 'detachedHead' } }),
+    );
+    expect(view.warnings.map((warning) => warning.text)).toEqual(['Detached HEAD in billing-api (101).', 'Reading the branch failed in web-app (102).']);
+  });
+
+  it('names the repo of the worktree in the warning, not the repo of the plan', async () => {
+    const view = await viewOf({ ...files, [`${STORY}/ACME-101/tickets/01-first.md`]: '**Repo:** `web-app`\n' }, {}, createMemoryGit({ [tree]: { kind: 'detachedHead' } }));
+    expect(view.warnings[0]?.text).toBe('Detached HEAD in billing-api (101).');
+  });
+
+  it('gives the lines about what could not be asked of git as diagnostics, and no warning', async () => {
+    const git: GitPort = {
+      isWorktreeRoot: () => Promise.resolve({ root: false, problem: 'spawn git ENOENT' }),
+      currentBranch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+    };
+    const view = await viewOf(files, {}, git);
+    expect(view.warnings).toEqual([]);
+    expect(view.diagnostics).toEqual([`${tree}: spawn git ENOENT`]);
+    expect(subtaskRows(view)[0]).toMatchObject({ label: '101', description: 'no worktree' });
   });
 });

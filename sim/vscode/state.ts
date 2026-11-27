@@ -156,6 +156,8 @@ export class FakeOutputChannel {
   readonly name: string;
   /** What was written, one entry per line. */
   readonly lines: string[] = [];
+  /** Whether `show` was called: the user was taken to the channel. */
+  shown = false;
 
   constructor(name: string) {
     this.name = name;
@@ -163,6 +165,10 @@ export class FakeOutputChannel {
 
   appendLine(value: string): void {
     this.lines.push(value);
+  }
+
+  show(_preserveFocus?: boolean): void {
+    this.shown = true;
   }
 
   dispose(): void {
