@@ -33,8 +33,8 @@ describe('buildStoriesView, with the example data', () => {
       highlights: [[0, 3]],
       description: '',
       icon: 'circle-filled',
+      iconColor: 'charts.blue',
     });
-    expect(story?.iconColor).toBeUndefined();
   });
 
   it('gives the Story ACME-100 a tooltip with the whole key and title, then the status and the date of the fetch', async () => {
@@ -95,6 +95,18 @@ describe('buildStoriesView, Stories', () => {
   it('leaves the status line out of the tooltip when the issue file has a date but no status', async () => {
     const story = (await viewOf({ [`${ROOT}/z-tickets/ACME-400/ticket.md`]: 'Fetched from Jira on 2026-11-20\n**Type:** Story\n**Summary:** Work' })).rows[0];
     expect(story?.tooltip).toBe('ACME-400 Work');
+  });
+
+  it('gives every Story the color charts.blue, with and without an issue file, and Other folders and its folders none', async () => {
+    const view = await viewOf({
+      [`${ROOT}/z-tickets/ACME-400/notes.md`]: 'x',
+      [`${ROOT}/z-tickets/ACME-500/ticket.md`]: '**Type:** Story\n**Summary:** Work',
+      [`${ROOT}/z-tickets/scratch/todo.md`]: 'x',
+    });
+    const byKind = (kind: string): unknown[] => view.rows.flatMap((row) => [row, ...row.children]).filter((row) => row.kind === kind).map((row) => row.iconColor);
+    expect(byKind('story')).toEqual(['charts.blue', 'charts.blue']);
+    expect(byKind('otherFolders')).toEqual([undefined]);
+    expect(byKind('otherFolder')).toEqual([undefined]);
   });
 
   it('gives a Story no arrow while Stories have no children', async () => {
