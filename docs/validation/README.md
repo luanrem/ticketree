@@ -1,0 +1,87 @@
+# Validação pelo dono
+
+Como ver, na sua máquina, cada feature que os agentes entregaram. Os agentes não têm VS Code: esta é a única conferência feita num VS Code de verdade, e é sua.
+
+## Dois jeitos de rodar
+
+### A. Do código, com F5 (o mais rápido no seu computador)
+
+1. Atualize o repositório e instale as dependências:
+
+   ```bash
+   git pull
+   ```
+
+   ```bash
+   pnpm install
+   ```
+
+2. Abra a pasta do repositório no VS Code.
+3. Vá em "Run and Debug" e escolha **Ticketree on a fresh sandbox**. Aperte F5.
+4. Abre uma segunda janela do VS Code, no workspace de exemplo, com a extensão carregada.
+
+O workspace de exemplo fica em `.sandbox/workspace`: seis repos de mentira, com remotos locais, e as Stories `ACME-100`, `ACME-200` e `ACME-300`. Nada dos seus repos de verdade é tocado, e nada é instalado no seu VS Code.
+
+Para continuar de onde parou, sem refazer o workspace, use **Ticketree on the sandbox as it is**.
+
+### B. Instalando o pacote de teste (para um Codespace, ou sem o código)
+
+Toda execução da verificação do GitHub gera um pacote de teste.
+
+1. Baixe o pacote da última execução:
+
+   ```bash
+   gh run download --repo luanrem/ticketree --name ticketree-vsix
+   ```
+
+   Pelo site: aba "Actions", a execução mais recente de "CI", e no fim da página o arquivo `ticketree-vsix`.
+
+2. No VS Code: "Extensions", o menu "…", "Install from VSIX…", e escolha `ticketree.vsix`.
+3. Abra um workspace. Para os dados de exemplo, rode `pnpm sandbox` e abra `.sandbox/workspace`.
+
+Para tirar: "Extensions", Ticketree, "Uninstall". O pacote de teste não é uma versão publicada.
+
+## O roteiro de cada feature
+
+Cada feature entregue traz um roteiro em `docs/validation/NN-nome.md`. Quem implementa o último ticket da feature escreve o roteiro, no mesmo pull request.
+
+O roteiro segue este modelo:
+
+```markdown
+# Validação: NN nome
+
+Validado pelo dono: não
+
+## Preparar
+
+Qual dos dois jeitos usar e o que abrir.
+
+## Passos
+
+| # | Faça | Deve aparecer |
+|---|---|---|
+| 1 | Clique no ícone do Ticketree na activity bar. | A view "Stories" com três Stories: 100, 200 e 300. |
+
+## Só dá para conferir aqui
+
+O que o simulador e os testes não provam, tirado de "Só o dono testa à mão" do documento da feature.
+
+## Se algo estiver errado
+
+O que anotar e onde: o passo, o que apareceu, e uma captura da tela.
+```
+
+Regras do roteiro:
+
+- Usa o workspace de exemplo. Um passo que precise de algo de fora dele diz isso no "Preparar".
+- Cada passo é uma ação e um resultado que dá para ver. Nada de "confira se está certo".
+- Os textos de tela estão em inglês, exatamente como aparecem.
+- Cobre os dois temas quando a feature mostra cor.
+
+Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: sim, em <data>` e marque a tabela abaixo.
+
+## Features entregues
+
+| Feature | Roteiro | Validado pelo dono |
+|---|---|---|
+| (nenhuma ainda) | | |

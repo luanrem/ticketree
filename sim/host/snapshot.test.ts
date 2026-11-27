@@ -1,0 +1,143 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import * as vscode from 'vscode';
+import { testCard } from '../scenarios/test-card.ts';
+import { host } from '../vscode/host.ts';
+import { collectWorkbench, findRow, readView } from './snapshot.ts';
+
+const manifest = testCard.manifest ?? {};
+
+describe('the workbench snapshot of the test card', () => {
+  beforeEach(async () => {
+    host.reset();
+    await testCard.setup();
+  });
+
+  it('lists the views of the container in the order of the manifest', async () => {
+    const workbench = await collectWorkbench(manifest);
+    expect(workbench.containers.map((container) => container.id)).toEqual(['simtest']);
+    expect(workbench.containers[0]?.views.map((view) => view.name)).toEqual(['Rows', 'Message', 'Welcome', 'No provider']);
+  });
+
+  it('adds up the badges of the views on the container', async () => {
+    const workbench = await collectWorkbench(manifest);
+    expect(workbench.containers[0]?.badge).toBe(2);
+  });
+
+  it('reads label, highlights, description, icon and colour of a row', async () => {
+    const view = await readView('simtest.rows', manifest);
+    expect(findRow(view.rows, '101 highlighted key')).toMatchObject({
+      highlights: [[0, 3]],
+      description: 'highlights 0 to 3',
+      icon: 'repo',
+      iconColor: '',
+      collapsible: 'none',
+    });
+    expect(findRow(view.rows, 'working')).toMatchObject({ icon: 'loading', iconSpin: true, iconColor: 'charts.blue' });
+  });
+
+  it('gives a row the colour and the badge of its file decoration', async () => {
+    const view = await readView('simtest.rows', manifest);
+    expect(findRow(view.rows, 'label in the error colour')).toMatchObject({ labelColor: 'list.errorForeground', badge: '!!' });
+    expect(findRow(view.rows, 'label in the attention colour')).toMatchObject({ labelColor: 'list.warningForeground', badge: '' });
+  });
+
+  it('gives a row the inline buttons whose when clause matches it', async () => {
+    const view = await readView('simtest.rows', manifest);
+    expect(findRow(view.rows, 'row with buttons')?.actions.map((action) => action.title)).toEqual(['Start', 'Sync']);
+    expect(findRow(view.rows, 'no icon')?.actions).toEqual([]);
+  });
+
+  it('does not load the children of a closed row until it is toggled', async () => {
+    const closed = await collectWorkbench(manifest);
+    const rows = closed.containers[0]?.views[0]?.rows ?? [];
+    const row = findRow(rows, 'level 2, closed');
+    expect(row).toMatchObject({ collapsible: 'collapsed', children: [] });
+
+    const opened = await collectWorkbench(manifest, { toggled: new Set([`simtest.rows:${row?.path}`]) });
+    expect(findRow(opened.containers[0]?.views[0]?.rows ?? [], 'level 2, closed')).toMatchObject({
+      collapsible: 'expanded',
+      children: [{ label: 'not loaded until opened' }],
+    });
+  });
+
+  it('tells a view with a message, a view with welcome content and a view nobody registered apart', async () => {
+    const views = (await collectWorkbench(manifest)).containers[0]?.views ?? [];
+    expect(views[1]).toMatchObject({ registered: true, message: 'A view with no rows shows its message.', welcome: [] });
+    expect(views[2]).toMatchObject({ registered: true, message: '', welcome: [{ text: 'Welcome content, from the manifest.' }, { command: 'simtest.toast' }] });
+    expect(views[3]).toMatchObject({ registered: false, rows: [] });
+  });
+
+  it('orders the status bar items by side and by priority', async () => {
+    const workbench = await collectWorkbench(manifest);
+    expect(workbench.statusLeft.map((item) => item.id)).toEqual(['simtest.left', 'simtest.plain']);
+    expect(workbench.statusLeft[0]).toMatchObject({ color: 'simtest.accent', parts: [{ kind: 'icon', id: 'circle-filled' }, { kind: 'text' }] });
+    expect(workbench.statusRight.map((item) => item.text)).toEqual(['$(sync~spin) right side']);
+  });
+
+  it('shows a message until the user answers it', async () => {
+    expect((await collectWorkbench(manifest)).messages).toMatchObject([{ severity: 'info', buttons: ['Main', 'Other'], modal: false }]);
+    const message = host.openMessages[0];
+    if (!message) throw new Error('no open message');
+    host.answer(message, 'Main');
+    expect((await collectWorkbench(manifest)).messages).toEqual([]);
+    expect(message.answer).toBe('Main');
+  });
+
+  it('decorates the tab of an open file', async () => {
+    const workbench = await collectWorkbench(manifest);
+    expect(workbench.tabs).toEqual([
+      { path: '/workspace/plain.ts', label: 'plain.ts', labelColor: '', badge: '', active: false },
+      { path: '/workspace/decorated.ts', label: 'decorated.ts', labelColor: 'simtest.accent', badge: '01', active: true },
+    ]);
+  });
+});
+
+describe('the imitation of vscode', () => {
+  beforeEach(() => host.reset());
+
+  it('runs a registered command and refuses an unknown one', async () => {
+    vscode.commands.registerCommand('demo.double', (value: number) => value * 2);
+    await expect(vscode.commands.executeCommand('demo.double', 21)).resolves.toBe(42);
+    await expect(vscode.commands.executeCommand('demo.missing')).rejects.toThrow("command 'demo.missing' not found");
+    expect(host.executedCommands.map((entry) => entry.command)).toEqual(['demo.double', 'demo.missing']);
+  });
+
+  it('keeps context keys set through setContext', async () => {
+    await vscode.commands.executeCommand('setContext', 'ticketree.hasStories', true);
+    expect(host.contextKeys).toEqual({ 'ticketree.hasStories': true });
+  });
+
+  it('reads a setting from the stage, then from the manifest default, then from the caller', () => {
+    host.loadConfigurationDefaults({ contributes: { configuration: { properties: { 'demo.folder': { default: 'z-tickets' } } } } });
+    expect(vscode.workspace.getConfiguration('demo').get('folder')).toBe('z-tickets');
+    expect(vscode.workspace.getConfiguration('demo').get('other', 'fallback')).toBe('fallback');
+    host.setConfiguration({ 'demo.folder': 'stories' });
+    expect(vscode.workspace.getConfiguration('demo').get('folder')).toBe('stories');
+  });
+
+  it('announces a configuration change to whoever listens', async () => {
+    const seen: boolean[] = [];
+    vscode.workspace.onDidChangeConfiguration((event) => seen.push(event.affectsConfiguration('demo')));
+    await vscode.workspace.getConfiguration('demo').update('folder', 'x', vscode.ConfigurationTarget.Workspace);
+    expect(seen).toEqual([true]);
+  });
+
+  it('lets a test act as the file system and as the window', () => {
+    const created: string[] = [];
+    const focus: boolean[] = [];
+    vscode.workspace.createFileSystemWatcher('**/z-tickets/**').onDidCreate((uri) => created.push(uri.fsPath));
+    vscode.window.onDidChangeWindowState((state) => focus.push(state.focused));
+    expect(host.fireWatchers('created', '/ws/z-tickets/ACME-100/ACME-103', 'z-tickets')).toBe(1);
+    host.setWindowFocused(false);
+    expect(created).toEqual(['/ws/z-tickets/ACME-100/ACME-103']);
+    expect(focus).toEqual([false]);
+  });
+
+  it('forgets everything on reset', () => {
+    vscode.commands.registerCommand('demo.once', () => undefined);
+    vscode.window.createStatusBarItem().show();
+    host.reset();
+    expect(host.statusBarItems).toEqual([]);
+    expect(() => vscode.commands.registerCommand('demo.once', () => undefined)).not.toThrow();
+  });
+});

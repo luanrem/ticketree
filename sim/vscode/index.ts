@@ -1,0 +1,228 @@
+// An imitation of the `vscode` module, for tests and for the simulator.
+//
+// It implements only what Ticketree uses. When a feature needs a piece of the API that is
+// missing here, add it in the same pull request, with a test, and nothing more than that piece.
+// Product code never imports this file: it imports 'vscode', and the build maps the name.
+
+import type * as vs from 'vscode';
+import { Disposable, EventEmitter } from './events.ts';
+import { FakeStatusBarItem, FakeTreeView, state, type ShownMessage } from './state.ts';
+import { StatusBarAlignment, Uri } from './types.ts';
+
+export { Disposable, EventEmitter } from './events.ts';
+export {
+  ConfigurationTarget,
+  ExtensionMode,
+  FileDecoration,
+  MarkdownString,
+  StatusBarAlignment,
+  ThemeColor,
+  ThemeIcon,
+  TreeItem,
+  TreeItemCollapsibleState,
+  Uri,
+} from './types.ts';
+
+export const version = '1.90.0';
+
+export const commands = {
+  registerCommand(command: string, callback: (...args: any[]) => unknown, thisArg?: unknown): Disposable {
+    if (state.commands.has(command)) throw new Error(`command '${command}' already exists`);
+    state.commands.set(command, thisArg === undefined ? callback : callback.bind(thisArg));
+    return new Disposable(() => state.commands.delete(command));
+  },
+
+  async executeCommand<T = unknown>(command: string, ...args: any[]): Promise<T> {
+    state.executedCommands.push({ command, args });
+    if (command === 'setContext') {
+      state.contextKeys.set(String(args[0]), args[1]);
+      state.changed.fire();
+      return undefined as T;
+    }
+    const handler = state.commands.get(command);
+    if (!handler) throw new Error(`command '${command}' not found`);
+    return (await handler(...args)) as T;
+  },
+
+  getCommands(): Promise<string[]> {
+    return Promise.resolve([...state.commands.keys()]);
+  },
+};
+
+function showMessage(severity: ShownMessage['severity'], text: string, rest: unknown[]): Promise<string | undefined> {
+  let modal = false;
+  let detail: string | undefined;
+  const buttons: string[] = [];
+  for (const item of rest) {
+    if (typeof item === 'string') buttons.push(item);
+    else if (item && typeof item === 'object' && 'title' in item) buttons.push(String(item.title));
+    else if (item && typeof item === 'object') {
+      const options = item as { modal?: boolean; detail?: string };
+      modal = options.modal === true;
+      detail = options.detail;
+    }
+  }
+  return new Promise((resolve) => {
+    const message: ShownMessage = {
+      severity,
+      text,
+      detail,
+      modal,
+      buttons,
+      answer: undefined,
+      open: true,
+      resolve: (choice) => {
+        if (!message.open) return;
+        message.open = false;
+        message.answer = choice;
+        state.changed.fire();
+        resolve(choice);
+      },
+    };
+    state.messages.push(message);
+    state.changed.fire();
+  });
+}
+
+function registerView<T>(viewId: string, provider: vs.TreeDataProvider<T>): FakeTreeView<T> {
+  const view = new FakeTreeView<T>(viewId, provider);
+  provider.onDidChangeTreeData?.(() => state.changed.fire());
+  state.treeViews.set(viewId, view);
+  state.changed.fire();
+  return view;
+}
+
+export const window = {
+  registerTreeDataProvider<T>(viewId: string, treeDataProvider: vs.TreeDataProvider<T>): Disposable {
+    const view = registerView(viewId, treeDataProvider);
+    return new Disposable(() => view.dispose());
+  },
+
+  createTreeView<T>(viewId: string, options: { treeDataProvider: vs.TreeDataProvider<T> }): FakeTreeView<T> {
+    return registerView(viewId, options.treeDataProvider);
+  },
+
+  createStatusBarItem(idOrAlignment?: string | StatusBarAlignment, alignmentOrPriority?: number, priority?: number): FakeStatusBarItem {
+    const hasId = typeof idOrAlignment === 'string';
+    const id = hasId ? idOrAlignment : `item-${state.statusBarItems.length + 1}`;
+    const alignment = (hasId ? alignmentOrPriority : idOrAlignment) ?? StatusBarAlignment.Left;
+    const item = new FakeStatusBarItem(id, alignment as StatusBarAlignment, hasId ? priority : alignmentOrPriority);
+    state.statusBarItems.push(item);
+    return item;
+  },
+
+  registerFileDecorationProvider(provider: vs.FileDecorationProvider): Disposable {
+    state.decorationProviders.add(provider);
+    provider.onDidChangeFileDecorations?.(() => state.changed.fire());
+    state.changed.fire();
+    return new Disposable(() => {
+      state.decorationProviders.delete(provider);
+      state.changed.fire();
+    });
+  },
+
+  showInformationMessage(message: string, ...rest: unknown[]): Promise<string | undefined> {
+    return showMessage('info', message, rest);
+  },
+
+  showWarningMessage(message: string, ...rest: unknown[]): Promise<string | undefined> {
+    return showMessage('warning', message, rest);
+  },
+
+  showErrorMessage(message: string, ...rest: unknown[]): Promise<string | undefined> {
+    return showMessage('error', message, rest);
+  },
+
+  get state(): { focused: boolean } {
+    return { focused: state.windowFocused };
+  },
+
+  onDidChangeWindowState: (listener: (event: { focused: boolean }) => unknown, thisArgs?: unknown, disposables?: Disposable[]): Disposable =>
+    state.windowStateChanged.event(listener, thisArgs, disposables),
+};
+
+function configurationKey(section: string | undefined, key: string): string {
+  return section ? `${section}.${key}` : key;
+}
+
+export const workspace = {
+  get workspaceFolders(): { uri: Uri; name: string; index: number }[] | undefined {
+    if (state.workspaceFolders.length === 0) return undefined;
+    return state.workspaceFolders.map((path, index) => ({ uri: Uri.file(path), name: path.split('/').pop() ?? path, index }));
+  },
+
+  getConfiguration(section?: string) {
+    return {
+      get<T>(key: string, defaultValue?: T): T | undefined {
+        const full = configurationKey(section, key);
+        if (state.configuration.has(full)) return state.configuration.get(full) as T;
+        if (state.configurationDefaults.has(full)) return state.configurationDefaults.get(full) as T;
+        return defaultValue;
+      },
+      has(key: string): boolean {
+        const full = configurationKey(section, key);
+        return state.configuration.has(full) || state.configurationDefaults.has(full);
+      },
+      inspect<T>(key: string): { key: string; defaultValue: T | undefined; workspaceValue: T | undefined } {
+        const full = configurationKey(section, key);
+        return {
+          key: full,
+          defaultValue: state.configurationDefaults.get(full) as T | undefined,
+          workspaceValue: state.configuration.get(full) as T | undefined,
+        };
+      },
+      update(key: string, value: unknown): Promise<void> {
+        const full = configurationKey(section, key);
+        if (value === undefined) state.configuration.delete(full);
+        else state.configuration.set(full, value);
+        state.configurationChanged.fire({
+          affectsConfiguration: (asked) => full === asked || full.startsWith(`${asked}.`) || asked.startsWith(`${full}.`),
+        });
+        state.changed.fire();
+        return Promise.resolve();
+      },
+    };
+  },
+
+  onDidChangeConfiguration: (
+    listener: (event: { affectsConfiguration(section: string): boolean }) => unknown,
+    thisArgs?: unknown,
+    disposables?: Disposable[],
+  ): Disposable => state.configurationChanged.event(listener, thisArgs, disposables),
+
+  createFileSystemWatcher(globPattern: string | { pattern: string }) {
+    const watcher = {
+      pattern: typeof globPattern === 'string' ? globPattern : globPattern.pattern,
+      created: new EventEmitter<Uri>(),
+      changed: new EventEmitter<Uri>(),
+      deleted: new EventEmitter<Uri>(),
+    };
+    state.watchers.push(watcher);
+    return {
+      onDidCreate: watcher.created.event,
+      onDidChange: watcher.changed.event,
+      onDidDelete: watcher.deleted.event,
+      dispose(): void {
+        const index = state.watchers.indexOf(watcher);
+        if (index >= 0) state.watchers.splice(index, 1);
+      },
+    };
+  },
+};
+
+export const env = {
+  openExternal(target: Uri): Promise<boolean> {
+    state.openedExternal.push(target.toString());
+    return Promise.resolve(true);
+  },
+
+  clipboard: {
+    readText(): Promise<string> {
+      return Promise.resolve(state.clipboard);
+    },
+    writeText(value: string): Promise<void> {
+      state.clipboard = value;
+      return Promise.resolve();
+    },
+  },
+};

@@ -1,0 +1,6 @@
+# The test build carries only what VS Code loads. Everything else stays out.
+**
+!package.json
+!README.md
+!dist/extension.cjs
+!media/**

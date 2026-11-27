@@ -1,0 +1,41 @@
+# Configurações e identificadores
+
+Tudo o que é convenção do autor é configuração, com o valor dele como padrão. Uma configuração entra no manifesto junto com a primeira feature que a usa, com o nome e o padrão desta página. Nome novo entra aqui primeiro.
+
+## Configurações
+
+| Nome | Tipo | Padrão | Para quê | Entra com |
+|---|---|---|---|---|
+| `ticketree.storiesFolder` | texto | `z-tickets` | A Stories folder, relativa ao workspace root. | `01-stories-tree` |
+| `ticketree.storyIssueTypes` | lista de textos | `["Story"]` | Os tipos de issue que contam como Story, como estão no issue file. A comparação ignora maiúsculas e minúsculas. | `01-stories-tree` |
+| `ticketree.referenceRepos` | lista de textos | `[]` | Os repos que são Reference: nomes de pastas do workspace root. | `03-reference` |
+| `ticketree.issueUrlBase` | texto | vazio | O endereço-base de uma issue; a chave vai no fim. Vazio: sem link. | `story-links-and-notes.md` |
+| `ticketree.plan.folder` | texto | `tickets` | A pasta dos plan tickets, dentro da Sub-task. | `01-stories-tree` |
+| `ticketree.plan.repoMarker` | texto | `**Repo:**` | A linha do plan ticket que diz o repo. | `01-stories-tree` |
+| `ticketree.plan.doneMarker` | texto | `**Done:**` | A linha que marca o plan ticket como feito. | `plan-progress.md` |
+| `ticketree.plan.blockedByMarker` | texto | `**Blocked by:**` | A linha que diz o que trava o plan ticket. | `plan-progress.md` |
+| `ticketree.branchNameTemplate` | texto | `{key}-{slug}` | O nome de uma branch nova. | `start-subtask.md` |
+| `ticketree.commitMessageTemplate` | texto | `{subtaskKey}: {message}` | A mensagem de commit sugerida. | `commit.md` |
+| `ticketree.useOwnGitHubLogin` | sim ou não | não | As chamadas da própria extensão usam o login do usuário no `gh`, em vez do token do ambiente. | `own-github-login.md` |
+
+O layout das pastas (Story, Sub-task, repo) é fixo na primeira versão (ADR 0001). Torná-lo configurável fica para depois e ainda não tem documento.
+
+## Identificadores
+
+| O quê | Nome |
+|---|---|
+| Extensão | `ticketree`, com o publicador `luanrem`. Sem licença por enquanto; as duas coisas se revêem na hora de publicar |
+| Contêiner na activity bar | `ticketree`, título `Ticketree`, ícone `media/ticketree.svg` |
+| Views, nesta ordem | `ticketree.whereAmI` ("Where am I"), `ticketree.stories` ("Stories"), `ticketree.reference` ("Reference") |
+| Cores | `ticketree.storyBlue`, `ticketree.storyPurple`, `ticketree.storyTeal`, `ticketree.storyPink` |
+| Comandos | `ticketree.` mais o nome do `GLOSSARY.md`: `ticketree.sync`, `ticketree.startSubtask`, `ticketree.addExistingSubtask` |
+| Título de comando na paleta | `Ticketree: ` mais o texto do botão: `Ticketree: Sync all repos` |
+| Tipo de linha (`contextValue`) | os nomes da tabela C4 do `DESIGN.md` |
+| Chaves de contexto | `ticketree.` mais um nome em camelCase |
+| Canal de saída | `Ticketree` |
+| Esquema de endereço das linhas da árvore | `ticketree` |
+
+## Versões
+
+- VS Code: a partir da 1.90 (`engines.vscode`). O rótulo de aba exige a 1.88.
+- A extensão roda do lado do workspace (`extensionKind`), porque precisa do `git` e do disco de onde o código está.

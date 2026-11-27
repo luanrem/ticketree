@@ -1,0 +1,149 @@
+// The other side of the imitation: what a test or a scenario uses to set the stage,
+// to act as the user, and to read what the extension did.
+
+import type * as vs from 'vscode';
+import type { Disposable } from './events.ts';
+import { resetState, state, type FakeStatusBarItem, type FakeTreeView, type OpenEditor, type ShownMessage } from './state.ts';
+import { ExtensionMode, Uri } from './types.ts';
+
+function memento(): vs.Memento & { setKeysForSync(keys: readonly string[]): void } {
+  const values = new Map<string, unknown>();
+  return {
+    keys: () => [...values.keys()],
+    get: <T>(key: string, defaultValue?: T) => (values.has(key) ? (values.get(key) as T) : defaultValue) as T,
+    update: (key: string, value: unknown) => {
+      if (value === undefined) values.delete(key);
+      else values.set(key, value);
+      return Promise.resolve();
+    },
+    setKeysForSync: () => undefined,
+  };
+}
+
+function secretStorage(): Pick<vs.SecretStorage, 'get' | 'store' | 'delete'> {
+  const values = new Map<string, string>();
+  return {
+    get: (key) => Promise.resolve(values.get(key)),
+    store: (key, value) => {
+      values.set(key, value);
+      return Promise.resolve();
+    },
+    delete: (key) => {
+      values.delete(key);
+      return Promise.resolve();
+    },
+  };
+}
+
+export const host = {
+  /** Forgets everything the extension registered and everything the stage had. */
+  reset(): void {
+    resetState();
+  },
+
+  /** A context to pass to the extension's start function. Only the parts Ticketree uses are real. */
+  createContext(extensionPath = '/extension'): vs.ExtensionContext {
+    const context = {
+      subscriptions: [] as Disposable[],
+      extensionPath,
+      extensionUri: Uri.file(extensionPath),
+      extensionMode: ExtensionMode.Test,
+      workspaceState: memento(),
+      globalState: memento(),
+      secrets: secretStorage(),
+    };
+    return context as unknown as vs.ExtensionContext;
+  },
+
+  /** Reads the default of every setting from the manifest, as VS Code does. */
+  loadConfigurationDefaults(manifest: { contributes?: { configuration?: unknown } }): void {
+    const configuration = manifest.contributes?.configuration;
+    const blocks = Array.isArray(configuration) ? configuration : configuration ? [configuration] : [];
+    for (const block of blocks as { properties?: Record<string, { default?: unknown }> }[]) {
+      for (const [key, property] of Object.entries(block.properties ?? {})) {
+        if (property.default !== undefined) state.configurationDefaults.set(key, property.default);
+      }
+    }
+  },
+
+  setWorkspaceFolders(paths: string[]): void {
+    state.workspaceFolders = [...paths];
+    state.changed.fire();
+  },
+
+  setConfiguration(values: Record<string, unknown>): void {
+    for (const [key, value] of Object.entries(values)) state.configuration.set(key, value);
+    state.changed.fire();
+  },
+
+  setOpenEditors(editors: OpenEditor[]): void {
+    state.openEditors = editors.map((editor) => ({ ...editor }));
+    state.changed.fire();
+  },
+
+  setWindowFocused(focused: boolean): void {
+    state.windowFocused = focused;
+    state.windowStateChanged.fire({ focused });
+  },
+
+  /** Acts as the file system: tells every watcher whose pattern contains `patternPart` that a path changed. */
+  fireWatchers(kind: 'created' | 'changed' | 'deleted', path: string, patternPart = ''): number {
+    const watchers = state.watchers.filter((watcher) => watcher.pattern.includes(patternPart));
+    for (const watcher of watchers) watcher[kind].fire(Uri.file(path));
+    return watchers.length;
+  },
+
+  /** Acts as the user answering a message. `choice` undefined closes it without picking a button. */
+  answer(message: ShownMessage, choice: string | undefined): void {
+    message.resolve(choice);
+  },
+
+  view(viewId: string): FakeTreeView | undefined {
+    return state.treeViews.get(viewId);
+  },
+
+  get views(): FakeTreeView[] {
+    return [...state.treeViews.values()];
+  },
+
+  get statusBarItems(): FakeStatusBarItem[] {
+    return state.statusBarItems;
+  },
+
+  get messages(): ShownMessage[] {
+    return state.messages;
+  },
+
+  get openMessages(): ShownMessage[] {
+    return state.messages.filter((message) => message.open);
+  },
+
+  get executedCommands(): { command: string; args: unknown[] }[] {
+    return state.executedCommands;
+  },
+
+  get contextKeys(): Record<string, unknown> {
+    return Object.fromEntries(state.contextKeys);
+  },
+
+  get openEditors(): OpenEditor[] {
+    return state.openEditors;
+  },
+
+  get openedExternal(): string[] {
+    return state.openedExternal;
+  },
+
+  get clipboard(): string {
+    return state.clipboard;
+  },
+
+  get decorationProviders(): vs.FileDecorationProvider[] {
+    return [...state.decorationProviders];
+  },
+
+  /** Called after anything a screen would show has changed. */
+  onDidChange(listener: () => void): Disposable {
+    return state.changed.event(listener);
+  },
+};

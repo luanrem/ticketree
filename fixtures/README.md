@@ -1,0 +1,66 @@
+# Dados de exemplo
+
+Tudo aqui é fictício. Não use nomes, chaves nem números de projetos reais em teste, cenário ou documento.
+
+## O que existe
+
+| Onde | O que é |
+|---|---|
+| `fixtures/workspace/z-tickets/` | Uma Stories folder pronta: Stories, Sub-tasks, issue files, specs e plan tickets, no formato que as skills gravam. |
+| `scripts/sandbox.ts` | Monta um workspace completo numa pasta: os repos com remotos locais, a Stories folder copiada daqui e os worktrees. `pnpm sandbox` grava em `.sandbox/`. Os testes chamam a mesma função numa pasta temporária. |
+| `fixtures/gh/` | Saídas gravadas do `gh`, no formato real, para os testes que leem PR sem rede. |
+| `fixtures/hooks/` | Entradas de hook do Claude Code, com os campos documentados, para os testes de estado de sessão e de cerca. |
+
+## O workspace do sandbox
+
+A default branch é `main` em todos os repos, menos em `admin-tools`, que usa `master`. Assim nenhum teste passa com o nome da default fixo no código.
+
+| Repo | Reference | Para que serve |
+|---|---|---|
+| `billing-api` | na `main`, em dia | Repo da Sub-task `ACME-101` |
+| `web-app` | na `main`, em dia | Repo das Sub-tasks `ACME-102` e `ACME-201` |
+| `shared-types` | na `main`, em dia | Repo da Sub-task `ACME-202` |
+| `docs-site` | na `main`, clone raso (`--depth=1`) | O caso `shallow` |
+| `admin-tools` | na branch `ACME-104-audit-log`, fora da default | O caso `on a Sub-task branch` |
+| `legacy-reports` | na `main`, com o remoto apontando para um caminho que não existe | O caso `no access` |
+
+| Story | Sub-task | Repo e branch | Estado do worktree |
+|---|---|---|---|
+| `ACME-100` Late fees on invoices | `ACME-101` | `billing-api`, `ACME-101-late-fee` | 3 commits atrás da `main`, sem conflito; branch enviada; 2 arquivos staged: `src/late-fee.ts` (modificado) e `src/late-fee.test.ts` (novo) |
+| | `ACME-102` | `web-app`, sem branch | Sem worktree. Tem plano. |
+| `ACME-200` Invoice list filters | `ACME-201` | `web-app`, `ACME-201-invoice-filters` | 5 commits atrás da `main`, com conflito em 2 arquivos; 2 commits não enviados |
+| | `ACME-202` | `shared-types`, `ACME-202-filter-types` | 4 commits atrás do próprio remoto; em dia com a `main` |
+| `ACME-300` Export invoices to CSV | `ACME-301` | `billing-api`, sem branch | Sem worktree e sem plano |
+
+Na Stories folder há ainda três pastas que não são Story e caem em "Other folders": `OPS-7` (um ticket sem pai, no layout antigo, com plano direto na pasta), `_retro` e `scratch`. O arquivo `GLOSSARY.md` da raiz não é pasta e não aparece.
+
+O plano de `ACME-101` tem quatro plan tickets, nenhum feito. O de `ACME-201` tem três, o primeiro feito. O de `ACME-102` tem dois; o segundo é travado por um plan ticket de `ACME-101`.
+
+## Os PRs gravados
+
+| Sub-task | PR | Estado |
+|---|---|---|
+| `ACME-101` | #220, "ACME-101: add late fee calculation" | aberto, checagens passando |
+| `ACME-201` | #58, "ACME-201: filter the invoice list" | rascunho, uma checagem falhando |
+| `ACME-202` | nenhum | |
+
+## O que o sandbox não traz
+
+Estes casos não vêm prontos. O teste que precisa de um deles monta o caso em cima do sandbox, numa pasta temporária:
+
+- uma Reference com alteração local;
+- um worktree num clone raso, e um worktree em `admin-tools`;
+- uma branch que nunca foi enviada (`local only`);
+- a pasta da Sub-task `ACME-104`, dona da branch em que `admin-tools` está;
+- um merge parado em conflito;
+- os hooks de commit instalados num worktree.
+
+O workspace do sandbox traz as configurações que um usuário teria: `ticketree.referenceRepos` com os seis repos.
+
+Antes da primeira busca, `legacy-reports` parece em dia: o `no access` só aparece quando alguém tenta buscar.
+
+## Regras
+
+- Dado novo que uma tela ou regra precise entra aqui primeiro, com uma linha nesta página.
+- O sandbox é determinístico: mesmas datas, mesmos autores, mesma ordem. Não dependa do `git config` da máquina.
+- Nada de token, senha ou endereço real.

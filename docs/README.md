@@ -1,0 +1,64 @@
+# Índice dos documentos
+
+Uma linha por documento: caminho, o que é e o estado.
+Estados: rascunho, em grill, com spec, em implementação, entregue.
+Só o que está em "Features" entra na fila. "Backlog" não entra.
+
+## Features
+
+- `docs/features/01-stories-tree.md`: ver as Stories e as Sub-tasks na sidebar, com o repo e a branch de cada uma. Estado: rascunho.
+- `docs/features/02-file-identity.md`: saber de quem é o arquivo aberto, pelo rótulo da aba, pela cor com sigla e pela status bar. Estado: rascunho.
+- `docs/features/03-reference.md`: ver a Reference de cada repo, com cadeado no editor e alerta quando ela sai da default ou ganha alteração. Estado: rascunho.
+
+## Backlog
+
+Na ordem em que entrariam na fila. Ao promover um, ele ganha o próximo número e vai para `docs/features/`.
+
+- `docs/backlog/worktree-status.md`: os indicadores de cada worktree (`↓`, `⇣`, `↑`, `●`, `local only`, `shallow`) na linha e na status bar, sem usar a rede.
+- `docs/backlog/changed-files.md`: os arquivos alterados sob a Sub-task, com o diff a um clique.
+- `docs/backlog/where-am-i.md`: a view que lista todas as cópias do arquivo ativo e deixa abrir ou comparar com a Reference.
+- `docs/backlog/sync.md`: o Sync nos três alcances: busca em fila, avanço da Reference e recálculo dos estados.
+- `docs/backlog/background-refresh.md`: a busca periódica e o "fetched N min ago" na status bar.
+- `docs/backlog/conflict-preview.md`: a prévia de conflito na linha, antes de qualquer Update.
+- `docs/backlog/pull.md`: o Pull, que avança a branch até o próprio remoto por fast-forward.
+- `docs/backlog/update.md`: o Update de uma Sub-task com a default, com Abort, Finish e Undo.
+- `docs/backlog/update-picker.md`: o "Update…" da Story, que deixa escolher quais worktrees atualizar.
+- `docs/backlog/unshallow.md`: completar um clone raso e liberar o que ele desabilita.
+- `docs/backlog/story-links-and-notes.md`: os links do Jira e do doc e as notas, dentro da Story.
+- `docs/backlog/plan-progress.md`: o progresso do plano de cada Sub-task e o próximo arquivo liberado.
+- `docs/backlog/pr-status.md`: o PR de cada Sub-task, com estado e CI.
+- `docs/backlog/sessions-open.md`: abrir um Claude na pasta certa, numa aba de terminal na coluna da direita.
+- `docs/backlog/session-context.md`: o contexto que cada sessão recebe ao nascer.
+- `docs/backlog/session-state.md`: o hook de sessão e os cinco estados na árvore.
+- `docs/backlog/session-attention.md`: o aviso, o contador do ícone e o resumo das sessões na status bar.
+- `docs/backlog/session-resume.md`: retomar uma sessão encerrada e renomear uma sessão.
+- `docs/backlog/fence.md`: a cerca, que limita o que cada sessão edita pela pasta em que nasceu.
+- `docs/backlog/shared-file-marker.md`: a marca "2 sessions" no arquivo que duas sessões tocaram.
+- `docs/backlog/add-story.md`: adicionar uma Story pela chave.
+- `docs/backlog/add-existing-subtask.md`: registrar uma Sub-task pela chave ou pela URL de um PR.
+- `docs/backlog/start-subtask.md`: o Start, que cria o worktree numa branch nova ou existente.
+- `docs/backlog/install-and-hooks.md`: instalar as dependências do worktree e avisar de hooks de commit ausentes.
+- `docs/backlog/commit.md`: comitar o que está staged com a mensagem sugerida, ou copiar o comando.
+- `docs/backlog/push-and-create-pr.md`: o Push, com aviso de versão alpha, e a criação do PR.
+- `docs/backlog/remove-worktree.md`: remover o worktree de uma Sub-task e fechar uma Story.
+- `docs/backlog/move-under-story.md`: levar uma pasta de "Other folders" para dentro de uma Story.
+- `docs/backlog/extra-repo.md`: um segundo repo na mesma Sub-task.
+- `docs/backlog/adopt-reference.md`: o Adopt, que transforma uma Reference fora da default em worktree.
+- `docs/backlog/search-filter.md`: o filtro opcional que restringe a busca a uma Story.
+- `docs/backlog/first-run.md`: o primeiro uso: achar a Stories folder, sugerir a lista de Reference e detectar o CLI.
+- `docs/backlog/own-github-login.md`: a configuração que faz as chamadas da extensão usarem o login do usuário no GitHub.
+
+## Referência
+
+- `GLOSSARY.md`: os termos do domínio e o nome de cada um no código.
+- `CODING_STANDARDS.md`: o que o lint e o TypeScript não barram.
+- `DESIGN.md`: a direção visual, as cores, os componentes e como conferir.
+- `CLAUDE.md`: onde fica cada coisa, os comandos e as regras do repositório.
+- `docs/adr/`: as decisões difíceis de reverter, uma por arquivo.
+- `docs/reference/git-commands.md`: os comandos de git, como um teste em sandbox confirmou.
+- `docs/reference/vscode-api.md`: o que a API do VS Code permite e os limites que importam.
+- `docs/reference/claude-code.md`: o que o Claude Code oferece para sessões, hooks e permissões.
+- `docs/reference/file-formats.md`: os arquivos que a extensão lê e os que ela grava.
+- `docs/reference/settings.md`: as configurações da extensão e seus valores padrão.
+- `docs/reference/manual-checks.md`: o que só o dono do projeto consegue testar à mão.
+- `docs/validation/README.md`: como o dono roda e valida cada feature entregue, na máquina dele, e os roteiros de cada uma.

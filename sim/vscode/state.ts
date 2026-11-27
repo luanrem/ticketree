@@ -1,0 +1,231 @@
+import type * as vs from 'vscode';
+import { EventEmitter } from './events.ts';
+import type { StatusBarAlignment, ThemeColor, Uri } from './types.ts';
+
+// Everything the imitation knows. One object, reset between tests and between scenarios.
+
+export interface ViewBadge {
+  value: number;
+  tooltip: string;
+}
+
+export class FakeTreeView<T = unknown> {
+  readonly viewId: string;
+  readonly provider: vs.TreeDataProvider<T>;
+  readonly visible = true;
+  readonly selection: readonly T[] = [];
+  readonly onDidExpandElement = new EventEmitter<{ element: T }>().event;
+  readonly onDidCollapseElement = new EventEmitter<{ element: T }>().event;
+  readonly onDidChangeSelection = new EventEmitter<{ selection: readonly T[] }>().event;
+  readonly onDidChangeVisibility = new EventEmitter<{ visible: boolean }>().event;
+  readonly onDidChangeCheckboxState = new EventEmitter<{ items: readonly [T, number][] }>().event;
+  /** Elements passed to reveal(), in order. */
+  readonly revealed: T[] = [];
+
+  #message: string | undefined;
+  #title: string | undefined;
+  #description: string | undefined;
+  #badge: ViewBadge | undefined;
+
+  constructor(viewId: string, provider: vs.TreeDataProvider<T>) {
+    this.viewId = viewId;
+    this.provider = provider;
+  }
+
+  get message(): string | undefined {
+    return this.#message;
+  }
+  set message(value: string | undefined) {
+    this.#message = value;
+    state.changed.fire();
+  }
+
+  get title(): string | undefined {
+    return this.#title;
+  }
+  set title(value: string | undefined) {
+    this.#title = value;
+    state.changed.fire();
+  }
+
+  get description(): string | undefined {
+    return this.#description;
+  }
+  set description(value: string | undefined) {
+    this.#description = value;
+    state.changed.fire();
+  }
+
+  get badge(): ViewBadge | undefined {
+    return this.#badge;
+  }
+  set badge(value: ViewBadge | undefined) {
+    this.#badge = value;
+    state.changed.fire();
+  }
+
+  reveal(element: T): Promise<void> {
+    this.revealed.push(element);
+    return Promise.resolve();
+  }
+
+  dispose(): void {
+    state.treeViews.delete(this.viewId);
+    state.changed.fire();
+  }
+}
+
+export class FakeStatusBarItem {
+  readonly id: string;
+  readonly alignment: StatusBarAlignment;
+  readonly priority: number | undefined;
+  name: string | undefined;
+  accessibilityInformation: { label: string; role?: string } | undefined;
+  visible = false;
+
+  #text = '';
+  #tooltip: string | vs.MarkdownString | undefined;
+  #color: string | ThemeColor | undefined;
+  #backgroundColor: ThemeColor | undefined;
+  #command: string | vs.Command | undefined;
+
+  constructor(id: string, alignment: StatusBarAlignment, priority: number | undefined) {
+    this.id = id;
+    this.alignment = alignment;
+    this.priority = priority;
+  }
+
+  get text(): string {
+    return this.#text;
+  }
+  set text(value: string) {
+    this.#text = value;
+    state.changed.fire();
+  }
+
+  get tooltip(): string | vs.MarkdownString | undefined {
+    return this.#tooltip;
+  }
+  set tooltip(value: string | vs.MarkdownString | undefined) {
+    this.#tooltip = value;
+    state.changed.fire();
+  }
+
+  get color(): string | ThemeColor | undefined {
+    return this.#color;
+  }
+  set color(value: string | ThemeColor | undefined) {
+    this.#color = value;
+    state.changed.fire();
+  }
+
+  get backgroundColor(): ThemeColor | undefined {
+    return this.#backgroundColor;
+  }
+  set backgroundColor(value: ThemeColor | undefined) {
+    this.#backgroundColor = value;
+    state.changed.fire();
+  }
+
+  get command(): string | vs.Command | undefined {
+    return this.#command;
+  }
+  set command(value: string | vs.Command | undefined) {
+    this.#command = value;
+    state.changed.fire();
+  }
+
+  show(): void {
+    this.visible = true;
+    state.changed.fire();
+  }
+
+  hide(): void {
+    this.visible = false;
+    state.changed.fire();
+  }
+
+  dispose(): void {
+    const index = state.statusBarItems.indexOf(this);
+    if (index >= 0) state.statusBarItems.splice(index, 1);
+    state.changed.fire();
+  }
+}
+
+export interface ShownMessage {
+  severity: 'info' | 'warning' | 'error';
+  text: string;
+  detail: string | undefined;
+  modal: boolean;
+  buttons: string[];
+  /** The button the user picked; undefined while open or when dismissed. */
+  answer: string | undefined;
+  open: boolean;
+  resolve: (choice: string | undefined) => void;
+}
+
+export interface FakeWatcher {
+  pattern: string;
+  created: EventEmitter<Uri>;
+  changed: EventEmitter<Uri>;
+  deleted: EventEmitter<Uri>;
+}
+
+export interface OpenEditor {
+  path: string;
+  active: boolean;
+}
+
+export interface HostState {
+  commands: Map<string, (...args: any[]) => unknown>;
+  executedCommands: { command: string; args: unknown[] }[];
+  contextKeys: Map<string, unknown>;
+  treeViews: Map<string, FakeTreeView>;
+  statusBarItems: FakeStatusBarItem[];
+  decorationProviders: Set<vs.FileDecorationProvider>;
+  messages: ShownMessage[];
+  configuration: Map<string, unknown>;
+  configurationDefaults: Map<string, unknown>;
+  workspaceFolders: string[];
+  watchers: FakeWatcher[];
+  windowFocused: boolean;
+  openEditors: OpenEditor[];
+  openedExternal: string[];
+  clipboard: string;
+  /** Fires whenever something a screen would show has changed. */
+  changed: EventEmitter<void>;
+  windowStateChanged: EventEmitter<{ focused: boolean }>;
+  configurationChanged: EventEmitter<{ affectsConfiguration(section: string): boolean }>;
+}
+
+function createState(): HostState {
+  return {
+    commands: new Map(),
+    executedCommands: [],
+    contextKeys: new Map(),
+    treeViews: new Map(),
+    statusBarItems: [],
+    decorationProviders: new Set(),
+    messages: [],
+    configuration: new Map(),
+    configurationDefaults: new Map(),
+    workspaceFolders: [],
+    watchers: [],
+    windowFocused: true,
+    openEditors: [],
+    openedExternal: [],
+    clipboard: '',
+    changed: new EventEmitter(),
+    windowStateChanged: new EventEmitter(),
+    configurationChanged: new EventEmitter(),
+  };
+}
+
+export const state: HostState = createState();
+
+/** Forgets everything, including listeners. Listeners on `changed` survive: the page re-renders through them. */
+export function resetState(): void {
+  const changed = state.changed;
+  Object.assign(state, createState(), { changed });
+  changed.fire();
+}

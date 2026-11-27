@@ -1,0 +1,106 @@
+# Os arquivos que a extensão lê e os que ela grava
+
+Os exemplos estão em `fixtures/workspace/z-tickets/`, no formato que as skills do autor gravam. A extensão lê esses arquivos com tolerância: o que não achar fica em branco, e nenhum arquivo malformado derruba a árvore.
+
+## O layout
+
+```
+<workspace root>/
+  billing-api/                  Reference, na default branch
+  web-app/                      Reference
+  z-tickets/                    Stories folder (ticketree.storiesFolder)
+    GLOSSARY.md                 glossário de domínio das skills; não é lido
+    .ticketree/                 state folder: a única pasta de dados da extensão
+    ACME-100/                   Story
+      ticket.md                 issue file
+      spec.md  notes-*.md  docs/adr/…    notas
+      ACME-101/                 Sub-task
+        ticket.md               issue file
+        tickets/01-….md         plan tickets
+        billing-api/            worktree, na branch da Sub-task
+    OPS-7/                      não é Story: vai para "Other folders"
+```
+
+## O que ela lê
+
+### Issue file (`ticket.md`)
+
+Escrito por uma skill, a partir do rastreador. A primeira linha é `Fetched from Jira on <data>`. Depois vêm, nesta ordem, `Key`, `Type`, `Parent`, `Status`, `Assignee`, `Sprint`, `Summary`, e as seções de descrição, critérios, comentários, Sub-tasks, links e anexos.
+
+A extensão usa só cinco campos e a data. Quem busca a issue e grava este arquivo é a skill, com o conector dela; a extensão nunca consulta o rastreador. O formato exato de cada linha não é fixo, então vale a primeira linha que começar com o nome do campo, com ou sem negrito, seguida de dois-pontos: `Summary: x`, `**Summary:** x`. O formato real dos arquivos do autor **não foi conferido**; o dos fixtures usa negrito.
+
+| Campo | Vira |
+|---|---|
+| `Summary` | o título na linha da Story |
+| `Status` e a data da primeira linha | a segunda linha do tooltip: `In Progress, as of 2026-11-20` |
+| `Type` | o que decide se a pasta é uma Story: vale quando é um dos tipos de `ticketree.storyIssueTypes` |
+| `Key`, `Parent` | conferência; não aparecem na tela |
+
+### Plan ticket (`tickets/NN-slug.md`)
+
+Escrito por uma skill, um por arquivo, numerado em ordem de dependência.
+
+```markdown
+# 01: Calculate the late fee of an overdue invoice
+
+**Repo:** `billing-api`
+
+**Sub-task:** `ACME-101` (Story `ACME-100`)
+
+**What to build:** …
+
+**Blocked by:** None (can start immediately)
+
+**Status:** ready-for-agent
+
+- [ ] Returns zero on the due date
+
+**Done:** 2026-11-21, ACME-101: calculate the late fee
+```
+
+| Linha | Vira |
+|---|---|
+| `**Repo:**` | o repo de uma Sub-task que ainda não tem worktree |
+| `**Blocked by:**` | o bloqueio: `None…` é livre; um número (`01: …`) é um plan ticket da mesma Sub-task; um caminho (`../ACME-101/tickets/02-….md`) é de outra Sub-task; texto livre é tratado como travado |
+| `**Done:** <data>, <mensagem>` | feito, e a mensagem de commit sugerida. É a última linha do arquivo e só existe depois de implementado |
+| `**Status:**` | nada. Nenhuma skill lê nem altera essa linha |
+
+"Feito" quer dizer que a mudança ficou staged. Não quer dizer comitado, enviado nem publicado.
+
+Os três marcadores e o nome da pasta são configuráveis (ver `settings.md`).
+
+### O que vem do `git` e do `gh`
+
+Branch, atrasos, alterações e clone raso vêm do `git`, no worktree. Número, título, estado e checagens do PR vêm do `gh`, no formato de `fixtures/gh/`. Os comandos estão em `git-commands.md`.
+
+## O que ela grava
+
+Três lugares, e mais nenhum (ADR 0006).
+
+### A state folder (`.ticketree/`, dentro da Stories folder)
+
+Guarda o que não existe em outro arquivo: a cor de cada Story, o link do doc de cada Story, as entradas de configuração do VS Code que são da extensão, e o estado de cada sessão.
+
+Regras do formato, para a feature que criar cada arquivo:
+
+- JSON, um arquivo por assunto, com um campo `version` no topo.
+- Chaves pela issue key inteira (`ACME-100`), nunca pela short key.
+- Arquivo ausente ou ilegível vale como vazio; a extensão não apaga o que não entende.
+- O estado das sessões é gravado pelo hook, um arquivo por sessão, e lido pela extensão. Quem grava e quem lê nunca escrevem no mesmo arquivo.
+- Nada de token, senha ou conteúdo de conversa.
+
+A feature que cria um arquivo novo aqui descreve os campos nesta página, no mesmo pull request.
+
+### As configurações do VS Code do workspace
+
+| Configuração do VS Code | Para quê |
+|---|---|
+| `workbench.editor.customLabels.patterns` | o rótulo das abas: uma entrada por worktree e uma por Reference |
+| `files.readonlyInclude` | o cadeado das Reference |
+| `files.exclude` ou `search.exclude` | só se o usuário ligar o filtro de busca |
+
+A extensão acrescenta e retira só as entradas dela, e lembra quais são na state folder. As do usuário ficam intocadas.
+
+### O hook de sessão
+
+Um hook na configuração do usuário do Claude Code, instalado uma vez, com consentimento (ADR 0005). As entradas que ele recebe estão em `fixtures/hooks/`.

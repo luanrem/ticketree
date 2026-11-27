@@ -1,0 +1,164 @@
+// Plain values of the vscode API: no behaviour beyond what the real classes have.
+
+export class ThemeColor {
+  readonly id: string;
+
+  constructor(id: string) {
+    this.id = id;
+  }
+}
+
+export class ThemeIcon {
+  static readonly File = new ThemeIcon('file');
+  static readonly Folder = new ThemeIcon('folder');
+
+  readonly id: string;
+  readonly color: ThemeColor | undefined;
+
+  constructor(id: string, color?: ThemeColor) {
+    this.id = id;
+    this.color = color;
+  }
+}
+
+export interface UriChange {
+  scheme?: string;
+  authority?: string;
+  path?: string;
+  query?: string;
+  fragment?: string;
+}
+
+export class Uri {
+  static file(path: string): Uri {
+    return new Uri('file', '', path, '', '');
+  }
+
+  static parse(value: string): Uri {
+    const match = /^([a-zA-Z][\w+.-]*):(?:\/\/([^/?#]*))?([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/.exec(value);
+    if (!match) throw new Error(`Invalid URI: ${value}`);
+    return new Uri(match[1] ?? '', match[2] ?? '', match[3] ?? '', match[4] ?? '', match[5] ?? '');
+  }
+
+  static joinPath(base: Uri, ...segments: string[]): Uri {
+    const parts = [base.path, ...segments].join('/').split('/');
+    const out: string[] = [];
+    for (const part of parts) {
+      if (part === '' || part === '.') continue;
+      if (part === '..') out.pop();
+      else out.push(part);
+    }
+    return base.with({ path: `/${out.join('/')}` });
+  }
+
+  readonly scheme: string;
+  readonly authority: string;
+  readonly path: string;
+  readonly query: string;
+  readonly fragment: string;
+
+  private constructor(scheme: string, authority: string, path: string, query: string, fragment: string) {
+    this.scheme = scheme;
+    this.authority = authority;
+    this.path = path;
+    this.query = query;
+    this.fragment = fragment;
+  }
+
+  get fsPath(): string {
+    return this.path;
+  }
+
+  with(change: UriChange): Uri {
+    return new Uri(
+      change.scheme ?? this.scheme,
+      change.authority ?? this.authority,
+      change.path ?? this.path,
+      change.query ?? this.query,
+      change.fragment ?? this.fragment,
+    );
+  }
+
+  toString(): string {
+    const authority = this.authority || this.scheme === 'file' ? `//${this.authority}` : '';
+    const query = this.query ? `?${this.query}` : '';
+    const fragment = this.fragment ? `#${this.fragment}` : '';
+    return `${this.scheme}:${authority}${this.path}${query}${fragment}`;
+  }
+
+  toJSON(): string {
+    return this.toString();
+  }
+}
+
+export const TreeItemCollapsibleState = { None: 0, Collapsed: 1, Expanded: 2 } as const;
+export type TreeItemCollapsibleState = (typeof TreeItemCollapsibleState)[keyof typeof TreeItemCollapsibleState];
+
+export const StatusBarAlignment = { Left: 1, Right: 2 } as const;
+export type StatusBarAlignment = (typeof StatusBarAlignment)[keyof typeof StatusBarAlignment];
+
+export const ConfigurationTarget = { Global: 1, Workspace: 2, WorkspaceFolder: 3 } as const;
+export type ConfigurationTarget = (typeof ConfigurationTarget)[keyof typeof ConfigurationTarget];
+
+export const ExtensionMode = { Production: 1, Development: 2, Test: 3 } as const;
+
+export interface TreeItemLabel {
+  label: string;
+  highlights?: [number, number][];
+}
+
+export interface Command {
+  title: string;
+  command: string;
+  tooltip?: string;
+  arguments?: unknown[];
+}
+
+export class MarkdownString {
+  value: string;
+
+  constructor(value = '') {
+    this.value = value;
+  }
+
+  appendText(value: string): this {
+    this.value += value;
+    return this;
+  }
+
+  appendMarkdown(value: string): this {
+    this.value += value;
+    return this;
+  }
+}
+
+export class TreeItem {
+  label?: string | TreeItemLabel;
+  id?: string;
+  iconPath?: ThemeIcon | Uri | string;
+  description?: string | boolean;
+  resourceUri?: Uri;
+  tooltip?: string | MarkdownString;
+  command?: Command;
+  collapsibleState: TreeItemCollapsibleState;
+  contextValue?: string;
+
+  constructor(labelOrUri: string | TreeItemLabel | Uri, collapsibleState: TreeItemCollapsibleState = TreeItemCollapsibleState.None) {
+    if (labelOrUri instanceof Uri) this.resourceUri = labelOrUri;
+    else this.label = labelOrUri;
+    this.collapsibleState = collapsibleState;
+  }
+}
+
+export class FileDecoration {
+  badge?: string;
+  tooltip?: string;
+  color?: ThemeColor;
+  propagate?: boolean;
+
+  constructor(badge?: string, tooltip?: string, color?: ThemeColor) {
+    if (badge !== undefined) this.badge = badge;
+    if (tooltip !== undefined) this.tooltip = tooltip;
+    if (color !== undefined) this.color = color;
+  }
+}

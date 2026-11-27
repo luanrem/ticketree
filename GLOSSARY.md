@@ -1,0 +1,94 @@
+# Glossário
+
+Os termos do domínio do Ticketree. A coluna "Na interface" é o texto exato que aparece na tela, sempre em inglês. A coluna "No código" é o nome que o termo tem em tipos, funções, comandos e configurações. Não invente sinônimos: um conceito, um nome.
+
+Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101` (repo `billing-api`) e `ACME-102` (repo `web-app`).
+
+## O trabalho
+
+| Termo | Na interface | No código | O que é |
+|---|---|---|---|
+| Issue key | `ACME-101` | `IssueKey` | A chave de uma issue no rastreador: letras maiúsculas e dígitos, hífen, número. |
+| Short key | `101` | `shortKey` | Só o número da chave. É o que a árvore, a aba e a status bar mostram; a chave inteira fica no tooltip e na linha do Jira. |
+| Story | Story | `Story`, `storyKey` | A issue pai. Tem o doc, a spec e as notas da família. É a unidade da árvore. Quem diz que uma issue é Story é o rastreador, pelo tipo gravado no issue file. |
+| Sub-task | Sub-task | `Subtask`, `subtaskKey` | A issue filha onde o código acontece: um repo, uma branch, um PR. |
+| Family | (não aparece) | `family` | Uma Story e todas as Sub-tasks dela. |
+| Plan | Plan | `Plan` | O conjunto dos arquivos de plano de uma Sub-task. |
+| Plan ticket | (nome do arquivo) | `PlanTicket` | Um arquivo de plano, `NN-slug.md`, escrito por uma skill e seguido por outra. Não é issue do rastreador. |
+| Issue file | (não aparece) | `IssueFile` | O `ticket.md` de uma Story ou Sub-task: a issue como foi buscada do rastreador, com a data da busca. |
+| Notes | Notes | `notes` | Os outros arquivos da pasta da Story (`spec.md`, ADRs, anotações). Ficam ao lado dos worktrees, nunca dentro. |
+| Other folders | Other folders | `OtherFolder` | Tudo o que está na pasta das Stories e não é uma Story no layout aninhado. Só é listado. |
+
+## As cópias do código
+
+| Termo | Na interface | No código | O que é |
+|---|---|---|---|
+| Workspace root | (não aparece) | `workspaceRoot` | A pasta aberta no VS Code, onde os repos ficam lado a lado. |
+| Stories folder | (não aparece) | `storiesRoot` | A pasta que guarda as Stories. Fica dentro do workspace root. Configuração `ticketree.storiesFolder`. |
+| Reference | Reference, `REF` | `Reference` | O clone de um repo no workspace root. Fica sempre na default branch e é somente leitura no editor. Serve para ler e buscar. |
+| Worktree | worktree | `Worktree` | A cópia editável de um repo (um `git worktree`), dentro da pasta da Sub-task, na branch dela. |
+| Default branch | (o nome dela, como `main`) | `defaultBranch` | A branch padrão de cada repo, lida do próprio repo. Nunca é fixa no código. |
+| Extra repo | `101/web-app` | `extraRepo` | Um segundo worktree na mesma Sub-task. É exceção: a regra é um repo por Sub-task. |
+| File owner | (os três sinais) | `FileOwner` | De quem é um arquivo aberto: de uma Sub-task (`subtask`), da Reference (`reference`) ou de ninguém (`none`). |
+| State folder | (não aparece) | `stateDir` | A pasta `.ticketree/` dentro da Stories folder. É o único lugar de dados que a extensão grava. |
+
+## Os três verbos e os estados do git
+
+| Termo | Na interface | No código | O que é |
+|---|---|---|---|
+| Sync | Sync | `sync` | Busca as novidades do remoto, leva a Reference para o ponto mais novo da default e recalcula os estados. Não mexe em arquivo que alguém edita. |
+| Pull | Pull | `pull` | Avança a branch da Sub-task até o próprio remoto, só por fast-forward. |
+| Update | Update, Update… | `update` | Traz a default branch para dentro da branch da Sub-task, com merge. |
+| Behind default | `↓3` | `behindDefault` | Commits da default que a branch da Sub-task ainda não tem. |
+| Behind remote | `⇣23 from remote` | `behindRemote` | Commits da própria branch no remoto que o worktree ainda não tem. |
+| Unpushed | `↑2` | `unpushed` | Commits locais que não estão em nenhuma branch do remoto. |
+| Local only | `local only` | `localOnly` | A branch ainda não existe no remoto. |
+| Local changes | `●4` | `localChanges` | Arquivos com alteração não comitada (staged ou não). |
+| Conflict preview | `no conflicts`, `conflict in 2 files` | `ConflictPreview` | O que aconteceria num Update, calculado sem tocar nos arquivos. Só enxerga o que está comitado. |
+| Shallow | `shallow` | `shallow` | Clone raso. As contagens saem erradas e o merge falha; Update e Start em branch existente ficam desabilitados. |
+| No access | `no access` | `noAccess` | O token do ambiente não alcança aquele repo. |
+| No worktree | `no worktree` | `noWorktree` | A Sub-task existe, mas ainda não tem cópia do código. |
+| Hooks missing | `hooks missing` | `hooksMissing` | Os hooks de commit do repo não estão instalados naquele worktree. |
+
+## As ações sobre uma Sub-task
+
+| Termo | Na interface | No código | O que é |
+|---|---|---|---|
+| Start | Start | `startSubtask` | Cria o worktree da Sub-task, numa branch nova ou numa que já existe no remoto. |
+| Add existing Sub-task | Add existing Sub-task… | `addExistingSubtask` | Registra uma Sub-task que já existe no rastreador, pela chave ou pela URL de um PR. |
+| Remove worktree | Remove worktree | `removeWorktree` | Apaga a cópia do código de uma Sub-task, depois de mostrar o que seria perdido. |
+| Close Story | Close Story | `closeStory` | Remove os worktrees de todas as Sub-tasks de uma Story. |
+| Adopt | Adopt | `adoptReference` | Transforma uma Reference que está fora da default em worktree de uma Sub-task. |
+| Unshallow | Unshallow | `unshallow` | Completa o histórico de um clone raso e libera as outras branches. |
+| Move under a Story | Move under a Story… | `moveUnderStory` | Leva uma pasta de "Other folders" para dentro de uma Story. |
+
+## As sessões
+
+| Termo | Na interface | No código | O que é |
+|---|---|---|---|
+| Session | session, Sessions | `Session` | Um Claude Code rodando no CLI, num terminal, nascido na pasta de uma Story ou de uma Sub-task. |
+| Session state | `working`, `needs permission`, `your turn`, `idle`, `ended` | `SessionState`: `working`, `needsPermission`, `yourTurn`, `idle`, `ended` | O que os hooks do Claude Code permitem saber sobre uma sessão. |
+| Session context | (não aparece) | `SessionContext` | O texto que a extensão entrega a cada sessão: a qual Sub-task pertence, onde está o código e o que é somente leitura. |
+| Claude column | (não aparece) | `claudeColumn` | A coluna à direita do editor onde os terminais das sessões abrem como abas. |
+| Session hook | (não aparece) | `sessionHook` | O hook único, no nível do usuário, que grava o estado de cada sessão e aplica a cerca. |
+| Fence | (mensagem do hook) | `Fence` | As regras do que uma sessão pode editar, decididas pela pasta em que ela nasceu. Não é um sandbox. |
+
+## A identidade na tela
+
+| Termo | Na interface | No código | O que é |
+|---|---|---|---|
+| Story color | (a cor) | `StoryColor`: `blue`, `purple`, `teal`, `pink` | A cor de uma Story. A família inteira usa a mesma. |
+| Badge | `01` | `badge` | A sigla de dois caracteres na aba e no Explorer: os dois últimos dígitos da short key da Sub-task. |
+| Tab label | `late-fee.ts · 101` | `tabLabel` | O texto da aba: nome do arquivo, ponto médio, short key da Sub-task. Na Reference: `late-fee.ts · REF/billing-api`. |
+| Indicators | `↓3 ●2` | `indicators` | A sequência de marcas de estado de um worktree, na ordem fixa do `DESIGN.md`. |
+
+## O projeto
+
+| Termo | No código | O que é |
+|---|---|---|
+| Núcleo | `src/core` | Regras e modelos, sem `vscode` e sem Node. |
+| Adaptador | `src/node` | Quem fala com o disco, o `git` e o `gh`. |
+| Camada fina | `src/vscode` | O único lugar que importa `vscode`. |
+| Port | um `interface` no núcleo | O que o núcleo pede ao mundo de fora. Os adaptadores implementam; os testes imitam. |
+| Simulador | `sim/` | Uma página web que imita o VS Code e desenha o que a camada fina registrou. É o que a captura de tela fotografa. Não é o produto. |
+| Sandbox | `scripts/sandbox.ts` | Um workspace de mentira, com repos, remotos locais e Stories, criado por script para os testes. |

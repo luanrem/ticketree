@@ -1,0 +1,44 @@
+# O simulador
+
+Uma página web que imita a janela do VS Code e desenha o que a extensão registrou. É o que `pnpm shot` fotografa. Não é o produto e não vai dentro da extensão (ADR 0002).
+
+## Como funciona
+
+1. `sim/vscode/` é uma imitação do módulo `vscode`. No build do simulador e nos testes, `import ... from 'vscode'` resolve para ela.
+2. Um cenário (`sim/scenarios/`) monta o palco e chama a camada fina de verdade (`src/vscode`), com ports de exemplo no lugar dos adaptadores.
+3. `sim/host/snapshot.ts` lê o que foi registrado na imitação e devolve dados puros: views, linhas, status bar, avisos, abas.
+4. `sim/host/render.ts` desenha esses dados. Não decide nada.
+
+Um teste da camada fina usa os passos 1 a 3 e confere os dados. A captura usa os quatro. Por isso o que o teste confere é o que a imagem mostra.
+
+## O que ele desenha hoje
+
+A activity bar com o contador, as views com linhas (ícone, cor, destaque, descrição, cor de decoração, sigla, botões no foco), o texto de view vazia, as abas do editor com cor e sigla, a status bar, os avisos e a confirmação.
+
+Ainda não desenha: o seletor, o menu de contexto, a coluna do Claude com as abas de terminal, o rótulo de aba vindo da configuração e o cadeado. A feature que primeiro precisar de um deles acrescenta aqui, no mesmo pull request.
+
+## Acrescentar um cenário
+
+1. Crie `sim/scenarios/nome.ts` exportando um `Scenario`. O `id` vira o nome do arquivo de imagem.
+2. No `setup`, use `host` para montar o palco (pastas, configurações, abas abertas) e chame a função de início da extensão.
+3. Sem `manifest`, o cenário usa o `package.json` da extensão: as views, os menus e as cores de verdade.
+4. Para mostrar os botões de uma linha, liste a linha em `hover`.
+5. Acrescente o cenário à lista de `sim/scenarios/index.ts`.
+6. Rode `pnpm shot` e abra as duas imagens.
+
+## Acrescentar um pedaço da API
+
+A imitação tem só o que o Ticketree usa. Ao precisar de mais:
+
+1. Implemente em `sim/vscode/` como a documentação do VS Code descreve, guardando o estado em `state.ts`.
+2. Se um teste ou cenário precisa agir como o usuário ou ler o resultado, exponha isso em `host.ts`.
+3. Se aparece na tela, leve para o snapshot e para o desenho.
+4. Escreva o teste junto, em `sim/host/snapshot.test.ts` ou num arquivo ao lado.
+
+## O cartão de teste
+
+O cenário `test-card` mostra todos os recursos do simulador, sem código do produto. Se a imagem dele mudar sem que alguém tenha mexido em `sim/`, algo quebrou.
+
+## Limites
+
+As cores do tema em `sim/theme.css` foram copiadas de memória dos temas Dark Modern e Light Modern. A captura prova o que foi entregue à API, não como o VS Code desenha.

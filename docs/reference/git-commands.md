@@ -1,0 +1,58 @@
+# Comandos de git
+
+Os comandos que a extensão usa, como um teste em sandbox confirmou (git 2.56.1, remoto local, clones completo, raso e com filtro de blobs). `<default>` é a default branch do repo, lida do próprio repo. Não troque um comando daqui por outro "equivalente" sem testar no sandbox: vários equivalentes falham nos casos da segunda tabela.
+
+Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido por `scripts/sandbox.test.ts` neste repositório; **documentado** = está na documentação do git e não foi rodado aqui.
+
+## Ações
+
+| Ação | Comando | Marca |
+|---|---|---|
+| Default branch do repo | `git symbolic-ref --short refs/remotes/origin/HEAD` | refeito |
+| Branch atual | `git branch --show-current` (vazio com HEAD solto) | refeito |
+| Clone raso? | `git rev-parse --is-shallow-repository` | refeito |
+| Estado local, sem disputar o índice | `git --no-optional-locks status --porcelain` | testado |
+| Atrás da default | primeiro número de `git rev-list --left-right --count origin/<default>...HEAD` | refeito |
+| Atrás do próprio remoto | `git rev-list --count HEAD..origin/<branch>` | refeito |
+| Não enviados | `git rev-list --count HEAD --not --remotes=origin` | refeito |
+| Branch existe no remoto? | `git ls-remote --heads origin '<padrão>'` | testado |
+| Prévia de conflito | `git merge-tree --write-tree --name-only --no-messages HEAD origin/<default>`; saída 0 = limpo; saída 1 = conflito, com os arquivos listados depois da primeira linha | refeito |
+| Buscar | `git fetch --prune origin`, um por repo, em fila | testado |
+| Avançar a Reference | `git merge --ff-only origin/<default>` | refeito |
+| Start, branch nova | `git worktree add --no-track -b <branch> <pasta> origin/<default>` | testado |
+| Start, branch existente | `git remote set-branches --add origin <branch>`, `git fetch origin <branch>`, `git worktree add <pasta> <branch>` | testado |
+| Pull | `git merge --ff-only origin/<branch>` | documentado |
+| Update | `git merge --no-edit origin/<default>` | testado |
+| Abortar um Update em conflito | `git merge --abort` | testado |
+| Desfazer um Update concluído | `git reset --merge <sha de antes>` | testado |
+| Push | `git push -u origin <branch>`, sempre para o mesmo nome | testado |
+| Mover a pasta de uma Sub-task | `git worktree move`, ou mover a pasta e rodar `git worktree repair <caminho>` | testado |
+| Remover o worktree | `git worktree remove <pasta>`, depois `git branch -d <branch>` | testado |
+| Completar um clone raso | `git fetch --unshallow`, `git remote set-branches origin '*'`, `git fetch origin` | testado |
+
+## Armadilhas confirmadas
+
+| Situação | O que acontece | O que fazer |
+|---|---|---|
+| Clone `--depth=1` | É raso e também traz uma branch só. | Marcar `shallow` e desabilitar Update e Start em branch existente. |
+| Contagem de atraso em clone raso | Sai errada **sem erro**. | Não mostrar contagem de atraso em clone raso. |
+| Prévia de conflito e merge em clone raso | Falham com "refusing to merge unrelated histories". | Não calcular prévia nem oferecer Update. |
+| `git worktree add` numa branch que só existe no remoto, em clone de uma branch só | Falha com "invalid reference", mesmo depois de `git fetch origin <branch>`. | Usar a sequência de "Start, branch existente". |
+| `git branch -r` em clone de uma branch só | Não enxerga as outras branches. | Perguntar ao remoto com `git ls-remote --heads`. |
+| `@{u}` numa branch criada com `--no-track` e nunca enviada | Dá erro. | Contar não enviados com `--not --remotes=origin`. |
+| Seis buscas ao mesmo tempo no mesmo repo | Cinco falham com "cannot lock ref". | Uma busca por repo, em fila. |
+| Prévia de conflito com alteração local | A prévia só compara o que está comitado; o merge de verdade recusa com "Your local changes would be overwritten". | Não oferecer Update com alteração local. |
+| `git reset --hard ORIG_HEAD` para desfazer | Apaga alteração não comitada. | Guardar o sha de antes e usar `git reset --merge`. |
+| `git worktree remove` | Apaga calado o que está ignorado (como dependências instaladas) e remove worktree limpo com commits não enviados. | A extensão lista o que se perde antes. |
+| Mover a pasta com um mover comum e depois rodar `git worktree prune` | Apaga a ligação do worktree; os arquivos ficam, o índice se perde. | Nunca rodar `prune`. Mover com `git worktree move`. |
+| `git stash push -u` com a pasta limpa | Não cria stash, e um `stash pop` em seguida aplica um stash antigo. | Só reaplicar um stash criado na própria operação, pelo sha, com `--index`. |
+| `git merge --ff-only` na Reference com commit local na default | Falha. | Tratar como Reference que precisa de ação. |
+| Clone local com `--depth` | Um caminho de pasta ignora `--depth`. | Para um clone raso de teste, usar `file://`. |
+| Clone com `--filter=blob:none` | Histórico completo e todas as branches, mas `worktree add`, `merge-tree` e `merge` precisam de rede e credencial. | É o clone recomendado no lugar do raso. |
+
+## O que não foi testado
+
+- `gh`, em qualquer comando.
+- Hooks de commit de verdade, e se algum barra a mensagem padrão do merge.
+- A instalação de dependências de um repo real.
+- Qualquer coisa dentro do VS Code.

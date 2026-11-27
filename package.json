@@ -1,0 +1,47 @@
+{
+  "name": "ticketree",
+  "displayName": "Ticketree",
+  "description": "Work on several tickets at once across repos, one git worktree per sub-task.",
+  "version": "0.0.0",
+  "private": true,
+  "publisher": "luanrem",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/luanrem/ticketree.git"
+  },
+  "type": "module",
+  "engines": {
+    "vscode": "^1.90.0",
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.21.0",
+  "main": "./dist/extension.cjs",
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [],
+  "contributes": {},
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "build": "node scripts/build.ts",
+    "shot": "node scripts/shot.ts",
+    "sandbox": "node scripts/sandbox.ts .sandbox",
+    "package": "node scripts/build.ts && vsce package --no-dependencies --skip-license --out dist/ticketree.vsix"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.4",
+    "@types/vscode": "~1.90.0",
+    "@vscode/codicons": "0.0.46-24",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.15.0",
+    "playwright-core": "^1.65.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

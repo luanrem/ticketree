@@ -1,0 +1,30 @@
+{
+  "headRefName": "ACME-201-invoice-filters",
+  "isDraft": true,
+  "number": 58,
+  "state": "OPEN",
+  "statusCheckRollup": [
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-11-24T15:07:05Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.example/acme/web-app/actions/runs/7/job/1",
+      "name": "typecheck",
+      "startedAt": "2026-11-24T15:02:11Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-11-24T15:07:05Z",
+      "conclusion": "FAILURE",
+      "detailsUrl": "https://github.example/acme/web-app/actions/runs/7/job/2",
+      "name": "test",
+      "startedAt": "2026-11-24T15:02:11Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    }
+  ],
+  "title": "ACME-201: filter the invoice list",
+  "url": "https://github.example/acme/web-app/pull/58"
+}

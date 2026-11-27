@@ -1,0 +1,44 @@
+# O que só o dono do projeto testa à mão
+
+Os agentes não têm VS Code, não têm o CLI do Claude Code com conta, nem credencial de serviço nenhum. Tudo o que depende disso fica nesta página. Nenhum critério de aceitação depende de um item daqui: cada feature tem uma versão que roda com os dados de exemplo.
+
+## Antes de construir as sessões
+
+Estes fatos mudam o desenho das features de sessão. Estão em ordem de importância.
+
+1. **Os conectores do rastreador e dos documentos existem numa sessão do CLI em terminal?** Se não, as conversas que usam o rastreador ficam no painel oficial, e o terminal fica para implementar e revisar.
+2. **A skill de implementação, sem alteração, usa o worktree quando o contexto da sessão manda?** Se ela ainda parar na Reference, a skill precisa mudar, e isso é fora da extensão.
+3. **Quais repos o token do ambiente enxerga**, para buscar e para ler PR.
+4. **O hook único funciona com três sessões ao mesmo tempo**, e a recusa dele vale dentro de uma pasta adicional?
+5. **O hook recebe o texto do pedido?** Disso dependem o nome automático da sessão e o aviso de segunda sessão implementando.
+6. **A coluna do Claude:** o terminal abre como aba ao lado do editor, as abas ficam juntas depois de arrastar, e uma sessão pode ser retomada depois que o ambiente dorme?
+
+## A cada feature entregue
+
+Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da feature, que traz o que o documento dela lista em "Só o dono testa à mão". Em geral:
+
+- A tela no VS Code de verdade contra a captura do simulador: texto cortado, ordem, cor nos dois temas.
+- O que a imitação não cobre: o cadeado, o casamento dos rótulos de aba, a letra do Git junto da sigla, o teclado.
+- O que depende de rede e de credencial: busca num repo real, leitura de PR, `no access`.
+
+## Pendências conhecidas do VS Code
+
+- O rótulo de aba de um arquivo sem extensão.
+- Como os worktrees aparecem no Source Control nativo.
+- O efeito do filtro de busca na busca de texto e na abertura rápida.
+- A cor do rótulo de uma linha de árvore por decoração com esquema próprio.
+- Trocar o nome de um terminal já aberto.
+
+## Pendências conhecidas do git e do ambiente
+
+- Os hooks de commit num worktree de verdade, e se algum barra a mensagem padrão do merge.
+- O tempo de clone e de criação de worktree com filtro de blobs, nos repos reais.
+- A mensagem de erro do `gh` num repo sem acesso.
+- O formato real das linhas do `ticket.md` que as skills gravam.
+
+## Fora do trabalho dos agentes
+
+- Publicar a extensão. O pacote de teste é gerado pela verificação do GitHub.
+- Instalar a extensão num Codespace.
+- Proteger a branch `main` no GitHub.
+- Qualquer mudança nas skills ou nas instruções pessoais do autor.

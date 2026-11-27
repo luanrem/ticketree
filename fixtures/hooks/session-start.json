@@ -1,0 +1,7 @@
+{
+  "session_id": "11111111-1111-4111-8111-111111111111",
+  "transcript_path": "/home/dev/.claude/projects/-workspace-z-tickets-ACME-100-ACME-101/11111111-1111-4111-8111-111111111111.jsonl",
+  "cwd": "/workspace/z-tickets/ACME-100/ACME-101",
+  "permission_mode": "default",
+  "hook_event_name": "SessionStart"
+}

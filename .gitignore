@@ -1,0 +1,8 @@
+node_modules/
+dist/
+shots/
+.sandbox/
+.vscode-test/
+*.vsix
+*.log
+.DS_Store

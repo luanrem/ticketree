@@ -1,0 +1,273 @@
+// Turns what the extension registered in the imitation into plain data: the same data a test
+// asserts on and the page draws. If it is not in the snapshot, it is not on the screen.
+
+import type * as vs from 'vscode';
+import { state, type FakeTreeView } from '../vscode/state.ts';
+import { StatusBarAlignment, TreeItemCollapsibleState, Uri } from '../vscode/types.ts';
+import { parseCodiconText, parseIconId, type TextPart } from './codicon-text.ts';
+import { rowActions, titleActions, welcomeLines, type Action, type Manifest, type WelcomeLine } from './manifest.ts';
+
+export interface RowSnapshot {
+  /** Position in the tree, as child indexes: "0/2/1". */
+  path: string;
+  label: string;
+  highlights: [number, number][];
+  description: string;
+  /** Codicon id, without modifiers; empty when the row has no icon. */
+  icon: string;
+  iconSpin: boolean;
+  /** Theme colour id of the icon; empty for the default colour. */
+  iconColor: string;
+  /** Theme colour id that a file decoration gives the label; empty for none. */
+  labelColor: string;
+  /** The decoration badge, at most 2 characters; empty for none. */
+  badge: string;
+  tooltip: string;
+  contextValue: string;
+  collapsible: 'none' | 'collapsed' | 'expanded';
+  /** The command a click runs; empty for none. */
+  command: string;
+  commandArguments: unknown[];
+  actions: Action[];
+  children: RowSnapshot[];
+}
+
+export interface ViewSnapshot {
+  id: string;
+  name: string;
+  description: string;
+  /** False when the manifest declares the view and nothing registered a provider for it. */
+  registered: boolean;
+  message: string;
+  welcome: WelcomeLine[];
+  badge: number;
+  badgeTooltip: string;
+  titleActions: Action[];
+  rows: RowSnapshot[];
+}
+
+export interface ContainerSnapshot {
+  id: string;
+  title: string;
+  /** A codicon id ("$(name)" in the manifest) or a path relative to the extension. */
+  icon: string;
+  badge: number;
+  views: ViewSnapshot[];
+}
+
+export interface StatusItemSnapshot {
+  id: string;
+  parts: TextPart[];
+  text: string;
+  tooltip: string;
+  /** Theme colour id, a CSS colour, or empty. */
+  color: string;
+  background: string;
+  command: string;
+}
+
+export interface MessageSnapshot {
+  index: number;
+  severity: 'info' | 'warning' | 'error';
+  text: string;
+  detail: string;
+  modal: boolean;
+  buttons: string[];
+}
+
+export interface TabSnapshot {
+  path: string;
+  label: string;
+  labelColor: string;
+  badge: string;
+  active: boolean;
+}
+
+export interface WorkbenchSnapshot {
+  containers: ContainerSnapshot[];
+  statusLeft: StatusItemSnapshot[];
+  statusRight: StatusItemSnapshot[];
+  messages: MessageSnapshot[];
+  tabs: TabSnapshot[];
+}
+
+export interface SnapshotOptions {
+  /** Rows the user toggled, as "viewId:path". A toggled row is the opposite of its initial state. */
+  toggled?: ReadonlySet<string>;
+  /** Open every row, whatever its state. Tests use it to see the whole tree. */
+  expandAll?: boolean;
+}
+
+const noCancellation = {
+  isCancellationRequested: false,
+  onCancellationRequested: () => ({ dispose: () => undefined }),
+} as unknown as vs.CancellationToken;
+
+function basename(path: string): string {
+  return path.split('/').filter(Boolean).pop() ?? path;
+}
+
+function tooltipText(tooltip: unknown): string {
+  if (typeof tooltip === 'string') return tooltip;
+  if (tooltip && typeof tooltip === 'object' && 'value' in tooltip) return String(tooltip.value);
+  return '';
+}
+
+function colorId(color: unknown): string {
+  if (typeof color === 'string') return color;
+  if (color && typeof color === 'object' && 'id' in color) return String(color.id);
+  return '';
+}
+
+async function decorationOf(uri: Uri | undefined): Promise<{ labelColor: string; badge: string }> {
+  if (!uri) return { labelColor: '', badge: '' };
+  for (const provider of state.decorationProviders) {
+    const decoration = await provider.provideFileDecoration(uri, noCancellation);
+    if (decoration) return { labelColor: colorId(decoration.color), badge: decoration.badge ?? '' };
+  }
+  return { labelColor: '', badge: '' };
+}
+
+async function collectRows(
+  view: FakeTreeView,
+  manifest: Manifest,
+  keys: Record<string, unknown>,
+  options: SnapshotOptions,
+  element: unknown,
+  parentPath: string,
+): Promise<RowSnapshot[]> {
+  const children = (await view.provider.getChildren(element)) ?? [];
+  const rows: RowSnapshot[] = [];
+  for (const [index, child] of children.entries()) {
+    const item = await view.provider.getTreeItem(child);
+    const path = parentPath === '' ? String(index) : `${parentPath}/${index}`;
+    const uri = item.resourceUri;
+    const rawLabel = item.label;
+    const label = typeof rawLabel === 'string' ? rawLabel : (rawLabel?.label ?? (uri ? basename(uri.path) : ''));
+    const highlights = typeof rawLabel === 'object' ? (rawLabel.highlights ?? []) : [];
+    const collapsibleState: number = item.collapsibleState ?? TreeItemCollapsibleState.None;
+    const canOpen = collapsibleState !== TreeItemCollapsibleState.None;
+
+    const iconPath: unknown = item.iconPath;
+    let icon = { id: '', spin: false };
+    let iconColor = '';
+    if (iconPath && typeof iconPath === 'object' && 'id' in iconPath) {
+      icon = parseIconId(String(iconPath.id));
+      iconColor = colorId((iconPath as { color?: unknown }).color);
+    } else if (!iconPath && uri) {
+      icon = { id: canOpen ? 'folder' : 'file', spin: false };
+    }
+
+    const startsOpen = collapsibleState === TreeItemCollapsibleState.Expanded;
+    const toggled = options.toggled?.has(`${view.viewId}:${path}`) ?? false;
+    const open = canOpen && (options.expandAll === true || startsOpen !== toggled);
+    const contextValue = item.contextValue ?? '';
+
+    rows.push({
+      path,
+      label,
+      highlights,
+      description: typeof item.description === 'string' ? item.description : '',
+      icon: icon.id,
+      iconSpin: icon.spin,
+      iconColor,
+      ...(await decorationOf(uri)),
+      tooltip: tooltipText(item.tooltip),
+      contextValue,
+      collapsible: !canOpen ? 'none' : open ? 'expanded' : 'collapsed',
+      command: item.command?.command ?? '',
+      commandArguments: item.command?.arguments ?? [],
+      actions: rowActions(manifest, view.viewId, contextValue, keys),
+      children: open ? await collectRows(view, manifest, keys, options, child, path) : [],
+    });
+  }
+  return rows;
+}
+
+async function collectView(
+  declared: { id: string; name: string },
+  manifest: Manifest,
+  keys: Record<string, unknown>,
+  options: SnapshotOptions,
+): Promise<ViewSnapshot> {
+  const view = state.treeViews.get(declared.id);
+  const rows = view ? await collectRows(view, manifest, keys, options, undefined, '') : [];
+  const message = view?.message ?? '';
+  return {
+    id: declared.id,
+    name: view?.title ?? declared.name,
+    description: view?.description ?? '',
+    registered: view !== undefined,
+    message,
+    welcome: rows.length === 0 && message === '' ? (welcomeLines(manifest, declared.id, keys) ?? []) : [],
+    badge: view?.badge?.value ?? 0,
+    badgeTooltip: view?.badge?.tooltip ?? '',
+    titleActions: titleActions(manifest, declared.id, keys),
+    rows,
+  };
+}
+
+function collectStatus(alignment: StatusBarAlignment): StatusItemSnapshot[] {
+  return state.statusBarItems
+    .filter((item) => item.visible && item.alignment === alignment)
+    .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0))
+    .map((item) => ({
+      id: item.id,
+      parts: parseCodiconText(item.text),
+      text: item.text,
+      tooltip: tooltipText(item.tooltip),
+      color: colorId(item.color),
+      background: colorId(item.backgroundColor),
+      command: typeof item.command === 'string' ? item.command : (item.command?.command ?? ''),
+    }));
+}
+
+/** Everything the workbench would show right now. */
+export async function collectWorkbench(manifest: Manifest, options: SnapshotOptions = {}): Promise<WorkbenchSnapshot> {
+  const keys = Object.fromEntries(state.contextKeys);
+  const containers: ContainerSnapshot[] = [];
+  for (const container of manifest.contributes?.viewsContainers?.activitybar ?? []) {
+    const views: ViewSnapshot[] = [];
+    for (const declared of manifest.contributes?.views?.[container.id] ?? []) {
+      views.push(await collectView(declared, manifest, keys, options));
+    }
+    const icon = /^\$\(([a-z0-9-]+)\)$/.exec(container.icon)?.[1] ?? container.icon;
+    containers.push({ id: container.id, title: container.title, icon, badge: views.reduce((sum, view) => sum + view.badge, 0), views });
+  }
+
+  const tabs: TabSnapshot[] = [];
+  for (const editor of state.openEditors) {
+    tabs.push({ path: editor.path, label: basename(editor.path), ...(await decorationOf(Uri.file(editor.path))), active: editor.active });
+  }
+
+  return {
+    containers,
+    statusLeft: collectStatus(StatusBarAlignment.Left),
+    statusRight: collectStatus(StatusBarAlignment.Right),
+    messages: state.messages.flatMap((message, index) =>
+      message.open
+        ? [{ index, severity: message.severity, text: message.text, detail: message.detail ?? '', modal: message.modal, buttons: message.buttons }]
+        : [],
+    ),
+    tabs,
+  };
+}
+
+/** One view, with every row open. This is what a test of the thin layer reads. */
+export async function readView(viewId: string, manifest: Manifest = {}): Promise<ViewSnapshot> {
+  const keys = Object.fromEntries(state.contextKeys);
+  const declared = Object.values(manifest.contributes?.views ?? {})
+    .flat()
+    .find((view) => view.id === viewId);
+  return collectView(declared ?? { id: viewId, name: viewId }, manifest, keys, { expandAll: true });
+}
+
+/** The first row with this label, at any depth. */
+export function findRow(rows: RowSnapshot[], label: string): RowSnapshot | undefined {
+  for (const row of rows) {
+    if (row.label === label) return row;
+    const inside = findRow(row.children, label);
+    if (inside) return inside;
+  }
+  return undefined;
+}

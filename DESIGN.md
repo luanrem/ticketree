@@ -1,0 +1,378 @@
+# Design
+
+A direção visual do Ticketree. Quem implementa tela segue este arquivo; quem revisa confere contra ele. Valor que não está aqui não vai para a tela: primeiro entra aqui, depois no código.
+
+Os termos estão no `GLOSSARY.md`. Os exemplos usam os dados de `fixtures/`: a Story `ACME-100` com as Sub-tasks `ACME-101` (repo `billing-api`) e `ACME-102` (repo `web-app`).
+
+## Direção
+
+1. **O Ticketree parece VS Code.** Não há tela própria (ADR 0002). Tudo é peça nativa: árvore lateral, abas do editor, status bar, terminal, seletor rápido e avisos. O que é nosso são os textos, a ordem das linhas, a escolha dos ícones, quatro cores de Story e quatro glifos de estado.
+2. **O silêncio é o estado bom.** Uma linha em dia não tem marca nenhuma. Só aparece o que pede atenção ou diferencia uma cópia da outra.
+3. **Todo arquivo diz de quem é, por três sinais.** Texto na aba, cor com sigla, e a status bar. Se um falhar, os outros seguram. Cor nunca é o único sinal de nada.
+4. **Vermelho, âmbar e verde têm dono.** Significam erro, atenção e certo. Nenhuma Story usa essas cores.
+5. **Interface em inglês.** Estados em minúsculas (`your turn`, `no worktree`). Botões e comandos com a primeira letra maiúscula (`Add existing Sub-task…`). Reticências (`…`, U+2026) só em comando que abre uma pergunta antes de agir, e em texto de algo em andamento (`installing…`).
+6. **A árvore nativa não pinta pedaços de texto.** Onde o desenho original tinha um trecho colorido, vale esta tradução: a identidade (cor da Story) vai no ícone da linha; a gravidade (atenção ou erro) pinta o rótulo inteiro da linha, por decoração; o detalhe vai em texto simples na descrição.
+7. **Botão de linha é ícone com tooltip.** O desenho original tinha botões com texto ("Start", "View"). Na árvore nativa cada um vira um ícone, e o texto vira o tooltip.
+
+### O que não veio do desenho original
+
+O desenho original era uma tela simulada em HTML. Ao traduzir para as peças nativas, estes pontos foram definidos aqui. O autor aceitou a lista em 2026-11-27 e pode pedir para trocar qualquer um depois de ver na tela. Se algum mudar, muda neste arquivo primeiro.
+
+- Os ícones de cada linha e de cada botão (tabela C4), e as regras dos itens 6 e 7 acima.
+- A quarta cor de Story (rosa) e os valores do tema claro.
+- A cor da Story no item Arquivo da status bar inteiro, e não só numa bolinha.
+- Os tooltips por extenso (C5), os textos de algo em andamento (C3), os de view vazia (C10), os de confirmação (C13) e os motivos de alerta da Reference além dos três do desenho.
+- Os itens do menu de contexto (C14).
+- O nome da state folder, `.ticketree`. O desenho a chamava de `.tickets`, de quando a extensão se chamava Tickets.
+
+## Cores
+
+### Próprias
+
+Declaradas uma vez, em `contributes.colors` do `package.json`. O simulador lê os valores dali. Não repita os valores em outro lugar.
+
+| Nome | Id (ThemeColor) | Variável CSS | Tema escuro | Tema claro | Onde usa |
+|---|---|---|---|---|---|
+| Story azul | `ticketree.storyBlue` | `--vscode-ticketree-storyBlue` | `#5AA2FF` | `#1F6FD6` | Ícone da Story e das Sub-tasks dela, aba, sigla, item da status bar, ícone do terminal |
+| Story roxa | `ticketree.storyPurple` | `--vscode-ticketree-storyPurple` | `#B691FF` | `#7A4FD0` | Idem |
+| Story verde-água | `ticketree.storyTeal` | `--vscode-ticketree-storyTeal` | `#45CFC0` | `#0B7F74` | Idem |
+| Story rosa | `ticketree.storyPink` | `--vscode-ticketree-storyPink` | `#F58AC6` | `#B8347F` | Idem |
+
+Alto contraste escuro usa o valor do tema escuro; alto contraste claro, o do tema claro. A cor é atribuída na ordem da tabela, à primeira Story sem cor, e fica gravada. A quinta Story recomeça do azul.
+
+### Do tema (não são nossas)
+
+| Papel | Id (ThemeColor) | Variável CSS | Onde usa |
+|---|---|---|---|
+| Atenção | `list.warningForeground` | `--vscode-list-warningForeground` | Rótulo de linha atrasada, sino de sessão |
+| Erro | `list.errorForeground` | `--vscode-list-errorForeground` | Rótulo e ícone de linha com conflito, sem acesso, ou Reference fora do lugar |
+| Certo | `testing.iconPassed` | `--vscode-testing-iconPassed` | Check de "your turn", PR aberto |
+| Trabalhando | `charts.blue` | `--vscode-charts-blue` | Ícone de sessão "working" |
+| Mesclado | `charts.purple` | `--vscode-charts-purple` | PR mesclado |
+| Apagado | `disabledForeground` | `--vscode-disabledForeground` | Sub-task sem worktree, sessão "ended", linha `pr` sem PR |
+| Descrição | `descriptionForeground` | `--vscode-descriptionForeground` | A descrição de toda linha (é o padrão do VS Code) |
+
+### Do simulador
+
+O simulador imita os temas Dark Modern e Light Modern. As variáveis `--vscode-*` que ele define ficam todas em `sim/theme.css`, um bloco por tema. Os valores foram copiados de memória desses temas: servem para a captura ficar legível, não como prova de cor no VS Code.
+
+## Letra
+
+- No VS Code, a letra é a da interface dele. Não declaramos fonte.
+- No simulador: `-apple-system, "Segoe UI", system-ui, sans-serif`, 13 px, altura de linha 22 px. Terminal e nomes de branch: `ui-monospace, Menlo, Consolas, monospace`, 12 px.
+- Separador entre pedaços de um mesmo texto: espaço, ponto médio (`·`, U+00B7), espaço.
+- Glifos de estado: `↓` (U+2193), `⇣` (U+21E3), `↑` (U+2191), `●` (U+25CF), colados ao número: `↓3`.
+- Números nunca levam zero à esquerda, exceto a sigla (`07`) e o número do plano (`next 01`).
+- Singular e plural por extenso: `1 file`, `2 files`; `1 commit`, `2 commits`; `1 needs action`, `2 need action`; `1 session idle`, `2 sessions idle`.
+
+## Espaço e forma
+
+No VS Code, as medidas são dele. A tabela vale para o simulador, que as imita. Ficam em variáveis no topo de `sim/workbench.css`.
+
+| Medida | Variável | Valor |
+|---|---|---|
+| Tela capturada | `--sim-width`, `--sim-height` | 1280 × 800 px |
+| Largura da activity bar | `--sim-activity-width` | 48 px |
+| Largura da sidebar | `--sim-sidebar-width` | 340 px |
+| Largura da coluna do Claude | `--sim-claude-width` | 300 px |
+| Altura de linha da árvore | `--sim-row-height` | 22 px |
+| Recuo por nível | `--sim-indent` | 16 px |
+| Seta de abrir e fechar | `--sim-twistie` | 16 px |
+| Ícone da linha | `--sim-icon`, `--sim-icon-gap` | 16 px, 6 px de respiro à direita |
+| Cabeçalho de view | `--sim-header-height` | 22 px, letra de 11 px, negrito, maiúsculas |
+| Aba do editor | `--sim-tab-height` | 35 px, 10 px de respiro lateral |
+| Status bar | `--sim-status-height` | 22 px, letra de 12 px |
+| Botão de linha | `--sim-action` | 22 × 22 px, ícone de 16 px |
+| Raio de canto | `--sim-radius`, `--sim-radius-large` | 2 px (botões), 4 px (avisos e seletor) |
+
+## Estrutura de cada tela
+
+### A janela
+
+```
++----+----------------------+------------------------------+----------------+
+| AB | SIDEBAR              | EDITOR                       | CLAUDE COLUMN  |
+|    |  WHERE AM I          |  [abas]                      |  [abas de      |
+|    |  STORIES             |                              |   terminal]    |
+|    |  REFERENCE           |                              |                |
++----+----------------------+------------------------------+----------------+
+| STATUS BAR: [arquivo] [sessões]                          [fetched … ago]  |
++---------------------------------------------------------------------------+
+```
+
+A sidebar é o contêiner `Ticketree` na activity bar (`AB`), com três views nesta ordem: `Where am I`, `Stories`, `Reference`. A coluna do Claude só existe depois da primeira sessão.
+
+### A sidebar
+
+`▾` e `▸` são a seta de abrir e fechar. `[ ]` é botão que aparece na linha com o mouse em cima ou com a linha selecionada. Os números são ilustrativos.
+
+```
+WHERE AM I
+    src/late-fee.ts  in billing-api
+      ● 101  this tab · differs from REF
+      🔒 REF  main · up to date                      [Open] [Compare]
+STORIES                                                  [Add] [Sync]
+  ▾ ● 100 Late fees on invoices       1 needs permission
+      ▾ ▣ Sessions (3)                                [New session]
+            ◌ 101 · implement   working · 4 min
+            ✓ 101 · review      your turn                    [View]
+            🔔 grill            needs permission             [View]
+        ↗ Jira   ACME-100
+        ↗ Doc    Late fees design
+      ▸ ▤ Notes  spec.md · 2 more
+      ▾ ▣ 101 billing-api   ↓3 ●2             [Update] [Commit] …
+            ⎇ ACME-101-late-fee
+            ⇄ PR #220   open · CI passing                    [Open]
+            ☰ Plan   0 of 4 done · next 01
+            src/late-fee.test.ts                A
+            src/late-fee.ts        2 sessions   M
+      ▸ ▣ 102 web-app   no worktree                         [Start]
+  ▸ ● 200 Invoice list filters        1 session idle
+  ▸ ● 300 Export invoices to CSV
+  ▸ ▢ Other folders (3)
+REFERENCE  4 up to date, 2 need action
+    ⚠ admin-tools     on a Sub-task branch                  [Adopt]
+    ⚠ legacy-reports  no access                          [Diagnose]
+  ▸ 🔒 up to date (4)
+```
+
+### As abas e a status bar
+
+```
+[ 🔒 late-fee.ts · REF/billing-api ] [ late-fee.ts · 101  01 ] [ filters.tsx · 201  01 ]
+                                      ^ cor da Story 100         ^ cor da Story 200
+
+● 101 · billing-api · ↓3 ●2    ▣ Sessions: 1 working · 1 needs permission · 1 your turn        fetched 4 min ago
+```
+
+### A coluna do Claude
+
+Uma aba de terminal por sessão, com o ícone na cor da Story. Arrastar uma aba divide a coluna; isso é do VS Code.
+
+```
+[ ▣ 101 · 1 ] [ ▣ 100 · 1 ]
+…/ACME-100/ACME-101 $ claude
+>
+```
+
+### O seletor de "Update…"
+
+```
+Update 200 with the default branch
+Pick worktrees · 1 not available (local changes)
+[x] 202 shared-types   ↓2 · no conflicts
+[ ] 201 web-app        ↓5 · conflict in 2 files
+```
+
+### O aviso
+
+```
+101 · implement: your turn. 2 files staged in billing-api.
+                                   [View session] [View changes]
+```
+
+### A confirmação
+
+```
+Update 101 with main?
+Merges 3 commits from origin/main into ACME-101-late-fee.
+No conflicts expected.
+                                            [Cancel] [Update]
+```
+
+## Componentes
+
+Cada componente tem um nome, que os documentos de feature citam. "Peça" é a parte da API do VS Code que o desenha. Os estados que não se aplicam a um componente estão escritos como "não tem".
+
+### C1. Ícone na activity bar
+
+- **Peça:** contêiner de views, com `TreeView.badge`.
+- **Normal:** o desenho `media/ticketree.svg`, de uma cor só, na cor que o tema der.
+- **Com contador:** um número, que conta só o que precisa de você: Reference em alerta (C4, `referenceAlert`) e sessão em `needs permission`. Estar atrás não conta. Tooltip: `1 needs action`, `{n} need action`.
+- **Vazio:** sem contador quando o número é zero. **Foco, erro, carregando:** não tem.
+
+### C2. Cabeçalho de view
+
+- **Peça:** `contributes.views`, `TreeView.description`, menu `view/title`.
+- **Normal:** o nome da view em maiúsculas (o VS Code faz).
+- **Resumo ao lado do nome:** em `Reference`, `{n} up to date, {m} need action` (com um só, `1 needs action`), ou só `{n} up to date`. Em `Stories`, vazio; com o filtro de busca ligado, `search: {shortKey}`.
+- **Botões do título:** ícone com tooltip, sempre visíveis. Em `Stories`: `add` ("Add a Story…") e `sync` ("Sync all repos").
+- **Carregando:** a barra de progresso nativa da view, durante um Sync. **Erro, vazio, foco:** não tem.
+
+### C3. Linha da árvore
+
+- **Peça:** `TreeItem`.
+- **Anatomia, da esquerda para a direita:** seta (se tem filhos), ícone, rótulo, descrição (mais apagada), botões da linha, sigla de decoração (se houver).
+- **Normal:** como descrito na tabela C4.
+- **Foco:** com o mouse em cima ou selecionada, aparecem os botões da linha, só ícone com tooltip, na ordem da tabela.
+- **Erro:** o rótulo fica na cor de Erro e o ícone vira `warning` quando a tabela disser.
+- **Atenção:** o rótulo fica na cor de Atenção.
+- **Vazio:** a view sem linhas mostra o texto de C10.
+- **Carregando:** o ícone vira `loading~spin` e a descrição diz o que está acontecendo: `starting…`, `installing…`, `pulling…`, `updating…`, `pushing…`, `removing…`, `unshallowing…`. Enquanto isso a linha não tem botões.
+
+### C4. Os tipos de linha
+
+"Tipo" é o `contextValue` da linha. O rótulo de `story` e `subtask` destaca a short key (`TreeItemLabel.highlights`).
+
+| Tipo | Ícone (codicon) e cor | Rótulo | Descrição | Botões da linha, na ordem |
+|---|---|---|---|---|
+| `story` | `circle-filled`, cor da Story | `{shortKey} {título}`; sem título, só `{shortKey}` | Resumo das sessões (C6); vazio sem sessões | `sync` "Sync this Story", `add` "Add existing Sub-task…", `ellipsis` "More…" |
+| `sessions` | `terminal` | `Sessions` | `({n})`, contando todas as linhas do grupo, inclusive `ended`; sem nenhuma, `(0)` | `add` "New session" |
+| `session` | por estado (C6) | Sub-task: `{shortKey} · {nome}`; Story: `{nome}` | por estado (C6) | por estado (C6) |
+| `issueLink` | `link-external` | `Jira` | a chave inteira: `ACME-100` | nenhum; o clique abre |
+| `docLink` | `link-external` | `Doc` | o nome do link; sem link, `not set` | `edit` "Set doc link…"; o clique abre, e sem link faz o mesmo que o botão |
+| `notes` | `note` | `Notes` | `{primeiro} · {n} more`; com um só, `{primeiro}`. O primeiro é `spec.md`, se existir. Sem notas, a linha não existe | nenhum |
+| `noteFile` | o do arquivo (tema de ícones) | o caminho relativo à pasta da Story | vazio | nenhum; o clique abre |
+| `subtask` | `repo`, cor da Story; sem worktree, cor Apagado | `{shortKey} {repo}`; sem repo conhecido, `{shortKey}` | os indicadores (C5), ou `no worktree` | os que valem, nesta ordem: `play` "Start", `desktop-download` "Install", `close` "Abort update", `check` "Finish update", `discard` "Undo update", `repo-pull` "Pull", `git-merge` "Update", `git-commit` "Commit", `copy` "Copy command", `repo-push` "Push", `sync` "Sync this repo" |
+| `branch` | `git-branch` | o nome da branch | vazio | nenhum |
+| `pr` | `git-pull-request`: aberto na cor Certo, rascunho (`git-pull-request-draft`) sem cor, mesclado (`git-merge`) na cor Mesclado, fechado (`git-pull-request-closed`) na cor Erro; sem PR, `git-pull-request` na cor Apagado | `PR #{n}`; sem PR, `no PR`; sem acesso, `PR` | `{estado} · CI {passing/failing/running}`; sem checagens, só `{estado}`; sem acesso, `no access` | `link-external` "Open"; sem PR, `git-pull-request-create` "Create PR" |
+| `plan` | `checklist` | `Plan` | `{feitos} of {total} done · next {NN}`; tudo feito, `{total} of {total} done`; travado, `{feitos} of {total} done · blocked`. Sem plano, a linha não existe | nenhum; o clique abre o próximo liberado, o primeiro não feito quando travado, e o último quando tudo está feito |
+| `changedFile` | o do arquivo; a letra do Git vem do VS Code | caminho relativo ao repo | `2 sessions`, quando duas sessões tocaram nele | `diff` "Open diff"; o clique faz o mesmo |
+| `otherFolders` | `folder` | `Other folders` | `({n})` | nenhum |
+| `otherFolder` | `folder` | nome da pasta | vazio | nenhum |
+| `referenceAlert` | `warning`, cor Erro; o rótulo também na cor Erro | `{repo}` | o motivo: `on a Sub-task branch`, `not on {defaultBranch}`, `local changes`, `local commits`, `no access`, `default branch unknown`, `not a git repo` | pelo motivo: `arrow-swap` "Adopt", `diff` "View diff", `question` "Diagnose" |
+| `referenceGroup` | `lock` | `up to date` | `({n})` | nenhum |
+| `referenceRepo` | `lock` | `{repo}` | `{defaultBranch}`; raso, `{defaultBranch} · shallow` | raso: `cloud-download` "Unshallow" |
+| `activeFile` | o do arquivo | caminho relativo ao repo | `in {repo}` | nenhum |
+| `copySubtask` | `circle-filled`, cor da Story | `{shortKey}` | `this tab`, e depois `differs from REF`, `same as REF` ou `not in REF` | `go-to-file` "Open", `diff` "Compare with Reference" |
+| `copyReference` | `lock` | `REF` | `{defaultBranch} · up to date`; em alerta, `{defaultBranch} · ` e o motivo; na aba ativa, começa com `this tab · ` | `go-to-file` "Open" |
+
+Regras que valem para a tabela:
+
+- **Tooltip de `story` e `subtask`:** na primeira linha, `{chave inteira} {título}`; na segunda, `{status}, as of {data da busca}`, quando o issue file traz os dois. Na `subtask`, seguem os indicadores por extenso (C5). Tooltip de `pr`: o título do PR. Tooltip de `plan`: o título do próximo plan ticket; travado, a linha de bloqueio como está no arquivo. Tooltip de `changedFile` marcado: `Edited by 101 · implement and 101 · review`.
+- **Abertura inicial:** `story` abre se alguma Sub-task dela tem worktree; `subtask` abre se tem worktree; `sessions` abre; `notes`, `otherFolders` e `referenceGroup` começam fechados.
+- **Ordem dentro de uma `story`:** `sessions`, `issueLink`, `docLink`, `notes`, depois as `subtask` em ordem de número. Dentro de uma `subtask`: `branch`, `pr`, `plan`, depois os `changedFile` em ordem alfabética. Stories em ordem de número; `otherFolders` por último.
+- **Motivo de alerta da Reference:** `on a Sub-task branch` quando o nome da branch tem uma issue key; `not on {defaultBranch}` para qualquer outra branch ou HEAD solto. Com mais de um motivo, a descrição mostra o primeiro desta ordem (`not a git repo`, `default branch unknown`, branch, `local changes`, `local commits`, `no access`) e o tooltip traz todos, um por linha.
+- **Sub-task com dois worktrees:** uma linha `subtask` por worktree, a principal primeiro.
+- **Botão desabilitado:** a árvore nativa não desabilita botão. O botão que não vale não aparece, e o tooltip da linha ganha uma linha com o motivo: `Update unavailable: local changes`, `Update unavailable: a session is working here`, `Update unavailable: shallow clone`.
+
+### C5. Indicadores de um worktree
+
+A descrição de uma `subtask` e o item da status bar usam a mesma sequência, com os pedaços separados por um espaço, nesta ordem. Pedaço que não vale não aparece. Em dia, a descrição fica vazia.
+
+| Pedaço | Texto | Gravidade | No tooltip |
+|---|---|---|---|
+| Merge em andamento | `merging · conflict in {k} files` | Erro | `Update in progress: {k} files in conflict`, e um caminho por linha |
+| Atrás da default | `↓{n}`; com prévia, `↓{n} · no conflicts` ou `↓{n} · conflict in {k} files` | Atenção; com conflito, Erro | `{n} commits behind {defaultBranch}`; com prévia, `, no conflicts expected` ou `, conflict in {k} files:` e um caminho por linha |
+| Atrás do próprio remoto | `⇣{n} from remote` | Atenção | `{n} commits behind its remote branch` |
+| Não enviados | `↑{n}`; sem branch no remoto, `local only` | nenhuma | `{n} commits not pushed`; `Branch not on the remote yet` |
+| Alterações locais | `●{n}` | nenhuma | `{n} files with local changes` |
+| Clone raso | `shallow` | Atenção | `Shallow clone: behind counts unavailable` |
+| Hooks ausentes | `hooks missing` | Atenção | `Commit hooks are not installed in this worktree` |
+| Sem acesso | `no access` | Erro | a primeira linha do erro |
+
+A gravidade mais alta entre os pedaços pinta o rótulo da linha. A prévia só aparece em worktree sem alteração local. Em clone raso, os dois pedaços de atraso não aparecem.
+
+### C6. Sessão
+
+| Estado | Ícone e cor | Descrição da linha | Botão | No resumo da Story |
+|---|---|---|---|---|
+| `working` | `loading~spin`, cor Trabalhando | `working`; a partir de 1 minuto, `working · {m} min`; a partir de 1 hora, `working · {h} h {m} min` | nenhum | `{n} working` |
+| `needs permission` | `bell-dot`, cor Atenção | `needs permission` | `terminal` "View session" | `{n} needs permission` |
+| `your turn` | `check`, cor Certo | `your turn` | `terminal` "View session" | `{n} your turn` |
+| `idle` | `circle-outline`, sem cor | `idle` | nenhum | `1 session idle`, `{n} sessions idle` |
+| `ended` | `circle-slash`, cor Apagado | `ended` | `debug-restart` "Resume" | não conta |
+| sem estado (o hook não está instalado) | `terminal`, sem cor | vazio | nenhum | não conta |
+
+O resumo da Story mostra só o estado mais urgente, nesta ordem: `needs permission`, `your turn`, `working`, `idle`. O clique em qualquer linha de sessão traz o terminal dela para a frente.
+
+### C7. Aba do editor
+
+- **Peça:** a configuração `workbench.editor.customLabels.patterns`, um `FileDecorationProvider` e o menu `editor/title`.
+- **Arquivo de Sub-task:** `{arquivo} · {shortKey}`, texto e sigla na cor da Story. Sigla: os dois últimos dígitos da short key; com um dígito só, zero à esquerda.
+- **Extra repo:** `{arquivo} · {shortKey}/{repo}`.
+- **Arquivo da Reference:** `{arquivo} · REF/{repo}`, sem cor, sem sigla, com o cadeado que o VS Code põe em arquivo somente leitura.
+- **Botões do título do editor**, em arquivo de Sub-task: `go-to-file` "Open in Reference" e `diff` "Compare with Reference".
+- **Outros arquivos:** a extensão não mexe.
+- **Erro, vazio, carregando:** não tem.
+
+### C8. Itens da status bar
+
+| Item | Lado | Texto | Cor | Clique |
+|---|---|---|---|---|
+| Arquivo | esquerdo | Sub-task: `$(circle-filled) {shortKey} · {repo}`, mais ` · {indicadores}` e ` · PR #{n} {estado}` quando existem. Reference: `$(lock) REF · {repo} · {defaultBranch} · read-only` | a da Story; Reference sem cor | mostra a linha na árvore |
+| Sessões | esquerdo | `$(terminal) Sessions: ` e as contagens diferentes de zero, na ordem `working`, `needs permission`, `your turn`, separadas por ` · `. Só ociosas: `{n} idle` | sem cor | lista as sessões (C12) |
+| Busca | direito | `fetched just now` (menos de 1 minuto), `fetched {n} min ago`, `fetched {h} h ago` (a partir de 60 minutos); nunca buscou, `not fetched yet`; buscando, `$(sync~spin) Syncing {i} of {n}` | sem cor | roda o Sync de tudo |
+
+- **Vazio:** o item Arquivo some quando o arquivo ativo não é de ninguém; o item Sessões some sem sessões abertas. **Foco, erro:** não tem. **Carregando:** só o item Busca.
+
+### C9. Aba de terminal de uma sessão
+
+- **Peça:** `window.createTerminal`, com `location` na coluna do Claude.
+- **Nome:** Sub-task: `{shortKey} · {nome}`; Story: `{shortKey da Story} · {nome}`. O nome começa como um número: `1`, `2`.
+- **Ícone:** `terminal`, na cor da Story. O VS Code pinta só o ícone.
+- **Erro, vazio, carregando, foco:** não tem.
+
+### C10. Texto de view vazia
+
+- **Peça:** `TreeView.message` quando o texto traz um dado; `contributes.viewsWelcome` quando é fixo e tem botão.
+
+| View | Peça | Texto |
+|---|---|---|
+| `Stories` | `TreeView.message` | `No Stories found in {pasta}.`, com o valor de `ticketree.storiesFolder` |
+| `Where am I` | `TreeView.message` | `Open a file from a repo to see its copies.` |
+| `Reference` | `viewsWelcome` | `No Reference repos configured.` e, na linha de baixo, o botão `Open settings` |
+
+### C11. Aviso
+
+- **Peça:** `window.showInformationMessage`, sem modal.
+- **Texto:** uma frase com o quem e o quê, terminada em ponto; depois o detalhe, em outra frase. `101 · implement: your turn. 2 files staged in billing-api.`
+- **Botões:** no máximo dois, o principal primeiro: `View session`, `View changes`.
+- **Erro:** `window.showErrorMessage`, com o que falhou e onde (`Install failed in billing-api (101).`), ou a primeira linha do erro do git, e o botão `Show output`, que abre o canal de saída `Ticketree`.
+- **Mensagem da cerca:** vem do hook, não do VS Code, e começa com `Ticketree fence:`.
+- **Foco, vazio, carregando:** não tem.
+
+### C12. Seletor
+
+- **Peça:** `window.showQuickPick` e `window.showInputBox`.
+- **Título:** o que vai acontecer e com quem (`Update 200 with the default branch`, `Start 102`, `Add a Story`). **Texto de ajuda:** o que escolher ou digitar (`Pick worktrees`).
+- **Item:** rótulo como o da linha da árvore (`101 billing-api`), descrição com os indicadores.
+- **Item indisponível:** o seletor nativo não desabilita item. O que não pode ser escolhido fica fora da lista, e o texto de ajuda avisa: `Pick worktrees · 1 not available (local changes)`.
+- **Erro:** a validação aparece sob a caixa, numa frase: `Enter an issue key, like ACME-123.`
+- **Vazio:** `Nothing to update.` **Carregando:** o indicador de ocupado do próprio seletor.
+
+### C13. Confirmação
+
+- **Peça:** `window.showWarningMessage`, com `modal: true` e `detail`.
+- **Título:** uma pergunta com o verbo e o alvo. **Detalhe:** um fato por linha, do que vai mudar e do que se perde.
+- **Botão principal:** o mesmo verbo do título. O botão de cancelar é do VS Code.
+- **Foco, erro, vazio, carregando:** não tem.
+
+| Ação | Título | Linhas do detalhe | Botão |
+|---|---|---|---|
+| Update | `Update 101 with main?` | `Merges 3 commits from origin/main into ACME-101-late-fee.` e `No conflicts expected.` ou `Conflicts expected in 2 files:` com um caminho por linha | `Update` |
+| Update de vários | `Update 2 worktrees?` | uma linha por worktree: `101 billing-api: 3 commits, no conflicts` | `Update` |
+| Commit | `Commit 2 files in billing-api?` | a mensagem, e um arquivo por linha | `Commit` |
+| Push | `Push ACME-101-late-fee to origin?` | `2 commits.` e, se for o caso, `Version 1.4.0-alpha.2 contains "alpha": this push may publish a package.` | `Push` |
+| Adopt | `Adopt admin-tools into 104?` | `Moves ACME-104-audit-log to a worktree in ACME-104.`, `admin-tools goes back to master.` | `Adopt` |
+| Remove worktree | `Remove the worktree of 101?` | o que se perde, um por linha, e `Frees 420 MB.` (a partir de 1024 MB, `Frees 1.2 GB.`) | `Remove worktree` |
+| Close Story | `Close Story 200?` | uma linha por worktree que será removido, com o que se perde em cada um | `Close Story` |
+| Hook de sessão | `Install the Ticketree session hook?` | o que o hook faz e onde é gravado | `Install` |
+
+### C14. Menu de contexto e "More…"
+
+- **Peça:** menu `view/item/context` sem grupo `inline`. O botão `ellipsis` da `story` abre um seletor (C12) com os mesmos itens do menu dela.
+
+| Linha | Itens, na ordem |
+|---|---|
+| `story` | `Update…`, `Search only in this Story` (ligado, vira `Stop filtering search`), `Close Story` |
+| `subtask` | `New session`, `Open in Jira`, `Compare with Reference`, `Add extra repo…`, `Unshallow` (só em clone raso), `Remove worktree` |
+| `session` | `Rename session…`, `Forget session` (só em `ended`) |
+| `otherFolder` | `Move under a Story…` |
+
+- **Foco, erro, vazio, carregando:** não tem.
+
+## Movimento
+
+Não há animação nossa. As duas únicas coisas que se mexem são do VS Code: o ícone `loading~spin` e a barra de progresso da view. Na captura, o simulador congela as duas.
+
+## Como conferir
+
+1. Rode `pnpm shot`. Sai uma imagem por estado e por tema em `shots/`, com o nome `{cenário}.{dark|light}.png`.
+2. Confira cada imagem contra o desenho em texto da tela e contra a tabela do componente: texto exato, ordem das linhas, ícone, cor, botões.
+3. Confira as duas imagens de cada cenário: nada pode depender de um tema só.
+4. O cenário `test-card` mostra todos os recursos do simulador numa tela. Se ele mudar sem que você tenha mexido no simulador, algo quebrou.
+
+O que a captura prova: o que a camada fina entregou à API do VS Code (textos, ordem, ícones, cores, botões). O que ela não prova: como o VS Code de verdade desenha aquilo, onde corta um texto comprido e o que acontece com o teclado. Por isso todo critério de peça nativa é verificado por teste da camada fina, e a captura é apoio.
+
+O simulador desenha hoje a activity bar, as views com suas linhas, as abas do editor, a status bar, os avisos e a confirmação. Ainda não desenha o seletor (C12), o menu de contexto (C14) nem a coluna do Claude (C9): a feature que primeiro precisar de um deles acrescenta ao simulador.

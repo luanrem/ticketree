@@ -1,0 +1,30 @@
+{
+  "headRefName": "ACME-101-late-fee",
+  "isDraft": false,
+  "number": 220,
+  "state": "OPEN",
+  "statusCheckRollup": [
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-11-24T15:07:05Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.example/acme/billing-api/actions/runs/1/job/1",
+      "name": "typecheck",
+      "startedAt": "2026-11-24T15:02:11Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-11-24T15:07:05Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.example/acme/billing-api/actions/runs/1/job/2",
+      "name": "test",
+      "startedAt": "2026-11-24T15:02:11Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    }
+  ],
+  "title": "ACME-101: add late fee calculation",
+  "url": "https://github.example/acme/billing-api/pull/220"
+}
