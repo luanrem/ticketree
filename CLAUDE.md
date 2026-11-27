@@ -7,7 +7,7 @@ Você não tem acesso à conversa que deu origem a este projeto. O que não est�
 ## Como o trabalho anda
 
 1. `docs/README.md` é o índice. Só o que está em "Features" entra na fila, na ordem em que aparece.
-2. Para cada feature: uma spec e os tickets, em `docs/specs/NN-nome/`. Quem escreve só pergunta ao dono se o documento da feature tiver item em "Em aberto (para o grill)".
+2. Para cada feature: uma spec e os tickets, que vivem nas issues do Paperclip e não em arquivos deste repositório. A spec é o documento da issue da feature; cada ticket é uma issue filha dela. Quem escreve só pergunta ao dono se o documento da feature tiver item em "Em aberto (para o grill)".
 3. Cada ticket é implementado com TDD, numa branch, e vira um pull request.
 4. Outro agente revisa contra o `CODING_STANDARDS.md`, a spec e o `DESIGN.md`, e faz o merge.
 5. O estado da feature no índice acompanha: rascunho, em grill, com spec, em implementação, entregue.
@@ -19,7 +19,7 @@ Você não tem acesso à conversa que deu origem a este projeto. O que não est�
 | `docs/README.md` | O índice de tudo, com o estado de cada feature |
 | `docs/features/NN-nome.md` | Uma feature da fila: o que é, critérios, decisões, o que está em aberto |
 | `docs/backlog/nome.md` | Feature que ainda não entrou na fila. Mesmo formato |
-| `docs/specs/NN-nome/spec.md` e `tickets/MM-slug.md` | A spec e os tickets de uma feature da fila |
+| Issues do Paperclip (fora do repositório) | A spec de uma feature da fila, como documento da issue dela, e os tickets, como issues filhas. Não há pasta de specs nem de tickets aqui |
 | `docs/adr/` | Decisões difíceis de reverter. Leia antes de propor outra arquitetura |
 | `docs/validation/` | Como o dono roda e valida cada feature entregue, e o roteiro de cada uma |
 | `docs/prompts/` | Prompts que o dono roda no Claude Code. Não são features |
@@ -57,7 +57,7 @@ A máquina tem Node 24 e pnpm. Os scripts são TypeScript rodado direto pelo Nod
 ## Regras
 
 1. **Idioma.** Documentos em português. Código, nomes de arquivo, identificadores, comentários, mensagens de commit e toda a interface da extensão em inglês.
-2. **Nunca commit nem push na `main`.** Sempre uma branch e um pull request. Nome da branch: `NN-nome-da-feature/MM-slug-do-ticket`. Um ticket, um pull request.
+2. **Nunca commit nem push na `main`.** Todo trabalho vai numa branch com pull request. Um ticket, que é uma issue do Paperclip, um pull request.
 3. **Commits.** Uma frase no imperativo, em inglês, com até 72 caracteres. Nenhuma linha de coautor e nenhum "Generated with", nem em commit nem em pull request.
 4. **Regra de negócio em módulo puro.** Tudo o que decide alguma coisa fica em `src/core` e é testado sem interface. A camada fina converte dados em chamadas do VS Code e não decide nada (ADR 0003).
 5. **Teste primeiro.** Escreva o teste que falha, depois o código. Os critérios de aceitação da feature dizem onde cada um é verificado.
