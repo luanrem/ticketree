@@ -28,4 +28,18 @@ describe('the output channel of the imitation', () => {
     host.reset();
     expect(host.outputLines('Ticketree')).toEqual([]);
   });
+
+  it('is not shown until something calls show, and then it is', () => {
+    const channel = vscode.window.createOutputChannel('Ticketree');
+    expect(host.outputShown('Ticketree')).toBe(false);
+    channel.show();
+    expect(host.outputShown('Ticketree')).toBe(true);
+  });
+
+  it('is not shown when it was never created, and forgets that it was shown on reset', () => {
+    expect(host.outputShown('Ticketree')).toBe(false);
+    vscode.window.createOutputChannel('Ticketree').show(true);
+    host.reset();
+    expect(host.outputShown('Ticketree')).toBe(false);
+  });
 });

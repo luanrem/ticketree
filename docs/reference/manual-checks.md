@@ -28,6 +28,7 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
 - O efeito do filtro de busca na busca de texto e na abertura rápida.
 - A cor do rótulo de uma linha de árvore por decoração com esquema próprio.
 - Trocar o nome de um terminal já aberto.
+- O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.
 
 ## Pendências conhecidas do git e do ambiente
 

@@ -243,6 +243,7 @@ Regras que valem para a tabela:
 - **Abertura inicial:** `story` abre se alguma Sub-task dela tem worktree; `subtask` abre se tem worktree; `sessions` abre; `notes`, `otherFolders` e `referenceGroup` começam fechados.
 - **Ordem dentro de uma `story`:** `sessions`, `issueLink`, `docLink`, `notes`, depois as `subtask` em ordem de número. Dentro de uma `subtask`: `branch`, `pr`, `plan`, depois os `changedFile` em ordem alfabética. Stories em ordem de número; `otherFolders` por último.
 - **Motivo de alerta da Reference:** `on a Sub-task branch` quando o nome da branch tem uma issue key; `not on {defaultBranch}` para qualquer outra branch ou HEAD solto. Com mais de um motivo, a descrição mostra o primeiro desta ordem (`not a git repo`, `default branch unknown`, branch, `local changes`, `local commits`, `no access`) e o tooltip traz todos, um por linha.
+- **Branch com HEAD solto ou falha do git:** a Sub-task continua como Sub-task com worktree (rótulo, ícone, cor e abertura iguais), mas sem a linha `branch`, e sai o aviso de erro da branch (C11).
 - **Sub-task com dois worktrees:** uma linha `subtask` por worktree, a principal primeiro.
 - **Botão desabilitado:** a árvore nativa não desabilita botão. O botão que não vale não aparece, e o tooltip da linha ganha uma linha com o motivo: `Update unavailable: local changes`, `Update unavailable: a session is working here`, `Update unavailable: shallow clone`.
 
@@ -319,6 +320,7 @@ O resumo da Story mostra só o estado mais urgente, nesta ordem: `needs permissi
 - **Texto:** uma frase com o quem e o quê, terminada em ponto; depois o detalhe, em outra frase. `101 · implement: your turn. 2 files staged in billing-api.`
 - **Botões:** no máximo dois, o principal primeiro: `View session`, `View changes`.
 - **Erro:** `window.showErrorMessage`, com o que falhou e onde (`Install failed in billing-api (101).`), ou a primeira linha do erro do git, e o botão `Show output`, que abre o canal de saída `Ticketree`.
+- **Erro da branch:** `Detached HEAD in {repo} ({shortKey}).` quando o worktree está fora de qualquer branch, e `Reading the branch failed in {repo} ({shortKey}).` quando o git falha ao ler a branch, os dois com o botão `Show output`. O canal de saída recebe uma linha com o caminho do worktree e `detached HEAD`, ou a primeira linha do erro do git. Sai um aviso por worktree com problema, a cada leitura da árvore, enquanto o problema durar.
 - **Mensagem da cerca:** vem do hook, não do VS Code, e começa com `Ticketree fence:`.
 - **Foco, vazio, carregando:** não tem.
 

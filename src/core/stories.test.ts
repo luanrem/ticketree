@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
+import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
+import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import type { BranchReading, GitPort } from './ports.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
 import { readStoriesFolder, type StoriesModel } from './stories.ts';
 
@@ -10,8 +13,10 @@ function issueFile(type: string, summary = 'Some work'): string {
   return `Fetched from Jira on 2026-11-20\n\n**Type:** ${type}\n**Status:** To Do\n**Summary:** ${summary}\n`;
 }
 
-async function read(files: Record<string, string>, settings: Partial<StoriesSettings> = {}): Promise<StoriesModel> {
-  return readStoriesFolder(createMemoryDisk(files), ROOT, { ...DEFAULT_STORIES_SETTINGS, ...settings });
+const ON_A_BRANCH: BranchReading = { kind: 'branch', name: 'ACME-101-late-fee' };
+
+async function read(files: Record<string, string>, settings: Partial<StoriesSettings> = {}, git: GitPort = createMemoryGit({})): Promise<StoriesModel> {
+  return readStoriesFolder(createMemoryDisk(files), git, ROOT, { ...DEFAULT_STORIES_SETTINGS, ...settings });
 }
 
 const storyKeys = (model: StoriesModel): string[] => model.stories.map((story) => story.key.key);
@@ -144,15 +149,15 @@ describe('readStoriesFolder', () => {
 
   it('does not list loose files of the Stories folder', async () => {
     const model = await read({ [`${ROOT}/z-tickets/GLOSSARY.md`]: '# Glossary', [`${ROOT}/z-tickets/ACME-100`]: 'a file named as a key' });
-    expect(model).toEqual({ stories: [], otherFolders: [] });
+    expect(model).toEqual({ stories: [], otherFolders: [], diagnostics: [] });
   });
 
   it('gives nothing for an empty Stories folder', async () => {
-    expect(await read({ [`${ROOT}/z-tickets/`]: '' })).toEqual({ stories: [], otherFolders: [] });
+    expect(await read({ [`${ROOT}/z-tickets/`]: '' })).toEqual({ stories: [], otherFolders: [], diagnostics: [] });
   });
 
   it('gives nothing for a Stories folder that does not exist', async () => {
-    expect(await read({ [`${ROOT}/web-app/package.json`]: '{}' })).toEqual({ stories: [], otherFolders: [] });
+    expect(await read({ [`${ROOT}/web-app/package.json`]: '{}' })).toEqual({ stories: [], otherFolders: [], diagnostics: [] });
   });
 
   it('reads the Stories folder the setting names', async () => {
@@ -161,9 +166,199 @@ describe('readStoriesFolder', () => {
   });
 
   it('finds, with the example data, the three Stories and three other folders', async () => {
-    const model = await readStoriesFolder(createExampleDisk(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
+    const model = await readStoriesFolder(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
     expect(storyKeys(model)).toEqual(['ACME-100', 'ACME-200', 'ACME-300']);
     expect(otherNames(model)).toEqual(['_retro', 'OPS-7', 'scratch']);
     expect(model.stories[0]?.issue).toMatchObject({ summary: 'Late fees on invoices', status: 'In Progress', fetchedOn: '2026-11-20' });
+  });
+});
+
+const STORY = `${ROOT}/z-tickets/ACME-100`;
+const subtaskKeys = (model: StoriesModel, story = 0): string[] => model.stories[story]?.subtasks.map((subtask) => subtask.key.key) ?? [];
+const subtaskFile = (parent: string): string => `Fetched from Jira on 2026-11-20\n\n**Key:** ACME-101\n**Type:** Sub-task\n**Parent:** ${parent}\n**Summary:** Some work\n`;
+
+describe('readStoriesFolder, Sub-tasks', () => {
+  it('takes a folder inside a Story, named as an issue key, for a Sub-task', async () => {
+    const model = await read({ [`${STORY}/ACME-101/ticket.md`]: subtaskFile('ACME-100') });
+    expect(subtaskKeys(model)).toEqual(['ACME-101']);
+    expect(model.stories[0]?.subtasks[0]?.issue).toMatchObject({ key: 'ACME-101', summary: 'Some work' });
+  });
+
+  it('lists the Sub-tasks of a Story in ascending order of number', async () => {
+    const model = await read({ [`${STORY}/ACME-110/`]: '', [`${STORY}/ACME-102/`]: '', [`${STORY}/ACME-1001/`]: '' });
+    expect(subtaskKeys(model)).toEqual(['ACME-102', 'ACME-110', 'ACME-1001']);
+  });
+
+  it('breaks a tie between Sub-tasks of the same number by the whole key', async () => {
+    const model = await read({ [`${STORY}/ZED-101/`]: '', [`${STORY}/ACME-101/`]: '', [`${STORY}/ACME-100/`]: '' });
+    expect(subtaskKeys(model)).toEqual(['ACME-100', 'ACME-101', 'ZED-101']);
+  });
+
+  it('does not show as a Sub-task a folder whose issue file has another Story as Parent, and shows it nowhere', async () => {
+    const model = await read({ [`${STORY}/ACME-101/ticket.md`]: subtaskFile('ACME-200'), [`${STORY}/ACME-102/ticket.md`]: subtaskFile('ACME-100') });
+    expect(subtaskKeys(model)).toEqual(['ACME-102']);
+    expect(otherNames(model)).toEqual([]);
+  });
+
+  it('shows as a Sub-task a folder whose issue file has the Story as Parent, even with spaces around it', async () => {
+    const model = await read({ [`${STORY}/ACME-101/ticket.md`]: subtaskFile('  ACME-100  ') });
+    expect(subtaskKeys(model)).toEqual(['ACME-101']);
+  });
+
+  it('shows as a Sub-task a folder whose issue file has a blank Parent', async () => {
+    const model = await read({ [`${STORY}/ACME-101/ticket.md`]: subtaskFile(''), [`${STORY}/ACME-102/ticket.md`]: '**Summary:** Work with no Parent line' });
+    expect(subtaskKeys(model)).toEqual(['ACME-101', 'ACME-102']);
+  });
+
+  it('shows as a Sub-task a folder with no issue file', async () => {
+    const model = await read({ [`${STORY}/ACME-101/notes.md`]: 'x' });
+    expect(subtaskKeys(model)).toEqual(['ACME-101']);
+    expect(model.stories[0]?.subtasks[0]?.issue).toBeUndefined();
+  });
+
+  it('compares the Parent with the whole key of the Story, not with the number', async () => {
+    const model = await read({ [`${STORY}/ACME-101/ticket.md`]: subtaskFile('100') });
+    expect(subtaskKeys(model)).toEqual([]);
+  });
+
+  it('does not show the folders inside a Story that are not named as an issue key, nor its files', async () => {
+    const model = await read({ [`${STORY}/docs/adr/0001.md`]: 'x', [`${STORY}/spec.md`]: 'x', [`${STORY}/ACME-101`]: 'a file named as a key' });
+    expect(subtaskKeys(model)).toEqual([]);
+    expect(otherNames(model)).toEqual([]);
+  });
+
+  it('gives a Story that has no Sub-task an empty list', async () => {
+    expect(subtaskKeys(await read({ [`${STORY}/`]: '' }))).toEqual([]);
+  });
+
+  it('never lists the state folder of the Stories folder, nor one inside a Sub-task', async () => {
+    const model = await read({ [`${ROOT}/z-tickets/.ticketree/x.json`]: '{}', [`${STORY}/ACME-101/.ticketree/x.json`]: '{}' });
+    expect(JSON.stringify(model)).not.toContain('.ticketree');
+  });
+});
+
+describe('readStoriesFolder, the worktree of a Sub-task', () => {
+  const tree = `${STORY}/ACME-101/billing-api`;
+
+  it('takes a folder of the Sub-task that git confirms as the root of a worktree for its worktree, and its name for the repo', async () => {
+    const model = await read({ [`${tree}/package.json`]: '{}' }, {}, createMemoryGit({ [tree]: ON_A_BRANCH }));
+    expect(model.stories[0]?.subtasks[0]).toMatchObject({ repo: 'billing-api', worktree: { name: 'billing-api', path: tree, branch: ON_A_BRANCH } });
+  });
+
+  it('does not take for a worktree a folder with a .git entry that git does not confirm', async () => {
+    const model = await read({ [`${tree}/.git`]: 'gitdir: /nowhere', [`${STORY}/ACME-101/web-app/.git/HEAD`]: 'ref: refs/heads/main' });
+    expect(model.stories[0]?.subtasks[0]?.worktree).toBeUndefined();
+    expect(model.stories[0]?.subtasks[0]?.repo).toBe('');
+  });
+
+  it('does not take for a worktree a folder that git confirms but that is not directly inside the Sub-task', async () => {
+    const model = await read({ [`${STORY}/ACME-101/deeper/billing-api/package.json`]: '{}' }, {}, createMemoryGit({ [`${STORY}/ACME-101/deeper/billing-api`]: ON_A_BRANCH }));
+    expect(model.stories[0]?.subtasks[0]?.worktree).toBeUndefined();
+  });
+
+  it('does not take the plan folder for a worktree, even if git confirms it', async () => {
+    const plan = `${STORY}/ACME-101/tickets`;
+    const model = await read({ [`${plan}/01-first.md`]: '# 01' }, {}, createMemoryGit({ [plan]: ON_A_BRANCH }));
+    expect(model.stories[0]?.subtasks[0]?.worktree).toBeUndefined();
+  });
+
+  it('does not take the plan folder the settings name for a worktree either', async () => {
+    const plan = `${STORY}/ACME-101/plan`;
+    const model = await read({ [`${plan}/01-first.md`]: '# 01' }, { planFolder: 'plan' }, createMemoryGit({ [plan]: ON_A_BRANCH }));
+    expect(model.stories[0]?.subtasks[0]?.worktree).toBeUndefined();
+  });
+
+  it('shows the first worktree in alphabetical order when a Sub-task has two', async () => {
+    const files = { [`${STORY}/ACME-101/web-app/package.json`]: '{}', [`${STORY}/ACME-101/admin-tools/package.json`]: '{}', [`${STORY}/ACME-101/Billing-api/package.json`]: '{}' };
+    const git = createMemoryGit({
+      [`${STORY}/ACME-101/web-app`]: ON_A_BRANCH,
+      [`${STORY}/ACME-101/admin-tools`]: ON_A_BRANCH,
+      [`${STORY}/ACME-101/Billing-api`]: ON_A_BRANCH,
+    });
+    const subtask = (await read(files, {}, git)).stories[0]?.subtasks[0];
+    expect(subtask?.repo).toBe('admin-tools');
+  });
+
+  it('skips a folder git does not confirm and takes the next one that it does', async () => {
+    const files = { [`${STORY}/ACME-101/aaa-notes/x.md`]: 'x', [`${STORY}/ACME-101/web-app/package.json`]: '{}' };
+    const subtask = (await read(files, {}, createMemoryGit({ [`${STORY}/ACME-101/web-app`]: ON_A_BRANCH }))).stories[0]?.subtasks[0];
+    expect(subtask?.repo).toBe('web-app');
+  });
+
+  it('keeps what git says about the branch: a name, detached HEAD or a failure', async () => {
+    const files = { [`${STORY}/ACME-101/a/x`]: '', [`${STORY}/ACME-102/b/x`]: '', [`${STORY}/ACME-103/c/x`]: '' };
+    const git = createMemoryGit({
+      [`${STORY}/ACME-101/a`]: ON_A_BRANCH,
+      [`${STORY}/ACME-102/b`]: { kind: 'detachedHead' },
+      [`${STORY}/ACME-103/c`]: { kind: 'failed', detail: 'fatal: bad HEAD' },
+    });
+    const subtasks = (await read(files, {}, git)).stories[0]?.subtasks ?? [];
+    expect(subtasks.map((subtask) => subtask.worktree?.branch)).toEqual([ON_A_BRANCH, { kind: 'detachedHead' }, { kind: 'failed', detail: 'fatal: bad HEAD' }]);
+  });
+
+  it('counts a folder as no worktree, and says why in the diagnostics, when git cannot run', async () => {
+    const git: GitPort = {
+      isWorktreeRoot: () => Promise.resolve({ root: false, problem: 'spawn git ENOENT' }),
+      currentBranch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+    };
+    const model = await read({ [`${STORY}/ACME-101/billing-api/package.json`]: '{}' }, {}, git);
+    expect(model.stories[0]?.subtasks[0]?.worktree).toBeUndefined();
+    expect(model.diagnostics).toEqual([`${STORY}/ACME-101/billing-api: spawn git ENOENT`]);
+  });
+});
+
+describe('readStoriesFolder, the repo of a Sub-task', () => {
+  const plan = `${STORY}/ACME-101/tickets`;
+
+  it('takes the repo of the first plan ticket in order of file name when there is no worktree', async () => {
+    const model = await read({ [`${plan}/02-later.md`]: '**Repo:** `web-app`\n', [`${plan}/01-first.md`]: '**Repo:** `billing-api`\n' });
+    expect(model.stories[0]?.subtasks[0]?.repo).toBe('billing-api');
+  });
+
+  it('takes the name of the worktree folder before the repo of the plan', async () => {
+    const tree = `${STORY}/ACME-101/web-app`;
+    const model = await read({ [`${plan}/01-first.md`]: '**Repo:** `billing-api`\n', [`${tree}/package.json`]: '{}' }, {}, createMemoryGit({ [tree]: ON_A_BRANCH }));
+    expect(model.stories[0]?.subtasks[0]?.repo).toBe('web-app');
+  });
+
+  it('gives no repo to a Sub-task with no worktree and no plan', async () => {
+    expect((await read({ [`${STORY}/ACME-101/ticket.md`]: subtaskFile('ACME-100') })).stories[0]?.subtasks[0]).toMatchObject({ repo: '', worktree: undefined });
+  });
+
+  it('gives no repo when the first plan ticket has no marker line, even if a later one has it', async () => {
+    const model = await read({ [`${plan}/01-first.md`]: '# 01: no repo here\n', [`${plan}/02-later.md`]: '**Repo:** `web-app`\n' });
+    expect(model.stories[0]?.subtasks[0]?.repo).toBe('');
+  });
+
+  it('reads the marker line the settings name', async () => {
+    const files = { [`${plan}/01-first.md`]: '**Repo:** `billing-api`\nRepository: web-app\n' };
+    expect((await read(files, { repoMarker: 'Repository:' })).stories[0]?.subtasks[0]?.repo).toBe('web-app');
+  });
+
+  it('reads the plan from the plan folder the settings name', async () => {
+    const files = { [`${STORY}/ACME-101/plan/01-first.md`]: '**Repo:** `web-app`\n', [`${plan}/01-first.md`]: '**Repo:** `billing-api`\n' };
+    expect((await read(files, { planFolder: 'plan' })).stories[0]?.subtasks[0]?.repo).toBe('web-app');
+  });
+
+  it('ignores a plan folder with no plan ticket', async () => {
+    expect((await read({ [`${plan}/README.txt`]: '**Repo:** `billing-api`' })).stories[0]?.subtasks[0]?.repo).toBe('');
+  });
+});
+
+describe('readStoriesFolder, the Sub-tasks of the example data', () => {
+  it('finds ACME-101 with a worktree in billing-api, ACME-102 with the plan of web-app and ACME-301 with neither', async () => {
+    const model = await readStoriesFolder(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
+    const summary = model.stories.map((story) => story.subtasks.map((subtask) => [subtask.key.key, subtask.repo, subtask.worktree?.branch]));
+    expect(summary).toEqual([
+      [
+        ['ACME-101', 'billing-api', { kind: 'branch', name: 'ACME-101-late-fee' }],
+        ['ACME-102', 'web-app', undefined],
+      ],
+      [
+        ['ACME-201', 'web-app', { kind: 'branch', name: 'ACME-201-invoice-filters' }],
+        ['ACME-202', 'shared-types', { kind: 'branch', name: 'ACME-202-filter-types' }],
+      ],
+      [['ACME-301', '', undefined]],
+    ]);
   });
 });

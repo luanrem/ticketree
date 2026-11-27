@@ -17,6 +17,7 @@ describe('the manifest', () => {
     expect(properties['ticketree.storiesFolder']?.default).toBe('z-tickets');
     expect(properties['ticketree.storyIssueTypes']?.default).toEqual(['Story']);
     expect(properties['ticketree.plan.folder']?.default).toBe('tickets');
+    expect(properties['ticketree.plan.repoMarker']?.default).toBe('**Repo:**');
   });
 
   it('declares the defaults the core falls back to', () => {
@@ -24,6 +25,7 @@ describe('the manifest', () => {
       storiesFolder: properties['ticketree.storiesFolder']?.default,
       storyIssueTypes: properties['ticketree.storyIssueTypes']?.default,
       planFolder: properties['ticketree.plan.folder']?.default,
+      repoMarker: properties['ticketree.plan.repoMarker']?.default,
     });
   });
 

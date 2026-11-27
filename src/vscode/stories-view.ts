@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
 import { resolveStoriesSettings } from '../core/settings.ts';
-import { loadStoriesView } from '../core/stories-view.ts';
+import { loadStoriesView, type StoriesView, type Warning } from '../core/stories-view.ts';
 import type { Ports } from './start.ts';
 
 const VIEW_ID = 'ticketree.stories';
@@ -23,6 +23,18 @@ function toTreeItem(row: Row): vscode.TreeItem {
   return item;
 }
 
+/** Writes the detail to the output channel and shows the notice; the button, if picked, takes the user to the detail. */
+function showWarning(warning: Warning, output: vscode.OutputChannel): void {
+  output.appendLine(warning.outputLine);
+  // Not awaited: the notice stays until the user answers, and the tree must not wait for that.
+  vscode.window.showErrorMessage(warning.text, warning.button).then(
+    (choice) => {
+      if (choice === warning.button) output.show();
+    },
+    (error: unknown) => output.appendLine(`Could not show a notice: ${error instanceof Error ? error.message : String(error)}`),
+  );
+}
+
 /** Registers the `Stories` view. The tree reads the Stories folder each time VS Code asks for its first level. */
 export function registerStoriesView(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel): void {
   const treeView: { current?: vscode.TreeView<Row> } = {};
@@ -36,12 +48,17 @@ export function registerStoriesView(context: vscode.ExtensionContext, ports: Por
         storiesFolder: settings.get('storiesFolder'),
         storyIssueTypes: settings.get('storyIssueTypes'),
         planFolder: settings.get('plan.folder'),
+        repoMarker: settings.get('plan.repoMarker'),
       });
-      const view = await loadStoriesView(ports.disk, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, resolved).catch((error: unknown) => {
-        // A failure is not "no Stories": no rows and no empty message, and the detail goes to the output channel.
-        output.appendLine(`Could not read ${resolved.storiesFolder}: ${error instanceof Error ? error.message : String(error)}`);
-        return { rows: [], message: undefined };
-      });
+      const view: StoriesView = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, resolved).catch(
+        (error: unknown) => {
+          // A failure is not "no Stories": no rows and no empty message, and the detail goes to the output channel.
+          output.appendLine(`Could not read ${resolved.storiesFolder}: ${error instanceof Error ? error.message : String(error)}`);
+          return { rows: [], message: undefined, warnings: [], diagnostics: [] };
+        },
+      );
+      for (const line of view.diagnostics) output.appendLine(line);
+      for (const warning of view.warnings) showWarning(warning, output);
       // Only on a change: setting the message makes the view draw again, and that asks for the rows again.
       if (treeView.current && treeView.current.message !== view.message) treeView.current.message = view.message;
       return view.rows;

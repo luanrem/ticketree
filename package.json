@@ -61,6 +61,11 @@
           "type": "string",
           "default": "tickets",
           "description": "The folder of the plan tickets, inside a Sub-task."
+        },
+        "ticketree.plan.repoMarker": {
+          "type": "string",
+          "default": "**Repo:**",
+          "description": "The start of the line of a plan ticket that says the repo."
         }
       }
     }
