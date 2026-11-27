@@ -1,4 +1,4 @@
-import { mkdtemp, rm, symlink } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -44,6 +44,17 @@ describe('the disk adapter, against the sandbox', () => {
 
   it('lists a path that is a file as empty', async () => {
     expect(await disk.list(join(sandbox.storiesRoot, 'GLOSSARY.md'))).toEqual([]);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('passes on the error of a folder that cannot be read', async () => {
+    const locked = await mkdtemp(join(tmpdir(), 'ticketree-locked-'));
+    try {
+      await chmod(locked, 0o000);
+      await expect(disk.list(locked)).rejects.toMatchObject({ code: 'EACCES' });
+    } finally {
+      await chmod(locked, 0o755);
+      await rm(locked, { recursive: true, force: true });
+    }
   });
 
   it('reads the text of a file', async () => {

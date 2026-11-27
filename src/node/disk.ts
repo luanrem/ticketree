@@ -13,15 +13,23 @@ async function kindOf(parent: string, entry: { name: string; isDirectory(): bool
     : 'file';
 }
 
-/** The disk port over `node:fs`. */
+function isMissing(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
 export function createNodeDisk(): DiskPort {
   return {
     async list(path) {
-      // A folder that is missing, or that is not a folder, or cannot be read, lists as empty: the tree just shows nothing.
-      const entries = await readdir(path, { withFileTypes: true }).catch(() => []);
+      // Only a folder that is missing, or a path that is not a folder, lists as empty. Any other failure (no permission, I/O) is the caller's to report.
+      const entries = await readdir(path, { withFileTypes: true }).catch((error: unknown) => {
+        if (isMissing(error)) return [];
+        throw error;
+      });
       return Promise.all(entries.map(async (entry) => ({ name: entry.name, kind: await kindOf(path, entry) })));
     },
     async readText(path) {
+      // The spec reads an unreadable file as "nothing", the same as a missing one.
       return readFile(path, 'utf8').catch(() => undefined);
     },
   };

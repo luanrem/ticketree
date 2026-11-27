@@ -4,7 +4,7 @@ import type { DiskPort } from './ports.ts';
 import type { StoriesSettings } from './settings.ts';
 
 /** The state folder, inside the Stories folder. It holds the extension's own data and is never shown. */
-export const STATE_FOLDER = '.ticketree';
+export const stateDir = '.ticketree';
 
 const ISSUE_FILE = 'ticket.md';
 
@@ -41,7 +41,7 @@ export async function readStoriesFolder(disk: DiskPort, workspaceRoot: string, s
 
   const entries = await disk.list(storiesRoot);
   for (const entry of entries) {
-    if (entry.kind !== 'directory' || entry.name === STATE_FOLDER) continue;
+    if (entry.kind !== 'directory' || entry.name === stateDir) continue;
     const key = parseIssueKey(entry.name);
     if (!key) {
       otherFolders.push({ name: entry.name });

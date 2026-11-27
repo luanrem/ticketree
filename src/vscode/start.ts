@@ -1,4 +1,4 @@
-import type * as vscode from 'vscode';
+import * as vscode from 'vscode';
 import type { DiskPort } from '../core/ports.ts';
 import { registerStoriesView } from './stories-view.ts';
 
@@ -14,5 +14,8 @@ export interface Ports {
  * and the imitation of vscode.
  */
 export function start(context: vscode.ExtensionContext, ports: Ports): void {
-  registerStoriesView(context, ports);
+  // The detail of what fails goes here; the screen only gets a sentence (DESIGN.md C11).
+  const output = vscode.window.createOutputChannel('Ticketree');
+  context.subscriptions.push(output);
+  registerStoriesView(context, ports, output);
 }

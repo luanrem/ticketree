@@ -152,6 +152,25 @@ export class FakeStatusBarItem {
   }
 }
 
+export class FakeOutputChannel {
+  readonly name: string;
+  /** What was written, one entry per line. */
+  readonly lines: string[] = [];
+
+  constructor(name: string) {
+    this.name = name;
+  }
+
+  appendLine(value: string): void {
+    this.lines.push(value);
+  }
+
+  dispose(): void {
+    const index = state.outputChannels.indexOf(this);
+    if (index >= 0) state.outputChannels.splice(index, 1);
+  }
+}
+
 export interface ShownMessage {
   severity: 'info' | 'warning' | 'error';
   text: string;
@@ -182,6 +201,7 @@ export interface HostState {
   contextKeys: Map<string, unknown>;
   treeViews: Map<string, FakeTreeView>;
   statusBarItems: FakeStatusBarItem[];
+  outputChannels: FakeOutputChannel[];
   decorationProviders: Set<vs.FileDecorationProvider>;
   messages: ShownMessage[];
   configuration: Map<string, unknown>;
@@ -205,6 +225,7 @@ function createState(): HostState {
     contextKeys: new Map(),
     treeViews: new Map(),
     statusBarItems: [],
+    outputChannels: [],
     decorationProviders: new Set(),
     messages: [],
     configuration: new Map(),

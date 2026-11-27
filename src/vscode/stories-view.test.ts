@@ -84,6 +84,32 @@ describe('the Stories view', () => {
     expect(await readView(VIEW, manifest)).toMatchObject({ rows: [], message: 'No Stories found in z-tickets.' });
   });
 
+  it('does not turn a failure to read the Stories folder into the empty message, and writes the detail to the Ticketree output channel', async () => {
+    const failing: DiskPort = {
+      list: () => Promise.reject(new Error("EACCES: permission denied, scandir '/workspace/z-tickets'")),
+      readText: () => Promise.resolve(undefined),
+    };
+    open(failing);
+    const view = await readView(VIEW, manifest);
+    expect(view.rows).toEqual([]);
+    expect(view.message).toBe('');
+    expect(host.outputLines('Ticketree')).toEqual(["Could not read z-tickets: EACCES: permission denied, scandir '/workspace/z-tickets'"]);
+  });
+
+  it('shows the rows again, with no leftover message, once the Stories folder can be read', async () => {
+    let broken = true;
+    const base = createExampleDisk('/workspace');
+    const disk: DiskPort = {
+      list: (path) => (broken ? Promise.reject(new Error('EIO')) : base.list(path)),
+      readText: (path) => base.readText(path),
+    };
+    open(disk);
+    expect((await readView(VIEW, manifest)).rows).toEqual([]);
+    broken = false;
+    expect(await readView(VIEW, manifest)).toMatchObject({ message: '' });
+    expect((await readView(VIEW, manifest)).rows).toHaveLength(4);
+  });
+
   it('reads the first folder of the workspace', async () => {
     open(createExampleDisk('/workspace'), ['/workspace', '/other']);
     expect((await readView(VIEW, manifest)).rows).toHaveLength(4);

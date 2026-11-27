@@ -6,7 +6,7 @@
 
 import type * as vs from 'vscode';
 import { Disposable, EventEmitter } from './events.ts';
-import { FakeStatusBarItem, FakeTreeView, state, type ShownMessage } from './state.ts';
+import { FakeOutputChannel, FakeStatusBarItem, FakeTreeView, state, type ShownMessage } from './state.ts';
 import { StatusBarAlignment, Uri } from './types.ts';
 
 export { Disposable, EventEmitter } from './events.ts';
@@ -109,6 +109,12 @@ export const window = {
     const item = new FakeStatusBarItem(id, alignment as StatusBarAlignment, hasId ? priority : alignmentOrPriority);
     state.statusBarItems.push(item);
     return item;
+  },
+
+  createOutputChannel(name: string): FakeOutputChannel {
+    const channel = new FakeOutputChannel(name);
+    state.outputChannels.push(channel);
+    return channel;
   },
 
   registerFileDecorationProvider(provider: vs.FileDecorationProvider): Disposable {
