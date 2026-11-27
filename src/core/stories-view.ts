@@ -25,7 +25,7 @@ function storyRow(story: Story): Row {
     highlights: [[0, shortKey.length]],
     description: '',
     icon: 'circle-filled',
-    iconColor: undefined,
+    iconColor: 'charts.blue',
     tooltip: storyTooltip(story),
     initialState: 'none',
     children: [],

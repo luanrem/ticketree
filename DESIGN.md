@@ -47,7 +47,7 @@ Alto contraste escuro usa o valor do tema escuro; alto contraste claro, o do tem
 | Atenção | `list.warningForeground` | `--vscode-list-warningForeground` | Rótulo de linha atrasada, sino de sessão |
 | Erro | `list.errorForeground` | `--vscode-list-errorForeground` | Rótulo e ícone de linha com conflito, sem acesso, ou Reference fora do lugar |
 | Certo | `testing.iconPassed` | `--vscode-testing-iconPassed` | Check de "your turn", PR aberto |
-| Trabalhando | `charts.blue` | `--vscode-charts-blue` | Ícone de sessão "working" |
+| Trabalhando | `charts.blue` | `--vscode-charts-blue` | Ícone de sessão "working"; ícone da Story e das Sub-tasks com worktree, até a feature 02 |
 | Mesclado | `charts.purple` | `--vscode-charts-purple` | PR mesclado |
 | Apagado | `disabledForeground` | `--vscode-disabledForeground` | Sub-task sem worktree, sessão "ended", linha `pr` sem PR |
 | Descrição | `descriptionForeground` | `--vscode-descriptionForeground` | A descrição de toda linha (é o padrão do VS Code) |

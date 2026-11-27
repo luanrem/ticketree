@@ -32,7 +32,7 @@ describe('the Stories view', () => {
       label: '100 Late fees on invoices',
       highlights: [[0, 3]],
       icon: 'circle-filled',
-      iconColor: '',
+      iconColor: 'charts.blue',
       contextValue: 'story',
     });
   });
