@@ -225,7 +225,11 @@ describe('the Arquivo item of the status bar, keeping up with the Stories folder
     const now = (): DiskPort => createMemoryDisk(files);
     return {
       disk: { ...now(), list: (path) => now().list(path), isDirectory: (path) => now().isDirectory(path), readText: (path) => now().readText(path), tryReadText: (path) => now().tryReadText(path) },
-      git: { isWorktreeRoot: (path) => createMemoryGit(worktrees).isWorktreeRoot(path), currentBranch: (path) => createMemoryGit(worktrees).currentBranch(path) },
+      git: {
+        isWorktreeRoot: (path) => createMemoryGit(worktrees).isWorktreeRoot(path),
+        currentBranch: (path) => createMemoryGit(worktrees).currentBranch(path),
+        readReference: (path) => createMemoryGit(worktrees).readReference(path),
+      },
     };
   }
 

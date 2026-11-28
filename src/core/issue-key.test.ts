@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareNames, parseIssueKey } from './issue-key.ts';
+import { compareNames, hasIssueKey, parseIssueKey } from './issue-key.ts';
 
 describe('parseIssueKey', () => {
   it('splits an issue key into its short key and number', () => {
@@ -27,5 +27,15 @@ describe('compareNames', () => {
 
   it('compares numbers by value', () => {
     expect(sorted(['ACME-100', 'ACME-20', 'ACME-3'])).toEqual(['ACME-3', 'ACME-20', 'ACME-100']);
+  });
+});
+
+describe('hasIssueKey', () => {
+  it.each(['ACME-104-audit-log', 'feature/ACME-7-fix', 'B2B-7', 'ACME-100'])('finds an issue key in %j', (text) => {
+    expect(hasIssueKey(text)).toBe(true);
+  });
+
+  it.each(['main', 'master', 'develop', 'acme-104-audit-log', 'release-2', 'ACME-', 'ACME100', ''])('finds no issue key in %j', (text) => {
+    expect(hasIssueKey(text)).toBe(false);
   });
 });

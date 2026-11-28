@@ -1,0 +1,15 @@
+/**
+ * The names to read as Reference, from the value of `ticketree.referenceRepos` as the configuration gave it. A name loses the spaces
+ * at its ends, an empty name is dropped, and a name that repeats counts once, where it first appears. A value that is not a list is
+ * an empty list, and an item that is not text is dropped, so that a bad value in settings.json cannot break the view.
+ */
+export function referenceRepos(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const names: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const name = item.trim();
+    if (name !== '' && !names.includes(name)) names.push(name);
+  }
+  return names;
+}

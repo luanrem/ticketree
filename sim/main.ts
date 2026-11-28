@@ -7,7 +7,7 @@ import { contributedColors, type Manifest, type Theme } from './host/manifest.ts
 import { renderWorkbench } from './host/render.ts';
 import { collectWorkbench } from './host/snapshot.ts';
 import { scenarios } from './scenarios/index.ts';
-import type { Scenario } from './scenarios/types.ts';
+import { openedRows, type Scenario } from './scenarios/types.ts';
 import { host } from './vscode/host.ts';
 
 const THEMES: Theme[] = ['dark', 'light'];
@@ -81,6 +81,7 @@ async function open(scenario: Scenario): Promise<void> {
   document.body.dataset.ready = '';
   current = scenario;
   toggled.clear();
+  for (const key of openedRows(scenario)) toggled.add(key);
   host.reset();
   host.loadConfigurationDefaults(manifestOf(scenario));
   for (const button of toolbar.querySelectorAll<HTMLElement>('[data-scenario]')) {

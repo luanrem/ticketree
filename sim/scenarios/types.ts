@@ -11,4 +11,11 @@ export interface Scenario {
   setup(): void | Promise<void>;
   /** Rows drawn as if the mouse were over them, to show their buttons. */
   hover?: { view: string; path: string }[];
+  /** Rows that start closed and are drawn open, as if the user had opened them. A row the scenario lists that starts open would be drawn closed. */
+  opened?: { view: string; path: string }[];
+}
+
+/** The rows the scenario opens, written as the simulator keeps the rows a user toggled: `viewId:path` (sim/host/snapshot.ts, `toggled`). */
+export function openedRows(scenario: Scenario): string[] {
+  return (scenario.opened ?? []).map(({ view, path }) => `${view}:${path}`);
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ReferenceReading } from '../../src/core/ports.ts';
 import { createMemoryGit } from './memory-git.ts';
 
 describe('the in-memory git', () => {
@@ -18,5 +19,24 @@ describe('the in-memory git', () => {
     expect(await git.currentBranch('/ws/a/billing-api')).toEqual({ kind: 'branch', name: 'ACME-1-work' });
     expect(await git.currentBranch('/ws/b/web-app')).toEqual({ kind: 'detachedHead' });
     expect(await git.currentBranch('/ws/a')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
+  });
+
+  describe('the Reference', () => {
+    const billing: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', shallow: false };
+    const reading = createMemoryGit({}, { '/ws/billing-api/': billing });
+
+    it('gives what it was given for a folder, with or without a slash at the end', async () => {
+      expect(await reading.readReference('/ws/billing-api')).toEqual(billing);
+      expect(await reading.readReference('/ws/billing-api/')).toEqual(billing);
+    });
+
+    it('says a folder it was not given is not a repo, and so is a folder inside one', async () => {
+      expect(await reading.readReference('/ws/web-app')).toEqual({ kind: 'notARepo' });
+      expect(await reading.readReference('/ws/billing-api/src')).toEqual({ kind: 'notARepo' });
+    });
+
+    it('has no Reference when it is given none', async () => {
+      expect(await createMemoryGit({}).readReference('/ws/billing-api')).toEqual({ kind: 'notARepo' });
+    });
   });
 });

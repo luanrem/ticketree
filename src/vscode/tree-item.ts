@@ -1,0 +1,21 @@
+import * as vscode from 'vscode';
+import { rowAddress, type Row } from '../core/row.ts';
+
+const COLLAPSIBLE_STATES = {
+  none: vscode.TreeItemCollapsibleState.None,
+  collapsed: vscode.TreeItemCollapsibleState.Collapsed,
+  expanded: vscode.TreeItemCollapsibleState.Expanded,
+} as const;
+
+/** Converts a row of the core into a TreeItem. It decides nothing. */
+export function toTreeItem(row: Row): vscode.TreeItem {
+  const item = new vscode.TreeItem({ label: row.label, highlights: row.highlights }, COLLAPSIBLE_STATES[row.initialState]);
+  item.id = row.id;
+  item.description = row.description;
+  item.iconPath = new vscode.ThemeIcon(row.icon, row.iconColor === undefined ? undefined : new vscode.ThemeColor(row.iconColor));
+  item.tooltip = row.tooltip;
+  item.contextValue = row.kind;
+  // The color of a label comes from a file decoration, which VS Code asks for by address: a row with a colored label has one.
+  if (row.labelColor !== undefined) item.resourceUri = vscode.Uri.from(rowAddress(row));
+  return item;
+}

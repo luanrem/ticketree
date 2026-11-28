@@ -15,10 +15,10 @@ describe('the stories-basic scenario', () => {
     expect(scenarios.map((scenario) => scenario.id)).toContain('stories-basic');
   });
 
-  it('shows the Ticketree container with the Stories view and the Stories with their Sub-tasks and branches', async () => {
+  it('shows the Ticketree container with the Stories view, the Reference view with no Reference repos configured, and the Stories with their Sub-tasks and branches', async () => {
     await storiesBasic.setup();
     const [container] = (await collectWorkbench(manifest)).containers;
-    expect(container).toMatchObject({ title: 'Ticketree', views: [{ name: 'Stories' }] });
+    expect(container).toMatchObject({ title: 'Ticketree', views: [{ name: 'Stories' }, { name: 'Reference', rows: [] }] });
     const tree = (rows: RowSnapshot[], depth = 0): string[] =>
       rows.flatMap((row) => [`${'  '.repeat(depth)}${row.label} | ${row.description} | ${row.collapsible}`, ...tree(row.children, depth + 1)]);
     expect(tree(container?.views[0]?.rows ?? [])).toEqual([

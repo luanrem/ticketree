@@ -27,10 +27,12 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
 - Que o item Arquivo da status bar fique depois dos itens do próprio VS Code, e com o item Sessões logo à direita dele quando existir.
 - O item Arquivo numa aba de comparação (vale o lado direito) e numa imagem.
 - A letra do Git e a sigla juntas na linha do Explorer e na aba de um arquivo alterado (`late-fee.ts` do sandbox), e se o Git acha o repo de um worktree que está fundo na pasta do workspace.
-- Abas reabertas antes de abrir a view `Stories`: o rótulo já aparece, a sigla e o item Arquivo só depois que a extensão liga.
+- Abas reabertas ao abrir a janela: o rótulo já aparece (vem da configuração), e a sigla e o item Arquivo aparecem logo que a extensão liga, que é ao terminar de abrir o VS Code (`onStartupFinished`), sem abrir a barra lateral.
 - Como os worktrees aparecem no Source Control nativo.
 - O efeito do filtro de busca na busca de texto e na abertura rápida.
 - A cor do rótulo de uma linha de árvore por decoração com esquema próprio.
+- O contador `1` no ícone do Ticketree na activity bar, com o tooltip `1 needs action`, e o resumo ao lado do nome da view `Reference`.
+- O botão `Open settings` da view `Reference` com a lista vazia: abre a tela de configurações já filtrada em `ticketree.referenceRepos`.
 - Trocar o nome de um terminal já aberto.
 - O vigia da Stories folder num VS Code de verdade: uma Sub-task nova, um issue file gravado e um `git worktree add` fazem a árvore se reler sozinha em menos de um segundo, e salvar um arquivo de código dentro de um worktree não faz.
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.

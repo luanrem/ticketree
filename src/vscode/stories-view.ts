@@ -1,25 +1,9 @@
 import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
 import type { IdentityReader } from './identity.ts';
+import { toTreeItem } from './tree-item.ts';
 
 const VIEW_ID = 'ticketree.stories';
-
-const COLLAPSIBLE_STATES = {
-  none: vscode.TreeItemCollapsibleState.None,
-  collapsed: vscode.TreeItemCollapsibleState.Collapsed,
-  expanded: vscode.TreeItemCollapsibleState.Expanded,
-} as const;
-
-/** Converts a row of the core into a TreeItem. It decides nothing. */
-function toTreeItem(row: Row): vscode.TreeItem {
-  const item = new vscode.TreeItem({ label: row.label, highlights: row.highlights }, COLLAPSIBLE_STATES[row.initialState]);
-  item.id = row.id;
-  item.description = row.description;
-  item.iconPath = new vscode.ThemeIcon(row.icon, row.iconColor === undefined ? undefined : new vscode.ThemeColor(row.iconColor));
-  item.tooltip = row.tooltip;
-  item.contextValue = row.kind;
-  return item;
-}
 
 /**
  * What `activate` hands back, only for the test inside VS Code. It is not a command and not a screen.

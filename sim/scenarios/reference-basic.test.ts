@@ -1,0 +1,82 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import manifest from '../../package.json';
+import { collectWorkbench, type RowSnapshot, type ViewSnapshot } from '../host/snapshot.ts';
+import { host } from '../vscode/host.ts';
+import { scenarios } from './index.ts';
+import { referenceBasic } from './reference-basic.ts';
+import { storiesBasic } from './stories-basic.ts';
+import { openedRows } from './types.ts';
+
+function tree(rows: RowSnapshot[], depth = 0): string[] {
+  return rows.flatMap((row) => [`${'  '.repeat(depth)}${row.label} | ${row.description} | ${row.collapsible}`, ...tree(row.children, depth + 1)]);
+}
+
+async function views(options: { opened?: boolean } = {}): Promise<ViewSnapshot[]> {
+  const toggled = new Set(options.opened ? openedRows(referenceBasic) : []);
+  return (await collectWorkbench(manifest, { toggled })).containers[0]?.views ?? [];
+}
+
+describe('the reference-basic scenario', () => {
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  it('is on the list of scenarios, so that pnpm shot captures it', () => {
+    expect(scenarios.map((scenario) => scenario.id)).toContain('reference-basic');
+  });
+
+  it('shows the Stories view and, below it, the Reference view', async () => {
+    await referenceBasic.setup();
+    expect((await views()).map((view) => view.name)).toEqual(['Stories', 'Reference']);
+  });
+
+  it('shows the Stories view as the scenario of the Stories does', async () => {
+    await storiesBasic.setup();
+    const expected = tree((await views())[0]?.rows ?? []);
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    await referenceBasic.setup();
+    expect(tree((await views())[0]?.rows ?? [])).toEqual(expected);
+  });
+
+  it('shows admin-tools at the top in alert and the group up to date, closed until the scenario opens it', async () => {
+    await referenceBasic.setup();
+    expect(tree((await views())[1]?.rows ?? [])).toEqual(['admin-tools | on a Sub-task branch | none', 'up to date | (5) | collapsed']);
+  });
+
+  it('opens the group up to date, which starts closed, as a user would, and shows the five Reference that are up to date inside it', async () => {
+    await referenceBasic.setup();
+    expect(tree((await views({ opened: true }))[1]?.rows ?? [])).toEqual([
+      'admin-tools | on a Sub-task branch | none',
+      'up to date | (5) | expanded',
+      '  billing-api | main | none',
+      '  docs-site | main · shallow | none',
+      '  legacy-reports | main | none',
+      '  shared-types | main | none',
+      '  web-app | main | none',
+    ]);
+  });
+
+  it('shows the summary beside the name of the view, the label of admin-tools in the error color and the counter 1 on the icon', async () => {
+    await referenceBasic.setup();
+    const workbench = await collectWorkbench(manifest);
+    const reference = workbench.containers[0]?.views[1];
+    expect(reference?.description).toBe('5 up to date, 1 needs action');
+    expect(reference?.rows[0]).toMatchObject({ icon: 'warning', iconColor: 'list.errorForeground', labelColor: 'list.errorForeground' });
+    expect(workbench.containers[0]?.badge).toBe(1);
+  });
+});
+
+describe('the rows a scenario opens', () => {
+  it('are the rows it lists, written as the simulator keeps the rows a user toggled', () => {
+    expect(openedRows({ id: 'x', title: 'X', setup: () => undefined, opened: [{ view: 'ticketree.reference', path: '1' }, { view: 'a', path: '0/2' }] })).toEqual([
+      'ticketree.reference:1',
+      'a:0/2',
+    ]);
+  });
+
+  it('are none for a scenario that lists none', () => {
+    expect(openedRows({ id: 'x', title: 'X', setup: () => undefined })).toEqual([]);
+  });
+});

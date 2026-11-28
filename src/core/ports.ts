@@ -41,10 +41,25 @@ export interface WorktreeRootReading {
   problem?: string;
 }
 
+/** What `git` says about a folder of the Reference list. */
+export type ReferenceReading =
+  /** The folder is not the root of a clone: it is missing, is no folder, is inside another repo or has no repo. */
+  | { kind: 'notARepo' }
+  | {
+      kind: 'repo';
+      /** The branch the clone is on, or no branch at all. */
+      branch: Exclude<BranchReading, { kind: 'failed' }>;
+      /** The branch that `origin` points to, as the clone itself says (`origin/HEAD`), without the `origin/`. */
+      defaultBranch: string;
+      shallow: boolean;
+    };
+
 /** `git`, as the core sees it. Paths are text, with `/` as the separator. */
 export interface GitPort {
   /** Whether `git` confirms the folder is the root of a worktree, not a folder inside one, nor a repo with no work tree, nor a folder with a fake `.git`. */
   isWorktreeRoot(path: string): Promise<WorktreeRootReading>;
   /** The branch the worktree in this folder is on. */
   currentBranch(path: string): Promise<BranchReading>;
+  /** What the clone in this folder says about itself. A failure of `git` on a folder it confirmed as a clone is thrown. */
+  readReference(path: string): Promise<ReferenceReading>;
 }

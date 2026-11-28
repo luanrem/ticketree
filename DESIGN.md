@@ -197,7 +197,7 @@ Cada componente tem um nome, que os documentos de feature citam. "Peça" é a pa
 
 - **Peça:** `contributes.views`, `TreeView.description`, menu `view/title`.
 - **Normal:** o nome da view em maiúsculas (o VS Code faz).
-- **Resumo ao lado do nome:** em `Reference`, `{n} up to date, {m} need action` (com um só, `1 needs action`), ou só `{n} up to date`. Em `Stories`, vazio; com o filtro de busca ligado, `search: {shortKey}`.
+- **Resumo ao lado do nome:** em `Reference`, `{n} up to date, {m} need action` (com um só, `1 needs action`); com todas em dia, só `{n} up to date`; com nenhuma em dia, só `{m} need action` (ou `1 needs action`); com a lista vazia, sem texto. Em `Stories`, vazio; com o filtro de busca ligado, `search: {shortKey}`.
 - **Botões do título:** ícone com tooltip, sempre visíveis. Em `Stories`: `add` ("Add a Story…") e `sync` ("Sync all repos").
 - **Carregando:** a barra de progresso nativa da view, durante um Sync. **Erro, vazio, foco:** não tem.
 
@@ -245,6 +245,9 @@ Regras que valem para a tabela:
 - **Abertura inicial:** `story` abre se alguma Sub-task dela tem worktree; `subtask` abre se tem worktree; `sessions` abre; `notes`, `otherFolders` e `referenceGroup` começam fechados.
 - **Ordem dentro de uma `story`:** `sessions`, `issueLink`, `docLink`, `notes`, depois as `subtask` em ordem de número. Dentro de uma `subtask`: `branch`, `pr`, `plan`, depois os `changedFile` em ordem alfabética. Stories em ordem de número; `otherFolders` por último.
 - **Motivo de alerta da Reference:** `on a Sub-task branch` quando o nome da branch tem uma issue key; `not on {defaultBranch}` para qualquer outra branch ou HEAD solto. Com mais de um motivo, a descrição mostra o primeiro desta ordem (`not a git repo`, `default branch unknown`, branch, `local changes`, `local commits`, `no access`) e o tooltip traz todos, um por linha.
+- **Ordem da Reference:** em ordem alfabética, sem contar maiúsculas e minúsculas, no topo e dentro do grupo (a ordem do Explorer, como as Stories). No primeiro nível, as `referenceAlert` e depois o `referenceGroup`, que some quando nenhuma Reference está em dia.
+- **Tooltip da Reference:** só a `referenceAlert` tem, com todos os motivos, um por linha, mesmo quando é um só. O `referenceGroup` e a `referenceRepo` não têm.
+- **Clique na Reference:** nenhuma linha de Reference tem comando; o clique só seleciona a linha.
 - **Branch com HEAD solto ou falha do git:** a Sub-task continua como Sub-task com worktree (rótulo, ícone, cor e abertura iguais), mas sem a linha `branch`, e sai o aviso de erro da branch (C11).
 - **Sub-task com dois worktrees:** uma linha `subtask` por worktree, a principal primeiro.
 - **Botão desabilitado:** a árvore nativa não desabilita botão. O botão que não vale não aparece, e o tooltip da linha ganha uma linha com o motivo: `Update unavailable: local changes`, `Update unavailable: a session is working here`, `Update unavailable: shallow clone`.

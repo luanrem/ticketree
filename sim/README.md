@@ -23,6 +23,7 @@ Ainda não desenha: o seletor, o menu de contexto, a coluna do Claude com as aba
 2. No `setup`, use `host` para montar o palco (pastas, configurações, abas abertas com `host.openTab`, que aceita os tipos de entrada de aba do VS Code e troca a ativa com `host.activateTab`) e chame a função de início da extensão.
 3. Sem `manifest`, o cenário usa o `package.json` da extensão: as views, os menus e as cores de verdade.
 4. Para mostrar os botões de uma linha, liste a linha em `hover`.
+   Para mostrar aberta uma linha que começa fechada (como o grupo `up to date`), liste-a em `opened`: a captura a desenha como o usuário a veria depois de abri-la.
 5. Acrescente o cenário à lista de `sim/scenarios/index.ts`.
 6. Rode `pnpm shot` e abra as duas imagens.
 

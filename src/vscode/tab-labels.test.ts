@@ -50,7 +50,11 @@ async function readAgain(): Promise<void> {
 /** A git that stops confirming the folders in `gone`, as when the worktree was removed. */
 function gitWithout(gone: Set<string>): GitPort {
   const example = createExampleGit('/workspace');
-  return { isWorktreeRoot: (path) => (gone.has(path) ? Promise.resolve({ root: false }) : example.isWorktreeRoot(path)), currentBranch: (path) => example.currentBranch(path) };
+  return {
+    isWorktreeRoot: (path) => (gone.has(path) ? Promise.resolve({ root: false }) : example.isWorktreeRoot(path)),
+    currentBranch: (path) => example.currentBranch(path),
+    readReference: (path) => example.readReference(path),
+  };
 }
 
 /** How many times the setting of the labels was written since the call. */

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
+import { EXAMPLE_REFERENCES } from '../../sim/ports/example-references.ts';
 import { createNodeGit } from './git.ts';
 
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -99,6 +100,45 @@ describe('the git adapter', () => {
       const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
       const reading = await without.currentBranch(sandbox.worktree('ACME-100', 'ACME-101', 'billing-api'));
       expect(reading.kind).toBe('failed');
+    });
+  });
+
+  describe('what does the clone say about itself?', () => {
+    it('reads the branch the Reference is on, and the default branch from the repo itself: master for admin-tools and main for the others', async () => {
+      const read = async (repo: string): Promise<unknown> => git.readReference(sandbox.reference(repo));
+      expect(await read('admin-tools')).toMatchObject({ kind: 'repo', branch: { kind: 'branch', name: 'ACME-104-audit-log' }, defaultBranch: 'master' });
+      for (const repo of ['billing-api', 'docs-site', 'legacy-reports', 'shared-types', 'web-app']) {
+        expect(await read(repo), repo).toMatchObject({ kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main' });
+      }
+    });
+
+    it('says the clone is shallow for docs-site and for no other repo of the sandbox', async () => {
+      const readings = await Promise.all(EXAMPLE_REFERENCES.map(async ({ name }) => ({ name, reading: await git.readReference(sandbox.reference(name)) })));
+      expect(readings.filter(({ reading }) => reading.kind === 'repo' && reading.shallow).map(({ name }) => name)).toEqual(['docs-site']);
+    });
+
+    it('reads the six Reference of the sandbox as the example git of the simulator has them', async () => {
+      for (const { name, reading } of EXAMPLE_REFERENCES) {
+        expect(await git.readReference(sandbox.reference(name)), name).toEqual(reading);
+      }
+    });
+
+    it('says detached HEAD when the Reference is on no branch, and gives the default all the same', async () => {
+      const reference = sandbox.reference('web-app');
+      await sandbox.git(reference, 'checkout', '--quiet', '--detach');
+      try {
+        expect(await git.readReference(reference)).toEqual({ kind: 'repo', branch: { kind: 'detachedHead' }, defaultBranch: 'main', shallow: false });
+      } finally {
+        await sandbox.git(reference, 'checkout', '--quiet', 'main');
+      }
+    });
+
+    it('says it is not a repo for a folder inside a clone, for one outside any repo and for one that does not exist', async () => {
+      const plain = join(folder, 'plain-reference');
+      await mkdir(plain, { recursive: true });
+      expect(await git.readReference(join(sandbox.reference('billing-api'), 'src'))).toEqual({ kind: 'notARepo' });
+      expect(await git.readReference(plain)).toEqual({ kind: 'notARepo' });
+      expect(await git.readReference(join(folder, 'missing-reference'))).toEqual({ kind: 'notARepo' });
     });
   });
 });
