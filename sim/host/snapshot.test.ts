@@ -92,6 +92,20 @@ describe('the workbench snapshot of the test card', () => {
   });
 });
 
+describe('the snapshot, with custom labels in the configuration', () => {
+  beforeEach(() => {
+    host.reset();
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration({ 'workbench.editor.customLabels.patterns': { 'workspace/api/**': '${filename}.${extname} · 101' } });
+  });
+
+  it('gives each tab the label the configuration produces, and the name of the file to the tabs it does not match', async () => {
+    host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/api/src/a.ts')));
+    host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/notes/b.md')), { active: false });
+    expect((await collectWorkbench({})).tabs.map((tab) => tab.label)).toEqual(['a.ts · 101', 'b.md']);
+  });
+});
+
 describe('the imitation of vscode', () => {
   beforeEach(() => host.reset());
 

@@ -73,9 +73,16 @@ export const host = {
     state.changed.fire();
   },
 
-  setConfiguration(values: Record<string, unknown>): void {
-    for (const [key, value] of Object.entries(values)) state.configuration.set(key, value);
+  /** Sets settings as if they were in the settings of the workspace, or, with `'user'`, in the user settings. */
+  setConfiguration(values: Record<string, unknown>, level: 'workspace' | 'user' = 'workspace'): void {
+    const target = level === 'user' ? state.userConfiguration : state.configuration;
+    for (const [key, value] of Object.entries(values)) target.set(key, value);
     state.changed.fire();
+  },
+
+  /** Makes every update of the configuration fail with this message, as when settings.json cannot be written; undefined stops it. */
+  failConfigurationUpdates(message: string | undefined): void {
+    state.configurationUpdateError = message === undefined ? undefined : new Error(message);
   },
 
   /**

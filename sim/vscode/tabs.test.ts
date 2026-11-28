@@ -199,3 +199,32 @@ describe('the inputs of a tab', () => {
     expect(new vscode.TabInputTerminal()).toBeInstanceOf(vscode.TabInputTerminal);
   });
 });
+
+describe('the label of a tab', () => {
+  beforeEach(() => {
+    host.reset();
+    host.setWorkspaceFolders(['/disk/workspace']);
+  });
+
+  const labelOf = (tab: ReturnType<typeof host.openTab>): string => tab.label;
+  const open = (path: string, label?: string): ReturnType<typeof host.openTab> => host.openTab(new vscode.TabInputText(vscode.Uri.file(path)), label === undefined ? {} : { label });
+
+  it('is the label the patterns of the workspace configuration give the file, whenever they were set', () => {
+    const tab = open('/disk/workspace/api/src/a.ts');
+    expect(labelOf(tab)).toBe('a.ts');
+    host.setConfiguration({ 'workbench.editor.customLabels.patterns': { 'workspace/api/**': '${filename}.${extname} · 101' } });
+    expect(labelOf(tab)).toBe('a.ts · 101');
+  });
+
+  it('is the name of the file when the custom labels are turned off with workbench.editor.customLabels.enabled', () => {
+    host.setConfiguration({ 'workbench.editor.customLabels.patterns': { 'workspace/api/**': '${filename}.${extname} · 101' }, 'workbench.editor.customLabels.enabled': false });
+    expect(labelOf(open('/disk/workspace/api/src/a.ts'))).toBe('a.ts');
+  });
+
+  it('leaves alone a tab that was given its title, and a tab that is a comparison', () => {
+    host.setConfiguration({ 'workbench.editor.customLabels.patterns': { 'workspace/api/**': '${filename}.${extname} · 101' } });
+    expect(labelOf(open('/disk/workspace/api/src/a.ts', 'Docs'))).toBe('Docs');
+    const diff = host.openTab(new vscode.TabInputTextDiff(vscode.Uri.file('/disk/workspace/api/a.ts'), vscode.Uri.file('/disk/workspace/api/b.ts')));
+    expect(labelOf(diff)).toBe('a.ts ↔ b.ts');
+  });
+});

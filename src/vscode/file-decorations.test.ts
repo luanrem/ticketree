@@ -136,8 +136,8 @@ describe('the decoration of the files of a worktree', () => {
     host.openTab(new vscode.TabInputText(vscode.Uri.file(`${STORIES}/ACME-100/spec.md`)), { active: false });
     const { tabs } = await collectWorkbench(manifest);
     expect(tabs.map((tab) => [tab.label, tab.badge, tab.labelColor])).toEqual([
-      ['late-fee.ts', '01', 'ticketree.storyBlue'],
-      ['filters.tsx', '01', 'ticketree.storyPurple'],
+      ['late-fee.ts · 101', '01', 'ticketree.storyBlue'],
+      ['filters.tsx · 201', '01', 'ticketree.storyPurple'],
       ['spec.md', '', ''],
     ]);
   });

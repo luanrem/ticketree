@@ -514,6 +514,13 @@ function openChanging(files: Record<string, string>, worktrees: Record<string, B
   return open(disk, ['/workspace'], git);
 }
 
+/** Starts the extension and lets its first reading finish: it writes the label entries of the worktrees, which asks the window to draw. Needs fake timers. */
+async function openSettled(): Promise<vscode.ExtensionContext> {
+  const context = open();
+  await vi.advanceTimersByTimeAsync(0);
+  return context;
+}
+
 /** How many times the window has been asked to draw again since the call. */
 function countChanges(): { readonly count: number } {
   const counter = { count: 0 };
@@ -560,15 +567,15 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     expect(host.fireWatchers('created', `${SUBTASK}/web-app/.git`)).toBe(1);
     await vi.advanceTimersByTimeAsync(10_000);
 
-    // Once for the tree, and once for the decorations: the files of the new worktree are decorated now.
-    expect(changes.count).toBe(2);
+    // Once for the tree, once for the decorations (the files of the new worktree are decorated now) and once for the label entry of the worktree.
+    expect(changes.count).toBe(3);
     const row = findRow((await readView(VIEW, manifest)).rows, '2 web-app');
     expect(row).toMatchObject({ description: '', iconColor: 'ticketree.storyBlue' });
     expect(row?.children.map((child) => child.label)).toEqual(['ACME-2-first']);
   });
 
   it('turns a burst of notices from the watcher into one announcement', async () => {
-    open();
+    await openSettled();
     const changes = countChanges();
     for (let index = 0; index < 5; index++) {
       host.fireWatchers('created', `/workspace/z-tickets/ACME-100/ACME-11${index}`);
@@ -581,7 +588,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
   });
 
   it('announces again for a notice that comes after the burst was answered', async () => {
-    open();
+    await openSettled();
     const changes = countChanges();
     host.fireWatchers('created', '/workspace/z-tickets/ACME-100/ACME-110');
     await vi.advanceTimersByTimeAsync(10_000);
@@ -591,7 +598,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
   });
 
   it('turns a notice from the watcher and a return of the focus that come together into one announcement', async () => {
-    open();
+    await openSettled();
     const changes = countChanges();
     host.fireWatchers('created', '/workspace/z-tickets/ACME-100/ACME-110');
     host.setWindowFocused(true);
@@ -615,7 +622,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
   });
 
   it('does not announce a change when the window loses the focus', async () => {
-    open();
+    await openSettled();
     const changes = countChanges();
     host.setWindowFocused(false);
     await vi.advanceTimersByTimeAsync(10_000);
@@ -684,7 +691,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
   });
 
   it('lets go of the watcher and of the focus when the extension is turned off', async () => {
-    const context = open();
+    const context = await openSettled();
     for (const subscription of context.subscriptions) subscription.dispose();
     const changes = countChanges();
 
@@ -695,7 +702,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
   });
 
   it('does not announce a change that was waiting when the extension was turned off', async () => {
-    const context = open();
+    const context = await openSettled();
     host.fireWatchers('created', '/workspace/z-tickets/ACME-1');
     expect(vi.getTimerCount()).toBe(1);
     for (const subscription of context.subscriptions) subscription.dispose();

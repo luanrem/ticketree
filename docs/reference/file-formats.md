@@ -12,6 +12,7 @@ Os exemplos estão em `fixtures/workspace/z-tickets/`, no formato que as skills 
     GLOSSARY.md                 glossário de domínio das skills; não é lido
     .ticketree/                 state folder: a única pasta de dados da extensão
       story-colors.json         a cor de cada Story
+      vscode-settings.json      o que a extensão gravou nas configurações do VS Code
     ACME-100/                   Story
       ticket.md                 issue file
       spec.md  notes-*.md  docs/adr/…    notas
@@ -109,11 +110,31 @@ A cor de cada Story, dada uma vez e gravada. A pasta `.ticketree` e o arquivo s�
 - Arquivo ausente vale como vazio, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `colors` que não é objeto, cor que não é uma das quatro) dá o aviso `Could not read the Story colors.`; a extensão nunca o apaga nem o reescreve, e dá as cores em memória até a janela fechar.
 - Gravação que falha dá o aviso `Could not save the Story colors.`; as cores continuam em memória e a próxima leitura tenta gravar de novo.
 
+#### `vscode-settings.json`
+
+O que a extensão gravou nas configurações do VS Code do workspace, por configuração, para saber quais entradas são dela. A pasta `.ticketree` e o arquivo só são criados quando há uma entrada para registrar.
+
+```json
+{ "version": 1, "customLabels": { "workspace/z-tickets/ACME-100/ACME-101/billing-api/**": "${filename}.${extname} · 101" } }
+```
+
+| Campo | O que é |
+|---|---|
+| `version` | `1`. Outra versão torna o arquivo ilegível |
+| `customLabels` | objeto do padrão de `workbench.editor.customLabels.patterns` para o valor que a extensão gravou nele. É o registro das entradas da extensão (`ownedEntries`) |
+
+- Uma entrada está no registro enquanto a configuração do workspace tem, para o mesmo padrão, o valor que a extensão gravou. Valor diferente quer dizer que o usuário mexeu: a entrada sai do registro e passa a ser do usuário. Entrada que sumiu da configuração, com o worktree ainda existindo, volta com o valor da extensão.
+- Um padrão que o usuário já tinha posto na configuração, antes de a extensão gravar o dela, não entra no registro: é do usuário.
+- A extensão grava primeiro o registro, depois a configuração, e só quando algo mudou.
+- Arquivo ausente vale como vazio, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `customLabels` que não é objeto, valor que não é texto) dá o aviso `Could not read the tab labels.`; a extensão nunca o apaga nem o reescreve e, sem saber quais entradas são dela, não mexe na configuração de rótulos.
+- Gravação que falha (do arquivo ou da configuração) dá o aviso `Could not save the tab labels.`. Se foi a configuração, a próxima leitura vê a entrada registrada e ausente, e grava de novo.
+- A feature 03 acrescenta ao mesmo arquivo o que for dela (o cadeado da Reference).
+
 ### As configurações do VS Code do workspace
 
 | Configuração do VS Code | Para quê |
 |---|---|
-| `workbench.editor.customLabels.patterns` | o rótulo das abas: uma entrada por worktree e uma por Reference |
+| `workbench.editor.customLabels.patterns` | o rótulo das abas: uma entrada por worktree e uma por Reference. Só o nível do workspace; `workbench.editor.customLabels.enabled` a extensão não lê nem grava |
 | `files.readonlyInclude` | o cadeado das Reference |
 | `files.exclude` ou `search.exclude` | só se o usuário ligar o filtro de busca |
 
