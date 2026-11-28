@@ -19,9 +19,10 @@ const EMPTY: ReferenceView = { rows: [], header: undefined, badge: undefined, wa
  * change inside a Reference, after the window gets the focus back and after the list changes, and shows what it read: the rows, the
  * summary beside the name of the view and the counter of the icon, and an error notice for each Reference that git could not read.
  * A row has no command. Each reading is also handed to `workspaceSettings`, which gives the Reference their lock and their tab label.
- * Everything it creates goes to `context.subscriptions`.
+ * Everything it creates goes to `context.subscriptions`. It returns a function that resolves when the newest reading has its entries written,
+ * only for the test inside VS Code.
  */
-export function registerReferenceView(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, workspaceSettings: WorkspaceSettings): void {
+export function registerReferenceView(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, workspaceSettings: WorkspaceSettings): () => Promise<void> {
   const read = new vscode.EventEmitter<void>();
   const decorationsChanged = new vscode.EventEmitter<vscode.Uri[]>();
   let disposed = false;
@@ -133,4 +134,8 @@ export function registerReferenceView(context: vscode.ExtensionContext, ports: P
       },
     }),
   );
+
+  return async () => {
+    await latest;
+  };
 }

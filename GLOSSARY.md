@@ -84,7 +84,8 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Badge | `01` | `badge` | A sigla de dois caracteres na aba e no Explorer: os dois últimos dígitos da short key da Sub-task. |
 | Tab label | `late-fee.ts · 101` | `tabLabel` | O texto da aba: nome do arquivo, ponto médio, short key da Sub-task. Na Reference: `late-fee.ts · REF/billing-api`. |
 | Label entry | (não aparece) | uma entrada de `LABEL_PATTERNS_SETTING` | Uma entrada de `workbench.editor.customLabels.patterns`: um padrão de caminho e o rótulo de aba que ele dá. A extensão grava uma por worktree e uma por Reference, no nível do workspace. |
-| Owned entry | (não aparece) | `registry` (de `TabLabelsPlan`) | Uma label entry que a extensão gravou e cujo valor ainda é o que ela gravou. Fica registrada na state folder, em `vscode-settings.json`. Qualquer outra entrada é do usuário e fica intocada. |
+| Lock entry | (não aparece) | uma entrada de `READONLY_INCLUDE_SETTING` | Uma entrada de `files.readonlyInclude`: um padrão de caminho relativo à pasta do workspace e `true`, que trava os arquivos dele. A extensão grava uma por Reference (`billing-api/**`), no nível do workspace. |
+| Owned entry | (não aparece) | `registry` (de `EntriesPlan`) | Uma label entry ou uma lock entry que a extensão gravou e cujo valor ainda é o que ela gravou. Fica registrada na state folder, em `vscode-settings.json` (`customLabels` e `readonlyInclude`). Qualquer outra entrada é do usuário e fica intocada. |
 | File item | o item Arquivo da status bar (`$(circle-filled) 101 · billing-api`) | `FileItem`, `fileItemOf` | O item da status bar que diz de quem é o arquivo da aba ativa. Some quando ele não é de nenhuma Sub-task. |
 | Indicators | `↓3 ●2` | `indicators` | A sequência de marcas de estado de um worktree, na ordem fixa do `DESIGN.md`. |
 
