@@ -40,6 +40,8 @@ Declaradas uma vez, em `contributes.colors` do `package.json`. O simulador lê o
 
 Alto contraste escuro usa o valor do tema escuro; alto contraste claro, o do tema claro. A cor é atribuída na ordem da tabela, à primeira Story sem cor, e fica gravada. A quinta Story recomeça do azul.
 
+A descrição de cada cor, que o VS Code mostra na tela de configurações, é `Story blue`, `Story purple`, `Story teal` e `Story pink`.
+
 ### Do tema (não são nossas)
 
 | Papel | Id (ThemeColor) | Variável CSS | Onde usa |
@@ -47,7 +49,7 @@ Alto contraste escuro usa o valor do tema escuro; alto contraste claro, o do tem
 | Atenção | `list.warningForeground` | `--vscode-list-warningForeground` | Rótulo de linha atrasada, sino de sessão |
 | Erro | `list.errorForeground` | `--vscode-list-errorForeground` | Rótulo e ícone de linha com conflito, sem acesso, ou Reference fora do lugar |
 | Certo | `testing.iconPassed` | `--vscode-testing-iconPassed` | Check de "your turn", PR aberto |
-| Trabalhando | `charts.blue` | `--vscode-charts-blue` | Ícone de sessão "working"; ícone da Story e das Sub-tasks com worktree, até a feature 02 |
+| Trabalhando | `charts.blue` | `--vscode-charts-blue` | Ícone de sessão "working" |
 | Mesclado | `charts.purple` | `--vscode-charts-purple` | PR mesclado |
 | Apagado | `disabledForeground` | `--vscode-disabledForeground` | Sub-task sem worktree, sessão "ended", linha `pr` sem PR |
 | Descrição | `descriptionForeground` | `--vscode-descriptionForeground` | A descrição de toda linha (é o padrão do VS Code) |
@@ -321,6 +323,7 @@ O resumo da Story mostra só o estado mais urgente, nesta ordem: `needs permissi
 - **Botões:** no máximo dois, o principal primeiro: `View session`, `View changes`.
 - **Erro:** `window.showErrorMessage`, com o que falhou e onde (`Install failed in billing-api (101).`), ou a primeira linha do erro do git, e o botão `Show output`, que abre o canal de saída `Ticketree`.
 - **Erro da branch:** `Detached HEAD in {repo} ({shortKey}).` quando o worktree está fora de qualquer branch, e `Reading the branch failed in {repo} ({shortKey}).` quando o git falha ao ler a branch, os dois com o botão `Show output`. O canal de saída recebe uma linha com o caminho do worktree e `detached HEAD`, ou a primeira linha do erro do git. Sai um aviso por worktree com problema, a cada leitura da árvore, enquanto o problema durar.
+- **Erro das cores das Stories:** `Could not read the Story colors.` quando `story-colors.json` existe e não se consegue ler (JSON inválido, versão desconhecida, campo de tipo errado), e `Could not save the Story colors.` quando a gravação falha, os dois com o botão `Show output`. O canal de saída recebe uma linha com o caminho do arquivo e a primeira linha do erro. Sai um aviso de cada tipo por leitura da árvore, enquanto a falha durar. Arquivo ausente não gera aviso.
 - **Mensagem da cerca:** vem do hook, não do VS Code, e começa com `Ticketree fence:`.
 - **Foco, vazio, carregando:** não tem.
 

@@ -19,6 +19,20 @@ import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
 
+/** A disk over files that the test changes while the extension runs; what the extension writes lands in the same record. */
+function liveDisk(files: Record<string, string>): DiskPort {
+  const now = (): DiskPort => createMemoryDisk(files);
+  return {
+    list: (path) => now().list(path),
+    readText: (path) => now().readText(path),
+    tryReadText: (path) => now().tryReadText(path),
+    writeText: (path, text) => {
+      files[path] = text;
+      return Promise.resolve();
+    },
+  };
+}
+
 function open(disk: DiskPort = createExampleDisk('/workspace'), folders = ['/workspace'], git: GitPort = createExampleGit('/workspace')): vscode.ExtensionContext {
   host.setWorkspaceFolders(folders);
   const context = host.createContext();
@@ -51,7 +65,7 @@ describe('the Stories view', () => {
       label: '100 Late fees on invoices',
       highlights: [[0, 3]],
       icon: 'circle-filled',
-      iconColor: 'charts.blue',
+      iconColor: 'ticketree.storyBlue',
       contextValue: 'story',
     });
   });
@@ -105,8 +119,8 @@ describe('the Stories view', () => {
 
   it('does not turn a failure to read the Stories folder into the empty message, and writes the detail to the Ticketree output channel', async () => {
     const failing: DiskPort = {
+      ...createMemoryDisk({}),
       list: () => Promise.reject(new Error("EACCES: permission denied, scandir '/workspace/z-tickets'")),
-      readText: () => Promise.resolve(undefined),
     };
     open(failing);
     const view = await readView(VIEW, manifest);
@@ -118,10 +132,7 @@ describe('the Stories view', () => {
   it('shows the rows again, with no leftover message, once the Stories folder can be read', async () => {
     let broken = true;
     const base = createExampleDisk('/workspace');
-    const disk: DiskPort = {
-      list: (path) => (broken ? Promise.reject(new Error('EIO')) : base.list(path)),
-      readText: (path) => base.readText(path),
-    };
+    const disk: DiskPort = { ...base, list: (path) => (broken ? Promise.reject(new Error('EIO')) : base.list(path)) };
     open(disk);
     expect((await readView(VIEW, manifest)).rows).toEqual([]);
     broken = false;
@@ -157,8 +168,7 @@ describe('the Stories view', () => {
 
   it('reads the folder again each time the tree asks for its rows, so that a new folder shows up', async () => {
     const files: Record<string, string> = { '/workspace/z-tickets/ACME-1/': '' };
-    const disk: DiskPort = { list: (path) => createMemoryDisk(files).list(path), readText: (path) => createMemoryDisk(files).readText(path) };
-    open(disk);
+    open(liveDisk(files));
     expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['1']);
     files['/workspace/z-tickets/ACME-2/'] = '';
     expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['1', '2']);
@@ -195,7 +205,7 @@ describe('the Stories view, Sub-tasks and branches', () => {
       highlights: [[0, 3]],
       description: '',
       icon: 'repo',
-      iconColor: 'charts.blue',
+      iconColor: 'ticketree.storyBlue',
       contextValue: 'subtask',
     });
     expect(subtask?.children).toHaveLength(1);
@@ -261,7 +271,7 @@ describe('the Stories view, when a worktree has no branch to show', () => {
   it('keeps the Sub-task as one with a worktree but with no branch row, and warns about detached HEAD with a Show output button', async () => {
     openWithBranchOfAcme101({ kind: 'detachedHead' });
     const view = await readView(VIEW, manifest);
-    expect(findRow(view.rows, '101 billing-api')).toMatchObject({ label: '101 billing-api', description: '', icon: 'repo', iconColor: 'charts.blue', children: [] });
+    expect(findRow(view.rows, '101 billing-api')).toMatchObject({ label: '101 billing-api', description: '', icon: 'repo', iconColor: 'ticketree.storyBlue', children: [] });
     expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons, message.modal])).toEqual([
       ['error', 'Detached HEAD in billing-api (101).', ['Show output'], false],
     ]);
@@ -276,7 +286,7 @@ describe('the Stories view, when a worktree has no branch to show', () => {
   it('warns that reading the branch failed, and writes the path and the first line of the error to the output channel', async () => {
     openWithBranchOfAcme101({ kind: 'failed', detail: 'fatal: bad object HEAD' });
     const view = await readView(VIEW, manifest);
-    expect(findRow(view.rows, '101 billing-api')).toMatchObject({ iconColor: 'charts.blue', children: [] });
+    expect(findRow(view.rows, '101 billing-api')).toMatchObject({ iconColor: 'ticketree.storyBlue', children: [] });
     expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons])).toEqual([
       ['error', 'Reading the branch failed in billing-api (101).', ['Show output']],
     ]);
@@ -324,9 +334,146 @@ describe('the Stories view, when a worktree has no branch to show', () => {
   });
 });
 
+const COLORS_FILE = '/workspace/z-tickets/.ticketree/story-colors.json';
+
+describe('the Stories view, colors of the Stories', () => {
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  const iconColors = (rows: RowSnapshot[]): string[] => rows.map((row) => row.iconColor);
+
+  it('delivers the Stories 100, 200 and 300 with blue, purple and teal, and each Sub-task with a worktree with the color of its Story', async () => {
+    open();
+    const { rows } = await readView(VIEW, manifest);
+    expect(iconColors(rows.slice(0, 3))).toEqual(['ticketree.storyBlue', 'ticketree.storyPurple', 'ticketree.storyTeal']);
+    expect(rows.slice(0, 3).map((row) => row.icon)).toEqual(['circle-filled', 'circle-filled', 'circle-filled']);
+    expect(findRow(rows, '101 billing-api')).toMatchObject({ icon: 'repo', iconColor: 'ticketree.storyBlue' });
+    expect(findRow(rows, '201 web-app')).toMatchObject({ icon: 'repo', iconColor: 'ticketree.storyPurple' });
+    expect(findRow(rows, '202 shared-types')).toMatchObject({ iconColor: 'ticketree.storyPurple' });
+  });
+
+  it('delivers the Sub-task ACME-102, with no worktree, in the faded color and not in the color of its Story', async () => {
+    open();
+    expect(findRow((await readView(VIEW, manifest)).rows, '102 web-app')).toMatchObject({ iconColor: 'disabledForeground' });
+  });
+
+  it('saves the colors in the state folder, and gives the same colors when the extension starts again', async () => {
+    const files: Record<string, string> = {};
+    const disk = createExampleDisk('/workspace');
+    const shared: DiskPort = { ...disk, writeText: (path, text) => ((files[path] = text), disk.writeText(path, text)) };
+    open(shared);
+    const first = (await readView(VIEW, manifest)).rows.slice(0, 3).map((row) => row.iconColor);
+    expect(JSON.parse(files[COLORS_FILE] ?? '')).toEqual({ version: 1, colors: { 'ACME-100': 'blue', 'ACME-200': 'purple', 'ACME-300': 'teal' } });
+
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    open(shared);
+    expect((await readView(VIEW, manifest)).rows.slice(0, 3).map((row) => row.iconColor)).toEqual(first);
+  });
+
+  it('keeps the color of a Story that is saved, even when a Story with a lower number shows up later', async () => {
+    const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/': '', [COLORS_FILE]: '{"version":1,"colors":{"ACME-100":"teal"}}' };
+    open(liveDisk(files));
+    await readView(VIEW, manifest);
+    files['/workspace/z-tickets/ACME-50/'] = '';
+    const rows = (await readView(VIEW, manifest)).rows;
+    expect(rows.map((row) => [row.label, row.iconColor])).toEqual([
+      ['50', 'ticketree.storyBlue'],
+      ['100', 'ticketree.storyTeal'],
+    ]);
+  });
+
+  it('gives no warning and writes nothing to the output channel when the file of colors is not there', async () => {
+    open();
+    await readView(VIEW, manifest);
+    expect(host.messages).toEqual([]);
+    expect(host.outputLines('Ticketree')).toEqual([]);
+  });
+
+  it('does not create the state folder in a workspace with no Story', async () => {
+    const files: Record<string, string> = { '/workspace/z-tickets/scratch/todo.md': 'x' };
+    open(liveDisk(files));
+    await readView(VIEW, manifest);
+    expect(Object.keys(files)).toEqual(['/workspace/z-tickets/scratch/todo.md']);
+  });
+
+  it.each([
+    ['invalid JSON', '{ "version": 1, ', 'not valid JSON: Expected double-quoted property name in JSON at position 16 (line 1 column 17)'],
+    ['an unknown version', '{ "version": 2, "colors": { "ACME-100": "pink" } }', 'unknown version 2'],
+  ])('warns with a Show output button when the file of colors has %s, gives the Stories their colors in memory and leaves the file as it was', async (_what, text, detail) => {
+    const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/': '', '/workspace/z-tickets/ACME-200/': '', [COLORS_FILE]: text };
+    open(liveDisk(files));
+    const view = await readView(VIEW, manifest);
+    expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons, message.modal])).toEqual([
+      ['error', 'Could not read the Story colors.', ['Show output'], false],
+    ]);
+    expect(host.outputLines('Ticketree')).toEqual([`${COLORS_FILE}: ${detail}`]);
+    expect(view.rows.map((row) => row.iconColor)).toEqual(['ticketree.storyBlue', 'ticketree.storyPurple']);
+    expect(files[COLORS_FILE]).toBe(text);
+  });
+
+  it('opens the output channel with the path of the file of colors when the user picks Show output', async () => {
+    open(liveDisk({ '/workspace/z-tickets/ACME-100/': '', [COLORS_FILE]: 'nope' }));
+    await readView(VIEW, manifest);
+    const [message] = host.openMessages;
+    if (!message) throw new Error('no warning was shown');
+    host.answer(message, 'Show output');
+    await Promise.resolve();
+    expect(host.outputShown('Ticketree')).toBe(true);
+    expect(host.outputLines('Ticketree').join('\n')).toContain(COLORS_FILE);
+  });
+
+  it('keeps the colors it gave in memory with the file unreadable, and does not change them at the next reading', async () => {
+    const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/': '', [COLORS_FILE]: 'nope' };
+    open(liveDisk(files));
+    await readView(VIEW, manifest);
+    files['/workspace/z-tickets/ACME-50/'] = '';
+    expect((await readView(VIEW, manifest)).rows.map((row) => [row.label, row.iconColor])).toEqual([
+      ['50', 'ticketree.storyPurple'],
+      ['100', 'ticketree.storyBlue'],
+    ]);
+    expect(files[COLORS_FILE]).toBe('nope');
+  });
+
+  it('warns that the colors could not be saved, with a Show output button, and keeps the colors while the saving fails', async () => {
+    const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/': '' };
+    open({ ...liveDisk(files), writeText: () => Promise.reject(new Error('EACCES: permission denied')) });
+    const first = await readView(VIEW, manifest);
+    expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Could not save the Story colors.', ['Show output']]]);
+    expect(host.outputLines('Ticketree')).toEqual([`${COLORS_FILE}: EACCES: permission denied`]);
+
+    files['/workspace/z-tickets/ACME-50/'] = '';
+    const second = await readView(VIEW, manifest);
+    expect(first.rows.map((row) => row.iconColor)).toEqual(['ticketree.storyBlue']);
+    expect(second.rows.map((row) => [row.label, row.iconColor])).toEqual([
+      ['50', 'ticketree.storyPurple'],
+      ['100', 'ticketree.storyBlue'],
+    ]);
+    expect(host.messages.map((message) => message.text)).toEqual(['Could not save the Story colors.', 'Could not save the Story colors.']);
+  });
+
+  it('gives the same colors in a new reading in the same window when the saving fails and the folder of a Story is gone and comes back', async () => {
+    const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/': '', '/workspace/z-tickets/ACME-200/': '' };
+    open({ ...liveDisk(files), writeText: () => Promise.reject(new Error('EIO')) });
+    const first = (await readView(VIEW, manifest)).rows.map((row) => [row.label, row.iconColor]);
+    expect(first).toEqual([
+      ['100', 'ticketree.storyBlue'],
+      ['200', 'ticketree.storyPurple'],
+    ]);
+
+    delete files['/workspace/z-tickets/ACME-200/'];
+    expect((await readView(VIEW, manifest)).rows.map((row) => [row.label, row.iconColor])).toEqual([['100', 'ticketree.storyBlue']]);
+
+    files['/workspace/z-tickets/ACME-200/'] = '';
+    expect((await readView(VIEW, manifest)).rows.map((row) => [row.label, row.iconColor])).toEqual(first);
+  });
+});
+
 /** A workspace whose folders and worktrees change under the extension, as they do when a session or the user works. */
 function openChanging(files: Record<string, string>, worktrees: Record<string, BranchReading> = {}): vscode.ExtensionContext {
-  const disk: DiskPort = { list: (path) => createMemoryDisk(files).list(path), readText: (path) => createMemoryDisk(files).readText(path) };
+  const disk = liveDisk(files);
   const git: GitPort = {
     isWorktreeRoot: (path) => createMemoryGit(worktrees).isWorktreeRoot(path),
     currentBranch: (path) => createMemoryGit(worktrees).currentBranch(path),
@@ -382,7 +529,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
 
     expect(changes.count).toBe(1);
     const row = findRow((await readView(VIEW, manifest)).rows, '2 web-app');
-    expect(row).toMatchObject({ description: '', iconColor: 'charts.blue' });
+    expect(row).toMatchObject({ description: '', iconColor: 'ticketree.storyBlue' });
     expect(row?.children.map((child) => child.label)).toEqual(['ACME-2-first']);
   });
 
@@ -549,7 +696,7 @@ describe('the Stories view, with the real adapters and the sandbox', () => {
     open(createNodeDisk(), [sandbox.workspace], git);
     const view = await readView(VIEW, manifest);
     const acme101 = findRow(view.rows, '101 billing-api');
-    expect(acme101).toMatchObject({ icon: 'repo', iconColor: 'charts.blue', contextValue: 'subtask', description: '' });
+    expect(acme101).toMatchObject({ icon: 'repo', iconColor: 'ticketree.storyBlue', contextValue: 'subtask', description: '' });
     expect(acme101?.children.map((row) => [row.label, row.icon, row.contextValue])).toEqual([['ACME-101-late-fee', 'git-branch', 'branch']]);
     expect(findRow(view.rows, '102 web-app')).toMatchObject({ description: 'no worktree', iconColor: 'disabledForeground', children: [] });
     expect(host.messages).toEqual([]);

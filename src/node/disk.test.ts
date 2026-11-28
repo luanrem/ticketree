@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -6,6 +6,7 @@ import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import type { DiskEntry } from '../core/ports.ts';
 import { readStoriesFolder } from '../core/stories.ts';
+import { loadStoriesView } from '../core/stories-view.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
 import { createNodeDisk } from './disk.ts';
 
@@ -89,5 +90,91 @@ describe('the disk adapter, against the sandbox', () => {
     const model = await readStoriesFolder(disk, createMemoryGit({}), sandbox.workspace, DEFAULT_STORIES_SETTINGS);
     expect(model.stories.map((story) => story.key.key)).toEqual(['ACME-100', 'ACME-200', 'ACME-300']);
     expect(model.otherFolders.map((other) => other.name)).toEqual(['_retro', 'OPS-7', 'scratch']);
+  });
+});
+
+describe('the disk adapter, reading and writing text', () => {
+  let folder: string;
+  const disk = createNodeDisk();
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-text-'));
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('reads the text of a file that is there', async () => {
+    await writeFile(join(folder, 'here.json'), '{"a":1}');
+    expect(await disk.tryReadText(join(folder, 'here.json'))).toEqual({ kind: 'text', text: '{"a":1}' });
+  });
+
+  it('tells a file that is not there, and a path below a file, from one that cannot be read', async () => {
+    await writeFile(join(folder, 'in-the-way.json'), '{}');
+    expect(await disk.tryReadText(join(folder, 'nowhere.json'))).toEqual({ kind: 'missing' });
+    expect(await disk.tryReadText(join(folder, 'in-the-way.json', 'below.json'))).toEqual({ kind: 'missing' });
+  });
+
+  it('says a folder cannot be read as text, with the first line of the error', async () => {
+    const reading = await disk.tryReadText(folder);
+    expect(reading).toMatchObject({ kind: 'failed' });
+    if (reading.kind === 'failed') expect(reading.detail).toMatch(/EISDIR/);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('says a file with no permission cannot be read, and does not call it missing', async () => {
+    const locked = join(folder, 'locked.json');
+    await writeFile(locked, 'x');
+    await chmod(locked, 0o000);
+    try {
+      const reading = await disk.tryReadText(locked);
+      expect(reading.kind).toBe('failed');
+      if (reading.kind === 'failed') expect(reading.detail).toContain('EACCES');
+    } finally {
+      await chmod(locked, 0o644);
+    }
+  });
+
+  it('writes a file, creating the folders that are missing, and replaces it on the next write', async () => {
+    const path = join(folder, 'new', 'deeper', 'file.json');
+    await disk.writeText(path, 'first');
+    expect(await readFile(path, 'utf8')).toBe('first');
+    await disk.writeText(path, 'second');
+    expect(await readFile(path, 'utf8')).toBe('second');
+  });
+
+  it('fails to write a file where there is a folder', async () => {
+    await mkdir(join(folder, 'is-a-folder'));
+    await expect(disk.writeText(join(folder, 'is-a-folder'), 'x')).rejects.toThrow();
+  });
+});
+
+describe('the disk adapter, with the colors of the Stories', () => {
+  let folder: string;
+  const disk = createNodeDisk();
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-colors-'));
+    for (const key of ['ACME-100', 'ACME-200', 'ACME-300']) {
+      await mkdir(join(folder, 'z-tickets', key), { recursive: true });
+      await writeFile(join(folder, 'z-tickets', key, 'ticket.md'), '**Type:** Story\n');
+    }
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('saves the colors in the state folder and gives the same colors on the next reading', async () => {
+    const first = await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map());
+    const iconColors = (rows: { iconColor: string | undefined }[]): (string | undefined)[] => rows.map((row) => row.iconColor);
+    expect(iconColors(first.view.rows)).toEqual(['ticketree.storyBlue', 'ticketree.storyPurple', 'ticketree.storyTeal']);
+    const saved: unknown = JSON.parse(await readFile(join(folder, 'z-tickets', '.ticketree', 'story-colors.json'), 'utf8'));
+    expect(saved).toEqual({ version: 1, colors: { 'ACME-100': 'blue', 'ACME-200': 'purple', 'ACME-300': 'teal' } });
+
+    // A later activation starts with nothing in memory: the colors come from the file.
+    const next = await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(iconColors(next.view.rows)).toEqual(iconColors(first.view.rows));
+    expect(next.view.warnings).toEqual([]);
   });
 });

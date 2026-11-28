@@ -35,4 +35,15 @@ describe('the stories-basic scenario', () => {
       'Other folders | (3) | collapsed',
     ]);
   });
+
+  it('shows the Stories 100, 200 and 300 in blue, purple and teal, their Sub-tasks with a worktree in the color of the Story and the one with none faded', async () => {
+    await storiesBasic.setup();
+    const rows = (await collectWorkbench(manifest)).containers[0]?.views[0]?.rows ?? [];
+    const colors = (list: RowSnapshot[]): string[][] => list.map((row) => [row.label, row.iconColor, ...row.children.map((child) => `${child.label}: ${child.iconColor}`)]);
+    expect(colors(rows.slice(0, 3))).toEqual([
+      ['100 Late fees on invoices', 'ticketree.storyBlue', '101 billing-api: ticketree.storyBlue', '102 web-app: disabledForeground'],
+      ['200 Invoice list filters', 'ticketree.storyPurple', '201 web-app: ticketree.storyPurple', '202 shared-types: ticketree.storyPurple'],
+      ['300 Export invoices to CSV', 'ticketree.storyTeal'],
+    ]);
+  });
 });

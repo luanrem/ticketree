@@ -11,6 +11,7 @@ Os exemplos estão em `fixtures/workspace/z-tickets/`, no formato que as skills 
   z-tickets/                    Stories folder (ticketree.storiesFolder)
     GLOSSARY.md                 glossário de domínio das skills; não é lido
     .ticketree/                 state folder: a única pasta de dados da extensão
+      story-colors.json         a cor de cada Story
     ACME-100/                   Story
       ticket.md                 issue file
       spec.md  notes-*.md  docs/adr/…    notas
@@ -90,6 +91,23 @@ Regras do formato, para a feature que criar cada arquivo:
 - Nada de token, senha ou conteúdo de conversa.
 
 A feature que cria um arquivo novo aqui descreve os campos nesta página, no mesmo pull request.
+
+#### `story-colors.json`
+
+A cor de cada Story, dada uma vez e gravada. A pasta `.ticketree` e o arquivo só são criados quando há uma cor para gravar: num workspace sem Stories, nada é criado.
+
+```json
+{ "version": 1, "colors": { "ACME-100": "blue", "ACME-200": "purple" } }
+```
+
+| Campo | O que é |
+|---|---|
+| `version` | `1`. Outra versão torna o arquivo ilegível |
+| `colors` | objeto da issue key inteira para a cor, que é `blue`, `purple`, `teal` ou `pink` (os nomes de `StoryColor`) |
+
+- A cor de uma Story cuja pasta sumiu continua no arquivo, e a Story volta com ela quando a pasta reaparece.
+- Arquivo ausente vale como vazio, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `colors` que não é objeto, cor que não é uma das quatro) dá o aviso `Could not read the Story colors.`; a extensão nunca o apaga nem o reescreve, e dá as cores em memória até a janela fechar.
+- Gravação que falha dá o aviso `Could not save the Story colors.`; as cores continuam em memória e a próxima leitura tenta gravar de novo.
 
 ### As configurações do VS Code do workspace
 

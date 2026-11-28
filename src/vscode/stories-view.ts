@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
 import { resolveStoriesSettings, type StoriesSettings } from '../core/settings.ts';
 import { loadStoriesView, type StoriesView, type Warning } from '../core/stories-view.ts';
+import type { StoryColor } from '../core/story-colors.ts';
 import { storiesWatchPattern } from '../core/stories-watch.ts';
 import type { Ports } from './start.ts';
 
@@ -94,13 +95,21 @@ export interface TestApi {
 export function registerStoriesView(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel): TestApi {
   const treeView: { current?: vscode.TreeView<Row> } = {};
 
+  // The colors given in this window, so that a reading does not change one when saving it failed.
+  const colorMemory: { current: ReadonlyMap<string, StoryColor> } = { current: new Map() };
+
   const readView = async (): Promise<StoriesView> => {
     const resolved = currentSettings();
-    const view: StoriesView = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, resolved).catch(
+    const empty: StoriesView = { rows: [], message: undefined, warnings: [], diagnostics: [], storyKeys: [] };
+    const view = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, resolved, colorMemory.current).then(
+      (loaded) => {
+        colorMemory.current = loaded.remembered;
+        return loaded.view;
+      },
       (error: unknown) => {
         // A failure is not "no Stories": no rows and no empty message, and the detail goes to the output channel.
         output.appendLine(`Could not read ${resolved.storiesFolder}: ${error instanceof Error ? error.message : String(error)}`);
-        return { rows: [], message: undefined, warnings: [], diagnostics: [], storyKeys: [] };
+        return empty;
       },
     );
     for (const line of view.diagnostics) output.appendLine(line);

@@ -68,7 +68,49 @@
           "description": "The start of the line of a plan ticket that says the repo."
         }
       }
-    }
+    },
+    "colors": [
+      {
+        "id": "ticketree.storyBlue",
+        "description": "Story blue",
+        "defaults": {
+          "dark": "#5AA2FF",
+          "light": "#1F6FD6",
+          "highContrast": "#5AA2FF",
+          "highContrastLight": "#1F6FD6"
+        }
+      },
+      {
+        "id": "ticketree.storyPurple",
+        "description": "Story purple",
+        "defaults": {
+          "dark": "#B691FF",
+          "light": "#7A4FD0",
+          "highContrast": "#B691FF",
+          "highContrastLight": "#7A4FD0"
+        }
+      },
+      {
+        "id": "ticketree.storyTeal",
+        "description": "Story teal",
+        "defaults": {
+          "dark": "#45CFC0",
+          "light": "#0B7F74",
+          "highContrast": "#45CFC0",
+          "highContrastLight": "#0B7F74"
+        }
+      },
+      {
+        "id": "ticketree.storyPink",
+        "description": "Story pink",
+        "defaults": {
+          "dark": "#F58AC6",
+          "light": "#B8347F",
+          "highContrast": "#F58AC6",
+          "highContrastLight": "#B8347F"
+        }
+      }
+    ]
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

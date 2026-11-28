@@ -25,4 +25,29 @@ describe('the in-memory disk', () => {
     expect(await disk.readText('/ws/a/missing.md')).toBeUndefined();
     expect(await disk.readText('/ws/a')).toBeUndefined();
   });
+
+  it('tells a file that is not there from one that is, and calls a folder a file that cannot be read', async () => {
+    expect(await disk.tryReadText('/ws/a/ticket.md')).toEqual({ kind: 'text', text: 'text' });
+    expect(await disk.tryReadText('/ws/a/missing.md')).toEqual({ kind: 'missing' });
+    expect(await disk.tryReadText('/ws/a')).toMatchObject({ kind: 'failed' });
+  });
+
+  it('writes a file, creating the folders that are missing, and reads it back and lists it', async () => {
+    const written = createMemoryDisk({});
+    await written.writeText('/ws/z-tickets/.ticketree/colors.json', '{}');
+    expect(await written.readText('/ws/z-tickets/.ticketree/colors.json')).toBe('{}');
+    expect(await written.list('/ws/z-tickets')).toEqual([{ name: '.ticketree', kind: 'directory' }]);
+    expect(await written.list('/ws/z-tickets/.ticketree')).toEqual([{ name: 'colors.json', kind: 'file' }]);
+  });
+
+  it('replaces the text of a file that was there', async () => {
+    const written = createMemoryDisk({ '/ws/a.json': 'old' });
+    await written.writeText('/ws/a.json', 'new');
+    expect(await written.readText('/ws/a.json')).toBe('new');
+    expect(await written.list('/ws')).toEqual([{ name: 'a.json', kind: 'file' }]);
+  });
+
+  it('fails to write over a folder', async () => {
+    await expect(createMemoryDisk({ '/ws/a/b.md': 'x' }).writeText('/ws/a', 'text')).rejects.toThrow();
+  });
 });
