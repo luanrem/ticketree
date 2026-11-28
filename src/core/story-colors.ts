@@ -1,4 +1,5 @@
 import type { DiskPort } from './ports.ts';
+import { stateDir } from './stories.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 /** The colors of a Story, in the order the table "Próprias" of DESIGN.md gives them. */
@@ -60,7 +61,7 @@ export function parseStoryColors(text: string): StoryColorsReading {
   try {
     data = JSON.parse(text);
   } catch (error) {
-    return { kind: 'unreadable', detail: `not valid JSON: ${(error instanceof Error ? error.message : String(error)).split('\n')[0]}` };
+    return { kind: 'unreadable', detail: `not valid JSON: ${firstLine(error)}` };
   }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return { kind: 'unreadable', detail: 'not a JSON object' };
   const { version, colors } = data as { version?: unknown; colors?: unknown };
@@ -100,7 +101,7 @@ function firstLine(error: unknown): string {
 export async function resolveStoryColors(disk: DiskPort, storiesRoot: string, storyKeys: readonly string[], remembered: ReadonlyMap<string, StoryColor>): Promise<ResolvedColors> {
   if (storyKeys.length === 0) return { colors: new Map(), remembered: new Map(remembered), warnings: [] };
 
-  const path = `${storiesRoot}/.ticketree/${COLORS_FILE}`;
+  const path = `${storiesRoot}/${stateDir}/${COLORS_FILE}`;
   const warnings: Warning[] = [];
   const reading = await disk.tryReadText(path);
   let file: StoryColorsReading = { kind: 'readable', colors: new Map() };

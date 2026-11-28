@@ -111,8 +111,9 @@ describe('the disk adapter, reading and writing text', () => {
   });
 
   it('tells a file that is not there, and a path below a file, from one that cannot be read', async () => {
+    await writeFile(join(folder, 'in-the-way.json'), '{}');
     expect(await disk.tryReadText(join(folder, 'nowhere.json'))).toEqual({ kind: 'missing' });
-    expect(await disk.tryReadText(join(folder, 'here.json', 'below.json'))).toEqual({ kind: 'missing' });
+    expect(await disk.tryReadText(join(folder, 'in-the-way.json', 'below.json'))).toEqual({ kind: 'missing' });
   });
 
   it('says a folder cannot be read as text, with the first line of the error', async () => {

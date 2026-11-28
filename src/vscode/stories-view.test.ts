@@ -400,17 +400,16 @@ describe('the Stories view, colors of the Stories', () => {
   });
 
   it.each([
-    ['invalid JSON', '{ "version": 1, '],
-    ['an unknown version', '{ "version": 2, "colors": { "ACME-100": "pink" } }'],
-  ])('warns with a Show output button when the file of colors has %s, gives the Stories their colors in memory and leaves the file as it was', async (_what, text) => {
+    ['invalid JSON', '{ "version": 1, ', 'not valid JSON: Expected double-quoted property name in JSON at position 16 (line 1 column 17)'],
+    ['an unknown version', '{ "version": 2, "colors": { "ACME-100": "pink" } }', 'unknown version 2'],
+  ])('warns with a Show output button when the file of colors has %s, gives the Stories their colors in memory and leaves the file as it was', async (_what, text, detail) => {
     const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/': '', '/workspace/z-tickets/ACME-200/': '', [COLORS_FILE]: text };
     open(liveDisk(files));
     const view = await readView(VIEW, manifest);
     expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons, message.modal])).toEqual([
       ['error', 'Could not read the Story colors.', ['Show output'], false],
     ]);
-    const [line] = host.outputLines('Ticketree');
-    expect(line?.startsWith(`${COLORS_FILE}: `)).toBe(true);
+    expect(host.outputLines('Ticketree')).toEqual([`${COLORS_FILE}: ${detail}`]);
     expect(view.rows.map((row) => row.iconColor)).toEqual(['ticketree.storyBlue', 'ticketree.storyPurple']);
     expect(files[COLORS_FILE]).toBe(text);
   });
@@ -455,11 +454,20 @@ describe('the Stories view, colors of the Stories', () => {
     expect(host.messages.map((message) => message.text)).toEqual(['Could not save the Story colors.', 'Could not save the Story colors.']);
   });
 
-  it('gives the same colors in a new reading in the same window when the saving fails and the folder of a Story is gone', async () => {
+  it('gives the same colors in a new reading in the same window when the saving fails and the folder of a Story is gone and comes back', async () => {
     const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/': '', '/workspace/z-tickets/ACME-200/': '' };
     open({ ...liveDisk(files), writeText: () => Promise.reject(new Error('EIO')) });
-    const first = (await readView(VIEW, manifest)).rows.map((row) => row.iconColor);
-    expect(await readView(VIEW, manifest).then((view) => view.rows.map((row) => row.iconColor))).toEqual(first);
+    const first = (await readView(VIEW, manifest)).rows.map((row) => [row.label, row.iconColor]);
+    expect(first).toEqual([
+      ['100', 'ticketree.storyBlue'],
+      ['200', 'ticketree.storyPurple'],
+    ]);
+
+    delete files['/workspace/z-tickets/ACME-200/'];
+    expect((await readView(VIEW, manifest)).rows.map((row) => [row.label, row.iconColor])).toEqual([['100', 'ticketree.storyBlue']]);
+
+    files['/workspace/z-tickets/ACME-200/'] = '';
+    expect((await readView(VIEW, manifest)).rows.map((row) => [row.label, row.iconColor])).toEqual(first);
   });
 });
 
