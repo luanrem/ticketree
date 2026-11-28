@@ -92,6 +92,26 @@ describe('the reference-basic scenario, in the editor', () => {
   });
 });
 
+describe('the reference-basic scenario, in the status bar', () => {
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  it('shows the Arquivo item of the Reference of the active tab: the lock, billing-api, its branch main and read-only, with no color, no tooltip and no command', async () => {
+    await referenceBasic.setup();
+    const { statusLeft } = await collectWorkbench(manifest);
+    expect(statusLeft).toHaveLength(1);
+    expect(statusLeft[0]).toMatchObject({
+      text: '$(lock) REF · billing-api · main · read-only',
+      parts: [{ kind: 'icon', id: 'lock' }, { kind: 'text' }],
+      tooltip: '',
+      color: '',
+      command: '',
+    });
+  });
+});
+
 describe('the rows a scenario opens', () => {
   it('are the rows it lists, written as the simulator keeps the rows a user toggled', () => {
     expect(openedRows({ id: 'x', title: 'X', setup: () => undefined, opened: [{ view: 'ticketree.reference', path: '1' }, { view: 'a', path: '0/2' }] })).toEqual([

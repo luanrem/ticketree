@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { fileItemOf, type FileAddress } from '../core/file-identity.ts';
 import type { IdentityReader } from './identity.ts';
+import type { ReferenceReader } from './reference-view.ts';
 
 // The items of VS Code itself have a priority of 0 or more, and the higher the priority, the further to the left. Below all of them,
 // the item comes after theirs; the item of the sessions takes the next lower priority, to its right (DESIGN.md C8).
@@ -16,18 +17,18 @@ function addressOf(tab: vscode.Tab | undefined): FileAddress | undefined {
 }
 
 /**
- * The Arquivo item of the status bar: whose the file of the active tab is (DESIGN.md C8). The core says what it shows and whether
+ * The Arquivo item of the status bar: whose the file of the active tab is (DESIGN.md C8). It follows the tabs and each reading of the Stories folder and of the Reference. The core says what it shows and whether
  * it shows; this only moves that to the item. It has no click. Everything it creates goes to `context.subscriptions`.
  */
-export function registerFileStatusBar(context: vscode.ExtensionContext, output: vscode.OutputChannel, reader: IdentityReader): void {
+export function registerFileStatusBar(context: vscode.ExtensionContext, output: vscode.OutputChannel, reader: IdentityReader, references: ReferenceReader): void {
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, PRIORITY);
   let disposed = false;
 
   const update = async (): Promise<void> => {
-    const { identity } = await reader.latest();
+    const [{ identity }, clones] = await Promise.all([reader.latest(), references.latest()]);
     if (disposed) return;
-    // The tab is read after the reading, not before: the one that changed while the reader worked is the one that counts.
-    const shown = fileItemOf(identity, addressOf(vscode.window.tabGroups.activeTabGroup.activeTab));
+    // The tab is read after the readings, not before: the one that changed while the readers worked is the one that counts.
+    const shown = fileItemOf(identity, addressOf(vscode.window.tabGroups.activeTabGroup.activeTab), clones);
     if (!shown) {
       item.hide();
       return;
@@ -47,6 +48,7 @@ export function registerFileStatusBar(context: vscode.ExtensionContext, output: 
     vscode.window.tabGroups.onDidChangeTabs(refresh),
     vscode.window.tabGroups.onDidChangeTabGroups(refresh),
     reader.onDidRead(refresh),
+    references.onDidRead(refresh),
   );
   refresh();
 }
