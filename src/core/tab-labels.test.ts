@@ -252,6 +252,13 @@ describe('syncTabLabels', () => {
     expect([calls, saves]).toEqual([[], 0]);
   });
 
+  it('does not reject when the disk fails in a way it did not promise to, and gives the notice instead', async () => {
+    const { disk } = recordingDisk();
+    const broken: DiskPort = { ...disk, tryReadText: () => Promise.reject(new Error('boom\nmore')) };
+    const warnings = await sync(broken, undefined, () => Promise.resolve());
+    expect(warnings).toEqual([{ text: 'Could not save the tab labels.', button: 'Show output', outputLine: `${REGISTRY}: boom` }]);
+  });
+
   it('warns that it could not save the tab labels, with the first line of the error, when the registry cannot be written, and then does not write the settings', async () => {
     const { disk } = recordingDisk({}, 'vscode-settings.json');
     let saves = 0;

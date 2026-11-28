@@ -104,32 +104,39 @@ function firstLine(error: unknown): string {
  * Gives each worktree its label entry and takes out the entries of the worktrees that are gone. The registry of the state folder
  * (`storiesRoot/.ticketree`) is saved first and the setting after, through `saveSettings`: if the second fails, the next reading
  * finds an entry registered and missing, and writes it again. Neither is written when it would not change. A registry the extension
- * cannot read is left as it is, and so is the setting, because it cannot tell which entries are its own.
+ * cannot read is left as it is, and so is the setting, because it cannot tell which entries are its own. It never rejects: what
+ * fails comes back as a notice.
  */
 export async function syncTabLabels(disk: DiskPort, storiesRoot: string, input: Omit<TabLabelsInput, 'registered'>, saveSettings: (patterns: Record<string, unknown> | undefined) => Promise<void>): Promise<Warning[]> {
   const path = `${storiesRoot}/${stateDir}/${VSCODE_SETTINGS_FILE}`;
-  const unreadable = (detail: string): Warning[] => [{ text: 'Could not read the tab labels.', button: SHOW_OUTPUT, outputLine: `${path}: ${detail}` }];
+  const notRead = (detail: string): Warning[] => [{ text: 'Could not read the tab labels.', button: SHOW_OUTPUT, outputLine: `${path}: ${detail}` }];
+  const notSaved = (what: string, error: unknown): Warning[] => [{ text: 'Could not save the tab labels.', button: SHOW_OUTPUT, outputLine: `${what}: ${firstLine(error)}` }];
 
-  const reading = await disk.tryReadText(path);
-  if (reading.kind === 'failed') return unreadable(reading.detail);
-  const file = reading.kind === 'text' ? parseVscodeSettings(reading.text) : { kind: 'readable' as const, customLabels: new Map<string, string>() };
-  if (file.kind === 'unreadable') return unreadable(file.detail);
+  try {
+    const reading = await disk.tryReadText(path);
+    if (reading.kind === 'failed') return notRead(reading.detail);
+    const file = reading.kind === 'text' ? parseVscodeSettings(reading.text) : { kind: 'readable' as const, customLabels: new Map<string, string>() };
+    if (file.kind === 'unreadable') return notRead(file.detail);
 
-  const plan = planTabLabels({ ...input, registered: file.customLabels });
-  if (plan.registryChanged) {
-    const failed = await disk.writeText(path, formatVscodeSettings(plan.registry)).then(
-      () => undefined,
-      (error: unknown) => `${path}: ${firstLine(error)}`,
-    );
-    // Without the registry, an entry written to the setting would count as the user's at the next reading.
-    if (failed !== undefined) return [{ text: 'Could not save the tab labels.', button: SHOW_OUTPUT, outputLine: failed }];
+    const plan = planTabLabels({ ...input, registered: file.customLabels });
+    if (plan.registryChanged) {
+      // Without the registry, an entry written to the setting would count as the user's at the next reading.
+      try {
+        await disk.writeText(path, formatVscodeSettings(plan.registry));
+      } catch (error) {
+        return notSaved(path, error);
+      }
+    }
+    if (plan.settingsChanged) {
+      try {
+        await saveSettings(plan.patterns);
+      } catch (error) {
+        return notSaved(LABEL_PATTERNS_SETTING, error);
+      }
+    }
+    return [];
+  } catch (error) {
+    // Nothing above is expected to throw; if it does, the user hears of it instead of the reading going down with it.
+    return notSaved(path, error);
   }
-  if (plan.settingsChanged) {
-    const failed = await saveSettings(plan.patterns).then(
-      () => undefined,
-      (error: unknown) => `${LABEL_PATTERNS_SETTING}: ${firstLine(error)}`,
-    );
-    if (failed !== undefined) return [{ text: 'Could not save the tab labels.', button: SHOW_OUTPUT, outputLine: failed }];
-  }
-  return [];
 }

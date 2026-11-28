@@ -145,18 +145,6 @@ describe('the tab labels, with the example workspace', () => {
     expect(JSON.parse((await disk.readText(REGISTRY)) ?? '')).toEqual({ version: 1, customLabels: THREE });
   });
 
-  it('takes the entry of a worktree that no longer exists out of the setting when the Stories folder is read again, and leaves the others and the ones of the user', async () => {
-    vi.useFakeTimers();
-    host.setConfiguration({ [PATTERNS]: { 'workspace/notes/**': 'notes' } });
-    const gone = new Set<string>();
-    await open(createExampleDisk('/workspace'), gitWithout(gone));
-    expect(Object.keys(workspaceLabels() as object)).toHaveLength(4);
-
-    gone.add('/workspace/z-tickets/ACME-200/ACME-201/web-app');
-    await readAgain();
-    expect(workspaceLabels()).toEqual({ 'workspace/notes/**': 'notes', [P101]: V101, [P202]: V202 });
-  });
-
   it('keeps an entry of the extension whose value was changed by hand, even after its worktree is gone', async () => {
     vi.useFakeTimers();
     const gone = new Set<string>();
@@ -295,4 +283,16 @@ describe('the tab labels, with the real adapters and the sandbox', () => {
     await open(createNodeDisk(), sandboxGit(), [sandbox.workspace]);
     expect(workspaceLabels()).toEqual({ 'workspace/notes/**': 'notes · ${filename}', ...THREE });
   });
+
+  it('takes the entry of a worktree that was removed out of the setting when the Stories folder is read again, and leaves the others and the ones of the user', async () => {
+    // Its own sandbox: the worktree is really removed, and the others of the describe must stay.
+    const own = await buildSandbox(join(folder, 'removal'));
+    host.setConfiguration({ [PATTERNS]: { 'workspace/notes/**': 'notes' } });
+    await open(createNodeDisk(), sandboxGit(), [own.workspace]);
+    expect(Object.keys(workspaceLabels() as object)).toHaveLength(4);
+
+    await own.git(own.reference('web-app'), 'worktree', 'remove', own.worktree('ACME-200', 'ACME-201', 'web-app'));
+    host.setWindowFocused(true);
+    await vi.waitFor(() => expect(workspaceLabels()).toEqual({ 'workspace/notes/**': 'notes', [P101]: V101, [P202]: V202 }), { timeout: 10_000 });
+  }, 60_000);
 });

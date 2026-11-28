@@ -121,7 +121,7 @@ O que a extensão gravou nas configurações do VS Code do workspace, por config
 | Campo | O que é |
 |---|---|
 | `version` | `1`. Outra versão torna o arquivo ilegível |
-| `customLabels` | objeto do padrão de `workbench.editor.customLabels.patterns` para o valor que a extensão gravou nele. É o registro das entradas da extensão (`ownedEntries`) |
+| `customLabels` | objeto do padrão de `workbench.editor.customLabels.patterns` para o valor que a extensão gravou nele. É o registro das entradas da extensão |
 
 - Uma entrada está no registro enquanto a configuração do workspace tem, para o mesmo padrão, o valor que a extensão gravou. Valor diferente quer dizer que o usuário mexeu: a entrada sai do registro e passa a ser do usuário. Entrada que sumiu da configuração, com o worktree ainda existindo, volta com o valor da extensão.
 - Um padrão que o usuário já tinha posto na configuração, antes de a extensão gravar o dela, não entra no registro: é do usuário.

@@ -114,10 +114,7 @@ export function createIdentityReader(context: vscode.ExtensionContext, ports: Po
     // A reading that failed shows no Story, and no Story would take every entry of the extension out: the labels wait for a good one.
     const folder = vscode.workspace.workspaceFolders?.[0];
     if (loaded && folder) {
-      const labelWarnings = await syncTabLabelEntries(ports, folder, settings, loaded.identity).catch((error: unknown) => {
-        output.appendLine(`Could not update the tab labels: ${error instanceof Error ? error.message : String(error)}`);
-        return [];
-      });
+      const labelWarnings = await syncTabLabelEntries(ports, folder, settings, loaded.identity);
       for (const warning of labelWarnings) showWarning(warning, output);
     }
     return reading;

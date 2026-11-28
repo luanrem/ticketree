@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
+import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import type { DiskEntry } from '../core/ports.ts';
 import { readStoriesFolder } from '../core/stories.ts';
+import { syncTabLabels } from '../core/tab-labels.ts';
 import { loadStoriesView } from '../core/stories-view.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
 import { createNodeDisk } from './disk.ts';
@@ -205,5 +207,48 @@ describe('the disk adapter, with the colors of the Stories', () => {
     const next = await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map());
     expect(iconColors(next.view.rows)).toEqual(iconColors(first.view.rows));
     expect(next.view.warnings).toEqual([]);
+  });
+});
+
+describe('the disk adapter, with the file of the tab labels', () => {
+  let folder: string;
+  const disk = createNodeDisk();
+  const registry = (): string => join(folder, 'z-tickets', '.ticketree', 'vscode-settings.json');
+  const pattern = 'workspace/z-tickets/ACME-100/ACME-101/billing-api/**';
+  const label = '${filename}.${extname} · 101';
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-labels-file-'));
+    await mkdir(join(folder, 'z-tickets'));
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('saves the entries in the state folder, creating it, and gives the same entries on the next reading without saving again', async () => {
+    const model = await readStoriesFolder(
+      createMemoryDisk({ '/ws/z-tickets/ACME-100/ACME-101/billing-api/f.ts': '' }),
+      createMemoryGit({ '/ws/z-tickets/ACME-100/ACME-101/billing-api': { kind: 'branch', name: 'b' } }),
+      '/ws',
+      DEFAULT_STORIES_SETTINGS,
+    );
+    const input = { model, workspaceName: 'workspace', storiesFolder: 'z-tickets' };
+    const saved: unknown[] = [];
+    const save = (patterns: unknown): Promise<void> => (saved.push(patterns), Promise.resolve());
+
+    // There is no `.ticketree` yet: the first reading creates it.
+    const first = await syncTabLabels(disk, join(folder, 'z-tickets'), { ...input, current: undefined }, save);
+    expect(first).toEqual([]);
+    const onDisk: unknown = JSON.parse(await readFile(registry(), 'utf8'));
+    expect(onDisk).toEqual({ version: 1, customLabels: { [pattern]: label } });
+    expect(saved).toEqual([{ [pattern]: label }]);
+
+    // The next activation finds the entry in the file and in the setting: nothing changes, nothing is written.
+    const before = await readFile(registry(), 'utf8');
+    const next = await syncTabLabels(disk, join(folder, 'z-tickets'), { ...input, current: { [pattern]: label } }, save);
+    expect(next).toEqual([]);
+    expect(saved).toHaveLength(1);
+    expect(await readFile(registry(), 'utf8')).toBe(before);
   });
 });
