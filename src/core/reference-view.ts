@@ -22,9 +22,21 @@ export interface ReferenceView {
   warnings: Warning[];
 }
 
-/** The view, and what the reading found out about the list, which the entries of the settings of the workspace follow. */
+/** A Reference that git confirmed as a clone: where it is, the branch it is on and what is wrong with it, for the Arquivo item of the status bar (DESIGN.md C8). */
+export interface ReferenceClone {
+  name: string;
+  /** The folder of the clone, in the workspace root. */
+  path: string;
+  /** The branch the clone is on; undefined for no branch at all (detached HEAD). */
+  branch: string | undefined;
+  /** The reasons it needs action, in the text of the tooltip of its row; none when it is up to date. */
+  reasons: string[];
+}
+
+/** The view, and what the reading found out about the list: what the entries of the settings of the workspace follow, and the clones the status bar follows. */
 export interface LoadedReferenceView extends ReferenceView {
   findings: ReferenceFindings;
+  clones: ReferenceClone[];
 }
 
 const ERROR_COLOR = 'list.errorForeground';
@@ -126,6 +138,7 @@ export async function loadReferenceView(git: GitPort, workspaceRoot: string | un
   const items: ReferenceItem[] = [];
   const warnings: Warning[] = [];
   const findings: ReferenceFindings = { repos: [], failed: [] };
+  const clones: ReferenceClone[] = [];
   if (workspaceRoot !== undefined) {
     for (const name of referenceRepos(raw)) {
       const path = `${workspaceRoot}/${name}`;
@@ -134,8 +147,13 @@ export async function loadReferenceView(git: GitPort, workspaceRoot: string | un
         warnings.push({ text: `Could not read the Reference ${name}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${reading.detail}` });
         findings.failed.push(name);
       } else if (reading.kind === 'repo') findings.repos.push(name);
-      items.push({ name, status: referenceStatus(reading) });
+      const status = referenceStatus(reading);
+      if (reading.kind === 'repo') {
+        const reasons = status.kind === 'alert' ? status.reasons.map((reason) => reasonText(reason, status.defaultBranch)) : [];
+        clones.push({ name, path, branch: reading.branch.kind === 'branch' ? reading.branch.name : undefined, reasons });
+      }
+      items.push({ name, status });
     }
   }
-  return { ...buildReferenceView(items, warnings), findings };
+  return { ...buildReferenceView(items, warnings), findings, clones };
 }

@@ -298,14 +298,15 @@ O resumo da Story mostra só o estado mais urgente, nesta ordem: `needs permissi
 
 | Item | Lado | Texto | Cor | Clique |
 |---|---|---|---|---|
-| Arquivo | esquerdo | Sub-task: `$(circle-filled) {shortKey} · {repo}`, mais ` · {indicadores}` e ` · PR #{n} {estado}` quando existem. Reference: `$(lock) REF · {repo} · {defaultBranch} · read-only` | a da Story; Reference sem cor | mostra a linha na árvore |
+| Arquivo | esquerdo | Sub-task: `$(circle-filled) {shortKey} · {repo}`, mais ` · {indicadores}` e ` · PR #{n} {estado}` quando existem. Reference: `$(lock) REF · {repo} · {branch} · read-only`; HEAD solto, `detached HEAD` no lugar da branch | a da Story; Reference sem cor | mostra a linha na árvore |
 | Sessões | esquerdo | `$(terminal) Sessions: ` e as contagens diferentes de zero, na ordem `working`, `needs permission`, `your turn`, separadas por ` · `. Só ociosas: `{n} idle` | sem cor | lista as sessões (C12) |
 | Busca | direito | `fetched just now` (menos de 1 minuto), `fetched {n} min ago`, `fetched {h} h ago` (a partir de 60 minutos); nunca buscou, `not fetched yet`; buscando, `$(sync~spin) Syncing {i} of {n}` | sem cor | roda o Sync de tudo |
 
 - **Posição:** os itens Arquivo e Sessões ficam do lado esquerdo, depois dos itens do próprio VS Code, o Arquivo primeiro e o Sessões logo à direita dele, quando existir.
 - **Tooltip do item Arquivo:** o mesmo da sigla (C7): `{chave inteira} {Summary}`, como `ACME-101 [billing-api] Calculate late fees`. Sub-task sem issue file, ou sem `Summary` nele, mostra só a chave inteira.
+- **Item Arquivo da Reference:** `{branch}` é a branch em que a Reference está de fato, não a default: `$(lock) REF · admin-tools · ACME-104-audit-log · read-only`. Em alerta, o tooltip traz os motivos, um por linha, os mesmos do tooltip da linha (C4): `on a Sub-task branch`. Em dia, não tem tooltip.
 - **Aba ativa:** o item Arquivo acompanha a aba ativa de qualquer tipo que tenha um arquivo (texto, comparação, imagem, notebook); na comparação vale o lado da direita. Aba sem arquivo (terminal, página web) deixa o item vazio.
-- **Vazio:** o item Arquivo some quando o arquivo ativo não é de ninguém, e quando não há aba ativa; o item Sessões some sem sessões abertas. **Foco, erro:** não tem. **Carregando:** só o item Busca.
+- **Vazio:** o item Arquivo some quando o arquivo ativo não é de ninguém, e quando não há aba ativa; um arquivo de um nome da lista que não é um repo, ou de uma Reference cuja leitura falhou, também não é de ninguém; o item Sessões some sem sessões abertas. **Foco, erro:** não tem. **Carregando:** só o item Busca.
 
 ### C9. Aba de terminal de uma sessão
 

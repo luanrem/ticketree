@@ -209,7 +209,7 @@ describe('loading the Reference view', () => {
     localChanges,
     shallow: false,
   });
-  const empty = { rows: [], header: undefined, badge: undefined, warnings: [], findings: { repos: [], failed: [] } };
+  const empty = { rows: [], header: undefined, badge: undefined, warnings: [], findings: { repos: [], failed: [] }, clones: [] };
 
   /** A git that knows the clones it is given and reads them in the order of the asks. */
   function gitWith(readings: Record<string, ReferenceReading>, asked: string[] = []): GitPort {
@@ -323,6 +323,39 @@ describe('loading the Reference view', () => {
       const git = gitWith({ '/ws/billing-api': { kind: 'failed', detail: 'fatal: x' }, '/ws/web-app': repo('main', 'main') });
       const view = await loadReferenceView(git, '/ws', ['billing-api', 'web-app']);
       expect(view.findings).toEqual({ repos: ['web-app'], failed: ['billing-api'] });
+    });
+  });
+
+  describe('the clones, for the file item of the status bar', () => {
+    it('gives each Reference that git confirmed as a clone its path and the branch it is on, in the order of the list', async () => {
+      const git = gitWith({ '/ws/web-app': repo('main', 'main'), '/ws/admin-tools': repo('ACME-104-audit-log', 'master') });
+      const view = await loadReferenceView(git, '/ws', ['web-app', 'admin-tools']);
+      expect(view.clones.map(({ name, path, branch }) => [name, path, branch])).toEqual([
+        ['web-app', '/ws/web-app', 'main'],
+        ['admin-tools', '/ws/admin-tools', 'ACME-104-audit-log'],
+      ]);
+    });
+
+    it('gives a Reference that is up to date no reason', async () => {
+      const view = await loadReferenceView(gitWith({ '/ws/web-app': repo('main', 'main') }), '/ws', ['web-app']);
+      expect(view.clones[0]?.reasons).toEqual([]);
+    });
+
+    it('gives a Reference in alert every reason, in the text of the tooltip of its row', async () => {
+      const view = await loadReferenceView(gitWith({ '/ws/web-app': repo('feature', 'main', true), '/ws/admin-tools': repo('ACME-104-audit-log', 'master') }), '/ws', ['web-app', 'admin-tools']);
+      expect(view.clones.map((clone) => clone.reasons)).toEqual([['not on main', 'local changes'], ['on a Sub-task branch']]);
+    });
+
+    it('gives a Reference on no branch an undefined branch', async () => {
+      const detached: ReferenceReading = { kind: 'repo', branch: { kind: 'detachedHead' }, defaultBranch: 'main', localChanges: false, shallow: false };
+      const view = await loadReferenceView(gitWith({ '/ws/web-app': detached }), '/ws', ['web-app']);
+      expect(view.clones).toEqual([{ name: 'web-app', path: '/ws/web-app', branch: undefined, reasons: ['not on main'] }]);
+    });
+
+    it('leaves out a name that is no repo, a name that is not a folder of the workspace root and a Reference whose reading failed', async () => {
+      const git = gitWith({ '/ws/billing-api': { kind: 'failed', detail: 'fatal: x' }, '/ws/web-app': repo('main', 'main') });
+      const view = await loadReferenceView(git, '/ws', ['billing-api', 'z-tickets', 'libs/web', 'web-app']);
+      expect(view.clones.map((clone) => clone.name)).toEqual(['web-app']);
     });
   });
 

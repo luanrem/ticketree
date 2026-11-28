@@ -1,6 +1,7 @@
 import { keyAndSummary } from './issue-file.ts';
 import type { IssueKey } from './issue-key.ts';
 import type { DiskPort } from './ports.ts';
+import type { ReferenceClone } from './reference-view.ts';
 import type { StoriesModel, Story, Subtask, Worktree } from './stories.ts';
 import { storyColorId, type StoryColor } from './story-colors.ts';
 
@@ -17,23 +18,31 @@ export interface FileAddress {
   path: string;
 }
 
-/** Whose a file is: of a Sub-task, through the worktree that holds it, or of nobody. */
-export type FileOwner = { kind: 'none' } | { kind: 'subtask'; story: Story; subtask: Subtask; worktree: Worktree };
+/** Whose a file is: of a Sub-task, through the worktree that holds it, of a Reference, through the clone that holds it, or of nobody. */
+export type FileOwner =
+  | { kind: 'none' }
+  | { kind: 'subtask'; story: Story; subtask: Subtask; worktree: Worktree }
+  | { kind: 'reference'; reference: ReferenceClone };
 
 const NOBODY: FileOwner = { kind: 'none' };
 
 /**
- * The Sub-task whose worktree holds the file. Everything else is nobody's: the notes and the plan, the issue files, the state
- * folder, the Reference and any file outside the Stories folder are not inside a worktree, and an address that is not a
- * file on the disk is not either.
+ * The Sub-task whose worktree holds the file, or else the Reference whose clone holds it. `references` are the clones git confirmed:
+ * a name of the list that is no repo, or whose reading failed, is not one of them, and its files are nobody's. Everything else is
+ * nobody's too: the notes and the plan, the issue files, the state folder and any file outside the Stories folder are not inside a
+ * worktree, and an address that is not a file on the disk is not either.
  */
-export function ownerOfFile(model: StoriesModel, address: FileAddress): FileOwner {
+export function ownerOfFile(model: StoriesModel, address: FileAddress, references: readonly ReferenceClone[] = []): FileOwner {
   if (address.scheme !== 'file') return NOBODY;
   for (const story of model.stories) {
     for (const subtask of story.subtasks) {
       // The slash keeps `billing-api-old` out of the worktree `billing-api`.
       if (subtask.worktree && address.path.startsWith(`${subtask.worktree.path}/`)) return { kind: 'subtask', story, subtask, worktree: subtask.worktree };
     }
+  }
+  for (const reference of references) {
+    // The slash keeps `billing-api-old` out of the Reference `billing-api`.
+    if (address.path.startsWith(`${reference.path}/`)) return { kind: 'reference', reference };
   }
   return NOBODY;
 }
@@ -65,8 +74,9 @@ function decorationOf(owner: Extract<FileOwner, { kind: 'subtask' }>, colors: Re
  * does not know, such as the tab of a file that was just deleted, is not a folder.
  */
 export async function decorateFile(disk: DiskPort, identity: StoriesIdentity, address: FileAddress): Promise<FileDecoration | undefined> {
+  // No clones: the Reference has no badge and no color of the extension, so its files are nobody's here.
   const owner = ownerOfFile(identity.model, address);
-  if (owner.kind === 'none') return undefined;
+  if (owner.kind !== 'subtask') return undefined;
   if (await disk.isDirectory(address.path)) return undefined;
   return decorationOf(owner, identity.colors);
 }
@@ -76,14 +86,26 @@ export interface FileItem {
   text: string;
   /** The id of the theme color of the Story; undefined when the Story has no color. */
   colorId: string | undefined;
-  tooltip: string;
+  /** Undefined for no tooltip, as for a Reference that is up to date. */
+  tooltip: string | undefined;
 }
 
-/** The item for the file of the active tab; undefined, so that the item is hidden, for a file of nobody and for no file at all. */
-export function fileItemOf(identity: StoriesIdentity, address: FileAddress | undefined): FileItem | undefined {
+/**
+ * The item for the file of the active tab; undefined, so that the item is hidden, for a file of nobody and for no file at all.
+ * `references` are the clones git confirmed, as for `ownerOfFile`.
+ */
+export function fileItemOf(identity: StoriesIdentity, address: FileAddress | undefined, references: readonly ReferenceClone[] = []): FileItem | undefined {
   if (!address) return undefined;
-  const owner = ownerOfFile(identity.model, address);
+  const owner = ownerOfFile(identity.model, address, references);
   if (owner.kind === 'none') return undefined;
+  if (owner.kind === 'reference') {
+    const { name, branch, reasons } = owner.reference;
+    return {
+      text: `$(lock) REF · ${name} · ${branch ?? 'detached HEAD'} · read-only`,
+      colorId: undefined,
+      tooltip: reasons.length === 0 ? undefined : reasons.join('\n'),
+    };
+  }
   const color = identity.colors.get(owner.story.key.key);
   return {
     text: `$(circle-filled) ${owner.subtask.key.shortKey} · ${owner.worktree.name}`,

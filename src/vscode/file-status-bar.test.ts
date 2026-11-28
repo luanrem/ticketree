@@ -7,7 +7,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
-import type { BranchReading, DiskPort, GitPort } from '../core/ports.ts';
+import type { BranchReading, DiskPort, GitPort, ReferenceReading } from '../core/ports.ts';
 import { start } from './start.ts';
 
 const ROOT = '/workspace';
@@ -98,7 +98,7 @@ describe('the Arquivo item of the status bar', () => {
     expect(await fileItem()).toEqual(BLUE_101);
   });
 
-  it('hides when the file is of the Reference or outside the Stories folder', async () => {
+  it('hides when the file is outside the Stories folder, and of the Reference when the list of Reference is empty', async () => {
     open();
     host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
     expect(await fileItem()).toBeUndefined();
@@ -214,6 +214,154 @@ describe('the Arquivo item of the status bar', () => {
     for (const subscription of context.subscriptions) subscription.dispose();
     expect(() => host.openTab(text(`${ACME_101}/src/late-fee.ts`))).not.toThrow();
     expect(await fileItem()).toBeUndefined();
+  });
+});
+
+const token: vscode.CancellationToken = { isCancellationRequested: false, onCancellationRequested: () => ({ dispose: () => undefined }) };
+
+const SIX = ['admin-tools', 'billing-api', 'docs-site', 'legacy-reports', 'shared-types', 'web-app'];
+
+describe('the Arquivo item of the status bar, for the Reference', () => {
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  function openWithList(list: unknown, git: GitPort = createExampleGit(ROOT)): void {
+    host.setConfiguration({ 'ticketree.referenceRepos': list });
+    open(createExampleDisk(ROOT), git);
+  }
+
+  it('shows, with a file of the Reference billing-api active, that it is the Reference, the repo, the branch and that it is read-only, with no color and no tooltip', async () => {
+    openWithList(SIX);
+    host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
+    expect(await fileItem()).toEqual({ text: '$(lock) REF · billing-api · main · read-only', color: undefined, tooltip: undefined });
+  });
+
+  it('shows the branch admin-tools is on, not its default, and the reason of its alert as the tooltip', async () => {
+    openWithList(SIX);
+    host.openTab(text(`${ROOT}/admin-tools/src/audit.ts`));
+    expect(await fileItem()).toEqual({ text: '$(lock) REF · admin-tools · ACME-104-audit-log · read-only', color: undefined, tooltip: 'on a Sub-task branch' });
+  });
+
+  it('shows detached HEAD in the place of the branch for a Reference on no branch', async () => {
+    const detached: ReferenceReading = { kind: 'repo', branch: { kind: 'detachedHead' }, defaultBranch: 'main', localChanges: false, shallow: false };
+    openWithList(SIX, { ...createExampleGit(ROOT), readReference: () => Promise.resolve(detached) });
+    host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
+    expect(await fileItem()).toMatchObject({ text: '$(lock) REF · billing-api · detached HEAD · read-only', tooltip: 'not on main' });
+  });
+
+  it('shows the item for a file of the Reference that is active when the extension starts', async () => {
+    host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
+    openWithList(SIX);
+    expect(await fileItem()).toMatchObject({ text: '$(lock) REF · billing-api · main · read-only' });
+  });
+
+  it('hides for a file of billing-api-old, beside billing-api, and for a folder that is not in the list', async () => {
+    openWithList(SIX);
+    host.openTab(text(`${ROOT}/billing-api-old/src/late-fee.ts`));
+    expect(await fileItem()).toBeUndefined();
+    host.openTab(text(`${ROOT}/other/index.ts`));
+    expect(await fileItem()).toBeUndefined();
+  });
+
+  it('hides for a file of a name of the list that is not a repo', async () => {
+    openWithList(['z-tickets', 'billing-api']);
+    host.openTab(text(`${STORIES}/ACME-100/spec.md`));
+    expect(await fileItem()).toBeUndefined();
+    host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
+    expect(await fileItem()).toMatchObject({ text: '$(lock) REF · billing-api · main · read-only' });
+  });
+
+  it('hides for a file of a Reference whose reading failed', async () => {
+    openWithList(SIX, { ...createExampleGit(ROOT), readReference: () => Promise.resolve({ kind: 'failed', detail: 'fatal: bad object HEAD' }) });
+    host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
+    expect(await fileItem()).toBeUndefined();
+  });
+
+  it('keeps the Sub-task for a file of a worktree and shows the Reference for the other side of a comparison of the Reference against it', async () => {
+    openWithList(SIX);
+    host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+    expect(await fileItem()).toEqual(BLUE_101);
+    host.openTab(new vscode.TabInputTextDiff(file(`${ACME_101}/src/late-fee.ts`), file(`${ROOT}/billing-api/src/late-fee.ts`)));
+    expect(await fileItem()).toMatchObject({ text: '$(lock) REF · billing-api · main · read-only' });
+  });
+
+  it('gives a file of the Reference no badge and no color of the extension', async () => {
+    openWithList(SIX);
+    host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
+    await fileItem();
+    for (const provider of host.decorationProviders) {
+      expect(await provider.provideFileDecoration(file(`${ROOT}/billing-api/src/late-fee.ts`), token)).toBeUndefined();
+    }
+  });
+
+  it('is the only item the extension shows', async () => {
+    openWithList(SIX);
+    host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
+    await fileItem();
+    expect(host.statusBarItems.filter((item) => item.visible)).toHaveLength(1);
+  });
+
+  describe('keeping up with the Reference', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const readAgain = async (): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    };
+
+    it('shows the new branch of billing-api after a reading of the Reference that changes it, with no change of tab', async () => {
+      const readings: Record<string, ReferenceReading> = {};
+      const base = createExampleGit(ROOT);
+      const git: GitPort = { ...base, readReference: (path) => Promise.resolve(readings[path] ?? { kind: 'notARepo' }) };
+      for (const name of SIX) readings[`${ROOT}/${name}`] = await base.readReference(`${ROOT}/${name}`);
+      openWithList(SIX, git);
+      host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
+      await readAgain();
+      expect(shownOnTheLeft().map((item) => [item.text, item.tooltip])).toEqual([['$(lock) REF · billing-api · main · read-only', undefined]]);
+
+      readings[`${ROOT}/billing-api`] = { kind: 'repo', branch: { kind: 'branch', name: 'ACME-101-late-fee' }, defaultBranch: 'main', localChanges: false, shallow: false };
+      host.fireWatchers('changed', `${ROOT}/billing-api/.git/HEAD`);
+      await readAgain();
+      expect(shownOnTheLeft().map((item) => [item.text, item.tooltip])).toEqual([['$(lock) REF · billing-api · ACME-101-late-fee · read-only', 'on a Sub-task branch']]);
+    });
+
+    it('hides the item when the reading of the Reference starts to fail, and shows it again with a reading that works', async () => {
+      let failing = false;
+      const base = createExampleGit(ROOT);
+      const git: GitPort = { ...base, readReference: (path) => (failing ? Promise.resolve({ kind: 'failed', detail: 'fatal: x' }) : base.readReference(path)) };
+      openWithList(SIX, git);
+      host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
+      await readAgain();
+      expect(shownOnTheLeft()).toHaveLength(1);
+
+      failing = true;
+      host.fireWatchers('changed', `${ROOT}/billing-api/.git/HEAD`);
+      await readAgain();
+      expect(shownOnTheLeft()).toEqual([]);
+
+      failing = false;
+      host.fireWatchers('changed', `${ROOT}/billing-api/.git/HEAD`);
+      await readAgain();
+      expect(shownOnTheLeft()).toHaveLength(1);
+    });
+
+    it('hides the item of a repo that leaves the list', async () => {
+      openWithList(SIX);
+      host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
+      await readAgain();
+      expect(shownOnTheLeft()).toHaveLength(1);
+
+      await vscode.workspace.getConfiguration('ticketree').update('referenceRepos', SIX.filter((name) => name !== 'billing-api'));
+      await readAgain();
+      expect(shownOnTheLeft()).toEqual([]);
+    });
   });
 });
 

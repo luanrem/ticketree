@@ -34,8 +34,8 @@ export function start(context: vscode.ExtensionContext, ports: Ports): TestApi {
   // One reading of the Stories folder feeds the tree and the decorations of the files.
   const reader = createIdentityReader(context, ports, output, workspaceSettings);
   registerFileDecorations(context, ports, output, reader);
-  registerFileStatusBar(context, output, reader);
   const api = registerStoriesView(context, reader);
-  const referencesWritten = registerReferenceView(context, ports, output, workspaceSettings);
-  return { ...api, referencesWritten };
+  const references = registerReferenceView(context, ports, output, workspaceSettings);
+  registerFileStatusBar(context, output, reader, references.reader);
+  return { ...api, referencesWritten: references.written };
 }

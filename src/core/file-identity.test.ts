@@ -4,6 +4,7 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { decorateFile, decorationKey, fileItemOf, ownerOfFile, type FileOwner, type StoriesIdentity } from './file-identity.ts';
+import type { ReferenceClone } from './reference-view.ts';
 import type { DiskPort, GitPort } from './ports.ts';
 import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
 import { readStoriesFolder } from './stories.ts';
@@ -22,6 +23,9 @@ async function identityOf(disk: DiskPort, git: GitPort, known: ReadonlyMap<strin
 const exampleDisk = createExampleDisk(ROOT);
 const exampleIdentity = (): Promise<StoriesIdentity> => identityOf(exampleDisk, createExampleGit(ROOT));
 const file = (path: string): { scheme: string; path: string } => ({ scheme: 'file', path });
+
+const clone = (name: string, branch: string | undefined, reasons: string[] = []): ReferenceClone => ({ name, path: `${ROOT}/${name}`, branch, reasons });
+const REFERENCES: ReferenceClone[] = [clone('billing-api', 'main'), clone('admin-tools', 'ACME-104-audit-log', ['on a Sub-task branch'])];
 
 function subtaskOwner(owner: FileOwner): string[] {
   return owner.kind === 'subtask' ? [owner.subtask.key.key, owner.story.key.key, owner.worktree.name] : [owner.kind];
@@ -57,6 +61,40 @@ describe('ownerOfFile', () => {
     const { model } = await exampleIdentity();
     expect(ownerOfFile(model, { scheme: 'git', path: `${ACME_101}/src/late-fee.ts` })).toEqual({ kind: 'none' });
     expect(ownerOfFile(model, { scheme: 'untitled', path: `${ACME_101}/src/late-fee.ts` })).toEqual({ kind: 'none' });
+  });
+});
+
+describe('ownerOfFile, for the Reference', () => {
+  it('gives a file inside the clone of a Reference of the list to that Reference', async () => {
+    const { model } = await exampleIdentity();
+    const owner = ownerOfFile(model, file(`${ROOT}/billing-api/src/late-fee.ts`), REFERENCES);
+    expect(owner).toEqual({ kind: 'reference', reference: REFERENCES[0] });
+  });
+
+  it('gives a file of billing-api-old, beside billing-api, to nobody', async () => {
+    const { model } = await exampleIdentity();
+    expect(ownerOfFile(model, file(`${ROOT}/billing-api-old/src/late-fee.ts`), REFERENCES)).toEqual({ kind: 'none' });
+  });
+
+  it('gives a file of a folder that is not in the list to nobody', async () => {
+    const { model } = await exampleIdentity();
+    expect(ownerOfFile(model, file(`${ROOT}/web-app/src/index.ts`), REFERENCES)).toEqual({ kind: 'none' });
+  });
+
+  it('gives a file of the Reference to nobody when the list has no clone, as for a name that is no repo or a reading that failed', async () => {
+    const { model } = await exampleIdentity();
+    expect(ownerOfFile(model, file(`${ROOT}/billing-api/src/late-fee.ts`), [])).toEqual({ kind: 'none' });
+    expect(ownerOfFile(model, file(`${ROOT}/billing-api/src/late-fee.ts`))).toEqual({ kind: 'none' });
+  });
+
+  it('gives an address with a scheme other than file to nobody, even with the path of a file of the Reference', async () => {
+    const { model } = await exampleIdentity();
+    expect(ownerOfFile(model, { scheme: 'git', path: `${ROOT}/billing-api/src/late-fee.ts` }, REFERENCES)).toEqual({ kind: 'none' });
+  });
+
+  it('keeps a file of a worktree with the Sub-task', async () => {
+    const { model } = await exampleIdentity();
+    expect(subtaskOwner(ownerOfFile(model, file(`${ACME_101}/src/late-fee.ts`), REFERENCES))).toEqual(['ACME-101', 'ACME-100', 'billing-api']);
   });
 });
 
@@ -189,6 +227,48 @@ describe('fileItemOf', () => {
     expect(fileItemOf(identity, file(`${ROOT}/billing-api/src/late-fee.ts`))).toBeUndefined();
     expect(fileItemOf(identity, { scheme: 'git', path: `${ACME_101}/src/late-fee.ts` })).toBeUndefined();
     expect(fileItemOf(identity, undefined)).toBeUndefined();
+  });
+});
+
+describe('fileItemOf, for the Reference', () => {
+  it('gives a file of billing-api, which is on main and up to date, the text of the Reference with its branch, no color and no tooltip', async () => {
+    expect(fileItemOf(await exampleIdentity(), file(`${ROOT}/billing-api/src/late-fee.ts`), REFERENCES)).toEqual({
+      text: '$(lock) REF · billing-api · main · read-only',
+      colorId: undefined,
+      tooltip: undefined,
+    });
+  });
+
+  it('gives a file of admin-tools the branch it is on, not its default, and the reason of the alert as the tooltip', async () => {
+    expect(fileItemOf(await exampleIdentity(), file(`${ROOT}/admin-tools/src/audit.ts`), REFERENCES)).toEqual({
+      text: '$(lock) REF · admin-tools · ACME-104-audit-log · read-only',
+      colorId: undefined,
+      tooltip: 'on a Sub-task branch',
+    });
+  });
+
+  it('gives a Reference with no branch detached HEAD in the place of the branch', async () => {
+    const references = [clone('billing-api', undefined, ['not on main'])];
+    expect(fileItemOf(await exampleIdentity(), file(`${ROOT}/billing-api/src/late-fee.ts`), references)).toMatchObject({
+      text: '$(lock) REF · billing-api · detached HEAD · read-only',
+      tooltip: 'not on main',
+    });
+  });
+
+  it('puts every reason of the alert in the tooltip, one to a line', async () => {
+    const references = [clone('billing-api', 'feature', ['not on main', 'local changes'])];
+    expect(fileItemOf(await exampleIdentity(), file(`${ROOT}/billing-api/src/late-fee.ts`), references)?.tooltip).toBe('not on main\nlocal changes');
+  });
+
+  it('gives no item to a file of billing-api-old, to a name of the list that is no repo, and to a Reference whose reading failed', async () => {
+    const identity = await exampleIdentity();
+    expect(fileItemOf(identity, file(`${ROOT}/billing-api-old/src/late-fee.ts`), REFERENCES)).toBeUndefined();
+    expect(fileItemOf(identity, file(`${ROOT}/not-a-repo/src/index.ts`), REFERENCES)).toBeUndefined();
+    expect(fileItemOf(identity, file(`${ROOT}/billing-api/src/late-fee.ts`), [])).toBeUndefined();
+  });
+
+  it('keeps the item of a Sub-task for a file of a worktree', async () => {
+    expect(fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), REFERENCES)?.text).toBe('$(circle-filled) 101 · billing-api');
   });
 });
 

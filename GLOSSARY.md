@@ -31,7 +31,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Worktree | worktree | `Worktree` | A cópia editável de um repo (um `git worktree`), dentro da pasta da Sub-task, na branch dela. A extensão reconhece um worktree pela pasta que o `git` confirma ser a raiz de um worktree; o nome da pasta é o repo. |
 | Default branch | (o nome dela, como `main`) | `defaultBranch` | A branch padrão de cada repo, lida do próprio repo. Nunca é fixa no código. |
 | Extra repo | `101/web-app` | `extraRepo` | Um segundo worktree na mesma Sub-task. É exceção: a regra é um repo por Sub-task. |
-| File owner | (os três sinais) | `FileOwner` | De quem é um arquivo aberto: de uma Sub-task (`subtask`), da Reference (`reference`) ou de ninguém (`none`). Um arquivo é de uma Sub-task quando está dentro do worktree dela; a feature 02 só distingue `subtask` de `none`. |
+| File owner | (os três sinais) | `FileOwner` | De quem é um arquivo aberto: de uma Sub-task (`subtask`), da Reference (`reference`) ou de ninguém (`none`). Um arquivo é de uma Sub-task quando está dentro do worktree dela, e é da Reference quando está dentro de uma pasta da lista que o git confirmou como repo; só a Sub-task tem sigla e cor. |
 | State folder | (não aparece) | `stateDir` | A pasta `.ticketree/` dentro da Stories folder. É o único lugar de dados que a extensão grava. |
 
 ## Os três verbos e os estados do git
@@ -86,7 +86,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Label entry | (não aparece) | uma entrada de `LABEL_PATTERNS_SETTING` | Uma entrada de `workbench.editor.customLabels.patterns`: um padrão de caminho e o rótulo de aba que ele dá. A extensão grava uma por worktree e uma por Reference, no nível do workspace. |
 | Lock entry | (não aparece) | uma entrada de `READONLY_INCLUDE_SETTING` | Uma entrada de `files.readonlyInclude`: um padrão de caminho relativo à pasta do workspace e `true`, que trava os arquivos dele. A extensão grava uma por Reference (`billing-api/**`), no nível do workspace. |
 | Owned entry | (não aparece) | `registry` (de `EntriesPlan`) | Uma label entry ou uma lock entry que a extensão gravou e cujo valor ainda é o que ela gravou. Fica registrada na state folder, em `vscode-settings.json` (`customLabels` e `readonlyInclude`). Qualquer outra entrada é do usuário e fica intocada. |
-| File item | o item Arquivo da status bar (`$(circle-filled) 101 · billing-api`) | `FileItem`, `fileItemOf` | O item da status bar que diz de quem é o arquivo da aba ativa. Some quando ele não é de nenhuma Sub-task. |
+| File item | o item Arquivo da status bar (`$(circle-filled) 101 · billing-api`; na Reference, `$(lock) REF · billing-api · main · read-only`) | `FileItem`, `fileItemOf` | O item da status bar que diz de quem é o arquivo da aba ativa. Some quando o arquivo não é de nenhuma Sub-task nem de uma Reference. |
 | Indicators | `↓3 ●2` | `indicators` | A sequência de marcas de estado de um worktree, na ordem fixa do `DESIGN.md`. |
 
 ## O projeto

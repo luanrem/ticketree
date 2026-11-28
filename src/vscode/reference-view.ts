@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { referenceRepos, type ReferenceFindings } from '../core/reference-repos.ts';
-import { loadReferenceView, type ReferenceView } from '../core/reference-view.ts';
+import { loadReferenceView, type ReferenceClone, type ReferenceView } from '../core/reference-view.ts';
 import { referenceWatchPattern } from '../core/reference-watch.ts';
 import { changedLabelColors, labelColorAt, ROW_SCHEME, type Row } from '../core/row.ts';
 import { quietly } from './quiet.ts';
@@ -14,15 +14,29 @@ const SETTING = 'ticketree.referenceRepos';
 
 const EMPTY: ReferenceView = { rows: [], header: undefined, badge: undefined, warnings: [] };
 
+/** What the Arquivo item of the status bar takes from the readings of the Reference. */
+export interface ReferenceReader {
+  /** The clones of the newest reading; while one is in progress, the one that follows it. Empty when the reading failed. */
+  latest(): Promise<readonly ReferenceClone[]>;
+  /** Fires after each reading that a change inside a Reference, the focus of the window or the list asked for. */
+  onDidRead: vscode.Event<void>;
+}
+
+/** What `registerReferenceView` hands back. */
+export interface ReferenceViewApi {
+  reader: ReferenceReader;
+  /** Resolves when the newest reading has its entries written, only for the test inside VS Code. */
+  written: () => Promise<void>;
+}
+
 /**
  * Registers the `Reference` view. It reads the Reference of `ticketree.referenceRepos` when the extension starts, and again after a
  * change inside a Reference, after the window gets the focus back and after the list changes, and shows what it read: the rows, the
  * summary beside the name of the view and the counter of the icon, and an error notice for each Reference that git could not read.
  * A row has no command. Each reading is also handed to `workspaceSettings`, which gives the Reference their lock and their tab label.
- * Everything it creates goes to `context.subscriptions`. It returns a function that resolves when the newest reading has its entries written,
- * only for the test inside VS Code.
+ * Everything it creates goes to `context.subscriptions`. It hands back the reader of the clones that the status bar follows.
  */
-export function registerReferenceView(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, workspaceSettings: WorkspaceSettings): () => Promise<void> {
+export function registerReferenceView(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, workspaceSettings: WorkspaceSettings): ReferenceViewApi {
   const read = new vscode.EventEmitter<void>();
   const decorationsChanged = new vscode.EventEmitter<vscode.Uri[]>();
   let disposed = false;
@@ -32,17 +46,18 @@ export function registerReferenceView(context: vscode.ExtensionContext, ports: P
   interface Reading {
     view: ReferenceView;
     findings: ReferenceFindings | undefined;
+    clones: ReferenceClone[];
   }
 
   const readOnce = (): Promise<Reading> => {
     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     const list = vscode.workspace.getConfiguration('ticketree').get<unknown>('referenceRepos');
     return loadReferenceView(ports.git, root, list).then(
-      (loaded): Reading => ({ view: loaded, findings: loaded.findings }),
+      (loaded): Reading => ({ view: loaded, findings: loaded.findings, clones: loaded.clones }),
       (error: unknown): Reading => {
         // A failed reading shows no Reference and no empty text; the detail goes to the output channel (DESIGN.md C11).
         output.appendLine(`Could not read the Reference repos: ${error instanceof Error ? error.message : String(error)}`);
-        return { view: EMPTY, findings: undefined };
+        return { view: EMPTY, findings: undefined, clones: [] };
       },
     );
   };
@@ -51,7 +66,7 @@ export function registerReferenceView(context: vscode.ExtensionContext, ports: P
     treeDataProvider: {
       onDidChangeTreeData: read.event,
       getTreeItem: toTreeItem,
-      getChildren: async (row) => (row ? row.children : (await latest).rows),
+      getChildren: async (row) => (row ? row.children : (await latest).view.rows),
     },
   });
   context.subscriptions.push(treeView);
@@ -64,25 +79,25 @@ export function registerReferenceView(context: vscode.ExtensionContext, ports: P
 
   // The entries of the settings are written after the view is shown, so that the view never waits for the Stories folder or the disk.
   // The newest reading, with its entries written; while one is in progress, the one that follows it.
-  let latest = readOnce().then(async ({ view, findings }) => {
+  let latest = readOnce().then(async ({ view, findings, clones }) => {
     show(view);
     await workspaceSettings.referencesRead(findings);
-    return view;
+    return { view, clones };
   });
 
   // Readings come one after the other, so that git is never asked about two Reference at once. A reading does not write in the repo
   // (git is asked with no lock on the index), so it does not wake the watcher it comes from.
   const readAgain = (): void => {
     latest = latest.then(async (previous) => {
-      const { view, findings } = await readOnce();
-      if (disposed) return view;
+      const { view, findings, clones } = await readOnce();
+      if (disposed) return { view, clones };
       show(view);
-      const changed = changedLabelColors(previous.rows, view.rows);
+      const changed = changedLabelColors(previous.view.rows, view.rows);
       if (changed.length > 0) decorationsChanged.fire(changed.map((address) => vscode.Uri.from(address)));
       read.fire();
       // A reading that failed found nothing out: the entries of the Reference wait for a good one.
       await workspaceSettings.referencesRead(findings);
-      return view;
+      return { view, clones };
     });
   };
   const soon = quietly(context, readAgain);
@@ -129,13 +144,16 @@ export function registerReferenceView(context: vscode.ExtensionContext, ports: P
       onDidChangeFileDecorations: decorationsChanged.event,
       async provideFileDecoration(uri) {
         if (uri.scheme !== ROW_SCHEME) return undefined;
-        const color = labelColorAt((await latest).rows, { scheme: uri.scheme, path: uri.path });
+        const color = labelColorAt((await latest).view.rows, { scheme: uri.scheme, path: uri.path });
         return color === undefined ? undefined : new vscode.FileDecoration(undefined, undefined, new vscode.ThemeColor(color));
       },
     }),
   );
 
-  return async () => {
-    await latest;
+  return {
+    reader: { latest: async () => (await latest).clones, onDidRead: read.event },
+    written: async () => {
+      await latest;
+    },
   };
 }
