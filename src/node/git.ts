@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { realpath } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import type { BranchReading, GitPort, ReferenceReading, WorktreeRootReading } from '../core/ports.ts';
 
@@ -21,10 +21,48 @@ function describeFailure(error: unknown): string {
   return firstLine(failure.stderr) || firstLine(failure.message) || 'git failed';
 }
 
+/** Whether the path is a folder. A path that is missing, or below a file, is no folder; any other failure is thrown. */
+async function isFolder(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false;
+    throw error;
+  }
+}
+
 /** `git` on this machine. `env` is the environment git runs with: the tests pass one that leaves the machine's git configuration out. */
 export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPort {
   const git = (cwd: string, ...args: string[]): Promise<string> =>
     run('git', args, { cwd, env: options.env ?? process.env }).then(({ stdout }) => stdout);
+
+  /**
+   * The default branch of a clone. The clone says it itself (`origin/HEAD`); when it does not, it is `main` if the clone kept
+   * `origin/main` from its last fetch, else `master` if it kept `origin/master`, and else none. Nothing here asks the remote.
+   */
+  /** Runs a git command that says "no" by exiting 1. Any other failure is a real one and goes up. */
+  const gitOrExit1 = async (cwd: string, ...args: string[]): Promise<string | undefined> => {
+    try {
+      return await git(cwd, ...args);
+    } catch (error) {
+      if ((error as GitFailure).code === 1) return undefined;
+      throw error;
+    }
+  };
+
+  const readDefaultBranch = async (cwd: string): Promise<string | undefined> => {
+    // `-q` makes a missing or not symbolic `origin/HEAD` exit 1 with no message; without it the exit is 128, like a real failure.
+    const head = await gitOrExit1(cwd, 'symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD');
+    // `origin/master` is the remote-tracking name; the default branch is what comes after the remote.
+    const named = (head ?? '').trim().replace(/^origin\//, '');
+    if (named !== '') return named;
+    for (const candidate of ['main', 'master']) {
+      // `show-ref --verify --quiet` exits 1 when the ref is not there.
+      if ((await gitOrExit1(cwd, 'show-ref', '--verify', '--quiet', `refs/remotes/origin/${candidate}`)) !== undefined) return candidate;
+    }
+    return undefined;
+  };
 
   const isWorktreeRoot = async (path: string): Promise<WorktreeRootReading> => {
     // From a subfolder `--show-toplevel` gives the folder above, so the folder is a root only when the answer is the folder itself.
@@ -55,22 +93,32 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPor
     },
 
     async readReference(path): Promise<ReferenceReading> {
-      // A folder that is not there is no clone. The `problem` of the answer, which is also what a missing folder gives, is not told apart from a
-      // git that does not run: that is the failure of a reading, and it comes with the other reasons a Reference needs action.
-      if (!(await isWorktreeRoot(path)).root) return { kind: 'notARepo' };
-      const [branch, head, shallow] = await Promise.all([
-        git(path, 'branch', '--show-current'),
-        git(path, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'),
-        git(path, 'rev-parse', '--is-shallow-repository'),
-      ]);
-      const name = branch.trim();
-      return {
-        kind: 'repo',
-        branch: name === '' ? { kind: 'detachedHead' } : { kind: 'branch', name },
-        // `origin/master` is the remote-tracking name; the default branch is what comes after the remote.
-        defaultBranch: head.trim().replace(/^origin\//, ''),
-        shallow: shallow.trim() === 'true',
-      };
+      // Git is asked only about a folder that is there: a missing folder would make it fail to start, and that would read as a git that
+      // does not run, when the answer is simply that there is no clone.
+      try {
+        if (!(await isFolder(path))) return { kind: 'notARepo' };
+        const top = await isWorktreeRoot(path);
+        // The `problem` is git not running at all: that is a failure of the reading, not a folder that is no clone.
+        if (top.problem !== undefined) return { kind: 'failed', detail: top.problem };
+        if (!top.root) return { kind: 'notARepo' };
+        const [branch, defaultBranch, status, shallow] = await Promise.all([
+          git(path, 'branch', '--show-current'),
+          readDefaultBranch(path),
+          git(path, '--no-optional-locks', 'status', '--porcelain'),
+          git(path, 'rev-parse', '--is-shallow-repository'),
+        ]);
+        const name = branch.trim();
+        return {
+          kind: 'repo',
+          branch: name === '' ? { kind: 'detachedHead' } : { kind: 'branch', name },
+          defaultBranch,
+          // The porcelain lists what changed, staged or not, and what is new and not ignored; a clean tree prints nothing.
+          localChanges: status.trim() !== '',
+          shallow: shallow.trim() === 'true',
+        };
+      } catch (error) {
+        return { kind: 'failed', detail: describeFailure(error) };
+      }
     },
   };
 }

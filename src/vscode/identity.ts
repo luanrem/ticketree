@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
 import { decorationKey, type StoriesIdentity } from '../core/file-identity.ts';
 import { resolveStoriesSettings, type StoriesSettings } from '../core/settings.ts';
-import { loadStoriesView, type StoriesView, type Warning } from '../core/stories-view.ts';
+import { loadStoriesView, type StoriesView } from '../core/stories-view.ts';
 import type { StoryColor } from '../core/story-colors.ts';
 import { storiesWatchPattern } from '../core/stories-watch.ts';
 import type { Ports } from './start.ts';
 import { syncTabLabelEntries } from './tab-labels.ts';
+import { showWarning } from './warning.ts';
 
 // A change comes in bursts: git writes many files to create a worktree. The Stories folder is read again once the burst is quiet.
 const QUIET_TIME_MS = 300;
@@ -35,18 +36,6 @@ function currentSettings(): StoriesSettings {
     planFolder: settings.get('plan.folder'),
     repoMarker: settings.get('plan.repoMarker'),
   });
-}
-
-/** Writes the detail to the output channel and shows the notice; the button, if picked, takes the user to the detail. */
-function showWarning(warning: Warning, output: vscode.OutputChannel): void {
-  output.appendLine(warning.outputLine);
-  // Not awaited: the notice stays until the user answers, and the reading must not wait for that.
-  vscode.window.showErrorMessage(warning.text, warning.button).then(
-    (choice) => {
-      if (choice === warning.button) output.show();
-    },
-    (error: unknown) => output.appendLine(`Could not show a notice: ${error instanceof Error ? error.message : String(error)}`),
-  );
 }
 
 /**

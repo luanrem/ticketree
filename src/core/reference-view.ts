@@ -1,8 +1,9 @@
-import type { GitPort } from './ports.ts';
+import type { GitPort, ReferenceReading } from './ports.ts';
 import { compareNames } from './issue-key.ts';
-import { referenceRepos } from './reference-repos.ts';
+import { isFolderName, referenceRepos } from './reference-repos.ts';
 import { referenceStatus, type ReferenceReason, type ReferenceStatus } from './reference-status.ts';
 import type { Row } from './row.ts';
+import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 /** A Reference of the list and what was found out about it. */
 export interface ReferenceItem {
@@ -17,6 +18,8 @@ export interface ReferenceView {
   header: string | undefined;
   /** Undefined for no counter. */
   badge: { value: number; tooltip: string } | undefined;
+  /** An error notice (C11) for each Reference that `git` could not read, in the order of the list. */
+  warnings: Warning[];
 }
 
 const ERROR_COLOR = 'list.errorForeground';
@@ -25,10 +28,14 @@ function reasonText(reason: ReferenceReason, defaultBranch: string | undefined):
   switch (reason) {
     case 'notAGitRepo':
       return 'not a git repo';
+    case 'defaultBranchUnknown':
+      return 'default branch unknown';
     case 'onSubtaskBranch':
       return 'on a Sub-task branch';
     case 'notOnDefault':
       return `not on ${defaultBranch ?? ''}`;
+    case 'localChanges':
+      return 'local changes';
   }
 }
 
@@ -47,8 +54,8 @@ function alertRow(name: string, status: Extract<ReferenceStatus, { kind: 'alert'
     icon: 'warning',
     iconColor: ERROR_COLOR,
     labelColor: ERROR_COLOR,
-    // Every reason, even when there is one only: the row says the first and the tooltip says them all.
-    tooltip: reasons.join('\n'),
+    // Every reason, even when there is one only: the row says the first and the tooltip says them all. A reading that failed says why last.
+    tooltip: (status.detail === undefined ? reasons : [...reasons, status.detail]).join('\n'),
     initialState: 'none',
     children: [],
   };
@@ -93,7 +100,7 @@ function header(upToDate: number, alerts: number): string | undefined {
 }
 
 /** The view of the Reference of the list: the ones that need action at the top, and the ones up to date in a group below. */
-export function buildReferenceView(items: ReferenceItem[]): ReferenceView {
+export function buildReferenceView(items: ReferenceItem[], warnings: Warning[] = []): ReferenceView {
   const byName = [...items].sort((a, b) => compareNames(a.name, b.name));
   const alerts = byName.flatMap(({ name, status }) => (status.kind === 'alert' ? [alertRow(name, status)] : []));
   const upToDate = byName.flatMap(({ name, status }) => (status.kind === 'upToDate' ? [repoRow(name, status)] : []));
@@ -101,19 +108,25 @@ export function buildReferenceView(items: ReferenceItem[]): ReferenceView {
     rows: upToDate.length > 0 ? [...alerts, groupRow(upToDate)] : alerts,
     header: header(upToDate.length, alerts.length),
     badge: alerts.length > 0 ? { value: alerts.length, tooltip: needsAction(alerts.length) } : undefined,
+    warnings,
   };
 }
 
 /**
  * Reads each Reference of the list, one after the other, and builds the view. `raw` is the value of `ticketree.referenceRepos` as
- * the configuration gave it. With no workspace folder open there is nothing to read.
+ * the configuration gave it. With no workspace folder open there is nothing to read. A name that is not a folder of the workspace
+ * root is not read: it is a Reference that is not a git repo, and git is not asked.
  */
 export async function loadReferenceView(git: GitPort, workspaceRoot: string | undefined, raw: unknown): Promise<ReferenceView> {
   const items: ReferenceItem[] = [];
+  const warnings: Warning[] = [];
   if (workspaceRoot !== undefined) {
     for (const name of referenceRepos(raw)) {
-      items.push({ name, status: referenceStatus(await git.readReference(`${workspaceRoot}/${name}`)) });
+      const path = `${workspaceRoot}/${name}`;
+      const reading: ReferenceReading = isFolderName(name) ? await git.readReference(path) : { kind: 'notARepo' };
+      if (reading.kind === 'failed') warnings.push({ text: `Could not read the Reference ${name}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${reading.detail}` });
+      items.push({ name, status: referenceStatus(reading) });
     }
   }
-  return buildReferenceView(items);
+  return buildReferenceView(items, warnings);
 }

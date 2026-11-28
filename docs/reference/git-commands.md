@@ -2,17 +2,18 @@
 
 Os comandos que a extensão usa, como um teste em sandbox confirmou (git 2.56.1, remoto local, clones completo, raso e com filtro de blobs). `<default>` é a default branch do repo, lida do próprio repo. Não troque um comando daqui por outro "equivalente" sem testar no sandbox: vários equivalentes falham nos casos da segunda tabela.
 
-Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido por `scripts/sandbox.test.ts` neste repositório; **documentado** = está na documentação do git e não foi rodado aqui.
+Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido por teste neste repositório (`scripts/sandbox.test.ts`, `src/node/git.test.ts`); **documentado** = está na documentação do git e não foi rodado aqui.
 
 ## Ações
 
 | Ação | Comando | Marca |
 |---|---|---|
-| Default branch do repo | `git symbolic-ref --short refs/remotes/origin/HEAD` | refeito |
+| Default branch do repo | `git symbolic-ref -q --short refs/remotes/origin/HEAD`; a saída é `origin/<default>`. Saída 1, sem mensagem, = o clone não diz qual é (sem `origin/HEAD`), o que não é falha | refeito |
+| Default branch, quando o clone não diz | `git show-ref --verify --quiet refs/remotes/origin/main`, e depois o mesmo com `master`; saída 0 = o clone guardou essa branch na última busca (vale `main`, senão `master`); saída 1 = não guardou. Não consulta o remoto: funciona com o remoto apagado | refeito |
 | Branch atual | `git branch --show-current` (vazio com HEAD solto) | refeito |
 | A pasta é a raiz de um worktree? | `git rev-parse --show-toplevel`, rodado na pasta; saída 0 com o caminho real da própria pasta = raiz de um worktree (ou de um clone completo); outro caminho (a pasta está dentro de um repo), ou saída diferente de 0, = não | refeito |
 | Clone raso? | `git rev-parse --is-shallow-repository` | refeito |
-| Estado local, sem disputar o índice | `git --no-optional-locks status --porcelain` | testado |
+| Estado local, sem disputar o índice | `git --no-optional-locks status --porcelain`; saída vazia = limpo; qualquer linha = alteração local, inclusive arquivo novo que o git não acompanha. Arquivo ignorado não aparece | refeito |
 | Atrás da default | primeiro número de `git rev-list --left-right --count origin/<default>...HEAD` | refeito |
 | Atrás do próprio remoto | `git rev-list --count HEAD..origin/<branch>` | refeito |
 | Não enviados | `git rev-list --count HEAD --not --remotes=origin` | refeito |
@@ -38,6 +39,10 @@ Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido po
 | `git rev-parse --show-prefix` para saber se a pasta é a raiz de um worktree | Sai 0 com a linha vazia também num repo bare e dentro de uma pasta `.git`, que não têm work tree. | Usar `--show-toplevel`, que sai com 128 nos dois casos. |
 | Pasta com uma entrada `.git` que não é de um repo | Fora de qualquer repo, o git sai com 128. Dentro de um repo, ele procura mais acima e devolve a raiz do repo de cima. Um `.git` arquivo com `gitdir:` para um lugar que não existe também sai com 128. | Nunca olhar a entrada `.git`: só vale o que o comando acima confirma. Numa subpasta de um repo, `--show-toplevel` devolve o caminho de cima, que difere da pasta. |
 | Saída 128 do git | Serve para "não é um repo" e para "falhou". Só o git que não inicia (não instalado) não tem código de saída. | Código de saída numérico é "não é worktree", sem aviso. Git que não inicia vai para o canal de saída, e a pasta também conta como "não é worktree". |
+| `git symbolic-ref --short refs/remotes/origin/HEAD` num clone sem `origin/HEAD` | Sai 128 com `fatal: ref refs/remotes/origin/HEAD is not a symbolic ref`, o mesmo código de uma falha de verdade. | Usar `-q`: a falta sai 1 e sem mensagem, e qualquer outra saída é falha. |
+| `git status --porcelain` num clone com o índice corrompido | Sai 128 (`fatal: .git/index: index file smaller than expected`), com `rev-parse --show-toplevel` e `branch --show-current` ainda funcionando. | Falha da leitura da Reference: mostrar a primeira linha do erro. |
+| `git status --porcelain` com `status.showUntrackedFiles=no` na configuração do usuário | Deixa de listar arquivo novo; só as alterações em arquivos acompanhados contam. O teste isola a configuração do usuário, então não cobre este caso. | Limite conhecido da leitura de `local changes`; a spec prescreve este comando. |
+| Rodar o git numa pasta que não existe | Falha ao iniciar (`ENOENT`, sem código numérico), igual a um git que não está instalado. | Conferir antes, no disco, que o caminho é uma pasta; só então perguntar ao git. |
 | `git branch --show-current` num worktree que o git não consegue ler | Sai 128 e a mensagem vem em `stderr` (`fatal: not a git repository ...`). | Mostrar a primeira linha do erro. Saída vazia com código 0 é HEAD solto, não falha. |
 | Clone `--depth=1` | É raso e também traz uma branch só. | Marcar `shallow` e desabilitar Update e Start em branch existente. |
 | Contagem de atraso em clone raso | Sai errada **sem erro**. | Não mostrar contagem de atraso em clone raso. |

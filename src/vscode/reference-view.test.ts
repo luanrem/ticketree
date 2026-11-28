@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import manifest from '../../package.json';
@@ -29,7 +29,7 @@ function open(list: unknown, git: GitPort = createExampleGit('/workspace'), disk
 }
 
 function clone(branch: string, defaultBranch: string, shallow = false): ReferenceReading {
-  return { kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch, shallow };
+  return { kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch, localChanges: false, shallow };
 }
 
 /** A git that says every Reference of the example is on its default branch, so that none needs action. */
@@ -197,7 +197,143 @@ describe('the Reference view', () => {
     }
   });
 
-  it('writes to the output channel, and delivers no rows, when git fails on a clone', async () => {
+  it('delivers a Reference with a file changed at the top, with the description local changes', async () => {
+    const readings = Object.fromEntries(EXAMPLE_REFERENCES.map(({ name, reading }) => [`/workspace/${name}`, name === 'billing-api' ? { ...reading, localChanges: true } : reading]));
+    open(SIX, createMemoryGit({}, readings));
+    const view = await readView(VIEW, manifest);
+    expect(view.rows.map((row) => [row.label, row.description])).toEqual([
+      ['admin-tools', 'on a Sub-task branch'],
+      ['billing-api', 'local changes'],
+      ['up to date', '(4)'],
+    ]);
+    expect(view.description).toBe('4 up to date, 2 need action');
+    expect(view.badge).toBe(2);
+  });
+
+  it('delivers a Reference off the default with local changes once, with the description of the branch and the two reasons in the tooltip', async () => {
+    open(['admin-tools'], createMemoryGit({}, { '/workspace/admin-tools': { ...clone('ACME-104-audit-log', 'master'), localChanges: true } as ReferenceReading }));
+    const view = await readView(VIEW, manifest);
+    expect(view.rows).toHaveLength(1);
+    expect(findRow(view.rows, 'admin-tools')).toMatchObject({ description: 'on a Sub-task branch', tooltip: 'on a Sub-task branch\nlocal changes' });
+  });
+
+  it('delivers a clone with no default as default branch unknown, and as on a Sub-task branch too when the branch has an issue key', async () => {
+    const unknown = (branch: string): ReferenceReading => ({ kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch: undefined, localChanges: false, shallow: false });
+    open(['admin-tools', 'web-app'], createMemoryGit({}, { '/workspace/admin-tools': unknown('ACME-104-audit-log'), '/workspace/web-app': unknown('main') }));
+    const view = await readView(VIEW, manifest);
+    expect(view.rows.map((row) => [row.label, row.description, row.tooltip])).toEqual([
+      ['admin-tools', 'default branch unknown', 'default branch unknown\non a Sub-task branch'],
+      ['web-app', 'default branch unknown', 'default branch unknown'],
+    ]);
+  });
+
+  it.each([['libs/billing'], ['../outro'], ['libs\\billing'], ['.'], ['..']])('delivers the name %j at the top as not a git repo, without asking git and without a notice', async (name) => {
+    const asked: string[] = [];
+    const example = createExampleGit('/workspace');
+    const git: GitPort = { ...example, readReference: (path) => (asked.push(path), example.readReference(path)) };
+    open(['billing-api', name], git);
+    const view = await readView(VIEW, manifest);
+    expect(view.rows.map((row) => [row.contextValue, row.label, row.description])).toEqual([
+      ['referenceAlert', name, 'not a git repo'],
+      ['referenceGroup', 'up to date', '(1)'],
+    ]);
+    expect(asked).toEqual(['/workspace/billing-api']);
+    expect(host.openMessages).toEqual([]);
+  });
+
+  describe('when git fails to read the Reference', () => {
+    const failing = (detail: string): GitPort => ({
+      ...createExampleGit('/workspace'),
+      readReference: () => Promise.resolve({ kind: 'failed', detail }),
+    });
+
+    it('delivers each Reference at the top as not a git repo, with the first line of the error under it in the tooltip', async () => {
+      open(['billing-api', 'web-app'], failing('spawn git ENOENT'));
+      const view = await readView(VIEW, manifest);
+      expect(view.rows.map((row) => [row.contextValue, row.label, row.description, row.tooltip])).toEqual([
+        ['referenceAlert', 'billing-api', 'not a git repo', 'not a git repo\nspawn git ENOENT'],
+        ['referenceAlert', 'web-app', 'not a git repo', 'not a git repo\nspawn git ENOENT'],
+      ]);
+      expect(view.description).toBe('2 need action');
+    });
+
+    it('warns Could not read the Reference with a Show output button, one for each Reference that failed', async () => {
+      open(['billing-api', 'web-app'], failing('spawn git ENOENT'));
+      await readView(VIEW, manifest);
+      expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons, message.modal])).toEqual([
+        ['error', 'Could not read the Reference billing-api.', ['Show output'], false],
+        ['error', 'Could not read the Reference web-app.', ['Show output'], false],
+      ]);
+    });
+
+    it('gives the output channel the path of the folder and the first line of the error', async () => {
+      open(['billing-api'], failing('fatal: .git/index: index file smaller than expected'));
+      await readView(VIEW, manifest);
+      expect(host.outputLines('Ticketree')).toEqual(['/workspace/billing-api: fatal: .git/index: index file smaller than expected']);
+    });
+
+    it('opens the output channel when the user picks Show output, and not when the notice is closed', async () => {
+      open(['billing-api', 'web-app'], failing('spawn git ENOENT'));
+      await readView(VIEW, manifest);
+      const [first, second] = host.openMessages;
+      if (!first || !second) throw new Error('the notices were not shown');
+      host.answer(second, undefined);
+      await Promise.resolve();
+      expect(host.outputShown('Ticketree')).toBe(false);
+      host.answer(first, 'Show output');
+      await Promise.resolve();
+      expect(host.outputShown('Ticketree')).toBe(true);
+    });
+
+    it('keeps the other rows when the failure is in one Reference only', async () => {
+      const git: GitPort = {
+        ...createExampleGit('/workspace'),
+        readReference: (path) => (path === '/workspace/billing-api' ? Promise.resolve({ kind: 'failed', detail: 'fatal: broken' }) : createExampleGit('/workspace').readReference(path)),
+      };
+      open(SIX, git);
+      const view = await readView(VIEW, manifest);
+      expect(view.rows.map((row) => [row.label, row.description])).toEqual([
+        ['admin-tools', 'on a Sub-task branch'],
+        ['billing-api', 'not a git repo'],
+        ['up to date', '(4)'],
+      ]);
+      expect(view.rows[2]?.children.map((row) => row.label)).toEqual(['docs-site', 'legacy-reports', 'shared-types', 'web-app']);
+      expect(host.openMessages.map((message) => message.text)).toEqual(['Could not read the Reference billing-api.']);
+    });
+
+    it('warns again when the Reference is read again, which the extension does at each start while the failure lasts', async () => {
+      open(['billing-api'], failing('fatal: broken'));
+      await readView(VIEW, manifest);
+      const first = host.openMessages.length;
+      host.reset();
+      host.loadConfigurationDefaults(manifest);
+      open(['billing-api'], failing('fatal: broken'));
+      await readView(VIEW, manifest);
+      expect([first, host.openMessages.length]).toEqual([1, 1]);
+    });
+
+    it('does not warn for a Reference that is not a git repo, which is not a failure', async () => {
+      open(['billing-api', 'z-tickets']);
+      await readView(VIEW, manifest);
+      expect(host.openMessages).toEqual([]);
+    });
+
+    it('does not warn for a clone that does not say its default branch, which is no failure of git', async () => {
+      const git = createMemoryGit({}, { '/workspace/web-app': { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: undefined, localChanges: false, shallow: false } });
+      open(['web-app'], git);
+      await readView(VIEW, manifest);
+      expect(host.openMessages).toEqual([]);
+    });
+  });
+});
+
+describe('the Reference view, when the reading itself breaks', () => {
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  it('writes to the output channel, and delivers no rows, when the port throws', async () => {
     const git: GitPort = { ...createExampleGit('/workspace'), readReference: () => Promise.reject(new Error('fatal: broken')) };
     open(SIX, git);
     expect((await readView(VIEW, manifest)).rows).toEqual([]);
@@ -253,5 +389,53 @@ describe('the Reference view, with the real adapters and the sandbox', () => {
     } finally {
       await sandbox.git(admin, 'switch', '--quiet', 'ACME-104-audit-log');
     }
+  });
+
+  const hermetic = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+
+  it('delivers billing-api at the top with local changes when a file of it is changed, and the others as they were', async () => {
+    const billing = sandbox.reference('billing-api');
+    await writeFile(join(billing, 'README.md'), '# billing-api, edited\n');
+    try {
+      open(REFERENCE_REPOS, createNodeGit({ env: hermetic }), createNodeDisk(), [sandbox.workspace]);
+      const view = await readView(VIEW, manifest);
+      expect(view.rows.map((row) => [row.label, row.description])).toEqual([
+        ['admin-tools', 'on a Sub-task branch'],
+        ['billing-api', 'local changes'],
+        ['up to date', '(4)'],
+      ]);
+      expect(view.description).toBe('4 up to date, 2 need action');
+    } finally {
+      await sandbox.git(billing, 'checkout', '--quiet', '--', 'README.md');
+    }
+  });
+
+  it('delivers a name that does not exist, a plain folder and a name with a separator as not a git repo, and the view stands', async () => {
+    await mkdir(join(sandbox.workspace, 'plain-folder'), { recursive: true });
+    open(['billing-api', 'no-such-repo', 'plain-folder', 'libs/billing', ' ../outro'], createNodeGit({ env: hermetic }), createNodeDisk(), [sandbox.workspace]);
+    const view = await readView(VIEW, manifest);
+    expect(view.rows.map((row) => [row.label, row.description])).toEqual([
+      ['../outro', 'not a git repo'],
+      ['libs/billing', 'not a git repo'],
+      ['no-such-repo', 'not a git repo'],
+      ['plain-folder', 'not a git repo'],
+      ['up to date', '(1)'],
+    ]);
+    expect(host.openMessages).toEqual([]);
+  });
+
+  it('delivers each Reference as not a git repo and warns for each, when git does not run', async () => {
+    const git = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
+    open(['billing-api', 'web-app'], git, createNodeDisk(), [sandbox.workspace]);
+    const view = await readView(VIEW, manifest);
+    expect(view.rows.map((row) => [row.label, row.description])).toEqual([
+      ['billing-api', 'not a git repo'],
+      ['web-app', 'not a git repo'],
+    ]);
+    expect(host.openMessages.map((message) => [message.text, message.buttons])).toEqual([
+      ['Could not read the Reference billing-api.', ['Show output']],
+      ['Could not read the Reference web-app.', ['Show output']],
+    ]);
+    expect(host.outputLines('Ticketree')[0]).toMatch(new RegExp(`^${sandbox.workspace}/billing-api: \\S`));
   });
 });

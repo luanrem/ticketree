@@ -128,6 +128,40 @@ describe('the Reference view', () => {
     it('has no rows with an empty list', () => {
       expect(buildReferenceView([]).rows).toEqual([]);
     });
+
+    it('says default branch unknown, with the reasons of the tooltip, for a clone that does not say its default', () => {
+      const { rows } = buildReferenceView([alert('web-app', ['defaultBranchUnknown'], undefined)]);
+      expect(rows[0]).toMatchObject({ description: 'default branch unknown', tooltip: 'default branch unknown' });
+    });
+
+    it('says local changes, for a Reference on its default branch with a file changed', () => {
+      const { rows } = buildReferenceView([alert('billing-api', ['localChanges'])]);
+      expect(rows[0]).toMatchObject({ kind: 'referenceAlert', description: 'local changes', tooltip: 'local changes' });
+    });
+
+    it('shows a Reference off the default with local changes once, with the description of the branch and the two reasons in the tooltip, one in each line', () => {
+      const { rows } = buildReferenceView([alert('admin-tools', ['onSubtaskBranch', 'localChanges'], 'master'), alert('web-app', ['notOnDefault', 'localChanges'])]);
+      expect(rows.map((row) => [row.label, row.description, row.tooltip])).toEqual([
+        ['admin-tools', 'on a Sub-task branch', 'on a Sub-task branch\nlocal changes'],
+        ['web-app', 'not on main', 'not on main\nlocal changes'],
+      ]);
+    });
+
+    it('shows default branch unknown first and the branch reason after it, in the tooltip', () => {
+      const { rows } = buildReferenceView([alert('admin-tools', ['defaultBranchUnknown', 'onSubtaskBranch', 'localChanges'], undefined)]);
+      expect(rows[0]).toMatchObject({ description: 'default branch unknown', tooltip: 'default branch unknown\non a Sub-task branch\nlocal changes' });
+    });
+
+    it('puts the first line of the error of git under not a git repo in the tooltip of a reading that failed', () => {
+      const item: ReferenceItem = { name: 'billing-api', status: { kind: 'alert', reasons: ['notAGitRepo'], defaultBranch: undefined, detail: 'fatal: bad object HEAD' } };
+      expect(buildReferenceView([item]).rows[0]).toMatchObject({ description: 'not a git repo', tooltip: 'not a git repo\nfatal: bad object HEAD' });
+    });
+
+    it('counts a Reference with only local changes as one that needs action', () => {
+      const view = buildReferenceView([alert('billing-api', ['localChanges']), upToDate('web-app')]);
+      expect(view.header).toBe('1 up to date, 1 needs action');
+      expect(view.badge).toEqual({ value: 1, tooltip: '1 needs action' });
+    });
   });
 
   describe('header', () => {
@@ -168,7 +202,14 @@ describe('the Reference view', () => {
 });
 
 describe('loading the Reference view', () => {
-  const repo = (branch: string, defaultBranch: string): ReferenceReading => ({ kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch, shallow: false });
+  const repo = (branch: string, defaultBranch: string | undefined, localChanges = false): ReferenceReading => ({
+    kind: 'repo',
+    branch: { kind: 'branch', name: branch },
+    defaultBranch,
+    localChanges,
+    shallow: false,
+  });
+  const empty = { rows: [], header: undefined, badge: undefined, warnings: [] };
 
   /** A git that knows the clones it is given and reads them in the order of the asks. */
   function gitWith(readings: Record<string, ReferenceReading>, asked: string[] = []): GitPort {
@@ -213,22 +254,91 @@ describe('loading the Reference view', () => {
     expect(asked).toEqual(['/ws/billing-api']);
   });
 
-  it('shows a folder that is not a clone as a Reference that needs action', async () => {
+  it('shows a folder that is not a clone as a Reference that needs action, with no warning', async () => {
     const view = await loadReferenceView(gitWith({}), '/ws', ['z-tickets']);
     expect(view.rows[0]).toMatchObject({ label: 'z-tickets', description: 'not a git repo' });
+    expect(view.warnings).toEqual([]);
+  });
+
+  it.each([['libs/billing'], ['../outro'], ['libs\\billing'], ['.'], ['..']])(
+    'shows the name %j as not a git repo without asking git, because it is not a folder of the workspace root',
+    async (name) => {
+      const asked: string[] = [];
+      const view = await loadReferenceView(gitWith({ [`/ws/${name}`]: repo('main', 'main') }, asked), '/ws', [name]);
+      expect(asked).toEqual([]);
+      expect(view.rows).toHaveLength(1);
+      expect(view.rows[0]).toMatchObject({ kind: 'referenceAlert', label: name, description: 'not a git repo', tooltip: 'not a git repo' });
+      expect(view.warnings).toEqual([]);
+    },
+  );
+
+  it('asks git for a name with a dot that is no more than part of the name', async () => {
+    const asked: string[] = [];
+    await loadReferenceView(gitWith({}, asked), '/ws', ['.github', 'web.app', '...']);
+    expect(asked).toEqual(['/ws/.github', '/ws/web.app', '/ws/...']);
+  });
+
+  it('reads the names that are not a folder of the workspace root together with the others, and counts them as needing action', async () => {
+    const view = await loadReferenceView(gitWith({ '/ws/billing-api': repo('main', 'main') }), '/ws', ['billing-api', 'libs/billing']);
+    expect(view.rows.map((row) => [row.kind, row.label])).toEqual([
+      ['referenceAlert', 'libs/billing'],
+      ['referenceGroup', 'up to date'],
+    ]);
+    expect(view.header).toBe('1 up to date, 1 needs action');
+  });
+
+  it('shows a Reference on its default branch with local changes as one that needs action', async () => {
+    const view = await loadReferenceView(gitWith({ '/ws/billing-api': repo('main', 'main', true) }), '/ws', ['billing-api']);
+    expect(view.rows[0]).toMatchObject({ kind: 'referenceAlert', description: 'local changes' });
+  });
+
+  it('shows default branch unknown for a clone that does not say its default', async () => {
+    const view = await loadReferenceView(gitWith({ '/ws/web-app': repo('main', undefined) }), '/ws', ['web-app']);
+    expect(view.rows[0]).toMatchObject({ kind: 'referenceAlert', description: 'default branch unknown' });
   });
 
   it('reads nothing and shows nothing with an empty list, a value that is not a list or no workspace folder', async () => {
     const asked: string[] = [];
     const git = gitWith({}, asked);
     for (const view of [await loadReferenceView(git, '/ws', []), await loadReferenceView(git, '/ws', 'web-app'), await loadReferenceView(git, undefined, ['web-app'])]) {
-      expect(view).toEqual({ rows: [], header: undefined, badge: undefined });
+      expect(view).toEqual(empty);
     }
     expect(asked).toEqual([]);
   });
 
-  it('fails when git fails on a clone it confirmed', async () => {
-    const git: GitPort = { ...gitWith({}), readReference: () => Promise.reject(new Error('fatal: broken')) };
-    await expect(loadReferenceView(git, '/ws', ['web-app'])).rejects.toThrow('fatal: broken');
+  describe('when git fails to read a Reference', () => {
+    const failing = (detail: string): ReferenceReading => ({ kind: 'failed', detail });
+
+    it('shows the Reference at the top as not a git repo, with the first line of the error under it in the tooltip', async () => {
+      const view = await loadReferenceView(gitWith({ '/ws/billing-api': failing('fatal: bad object HEAD') }), '/ws', ['billing-api']);
+      expect(view.rows[0]).toMatchObject({ kind: 'referenceAlert', description: 'not a git repo', tooltip: 'not a git repo\nfatal: bad object HEAD' });
+    });
+
+    it('warns Could not read the Reference with the Show output button, and gives the output channel the path of the folder and the error', async () => {
+      const view = await loadReferenceView(gitWith({ '/ws/billing-api': failing('fatal: bad object HEAD') }), '/ws', ['billing-api']);
+      expect(view.warnings).toEqual([{ text: 'Could not read the Reference billing-api.', button: 'Show output', outputLine: '/ws/billing-api: fatal: bad object HEAD' }]);
+    });
+
+    it('warns once for each Reference that failed, in the order of the list, and not for the others', async () => {
+      const git = gitWith({ '/ws/web-app': failing('fatal: two'), '/ws/billing-api': failing('fatal: one'), '/ws/docs-site': repo('main', 'main') });
+      const view = await loadReferenceView(git, '/ws', ['web-app', 'docs-site', 'billing-api', 'z-tickets']);
+      expect(view.warnings.map((warning) => warning.text)).toEqual(['Could not read the Reference web-app.', 'Could not read the Reference billing-api.']);
+    });
+
+    it('keeps the rows of the other Reference when one fails', async () => {
+      const git = gitWith({ '/ws/billing-api': failing('git does not run'), '/ws/web-app': repo('main', 'main'), '/ws/docs-site': repo('main', 'main') });
+      const view = await loadReferenceView(git, '/ws', ['billing-api', 'web-app', 'docs-site']);
+      expect(view.rows.map((row) => [row.kind, row.label, row.description])).toEqual([
+        ['referenceAlert', 'billing-api', 'not a git repo'],
+        ['referenceGroup', 'up to date', '(2)'],
+      ]);
+      expect(view.rows[1]?.children.map((row) => row.label)).toEqual(['docs-site', 'web-app']);
+    });
+
+    it('counts the Reference that failed as needing action', async () => {
+      const view = await loadReferenceView(gitWith({ '/ws/billing-api': failing('fatal: x') }), '/ws', ['billing-api']);
+      expect(view.header).toBe('1 needs action');
+      expect(view.badge).toEqual({ value: 1, tooltip: '1 needs action' });
+    });
   });
 });
