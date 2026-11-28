@@ -5,12 +5,23 @@ export interface DiskEntry {
   kind: 'directory' | 'file';
 }
 
+/** What the disk says about a text file, telling a file that is not there from one that cannot be read. */
+export type TextReading =
+  | { kind: 'missing' }
+  | { kind: 'text'; text: string }
+  /** The file is there but cannot be read; `detail` is the first line of the error. */
+  | { kind: 'failed'; detail: string };
+
 /** The disk, as the core sees it. */
 export interface DiskPort {
   /** The entries of a folder. A folder that does not exist, or a path that is not a folder, gives an empty list; any other failure is thrown. */
   list(path: string): Promise<DiskEntry[]>;
   /** The text of a file. A file that is missing or cannot be read gives undefined. */
   readText(path: string): Promise<string | undefined>;
+  /** The text of a file, with a file that is not there told apart from one that cannot be read. */
+  tryReadText(path: string): Promise<TextReading>;
+  /** Writes the text to the file, replacing what was there and creating the folders that are missing. A failure is thrown. */
+  writeText(path: string, text: string): Promise<void>;
 }
 
 /** What `git` says about the branch a worktree is on. */

@@ -1,4 +1,5 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import type { DiskEntry, DiskPort } from '../core/ports.ts';
 
 async function kindOf(parent: string, entry: { name: string; isDirectory(): boolean; isSymbolicLink(): boolean }): Promise<DiskEntry['kind']> {
@@ -18,6 +19,10 @@ function isMissing(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR';
 }
 
+function firstLine(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
+}
+
 export function createNodeDisk(): DiskPort {
   return {
     async list(path) {
@@ -31,6 +36,16 @@ export function createNodeDisk(): DiskPort {
     async readText(path) {
       // The spec reads an unreadable file as "nothing", the same as a missing one.
       return readFile(path, 'utf8').catch(() => undefined);
+    },
+    async tryReadText(path) {
+      return readFile(path, 'utf8').then(
+        (text) => ({ kind: 'text', text }) as const,
+        (error: unknown) => (isMissing(error) ? ({ kind: 'missing' } as const) : ({ kind: 'failed', detail: firstLine(error) } as const)),
+      );
+    },
+    async writeText(path, text) {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, text, 'utf8');
     },
   };
 }

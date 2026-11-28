@@ -3,21 +3,18 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
-import type { BranchReading, GitPort } from './ports.ts';
+import type { BranchReading, DiskPort, GitPort } from './ports.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
-import { readStoriesFolder } from './stories.ts';
-import { buildStoriesView, loadStoriesView, type StoriesView } from './stories-view.ts';
+import { loadStoriesView, type StoriesView } from './stories-view.ts';
 
 const ROOT = '/workspace';
 
 async function viewOf(files: Record<string, string>, settings: Partial<StoriesSettings> = {}, git: GitPort = createMemoryGit({})): Promise<StoriesView> {
-  const merged = { ...DEFAULT_STORIES_SETTINGS, ...settings };
-  return buildStoriesView(await readStoriesFolder(createMemoryDisk(files), git, ROOT, merged), merged);
+  return (await loadStoriesView(createMemoryDisk(files), git, ROOT, { ...DEFAULT_STORIES_SETTINGS, ...settings }, new Map())).view;
 }
 
-async function exampleView(settings: Partial<StoriesSettings> = {}): Promise<StoriesView> {
-  const merged = { ...DEFAULT_STORIES_SETTINGS, ...settings };
-  return buildStoriesView(await readStoriesFolder(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, merged), merged);
+async function exampleView(settings: Partial<StoriesSettings> = {}, files: Record<string, string> = {}): Promise<StoriesView> {
+  return (await loadStoriesView(createExampleDisk(ROOT, files), createExampleGit(ROOT), ROOT, { ...DEFAULT_STORIES_SETTINGS, ...settings }, new Map())).view;
 }
 
 describe('buildStoriesView, with the example data', () => {
@@ -40,7 +37,7 @@ describe('buildStoriesView, with the example data', () => {
       highlights: [[0, 3]],
       description: '',
       icon: 'circle-filled',
-      iconColor: 'charts.blue',
+      iconColor: 'ticketree.storyBlue',
     });
   });
 
@@ -62,8 +59,7 @@ describe('buildStoriesView, with the example data', () => {
   });
 
   it('shows no row with the name of the state folder, at any level', async () => {
-    const disk = createExampleDisk(ROOT, { [`${ROOT}/z-tickets/.ticketree/colors.json`]: '{}' });
-    const view = buildStoriesView(await readStoriesFolder(disk, createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS), DEFAULT_STORIES_SETTINGS);
+    const view = await exampleView({}, { [`${ROOT}/z-tickets/.ticketree/colors.json`]: '{}' });
     const labels = (rows: StoriesView['rows']): string[] => rows.flatMap((row) => [row.label, ...labels(row.children)]);
     expect(labels(view.rows)).not.toContain('.ticketree');
   });
@@ -120,14 +116,14 @@ describe('buildStoriesView, Stories', () => {
     expect(story?.tooltip).toBe('ACME-400 Work');
   });
 
-  it('gives every Story the color charts.blue, with and without an issue file, and Other folders and its folders none', async () => {
+  it('gives each Story a color of its own, with and without an issue file, and Other folders and its folders none', async () => {
     const view = await viewOf({
       [`${ROOT}/z-tickets/ACME-400/notes.md`]: 'x',
       [`${ROOT}/z-tickets/ACME-500/ticket.md`]: '**Type:** Story\n**Summary:** Work',
       [`${ROOT}/z-tickets/scratch/todo.md`]: 'x',
     });
     const byKind = (kind: string): unknown[] => view.rows.flatMap((row) => [row, ...row.children]).filter((row) => row.kind === kind).map((row) => row.iconColor);
-    expect(byKind('story')).toEqual(['charts.blue', 'charts.blue']);
+    expect(byKind('story')).toEqual(['ticketree.storyBlue', 'ticketree.storyPurple']);
     expect(byKind('otherFolders')).toEqual([undefined]);
     expect(byKind('otherFolder')).toEqual([undefined]);
   });
@@ -168,18 +164,67 @@ describe('buildStoriesView, the empty view', () => {
 
 describe('loadStoriesView', () => {
   it('reads the Stories folder of the workspace and builds the view', async () => {
-    const view = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
+    const { view } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
     expect(view.rows.map((row) => row.label)).toEqual(['100 Late fees on invoices', '200 Invoice list filters', '300 Export invoices to CSV', 'Other folders']);
   });
 
   it('treats a workspace with no folder open as a Stories folder that does not exist', async () => {
-    expect(await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), undefined, DEFAULT_STORIES_SETTINGS)).toEqual({
+    expect((await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), undefined, DEFAULT_STORIES_SETTINGS, new Map())).view).toEqual({
       rows: [],
       message: 'No Stories found in z-tickets.',
       warnings: [],
       diagnostics: [],
       storyKeys: [],
     });
+  });
+
+  it('hands back the colors it gave, for the reading that comes next', async () => {
+    const { remembered } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(Object.fromEntries(remembered)).toEqual({ 'ACME-100': 'blue', 'ACME-200': 'purple', 'ACME-300': 'teal' });
+  });
+
+  it('gives the Stories 100, 200 and 300 of the example data blue, purple and teal, and their Sub-tasks with a worktree the color of the Story', async () => {
+    const { rows } = await exampleView();
+    expect(rows.slice(0, 3).map((row) => row.iconColor)).toEqual(['ticketree.storyBlue', 'ticketree.storyPurple', 'ticketree.storyTeal']);
+    expect(rows.slice(0, 3).map((story) => story.children.map((row) => [row.label, row.iconColor]))).toEqual([
+      [
+        ['101 billing-api', 'ticketree.storyBlue'],
+        ['102 web-app', 'disabledForeground'],
+      ],
+      [
+        ['201 web-app', 'ticketree.storyPurple'],
+        ['202 shared-types', 'ticketree.storyPurple'],
+      ],
+      [['301', 'disabledForeground']],
+    ]);
+  });
+
+  it('keeps a color that is saved, and gives a Story that has none the first color that is free', async () => {
+    const saved = { [`${ROOT}/z-tickets/.ticketree/story-colors.json`]: '{"version":1,"colors":{"ACME-100":"pink","ACME-300":"blue"}}' };
+    expect((await exampleView({}, saved)).rows.slice(0, 3).map((row) => row.iconColor)).toEqual(['ticketree.storyPink', 'ticketree.storyPurple', 'ticketree.storyBlue']);
+  });
+
+  it('puts the notice about the colors after the notices about the branches, with the line for the output channel', async () => {
+    const file = `${ROOT}/z-tickets/.ticketree/story-colors.json`;
+    const tree = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+    const disk = createMemoryDisk({ [`${tree}/package.json`]: '{}', [file]: '{ nope' });
+    const { view } = await loadStoriesView(disk, createMemoryGit({ [tree]: { kind: 'detachedHead' } }), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(view.warnings.map((warning) => warning.text)).toEqual(['Detached HEAD in billing-api (101).', 'Could not read the Story colors.']);
+    expect(view.warnings[1]?.outputLine.startsWith(`${file}: `)).toBe(true);
+    expect(view.rows[0]?.iconColor).toBe('ticketree.storyBlue');
+  });
+
+  it('gives a Story the color it was given before, when the file of colors cannot be written', async () => {
+    const files: Record<string, string> = { [`${ROOT}/z-tickets/ACME-1/`]: '' };
+    const failing = (): DiskPort => ({ ...createMemoryDisk(files), writeText: () => Promise.reject(new Error('EIO')) });
+    const first = await loadStoriesView(failing(), createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    files[`${ROOT}/z-tickets/ACME-0/`] = '';
+    const second = await loadStoriesView(failing(), createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS, first.remembered);
+    expect(second.view.rows.map((row) => [row.label, row.iconColor])).toEqual([
+      ['0', 'ticketree.storyPurple'],
+      ['1', 'ticketree.storyBlue'],
+    ]);
+    expect(second.view.warnings.map((warning) => warning.text)).toEqual(['Could not save the Story colors.']);
   });
 });
 
@@ -197,7 +242,7 @@ describe('buildStoriesView, Sub-tasks, with the example data', () => {
       highlights: [[0, 3]],
       description: '',
       icon: 'repo',
-      iconColor: 'charts.blue',
+      iconColor: 'ticketree.storyBlue',
       initialState: 'expanded',
     });
     expect(subtask?.children).toEqual([
@@ -251,8 +296,7 @@ describe('buildStoriesView, Sub-tasks, with the example data', () => {
   });
 
   it('shows no row with the name of the state folder, in the Sub-tasks either', async () => {
-    const disk = createExampleDisk(ROOT, { [`${STORY}/ACME-101/.ticketree/colors.json`]: '{}' });
-    const view = buildStoriesView(await readStoriesFolder(disk, createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS), DEFAULT_STORIES_SETTINGS);
+    const view = await exampleView({}, { [`${STORY}/ACME-101/.ticketree/colors.json`]: '{}' });
     const labels = (rows: StoriesView['rows']): string[] => rows.flatMap((row) => [row.label, ...labels(row.children)]);
     expect(labels(view.rows)).not.toContain('.ticketree');
   });
@@ -326,12 +370,12 @@ describe('buildStoriesView, the warnings about the branch', () => {
 
   it('gives a Sub-task with detached HEAD no branch row, but keeps its label, icon, color and opening as a Sub-task with a worktree', async () => {
     const subtask = subtaskRows(await withBranch({ kind: 'detachedHead' }))[0];
-    expect(subtask).toMatchObject({ label: '101 billing-api', description: '', icon: 'repo', iconColor: 'charts.blue', initialState: 'expanded', children: [] });
+    expect(subtask).toMatchObject({ label: '101 billing-api', description: '', icon: 'repo', iconColor: 'ticketree.storyBlue', initialState: 'expanded', children: [] });
   });
 
   it('gives a Sub-task whose branch could not be read no branch row, and keeps it as a Sub-task with a worktree', async () => {
     const view = await withBranch({ kind: 'failed', detail: 'fatal: bad HEAD' });
-    expect(subtaskRows(view)[0]).toMatchObject({ label: '101 billing-api', description: '', iconColor: 'charts.blue', children: [] });
+    expect(subtaskRows(view)[0]).toMatchObject({ label: '101 billing-api', description: '', iconColor: 'ticketree.storyBlue', children: [] });
     expect(view.rows[0]?.initialState).toBe('expanded');
   });
 

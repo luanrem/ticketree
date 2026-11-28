@@ -2,13 +2,10 @@ import type { DiskPort, GitPort } from './ports.ts';
 import type { Row } from './row.ts';
 import type { StoriesSettings } from './settings.ts';
 import { readStoriesFolder, type OtherFolder, type StoriesModel, type Story, type Subtask } from './stories.ts';
+import { resolveStoryColors, storyColorId, type StoryColor } from './story-colors.ts';
+import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
-/** An error notice (DESIGN.md C11) with its button, and the line that goes to the output channel with the detail. */
-export interface Warning {
-  text: string;
-  button: string;
-  outputLine: string;
-}
+export type { Warning };
 
 /** What the Stories view shows: its rows, the text that stands in when there is no Story (DESIGN.md C10), and what went wrong. */
 export interface StoriesView {
@@ -22,12 +19,15 @@ export interface StoriesView {
   storyKeys: string[];
 }
 
-// The color of the icon of a Story and of a Sub-task with a worktree, until each Story has its own (feature 02).
-const STORY_COLOR = 'charts.blue';
-
 function tooltipOf(key: string, issue: Story['issue']): string {
   const first = issue?.summary ? `${key} ${issue.summary}` : key;
   return issue?.status && issue.fetchedOn ? `${first}\n${issue.status}, as of ${issue.fetchedOn}` : first;
+}
+
+/** The id of the color of a Story, which its Sub-tasks with a worktree share; undefined for the default color. */
+function colorIdOf(story: Story, colors: ReadonlyMap<string, StoryColor>): string | undefined {
+  const color = colors.get(story.key.key);
+  return color === undefined ? undefined : storyColorId(color);
 }
 
 function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
@@ -47,7 +47,7 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
   };
 }
 
-function subtaskRow(storyKey: string, subtask: Subtask): Row {
+function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | undefined): Row {
   const { shortKey } = subtask.key;
   const withWorktree = subtask.worktree !== undefined;
   const branch = branchRow(storyKey, subtask);
@@ -58,7 +58,7 @@ function subtaskRow(storyKey: string, subtask: Subtask): Row {
     highlights: [[0, shortKey.length]],
     description: withWorktree ? '' : 'no worktree',
     icon: 'repo',
-    iconColor: withWorktree ? STORY_COLOR : 'disabledForeground',
+    iconColor: withWorktree ? storyColor : 'disabledForeground',
     tooltip: tooltipOf(subtask.key.key, subtask.issue),
     // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same.
     initialState: withWorktree ? 'expanded' : 'none',
@@ -66,7 +66,8 @@ function subtaskRow(storyKey: string, subtask: Subtask): Row {
   };
 }
 
-function storyRow(story: Story): Row {
+function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>): Row {
+  const color = colorIdOf(story, colors);
   const { shortKey } = story.key;
   const summary = story.issue?.summary;
   const hasWorktree = story.subtasks.some((subtask) => subtask.worktree !== undefined);
@@ -77,14 +78,12 @@ function storyRow(story: Story): Row {
     highlights: [[0, shortKey.length]],
     description: '',
     icon: 'circle-filled',
-    iconColor: STORY_COLOR,
+    iconColor: color,
     tooltip: tooltipOf(story.key.key, story.issue),
     initialState: story.subtasks.length === 0 ? 'none' : hasWorktree ? 'expanded' : 'collapsed',
-    children: story.subtasks.map((subtask) => subtaskRow(story.key.key, subtask)),
+    children: story.subtasks.map((subtask) => subtaskRow(story.key.key, subtask, color)),
   };
 }
-
-const SHOW_OUTPUT = 'Show output';
 
 function warningsOf(model: StoriesModel): Warning[] {
   const warnings: Warning[] = [];
@@ -134,21 +133,37 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
 }
 
 /** The rows and the message of the Stories view, from what was read in the Stories folder. */
-export function buildStoriesView(model: StoriesModel, settings: StoriesSettings): StoriesView {
-  const rows = model.stories.map(storyRow);
+export function buildStoriesView(model: StoriesModel, settings: StoriesSettings, colors: ReadonlyMap<string, StoryColor>, colorWarnings: Warning[]): StoriesView {
+  const rows = model.stories.map((story) => storyRow(story, colors));
   if (model.otherFolders.length > 0) rows.push(otherFoldersRow(model.otherFolders));
   return {
     rows,
     message: model.stories.length === 0 ? `No Stories found in ${settings.storiesFolder}.` : undefined,
-    warnings: warningsOf(model),
+    warnings: [...warningsOf(model), ...colorWarnings],
     diagnostics: model.diagnostics,
     storyKeys: model.stories.map((story) => story.key.key),
   };
 }
 
-/** Reads the Stories folder and builds the view. With no workspace folder open it is the same as a Stories folder that is not there. */
-export async function loadStoriesView(disk: DiskPort, git: GitPort, workspaceRoot: string | undefined, settings: StoriesSettings): Promise<StoriesView> {
-  const model: StoriesModel =
-    workspaceRoot === undefined ? { stories: [], otherFolders: [], diagnostics: [] } : await readStoriesFolder(disk, git, workspaceRoot, settings);
-  return buildStoriesView(model, settings);
+/** The view, and the colors given so far in this window, which the next reading takes back. */
+export interface LoadedStoriesView {
+  view: StoriesView;
+  remembered: Map<string, StoryColor>;
+}
+
+/**
+ * Reads the Stories folder, gives the Stories their colors and builds the view. With no workspace folder open it is the same as a
+ * Stories folder that is not there. `remembered` is what the last reading gave back.
+ */
+export async function loadStoriesView(
+  disk: DiskPort,
+  git: GitPort,
+  workspaceRoot: string | undefined,
+  settings: StoriesSettings,
+  remembered: ReadonlyMap<string, StoryColor>,
+): Promise<LoadedStoriesView> {
+  if (workspaceRoot === undefined) return { view: buildStoriesView({ stories: [], otherFolders: [], diagnostics: [] }, settings, new Map(), []), remembered: new Map(remembered) };
+  const model = await readStoriesFolder(disk, git, workspaceRoot, settings);
+  const resolved = await resolveStoryColors(disk, `${workspaceRoot}/${settings.storiesFolder}`, model.stories.map((story) => story.key.key), remembered);
+  return { view: buildStoriesView(model, settings, resolved.colors, resolved.warnings), remembered: resolved.remembered };
 }
