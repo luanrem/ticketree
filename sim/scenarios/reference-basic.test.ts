@@ -68,6 +68,30 @@ describe('the reference-basic scenario', () => {
   });
 });
 
+describe('the reference-basic scenario, in the editor', () => {
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  it('opens two tabs of src/late-fee.ts: the one of billing-api, which is active, and the one of the worktree of ACME-101 beside it', async () => {
+    await referenceBasic.setup();
+    const { tabs } = await collectWorkbench(manifest);
+    expect(tabs.map((tab) => [tab.path, tab.label, tab.active])).toEqual([
+      ['/workspace/billing-api/src/late-fee.ts', 'late-fee.ts · REF/billing-api', true],
+      ['/workspace/z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts', 'late-fee.ts · 101', false],
+    ]);
+  });
+
+  it('locks the tab of the Reference, with no badge and no color, and leaves the tab of the worktree free, with its badge in the color of its Story', async () => {
+    await referenceBasic.setup();
+    const [reference, worktree] = (await collectWorkbench(manifest)).tabs;
+    expect(reference).toMatchObject({ locked: true, badge: '', labelColor: '' });
+    expect(worktree).toMatchObject({ locked: false, badge: '01' });
+    expect(worktree?.labelColor).not.toBe('');
+  });
+});
+
 describe('the rows a scenario opens', () => {
   it('are the rows it lists, written as the simulator keeps the rows a user toggled', () => {
     expect(openedRows({ id: 'x', title: 'X', setup: () => undefined, opened: [{ view: 'ticketree.reference', path: '1' }, { view: 'a', path: '0/2' }] })).toEqual([

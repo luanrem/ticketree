@@ -6,16 +6,16 @@ import { toTreeItem } from './tree-item.ts';
 const VIEW_ID = 'ticketree.stories';
 
 /**
- * What `activate` hands back, only for the test inside VS Code. It is not a command and not a screen.
+ * The part of what `activate` hands back, only for the test inside VS Code, that is about the Stories. It is not a command and not a screen.
  * The test reads the Stories from here because VS Code gives no way to read the rows of a native tree.
  */
-export interface TestApi {
+export interface StoriesTestApi {
   /** The whole key of each Story the view shows at its first level, read the same way the view reads them. */
   storyKeys(): Promise<string[]>;
 }
 
 /** Registers the `Stories` view. The tree shows what the reader last read, and asks for its rows again after each reading. */
-export function registerStoriesView(context: vscode.ExtensionContext, reader: IdentityReader): TestApi {
+export function registerStoriesView(context: vscode.ExtensionContext, reader: IdentityReader): StoriesTestApi {
   const treeView: { current?: vscode.TreeView<Row> } = {};
 
   const provider: vscode.TreeDataProvider<Row> = {

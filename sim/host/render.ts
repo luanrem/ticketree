@@ -227,6 +227,7 @@ export function renderWorkbench(root: HTMLElement, snapshot: WorkbenchSnapshot, 
         return el(
           'div',
           { class: tab.active ? 'tab is-active' : 'tab', role: 'tab', title: tab.path, 'data-path': tab.path },
+          tab.locked && codicon('lock', { className: 'tab-lock' }),
           el('span', { class: 'tab-label', style: color && `color:${color}` }, tab.label),
           tab.badge !== '' && el('span', { class: 'tab-badge', style: color && `color:${color}` }, tab.badge),
         );

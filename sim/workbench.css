@@ -365,6 +365,10 @@ body {
   color: var(--vscode-tab-activeForeground);
 }
 
+.tab-lock {
+  color: var(--vscode-icon-foreground);
+}
+
 .tab-badge {
   font-size: var(--sim-font-size-header);
 }

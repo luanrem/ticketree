@@ -1,6 +1,6 @@
 import type { GitPort, ReferenceReading } from './ports.ts';
 import { compareNames } from './issue-key.ts';
-import { isFolderName, referenceRepos } from './reference-repos.ts';
+import { isFolderName, referenceRepos, type ReferenceFindings } from './reference-repos.ts';
 import { referenceStatus, type ReferenceReason, type ReferenceStatus } from './reference-status.ts';
 import type { Row } from './row.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
@@ -20,6 +20,11 @@ export interface ReferenceView {
   badge: { value: number; tooltip: string } | undefined;
   /** An error notice (C11) for each Reference that `git` could not read, in the order of the list. */
   warnings: Warning[];
+}
+
+/** The view, and what the reading found out about the list, which the entries of the settings of the workspace follow. */
+export interface LoadedReferenceView extends ReferenceView {
+  findings: ReferenceFindings;
 }
 
 const ERROR_COLOR = 'list.errorForeground';
@@ -117,16 +122,20 @@ export function buildReferenceView(items: ReferenceItem[], warnings: Warning[] =
  * the configuration gave it. With no workspace folder open there is nothing to read. A name that is not a folder of the workspace
  * root is not read: it is a Reference that is not a git repo, and git is not asked.
  */
-export async function loadReferenceView(git: GitPort, workspaceRoot: string | undefined, raw: unknown): Promise<ReferenceView> {
+export async function loadReferenceView(git: GitPort, workspaceRoot: string | undefined, raw: unknown): Promise<LoadedReferenceView> {
   const items: ReferenceItem[] = [];
   const warnings: Warning[] = [];
+  const findings: ReferenceFindings = { repos: [], failed: [] };
   if (workspaceRoot !== undefined) {
     for (const name of referenceRepos(raw)) {
       const path = `${workspaceRoot}/${name}`;
       const reading: ReferenceReading = isFolderName(name) ? await git.readReference(path) : { kind: 'notARepo' };
-      if (reading.kind === 'failed') warnings.push({ text: `Could not read the Reference ${name}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${reading.detail}` });
+      if (reading.kind === 'failed') {
+        warnings.push({ text: `Could not read the Reference ${name}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${reading.detail}` });
+        findings.failed.push(name);
+      } else if (reading.kind === 'repo') findings.repos.push(name);
       items.push({ name, status: referenceStatus(reading) });
     }
   }
-  return buildReferenceView(items, warnings);
+  return { ...buildReferenceView(items, warnings), findings };
 }

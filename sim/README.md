@@ -13,9 +13,9 @@ Um teste da camada fina usa os passos 1 a 3 e confere os dados. A captura usa os
 
 ## O que ele desenha hoje
 
-A activity bar com o contador, as views com linhas (ícone, cor, destaque, descrição, cor de decoração, sigla, botões no foco), o texto de view vazia, as abas do editor com rótulo (o que `workbench.editor.customLabels.patterns` produz), cor e sigla, a status bar, os avisos e a confirmação.
+A activity bar com o contador, as views com linhas (ícone, cor, destaque, descrição, cor de decoração, sigla, botões no foco), o texto de view vazia, as abas do editor com rótulo (o que `workbench.editor.customLabels.patterns` produz), cor, sigla e cadeado (o que `files.readonlyInclude` cobre, com a regra do padrão relativo à pasta do workspace), a status bar, os avisos e a confirmação.
 
-Ainda não desenha: o seletor, o menu de contexto, a coluna do Claude com as abas de terminal e o cadeado. A feature que primeiro precisar de um deles acrescenta aqui, no mesmo pull request.
+Ainda não desenha: o seletor, o menu de contexto e a coluna do Claude com as abas de terminal. A feature que primeiro precisar de um deles acrescenta aqui, no mesmo pull request.
 
 ## Acrescentar um cenário
 

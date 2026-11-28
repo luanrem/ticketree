@@ -7,7 +7,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import type { DiskEntry } from '../core/ports.ts';
 import { readStoriesFolder } from '../core/stories.ts';
-import { syncTabLabels } from '../core/tab-labels.ts';
+import { syncWorkspaceSettings } from '../core/workspace-settings.ts';
 import { loadStoriesView } from '../core/stories-view.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
 import { createNodeDisk } from './disk.ts';
@@ -233,20 +233,23 @@ describe('the disk adapter, with the file of the tab labels', () => {
       '/ws',
       DEFAULT_STORIES_SETTINGS,
     );
-    const input = { model, workspaceName: 'workspace', storiesFolder: 'z-tickets' };
+    const input = { stories: model, references: { repos: [], failed: [] }, workspaceName: 'workspace', storiesFolder: 'z-tickets', locks: undefined };
     const saved: unknown[] = [];
-    const save = (patterns: unknown): Promise<void> => (saved.push(patterns), Promise.resolve());
+    const save = {
+      saveLabels: (patterns: unknown): Promise<void> => (saved.push(patterns), Promise.resolve()),
+      saveLocks: (): Promise<void> => Promise.reject(new Error('the locks are not written when there is no Reference')),
+    };
 
     // There is no `.ticketree` yet: the first reading creates it.
-    const first = await syncTabLabels(disk, join(folder, 'z-tickets'), { ...input, current: undefined }, save);
+    const first = await syncWorkspaceSettings(disk, join(folder, 'z-tickets'), { ...input, labels: undefined }, save);
     expect(first).toEqual([]);
     const onDisk: unknown = JSON.parse(await readFile(registry(), 'utf8'));
-    expect(onDisk).toEqual({ version: 1, customLabels: { [pattern]: label } });
+    expect(onDisk).toEqual({ version: 1, customLabels: { [pattern]: label }, readonlyInclude: {} });
     expect(saved).toEqual([{ [pattern]: label }]);
 
     // The next activation finds the entry in the file and in the setting: nothing changes, nothing is written.
     const before = await readFile(registry(), 'utf8');
-    const next = await syncTabLabels(disk, join(folder, 'z-tickets'), { ...input, current: { [pattern]: label } }, save);
+    const next = await syncWorkspaceSettings(disk, join(folder, 'z-tickets'), { ...input, labels: { [pattern]: label } }, save);
     expect(next).toEqual([]);
     expect(saved).toHaveLength(1);
     expect(await readFile(registry(), 'utf8')).toBe(before);

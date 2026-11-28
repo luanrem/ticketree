@@ -80,9 +80,13 @@ export const host = {
     state.changed.fire();
   },
 
-  /** Makes every update of the configuration fail with this message, as when settings.json cannot be written; undefined stops it. */
-  failConfigurationUpdates(message: string | undefined): void {
+  /**
+   * Makes the updates of the configuration fail with this message, as when settings.json cannot be written; undefined stops it.
+   * With `setting`, only the updates of that setting fail (`files.readonlyInclude`); without it, every update does.
+   */
+  failConfigurationUpdates(message: string | undefined, setting?: string): void {
     state.configurationUpdateError = message === undefined ? undefined : new Error(message);
+    state.configurationUpdateErrorKey = message === undefined ? undefined : setting;
   },
 
   /**

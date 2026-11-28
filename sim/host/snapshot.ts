@@ -2,6 +2,7 @@
 // asserts on and the page draws. If it is not in the snapshot, it is not on the screen.
 
 import type * as vs from 'vscode';
+import { isReadonlyPath } from '../vscode/readonly.ts';
 import { state, type FakeTreeView } from '../vscode/state.ts';
 import {
   StatusBarAlignment,
@@ -89,6 +90,8 @@ export interface TabSnapshot {
   label: string;
   labelColor: string;
   badge: string;
+  /** The file is covered by `files.readonlyInclude`: the tab shows the lock. */
+  locked: boolean;
   active: boolean;
 }
 
@@ -255,7 +258,7 @@ export async function collectWorkbench(manifest: Manifest, options: SnapshotOpti
   for (const group of state.tabGroups) {
     for (const tab of group.tabs) {
       const uri = fileOfTab(tab.input);
-      tabs.push({ path: uri?.path ?? '', label: tab.label, ...(await decorationOf(uri)), active: tab.isActive });
+      tabs.push({ path: uri?.path ?? '', label: tab.label, ...(await decorationOf(uri)), locked: uri !== undefined && isReadonlyPath(uri.path), active: tab.isActive });
     }
   }
 

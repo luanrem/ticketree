@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
-import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { customTabLabel } from '../../sim/vscode/tab-label.ts';
-import type { DiskPort } from './ports.ts';
+import type { ReferenceFindings } from './reference-repos.ts';
 import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
 import { readStoriesFolder, type StoriesModel } from './stories.ts';
-import { planTabLabels, syncTabLabels, type TabLabelsInput } from './tab-labels.ts';
+import { planTabLabels, type TabLabelsInput } from './tab-labels.ts';
 
 const ROOT = '/workspace';
 const STORIES = `${ROOT}/z-tickets`;
-const REGISTRY = `${STORIES}/.ticketree/vscode-settings.json`;
 
 const P101 = 'workspace/z-tickets/ACME-100/ACME-101/billing-api/**';
 const P201 = 'workspace/z-tickets/ACME-200/ACME-201/web-app/**';
@@ -19,6 +17,14 @@ const V101 = '${filename}.${extname} · 101';
 const V201 = '${filename}.${extname} · 201';
 const V202 = '${filename}.${extname} · 202';
 const ALL: Record<string, string> = { [P101]: V101, [P201]: V201, [P202]: V202 };
+
+const R_BILLING = 'workspace/billing-api/**';
+const R_WEB = 'workspace/web-app/**';
+const L_BILLING = '${filename}.${extname} · REF/billing-api';
+const L_WEB = '${filename}.${extname} · REF/web-app';
+const REFS: Record<string, string> = { [R_BILLING]: L_BILLING, [R_WEB]: L_WEB };
+/** What a reading of a list with billing-api and web-app, both confirmed as repos, found out. */
+const BOTH: ReferenceFindings = { repos: ['billing-api', 'web-app'], failed: [] };
 
 let cachedModel: Promise<StoriesModel> | undefined;
 /** The model of the example workspace: the worktrees of ACME-101, ACME-201 and ACME-202. ACME-102 has none. */
@@ -37,7 +43,7 @@ async function withoutWorktree(subtask: string): Promise<StoriesModel> {
 }
 
 async function inputOf(over: Partial<TabLabelsInput> = {}): Promise<TabLabelsInput> {
-  return { model: await exampleModel(), workspaceName: 'workspace', storiesFolder: 'z-tickets', current: undefined, registered: new Map(), ...over };
+  return { model: await exampleModel(), references: { repos: [], failed: [] }, workspaceName: 'workspace', storiesFolder: 'z-tickets', current: undefined, registered: new Map(), ...over };
 }
 
 const registryOf = (entries: Record<string, string>): Map<string, string> => new Map(Object.entries(entries));
@@ -170,118 +176,100 @@ describe('planTabLabels', () => {
   });
 });
 
-/** A disk with the example workspace on it, and the calls that write recorded in order. */
-function recordingDisk(extra: Record<string, string> = {}, failOn?: string): { disk: DiskPort; calls: string[] } {
-  const inner = createMemoryDisk({ ...extra });
-  const calls: string[] = [];
-  const disk: DiskPort = {
-    ...inner,
-    writeText(path, text) {
-      calls.push(`disk:${path}`);
-      if (failOn !== undefined && path.endsWith(failOn)) return Promise.reject(new Error('EACCES: permission denied\nmore'));
-      return inner.writeText(path, text);
-    },
-  };
-  return { disk, calls };
-}
-
-describe('syncTabLabels', () => {
-  const sync = async (disk: DiskPort, current: unknown, save: (patterns: unknown) => Promise<void>, over: Partial<TabLabelsInput> = {}) => {
-    const input = await inputOf(over);
-    return syncTabLabels(disk, STORIES, { model: input.model, workspaceName: input.workspaceName, storiesFolder: input.storiesFolder, current }, save);
-  };
-
-  it('saves the registry first and the settings after, and creates the state folder when it did not exist', async () => {
-    const { disk, calls } = recordingDisk();
-    const saved: unknown[] = [];
-    const warnings = await sync(disk, undefined, (patterns) => {
-      calls.push('settings');
-      saved.push(patterns);
-      return Promise.resolve();
-    });
-    expect(warnings).toEqual([]);
-    expect(calls).toEqual([`disk:${REGISTRY}`, 'settings']);
-    expect(saved).toEqual([ALL]);
-    expect(JSON.parse((await disk.readText(REGISTRY)) ?? '')).toEqual({ version: 1, customLabels: ALL });
+describe('planTabLabels, for the Reference', () => {
+  it('gives each Reference that git confirmed as a repo an entry that makes src/late-fee.ts of billing-api a tab called late-fee.ts · REF/billing-api', async () => {
+    const plan = planTabLabels(await inputOf({ references: BOTH }));
+    expect(plan.patterns).toEqual({ ...ALL, ...REFS });
+    expect(Object.fromEntries(plan.registry)).toEqual({ ...ALL, ...REFS });
+    const folder = { name: 'workspace', path: ROOT };
+    expect(customTabLabel(plan.patterns, { path: `${ROOT}/billing-api/src/late-fee.ts`, folder })).toBe('late-fee.ts · REF/billing-api');
+    expect(customTabLabel(plan.patterns, { path: `${ROOT}/web-app/src/index.ts`, folder })).toBe('index.ts · REF/web-app');
+    expect(customTabLabel(plan.patterns, { path: `${ROOT}/docs-site/README.md`, folder })).toBeUndefined();
   });
 
-  it('writes nothing when the settings and the registry already say what they should', async () => {
-    const { disk, calls } = recordingDisk({ [REGISTRY]: JSON.stringify({ version: 1, customLabels: ALL }) });
-    let saves = 0;
-    const warnings = await sync(disk, { ...ALL }, () => ((saves += 1), Promise.resolve()));
-    expect([warnings, calls, saves]).toEqual([[], [], 0]);
+  it('keeps the entries of the worktrees next to the ones of the Reference, and the worktree of a Sub-task keeps its own label', async () => {
+    const plan = planTabLabels(await inputOf({ references: BOTH }));
+    const folder = { name: 'workspace', path: ROOT };
+    expect(customTabLabel(plan.patterns, { path: `${STORIES}/ACME-100/ACME-101/billing-api/src/late-fee.ts`, folder })).toBe('late-fee.ts · 101');
   });
 
-  it('creates neither the state folder nor the file in a workspace with no worktree, and does not touch the settings', async () => {
-    const { disk, calls } = recordingDisk();
-    let saves = 0;
-    await sync(disk, undefined, () => ((saves += 1), Promise.resolve()), { model: { stories: [], otherFolders: [], diagnostics: [] } });
-    expect([calls, saves]).toEqual([[], 0]);
+  it('takes the entry of a repo that left the list, or stopped being a repo, out of the settings and the registry, and leaves the other', async () => {
+    const plan = planTabLabels(await inputOf({ references: { repos: ['billing-api'], failed: [] }, current: { ...ALL, ...REFS }, registered: registryOf({ ...ALL, ...REFS }) }));
+    expect(plan.patterns).toEqual({ ...ALL, [R_BILLING]: L_BILLING });
+    expect(plan.registry.has(R_WEB)).toBe(false);
+    expect([plan.settingsChanged, plan.registryChanged]).toEqual([true, true]);
   });
 
-  it('forgets in the file the entry that was edited by hand, and leaves the settings as they are', async () => {
-    const { disk } = recordingDisk({ [REGISTRY]: JSON.stringify({ version: 1, customLabels: ALL }) });
-    let saves = 0;
-    await sync(disk, { ...ALL, [P101]: 'edited' }, () => ((saves += 1), Promise.resolve()));
-    expect(JSON.parse((await disk.readText(REGISTRY)) ?? '')).toEqual({ version: 1, customLabels: { [P201]: V201, [P202]: V202 } });
-    expect(saves).toBe(0);
+  it('takes every entry of the Reference out when the list is empty, and keeps the ones of the worktrees', async () => {
+    const plan = planTabLabels(await inputOf({ current: { ...ALL, ...REFS }, registered: registryOf({ ...ALL, ...REFS }) }));
+    expect(plan.patterns).toEqual(ALL);
   });
 
-  it.each([
-    ['text that is not JSON', 'not json'],
-    ['a version it does not know', '{"version":9,"customLabels":{}}'],
-    ['an entry that is not text', '{"version":1,"customLabels":{"a/**":1}}'],
-  ])('warns that it could not read the tab labels, touches neither the settings nor the file, when the file holds %s', async (_what, text) => {
-    const { disk, calls } = recordingDisk({ [REGISTRY]: text });
-    let saves = 0;
-    const warnings = await sync(disk, { 'mine/**': 'x' }, () => ((saves += 1), Promise.resolve()));
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toMatchObject({ text: 'Could not read the tab labels.', button: 'Show output' });
-    expect(warnings[0]?.outputLine.startsWith(`${REGISTRY}: `)).toBe(true);
-    expect([calls, saves]).toEqual([[], 0]);
-    expect(await disk.readText(REGISTRY)).toBe(text);
+  it('leaves the entries of a Reference whose reading failed as they were, and creates none for it', async () => {
+    const plan = planTabLabels(await inputOf({ references: { repos: [], failed: ['billing-api', 'docs-site'] }, current: { ...ALL, [R_BILLING]: L_BILLING }, registered: registryOf({ ...ALL, [R_BILLING]: L_BILLING }) }));
+    expect(plan.patterns).toEqual({ ...ALL, [R_BILLING]: L_BILLING });
+    expect(Object.keys(plan.patterns ?? {})).not.toContain('workspace/docs-site/**');
+    expect([plan.settingsChanged, plan.registryChanged]).toEqual([false, false]);
   });
 
-  it('warns that it could not read the tab labels when the disk cannot read the file, and touches nothing', async () => {
-    // A folder where the file should be cannot be read as text.
-    const { disk, calls } = recordingDisk({ [`${REGISTRY}/x`]: '' });
-    let saves = 0;
-    const warnings = await sync(disk, undefined, () => ((saves += 1), Promise.resolve()));
-    expect(warnings.map((warning) => warning.text)).toEqual(['Could not read the tab labels.']);
-    expect(warnings[0]?.outputLine).toContain('EISDIR');
-    expect([calls, saves]).toEqual([[], 0]);
+  it('does not bring back the entry that a Reference whose reading failed had lost, nor forget it', async () => {
+    const plan = planTabLabels(await inputOf({ references: { repos: [], failed: ['billing-api'] }, current: { ...ALL }, registered: registryOf({ ...ALL, [R_BILLING]: L_BILLING }) }));
+    expect(plan.patterns).toEqual(ALL);
+    expect(plan.registry.get(R_BILLING)).toBe(L_BILLING);
+    expect([plan.settingsChanged, plan.registryChanged]).toEqual([false, false]);
   });
 
-  it('does not reject when the disk fails in a way it did not promise to, and gives the notice instead', async () => {
-    const { disk } = recordingDisk();
-    const broken: DiskPort = { ...disk, tryReadText: () => Promise.reject(new Error('boom\nmore')) };
-    const warnings = await sync(broken, undefined, () => Promise.resolve());
-    expect(warnings).toEqual([{ text: 'Could not save the tab labels.', button: 'Show output', outputLine: `${REGISTRY}: boom` }]);
+  it('leaves the entries of the Reference as they were while the list was not read, and still plans the worktrees', async () => {
+    const plan = planTabLabels(await inputOf({ references: undefined, current: { ...REFS }, registered: registryOf(REFS) }));
+    expect(plan.patterns).toEqual({ ...REFS, ...ALL });
+    expect(plan.registry.get(R_WEB)).toBe(L_WEB);
   });
 
-  it('warns that it could not save the tab labels, with the first line of the error, when the registry cannot be written, and then does not write the settings', async () => {
-    const { disk } = recordingDisk({}, 'vscode-settings.json');
-    let saves = 0;
-    const warnings = await sync(disk, undefined, () => ((saves += 1), Promise.resolve()));
-    expect(warnings).toEqual([{ text: 'Could not save the tab labels.', button: 'Show output', outputLine: `${REGISTRY}: EACCES: permission denied` }]);
-    expect(saves).toBe(0);
+  it('leaves the entries of the worktrees as they were when the Stories folder could not be read, and still plans the Reference', async () => {
+    const plan = planTabLabels(await inputOf({ model: undefined, references: BOTH, current: { ...ALL }, registered: registryOf(ALL) }));
+    expect(plan.patterns).toEqual({ ...ALL, ...REFS });
+    expect(Object.fromEntries(plan.registry)).toEqual({ ...ALL, ...REFS });
   });
 
-  it('warns that it could not save the tab labels when the settings cannot be written, and writes the entries again on the next reading', async () => {
-    const { disk } = recordingDisk();
-    let failing = true;
-    const attempts: unknown[] = [];
-    const save = (patterns: unknown): Promise<void> => {
-      attempts.push(patterns);
-      return failing ? Promise.reject(new Error('settings.json is read-only\nmore')) : Promise.resolve();
-    };
-    const first = await sync(disk, undefined, save);
-    expect(first).toEqual([{ text: 'Could not save the tab labels.', button: 'Show output', outputLine: 'workbench.editor.customLabels.patterns: settings.json is read-only' }]);
+  it('writes nothing when neither the Stories folder nor the Reference could be read', async () => {
+    const plan = planTabLabels(await inputOf({ model: undefined, references: undefined, current: { ...ALL, ...REFS }, registered: registryOf({ ...ALL, ...REFS }) }));
+    expect([plan.settingsChanged, plan.registryChanged]).toEqual([false, false]);
+    expect(plan.patterns).toEqual({ ...ALL, ...REFS });
+  });
 
-    failing = false;
-    // The registry has the entries and the settings do not: the entries come back.
-    const second = await sync(disk, undefined, save);
-    expect(second).toEqual([]);
-    expect(attempts).toEqual([ALL, ALL]);
+  it('lets the entry of the user for exactly the folder of a Reference stand, and neither writes nor registers its own', async () => {
+    const plan = planTabLabels(await inputOf({ references: BOTH, current: { [R_BILLING]: 'mine · ${filename}' } }));
+    expect(plan.patterns?.[R_BILLING]).toBe('mine · ${filename}');
+    expect(plan.registry.has(R_BILLING)).toBe(false);
+    expect(plan.registry.has(R_WEB)).toBe(true);
+  });
+
+  it('makes an entry of a Reference that was edited by hand an entry of the user, which stays after the repo leaves the list', async () => {
+    const edited = { ...ALL, ...REFS, [R_BILLING]: 'edited ${filename}' };
+    const first = planTabLabels(await inputOf({ references: BOTH, current: edited, registered: registryOf({ ...ALL, ...REFS }) }));
+    expect(first.registry.has(R_BILLING)).toBe(false);
+    const gone = planTabLabels(await inputOf({ references: { repos: ['web-app'], failed: [] }, current: first.patterns, registered: first.registry }));
+    expect(gone.patterns?.[R_BILLING]).toBe('edited ${filename}');
+  });
+
+  it('brings back an entry of a Reference that was deleted by hand while the repo is in the list', async () => {
+    const plan = planTabLabels(await inputOf({ references: BOTH, current: { ...ALL, [R_WEB]: L_WEB }, registered: registryOf({ ...ALL, ...REFS }) }));
+    expect(plan.patterns).toEqual({ ...ALL, ...REFS });
+    expect([plan.settingsChanged, plan.registryChanged]).toEqual([true, false]);
+  });
+
+  it('writes neither the settings nor the registry when the entries of the Reference are intact', async () => {
+    const plan = planTabLabels(await inputOf({ references: BOTH, current: { ...ALL, ...REFS }, registered: registryOf({ ...ALL, ...REFS }) }));
+    expect([plan.settingsChanged, plan.registryChanged]).toEqual([false, false]);
+  });
+
+  it('writes the pattern from the name of the folder of the workspace', async () => {
+    const plan = planTabLabels(await inputOf({ model: { stories: [], otherFolders: [], diagnostics: [] }, references: { repos: ['billing-api'], failed: [] }, workspaceName: 'my-work' }));
+    expect(Object.keys(plan.patterns ?? {})).toEqual(['my-work/billing-api/**']);
+  });
+
+  it('gives a Reference to a workspace with no Story, and leaves the user entries alone', async () => {
+    const plan = planTabLabels(await inputOf({ model: { stories: [], otherFolders: [], diagnostics: [] }, references: BOTH, current: { 'workspace/notes/**': 'notes' } }));
+    expect(plan.patterns).toEqual({ 'workspace/notes/**': 'notes', ...REFS });
   });
 });

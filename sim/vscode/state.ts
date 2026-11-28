@@ -265,6 +265,8 @@ export interface HostState {
   userConfiguration: Map<string, unknown>;
   /** When set, every update of the configuration is rejected with this error. */
   configurationUpdateError: Error | undefined;
+  /** The only setting whose updates fail with `configurationUpdateError`; undefined fails all of them. */
+  configurationUpdateErrorKey: string | undefined;
   configurationDefaults: Map<string, unknown>;
   workspaceFolders: string[];
   watchers: FakeWatcher[];
@@ -296,6 +298,7 @@ function createState(): HostState {
     configuration: new Map(),
     userConfiguration: new Map(),
     configurationUpdateError: undefined,
+    configurationUpdateErrorKey: undefined,
     configurationDefaults: new Map(),
     workspaceFolders: [],
     watchers: [],
