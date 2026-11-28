@@ -20,9 +20,7 @@
   "extensionKind": [
     "workspace"
   ],
-  "activationEvents": [
-    "onStartupFinished"
-  ],
+  "activationEvents": [],
   "contributes": {
     "viewsContainers": {
       "activitybar": [
