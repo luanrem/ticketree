@@ -420,6 +420,7 @@ describe('buildStoriesView, the warnings about the branch', () => {
     const git: GitPort = {
       isWorktreeRoot: () => Promise.resolve({ root: false, problem: 'spawn git ENOENT' }),
       currentBranch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+      readReference: () => Promise.resolve({ kind: 'notARepo' }),
     };
     const view = await viewOf(files, {}, git);
     expect(view.warnings).toEqual([]);

@@ -1,0 +1,234 @@
+import { describe, expect, it } from 'vitest';
+import type { GitPort, ReferenceReading } from './ports.ts';
+import type { ReferenceReason } from './reference-status.ts';
+import { buildReferenceView, loadReferenceView, type ReferenceItem } from './reference-view.ts';
+import type { Row } from './row.ts';
+
+const upToDate = (name: string, defaultBranch = 'main', shallow = false): ReferenceItem => ({ name, status: { kind: 'upToDate', defaultBranch, shallow } });
+const alert = (name: string, reasons: ReferenceReason[], defaultBranch: string | undefined = 'main'): ReferenceItem => ({
+  name,
+  status: { kind: 'alert', reasons, defaultBranch },
+});
+
+/** One line for each row: `label | description`, with the children below, indented. */
+function tree(rows: Row[], depth = 0): string[] {
+  return rows.flatMap((row) => [`${'  '.repeat(depth)}${row.label} | ${row.description}`, ...tree(row.children, depth + 1)]);
+}
+
+describe('the Reference view', () => {
+  const sandbox = [
+    alert('admin-tools', ['onSubtaskBranch'], 'master'),
+    upToDate('billing-api'),
+    upToDate('docs-site', 'main', true),
+    upToDate('legacy-reports'),
+    upToDate('shared-types'),
+    upToDate('web-app'),
+  ];
+
+  describe('rows', () => {
+    it('puts the Reference that needs action at the top and the others in a group, closed, after it', () => {
+      const { rows } = buildReferenceView(sandbox);
+      expect(rows.map((row) => [row.kind, row.label, row.initialState])).toEqual([
+        ['referenceAlert', 'admin-tools', 'none'],
+        ['referenceGroup', 'up to date', 'collapsed'],
+      ]);
+    });
+
+    it('gives the row of a Reference that needs action the warning icon and the label in the error color, the reason as description and the reasons as tooltip', () => {
+      const [row] = buildReferenceView(sandbox).rows;
+      expect(row).toMatchObject({
+        kind: 'referenceAlert',
+        label: 'admin-tools',
+        highlights: [],
+        description: 'on a Sub-task branch',
+        icon: 'warning',
+        iconColor: 'list.errorForeground',
+        labelColor: 'list.errorForeground',
+        tooltip: 'on a Sub-task branch',
+        children: [],
+      });
+    });
+
+    it('says not on the default branch with the name of the default of that repo', () => {
+      const { rows } = buildReferenceView([alert('admin-tools', ['notOnDefault'], 'master'), alert('web-app', ['notOnDefault'], 'main')]);
+      expect(rows.map((row) => row.description)).toEqual(['not on master', 'not on main']);
+    });
+
+    it('says not a git repo for a folder that is not a clone', () => {
+      const { rows } = buildReferenceView([alert('z-tickets', ['notAGitRepo'], undefined)]);
+      expect(rows[0]).toMatchObject({ description: 'not a git repo', tooltip: 'not a git repo' });
+    });
+
+    it('gives the tooltip of a Reference that needs action even when there is one reason only', () => {
+      expect(buildReferenceView([alert('web-app', ['notOnDefault'])]).rows[0]?.tooltip).toBe('not on main');
+    });
+
+    it('shows the first reason as description and all of them in the tooltip, one in each line', () => {
+      const { rows } = buildReferenceView([alert('web-app', ['notAGitRepo', 'onSubtaskBranch', 'notOnDefault'])]);
+      expect(rows[0]).toMatchObject({ description: 'not a git repo', tooltip: 'not a git repo\non a Sub-task branch\nnot on main' });
+    });
+
+    it('gives the group the lock icon, the count as description and no tooltip, and the up to date Reference inside it', () => {
+      const group = buildReferenceView(sandbox).rows[1];
+      expect(group).toMatchObject({ kind: 'referenceGroup', icon: 'lock', iconColor: undefined, labelColor: undefined, description: '(5)', tooltip: undefined });
+      expect(tree(group?.children ?? [])).toEqual(['billing-api | main', 'docs-site | main · shallow', 'legacy-reports | main', 'shared-types | main', 'web-app | main']);
+    });
+
+    it('gives the row of an up to date Reference the lock icon, the default branch as description, no tooltip and no color on the label', () => {
+      const [billing, docs] = buildReferenceView(sandbox).rows[1]?.children ?? [];
+      expect(billing).toMatchObject({
+        kind: 'referenceRepo',
+        label: 'billing-api',
+        icon: 'lock',
+        iconColor: undefined,
+        labelColor: undefined,
+        description: 'main',
+        tooltip: undefined,
+        initialState: 'none',
+        children: [],
+      });
+      expect(docs).toMatchObject({ label: 'docs-site', description: 'main · shallow' });
+    });
+
+    it('shows the default branch that the repo says, not main for every repo', () => {
+      const children = buildReferenceView([upToDate('admin-tools', 'master'), upToDate('web-app', 'main')]).rows[0]?.children;
+      expect(children?.map((row) => row.description)).toEqual(['master', 'main']);
+    });
+
+    it('orders the Reference that need action and those in the group alphabetically, ignoring letter case', () => {
+      const { rows } = buildReferenceView([
+        upToDate('web-app'),
+        alert('Zeta-tools', ['notOnDefault']),
+        upToDate('Billing-api'),
+        alert('alpha-tools', ['notOnDefault']),
+        upToDate('docs-site'),
+        upToDate('admin-ui'),
+      ]);
+      expect(rows.map((row) => row.label)).toEqual(['alpha-tools', 'Zeta-tools', 'up to date']);
+      expect(rows[2]?.children.map((row) => row.label)).toEqual(['admin-ui', 'Billing-api', 'docs-site', 'web-app']);
+    });
+
+    it('leaves out the group when no Reference is up to date', () => {
+      const { rows } = buildReferenceView([alert('admin-tools', ['onSubtaskBranch'], 'master'), alert('web-app', ['notOnDefault'])]);
+      expect(rows.map((row) => row.kind)).toEqual(['referenceAlert', 'referenceAlert']);
+    });
+
+    it('has the group alone when every Reference is up to date', () => {
+      const { rows } = buildReferenceView([upToDate('billing-api'), upToDate('web-app')]);
+      expect(rows.map((row) => [row.kind, row.description])).toEqual([['referenceGroup', '(2)']]);
+    });
+
+    it('keeps the id of a row the same from one reading to the next, so VS Code keeps the group open', () => {
+      const first = buildReferenceView(sandbox).rows;
+      const second = buildReferenceView([...sandbox].reverse()).rows;
+      expect(first.map((row) => row.id)).toEqual(second.map((row) => row.id));
+      expect(new Set([...first, ...(first[1]?.children ?? [])].map((row) => row.id)).size).toBe(7);
+    });
+
+    it('has no rows with an empty list', () => {
+      expect(buildReferenceView([]).rows).toEqual([]);
+    });
+  });
+
+  describe('header', () => {
+    it.each([
+      ['five up to date and one that needs action', sandbox, '5 up to date, 1 needs action'],
+      ['all six up to date', ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => upToDate(name)), '6 up to date'],
+      ['one up to date and two that need action', [upToDate('a'), alert('b', ['notOnDefault']), alert('c', ['notOnDefault'])], '1 up to date, 2 need action'],
+      ['none up to date and one that needs action', [alert('a', ['notOnDefault'])], '1 needs action'],
+      ['none up to date and six that need action', ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => alert(name, ['notOnDefault'])), '6 need action'],
+      ['one up to date only', [upToDate('a')], '1 up to date'],
+    ])('says, with %s, %j', (_name, items, text) => {
+      expect(buildReferenceView(items).header).toBe(text);
+    });
+
+    it('has no text with an empty list', () => {
+      expect(buildReferenceView([]).header).toBeUndefined();
+    });
+  });
+
+  describe('counter', () => {
+    it('counts the Reference that need action, with the tooltip in the singular for one', () => {
+      expect(buildReferenceView(sandbox).badge).toEqual({ value: 1, tooltip: '1 needs action' });
+    });
+
+    it('counts several with the tooltip in the plural', () => {
+      const items = [alert('a', ['notOnDefault']), alert('b', ['notOnDefault']), upToDate('c')];
+      expect(buildReferenceView(items).badge).toEqual({ value: 2, tooltip: '2 need action' });
+    });
+
+    it('does not exist when no Reference needs action', () => {
+      expect(buildReferenceView([upToDate('billing-api')]).badge).toBeUndefined();
+    });
+
+    it('does not exist with an empty list', () => {
+      expect(buildReferenceView([]).badge).toBeUndefined();
+    });
+  });
+});
+
+describe('loading the Reference view', () => {
+  const repo = (branch: string, defaultBranch: string): ReferenceReading => ({ kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch, shallow: false });
+
+  /** A git that knows the clones it is given and reads them in the order of the asks. */
+  function gitWith(readings: Record<string, ReferenceReading>, asked: string[] = []): GitPort {
+    return {
+      isWorktreeRoot: () => Promise.reject(new Error('not asked')),
+      currentBranch: () => Promise.reject(new Error('not asked')),
+      readReference: (path) => {
+        asked.push(path);
+        return Promise.resolve(readings[path] ?? { kind: 'notARepo' });
+      },
+    };
+  }
+
+  it('reads each folder of the list below the workspace root, in the order of the list', async () => {
+    const asked: string[] = [];
+    const git = gitWith({ '/ws/web-app': repo('main', 'main'), '/ws/admin-tools': repo('ACME-104-audit-log', 'master') }, asked);
+    const view = await loadReferenceView(git, '/ws', ['web-app', 'admin-tools']);
+    expect(asked).toEqual(['/ws/web-app', '/ws/admin-tools']);
+    expect(view.header).toBe('1 up to date, 1 needs action');
+  });
+
+  it('reads the folders one after the other, not all at once', async () => {
+    let running = 0;
+    let most = 0;
+    const git: GitPort = {
+      ...gitWith({}),
+      readReference: async () => {
+        running++;
+        most = Math.max(most, running);
+        await Promise.resolve();
+        running--;
+        return repo('main', 'main');
+      },
+    };
+    await loadReferenceView(git, '/ws', ['a', 'b', 'c']);
+    expect(most).toBe(1);
+  });
+
+  it('cleans the list before reading: spaces at the ends, empty and repeated names, and an item that is not text', async () => {
+    const asked: string[] = [];
+    await loadReferenceView(gitWith({}, asked), '/ws', [' billing-api', 'billing-api', '', 3]);
+    expect(asked).toEqual(['/ws/billing-api']);
+  });
+
+  it('shows a folder that is not a clone as a Reference that needs action', async () => {
+    const view = await loadReferenceView(gitWith({}), '/ws', ['z-tickets']);
+    expect(view.rows[0]).toMatchObject({ label: 'z-tickets', description: 'not a git repo' });
+  });
+
+  it('reads nothing and shows nothing with an empty list, a value that is not a list or no workspace folder', async () => {
+    const asked: string[] = [];
+    const git = gitWith({}, asked);
+    for (const view of [await loadReferenceView(git, '/ws', []), await loadReferenceView(git, '/ws', 'web-app'), await loadReferenceView(git, undefined, ['web-app'])]) {
+      expect(view).toEqual({ rows: [], header: undefined, badge: undefined });
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it('fails when git fails on a clone it confirmed', async () => {
+    const git: GitPort = { ...gitWith({}), readReference: () => Promise.reject(new Error('fatal: broken')) };
+    await expect(loadReferenceView(git, '/ws', ['web-app'])).rejects.toThrow('fatal: broken');
+  });
+});

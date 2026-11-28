@@ -10,8 +10,39 @@ describe('the manifest', () => {
     expect(manifest.contributes.viewsContainers.activitybar).toEqual([{ id: 'ticketree', title: 'Ticketree', icon: 'media/ticketree.svg' }]);
   });
 
-  it('declares the Stories view inside that container', () => {
-    expect(manifest.contributes.views).toEqual({ ticketree: [{ id: 'ticketree.stories', name: 'Stories' }] });
+  it('declares the Stories view and, after it, the Reference view inside that container', () => {
+    expect(manifest.contributes.views).toEqual({
+      ticketree: [
+        { id: 'ticketree.stories', name: 'Stories' },
+        { id: 'ticketree.reference', name: 'Reference' },
+      ],
+    });
+  });
+
+  it('declares the list of Reference repos: a list of texts, empty by default', () => {
+    expect(properties['ticketree.referenceRepos']).toEqual({
+      type: 'array',
+      items: { type: 'string' },
+      default: [],
+      description: 'The repos that are Reference: names of folders of the workspace root.',
+    });
+  });
+
+  it('declares for the Reference view the text of an empty view and the button that opens the setting of the list, with no command of the extension', () => {
+    expect(manifest.contributes.viewsWelcome).toEqual([
+      {
+        view: 'ticketree.reference',
+        contents: 'No Reference repos configured.\n[Open settings](command:workbench.action.openSettings?%5B%22ticketree.referenceRepos%22%5D)',
+      },
+    ]);
+    const [, link] = /\(command:([^)]*)\)/.exec(manifest.contributes.viewsWelcome[0]?.contents ?? '') ?? [];
+    const [command, query] = (link ?? '').split('?');
+    expect(command).toBe('workbench.action.openSettings');
+    expect(JSON.parse(decodeURIComponent(query ?? ''))).toEqual(['ticketree.referenceRepos']);
+  });
+
+  it('turns the extension on when VS Code finishes opening the window, not only when a view is opened', () => {
+    expect(manifest.activationEvents).toEqual(['onStartupFinished']);
   });
 
   it('declares the settings of the Stories tree with their defaults', () => {

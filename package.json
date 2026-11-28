@@ -20,7 +20,9 @@
   "extensionKind": [
     "workspace"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "contributes": {
     "viewsContainers": {
       "activitybar": [
@@ -36,9 +38,19 @@
         {
           "id": "ticketree.stories",
           "name": "Stories"
+        },
+        {
+          "id": "ticketree.reference",
+          "name": "Reference"
         }
       ]
     },
+    "viewsWelcome": [
+      {
+        "view": "ticketree.reference",
+        "contents": "No Reference repos configured.\n[Open settings](command:workbench.action.openSettings?%5B%22ticketree.referenceRepos%22%5D)"
+      }
+    ],
     "configuration": {
       "title": "Ticketree",
       "properties": {
@@ -56,6 +68,14 @@
             "Story"
           ],
           "description": "The issue types that count as a Story, as written in the issue file. The comparison ignores case."
+        },
+        "ticketree.referenceRepos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "The repos that are Reference: names of folders of the workspace root."
         },
         "ticketree.plan.folder": {
           "type": "string",

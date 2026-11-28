@@ -34,6 +34,10 @@ export class Uri {
     return new Uri('file', '', path, '', '');
   }
 
+  static from(components: { scheme: string; authority?: string; path?: string; query?: string; fragment?: string }): Uri {
+    return new Uri(components.scheme, components.authority ?? '', components.path ?? '', components.query ?? '', components.fragment ?? '');
+  }
+
   static parse(value: string): Uri {
     const match = /^([a-zA-Z][\w+.-]*):(?:\/\/([^/?#]*))?([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/.exec(value);
     if (!match) throw new Error(`Invalid URI: ${value}`);

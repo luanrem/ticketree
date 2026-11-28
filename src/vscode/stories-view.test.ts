@@ -71,9 +71,9 @@ describe('the Stories view', () => {
     host.loadConfigurationDefaults(manifest);
   });
 
-  it('registers the view of the manifest', () => {
+  it('registers the view of the manifest, and the Reference view after it', () => {
     open();
-    expect(host.views.map((view) => view.viewId)).toEqual([VIEW]);
+    expect(host.views.map((view) => view.viewId)).toEqual([VIEW, 'ticketree.reference']);
   });
 
   it('delivers the Story ACME-100 with its label, highlight, icon and kind', async () => {
@@ -352,6 +352,7 @@ describe('the Stories view, when a worktree has no branch to show', () => {
     const git: GitPort = {
       isWorktreeRoot: () => Promise.resolve({ root: false, problem: 'spawn git ENOENT' }),
       currentBranch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+      readReference: () => Promise.resolve({ kind: 'notARepo' }),
     };
     open(createExampleDisk('/workspace'), ['/workspace'], git);
     const view = await readView(VIEW, manifest);
@@ -510,6 +511,7 @@ function openChanging(files: Record<string, string>, worktrees: Record<string, B
   const git: GitPort = {
     isWorktreeRoot: (path) => createMemoryGit(worktrees).isWorktreeRoot(path),
     currentBranch: (path) => createMemoryGit(worktrees).currentBranch(path),
+    readReference: (path) => createMemoryGit(worktrees).readReference(path),
   };
   return open(disk, ['/workspace'], git);
 }
