@@ -86,7 +86,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Label entry | (não aparece) | uma entrada de `LABEL_PATTERNS_SETTING` | Uma entrada de `workbench.editor.customLabels.patterns`: um padrão de caminho e o rótulo de aba que ele dá. A extensão grava uma por worktree e uma por Reference, no nível do workspace. |
 | Lock entry | (não aparece) | uma entrada de `READONLY_INCLUDE_SETTING` | Uma entrada de `files.readonlyInclude`: um padrão de caminho relativo à pasta do workspace e `true`, que trava os arquivos dele. A extensão grava uma por Reference (`billing-api/**`), no nível do workspace. |
 | Owned entry | (não aparece) | `registry` (de `EntriesPlan`) | Uma label entry ou uma lock entry que a extensão gravou e cujo valor ainda é o que ela gravou. Fica registrada na state folder, em `vscode-settings.json` (`customLabels` e `readonlyInclude`). Qualquer outra entrada é do usuário e fica intocada. |
-| File item | o item Arquivo da status bar (`$(circle-filled) 101 · billing-api`) | `FileItem`, `fileItemOf` | O item da status bar que diz de quem é o arquivo da aba ativa. Some quando ele não é de nenhuma Sub-task. |
+| File item | o item Arquivo da status bar (`$(circle-filled) 101 · billing-api`; na Reference, `$(lock) REF · billing-api · main · read-only`) | `FileItem`, `fileItemOf` | O item da status bar que diz de quem é o arquivo da aba ativa. Some quando o arquivo não é de nenhuma Sub-task nem de uma Reference. |
 | Indicators | `↓3 ●2` | `indicators` | A sequência de marcas de estado de um worktree, na ordem fixa do `DESIGN.md`. |
 
 ## O projeto
