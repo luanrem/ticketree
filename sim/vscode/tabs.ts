@@ -1,7 +1,8 @@
 // What the user does with tabs, on the imitation of `window.tabGroups`: open, switch and close. The test and the scenario reach it
 // through `host`, and the extension only sees the result and the events, as in VS Code.
 
-import { FakeTab, FakeTabGroup, state, type TabGroupsChange, type TabsChange } from './state.ts';
+import { FakeTab, FakeTabGroup, configurationValue, state, type TabGroupsChange, type TabsChange } from './state.ts';
+import { customTabLabel } from './tab-label.ts';
 import { TabInputCustom, TabInputNotebook, TabInputNotebookDiff, TabInputText, TabInputTextDiff } from './types.ts';
 
 export interface OpenTabOptions {
@@ -21,6 +22,16 @@ function defaultLabel(input: unknown): string {
   if (input instanceof TabInputTextDiff || input instanceof TabInputNotebookDiff) return `${basename(input.original.path)} ↔ ${basename(input.modified.path)}`;
   if (input instanceof TabInputText || input instanceof TabInputCustom || input instanceof TabInputNotebook) return basename(input.uri.path);
   return '';
+}
+
+/** What the patterns of the workspace give a tab that shows one file; undefined for the other tabs, and when the custom labels are turned off. */
+function customLabel(input: unknown): string | undefined {
+  // VS Code turns the custom labels on by default.
+  if (configurationValue('workbench.editor.customLabels.enabled') === false) return undefined;
+  if (!(input instanceof TabInputText || input instanceof TabInputCustom || input instanceof TabInputNotebook)) return undefined;
+  const path = input.uri.path;
+  const folder = state.workspaceFolders.map((root) => ({ name: root.split('/').pop() ?? root, path: root })).find((root) => path.startsWith(`${root.path.replace(/\/+$/, '')}/`));
+  return customTabLabel(configurationValue('workbench.editor.customLabels.patterns'), { path, folder });
 }
 
 /** Tells the extension what changed, in the order VS Code does: the groups first. Nothing is announced when nothing changed. */
@@ -49,7 +60,7 @@ export function openTab(input: unknown, options: OpenTabOptions = {}): FakeTab {
     opened.push(group);
   }
   const group = state.tabGroups[column] as FakeTabGroup;
-  const tab = new FakeTab(options.label ?? defaultLabel(input), input, group);
+  const tab = new FakeTab(() => options.label ?? customLabel(input) ?? defaultLabel(input), input, group);
   const previous = group.activeTab;
   group.tabs.push(tab);
 

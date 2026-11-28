@@ -5,6 +5,7 @@ import { loadStoriesView, type StoriesView, type Warning } from '../core/stories
 import type { StoryColor } from '../core/story-colors.ts';
 import { storiesWatchPattern } from '../core/stories-watch.ts';
 import type { Ports } from './start.ts';
+import { syncTabLabelEntries } from './tab-labels.ts';
 
 // A change comes in bursts: git writes many files to create a worktree. The Stories folder is read again once the burst is quiet.
 const QUIET_TIME_MS = 300;
@@ -109,6 +110,13 @@ export function createIdentityReader(context: vscode.ExtensionContext, ports: Po
     };
     for (const line of reading.view.diagnostics) output.appendLine(line);
     for (const warning of reading.view.warnings) showWarning(warning, output);
+
+    // A reading that failed shows no Story, and no Story would take every entry of the extension out: the labels wait for a good one.
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    if (loaded && folder) {
+      const labelWarnings = await syncTabLabelEntries(ports, folder, settings, loaded.identity);
+      for (const warning of labelWarnings) showWarning(warning, output);
+    }
     return reading;
   };
 

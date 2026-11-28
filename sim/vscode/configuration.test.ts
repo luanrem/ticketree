@@ -1,0 +1,52 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import * as vscode from 'vscode';
+import { host } from './host.ts';
+
+const LABELS = 'workbench.editor.customLabels';
+
+describe('workspace.getConfiguration', () => {
+  beforeEach(() => host.reset());
+
+  it('tells the value of each level apart: inspect gives the workspace value and the user value of a setting', () => {
+    host.setConfiguration({ [`${LABELS}.patterns`]: { 'a/**': 'w' } });
+    host.setConfiguration({ [`${LABELS}.patterns`]: { 'b/**': 'u' } }, 'user');
+    expect(vscode.workspace.getConfiguration(LABELS).inspect('patterns')).toMatchObject({ workspaceValue: { 'a/**': 'w' }, globalValue: { 'b/**': 'u' } });
+  });
+
+  it('merges the objects of the levels in get, the workspace entry winning over the user one for the same key', () => {
+    host.setConfiguration({ [`${LABELS}.patterns`]: { 'a/**': 'w', 'c/**': 'w' } });
+    host.setConfiguration({ [`${LABELS}.patterns`]: { 'b/**': 'u', 'c/**': 'u' } }, 'user');
+    expect(vscode.workspace.getConfiguration(LABELS).get('patterns')).toEqual({ 'b/**': 'u', 'c/**': 'w', 'a/**': 'w' });
+  });
+
+  it('takes the workspace value of a setting that is not an object over the user value', () => {
+    host.setConfiguration({ 'demo.size': 3 }, 'user');
+    expect(vscode.workspace.getConfiguration('demo').get('size')).toBe(3);
+    host.setConfiguration({ 'demo.size': 5 });
+    expect(vscode.workspace.getConfiguration('demo').get('size')).toBe(5);
+  });
+
+  it('writes to the level it is told to: the workspace target leaves the user value alone, and the other way round', async () => {
+    host.setConfiguration({ 'demo.size': 3 }, 'user');
+    await vscode.workspace.getConfiguration('demo').update('size', 5, vscode.ConfigurationTarget.Workspace);
+    expect(vscode.workspace.getConfiguration('demo').inspect('size')).toMatchObject({ workspaceValue: 5, globalValue: 3 });
+    await vscode.workspace.getConfiguration('demo').update('size', 7, vscode.ConfigurationTarget.Global);
+    expect(vscode.workspace.getConfiguration('demo').inspect('size')).toMatchObject({ workspaceValue: 5, globalValue: 7 });
+  });
+
+  it('removes the value of the level when it is updated to undefined', async () => {
+    host.setConfiguration({ 'demo.size': 5 });
+    await vscode.workspace.getConfiguration('demo').update('size', undefined, vscode.ConfigurationTarget.Workspace);
+    expect(vscode.workspace.getConfiguration('demo').inspect('size')?.workspaceValue).toBeUndefined();
+  });
+
+  it('rejects an update, and leaves the value as it was, while the host fails the writes of the configuration', async () => {
+    host.setConfiguration({ 'demo.size': 5 });
+    host.failConfigurationUpdates('EACCES: settings.json is read-only');
+    await expect(vscode.workspace.getConfiguration('demo').update('size', 6, vscode.ConfigurationTarget.Workspace)).rejects.toThrow('EACCES: settings.json is read-only');
+    expect(vscode.workspace.getConfiguration('demo').get('size')).toBe(5);
+    host.failConfigurationUpdates(undefined);
+    await vscode.workspace.getConfiguration('demo').update('size', 6, vscode.ConfigurationTarget.Workspace);
+    expect(vscode.workspace.getConfiguration('demo').get('size')).toBe(6);
+  });
+});

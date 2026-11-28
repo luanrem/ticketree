@@ -10,13 +10,14 @@ import {
   FakeOutputChannel,
   FakeStatusBarItem,
   FakeTreeView,
+  configurationValue,
   state,
   type FakeTabGroup,
   type ShownMessage,
   type TabGroupsChange,
   type TabsChange,
 } from './state.ts';
-import { StatusBarAlignment, Uri, type RelativePattern } from './types.ts';
+import { ConfigurationTarget, StatusBarAlignment, Uri, type RelativePattern } from './types.ts';
 
 export { Disposable, EventEmitter } from './events.ts';
 export {
@@ -187,27 +188,28 @@ export const workspace = {
   getConfiguration(section?: string) {
     return {
       get<T>(key: string, defaultValue?: T): T | undefined {
-        const full = configurationKey(section, key);
-        if (state.configuration.has(full)) return state.configuration.get(full) as T;
-        if (state.configurationDefaults.has(full)) return state.configurationDefaults.get(full) as T;
-        return defaultValue;
+        const value = configurationValue(configurationKey(section, key));
+        return (value === undefined ? defaultValue : value) as T | undefined;
       },
       has(key: string): boolean {
-        const full = configurationKey(section, key);
-        return state.configuration.has(full) || state.configurationDefaults.has(full);
+        return configurationValue(configurationKey(section, key)) !== undefined;
       },
-      inspect<T>(key: string): { key: string; defaultValue: T | undefined; workspaceValue: T | undefined } {
+      inspect<T>(key: string): { key: string; defaultValue: T | undefined; globalValue: T | undefined; workspaceValue: T | undefined } {
         const full = configurationKey(section, key);
         return {
           key: full,
           defaultValue: state.configurationDefaults.get(full) as T | undefined,
+          globalValue: state.userConfiguration.get(full) as T | undefined,
           workspaceValue: state.configuration.get(full) as T | undefined,
         };
       },
-      update(key: string, value: unknown): Promise<void> {
+      update(key: string, value: unknown, target?: ConfigurationTarget | boolean): Promise<void> {
+        if (state.configurationUpdateError) return Promise.reject(state.configurationUpdateError);
         const full = configurationKey(section, key);
-        if (value === undefined) state.configuration.delete(full);
-        else state.configuration.set(full, value);
+        // Without a target, VS Code writes to the workspace when there is one open.
+        const level = target === ConfigurationTarget.Global || target === true ? state.userConfiguration : state.configuration;
+        if (value === undefined) level.delete(full);
+        else level.set(full, value);
         state.configurationChanged.fire({
           affectsConfiguration: (asked) => full === asked || full.startsWith(`${asked}.`) || asked.startsWith(`${full}.`),
         });

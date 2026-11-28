@@ -203,14 +203,19 @@ export interface FakeWatcher {
 
 /** A tab, as `window.tabGroups` gives it. It is the active one of its group while the group says so. */
 export class FakeTab {
-  readonly label: string;
   readonly input: unknown;
   readonly group: FakeTabGroup;
+  readonly #labelOf: () => string;
 
-  constructor(label: string, input: unknown, group: FakeTabGroup) {
-    this.label = label;
+  /** `labelOf` is asked every time: the label of a tab follows the configuration, as in VS Code. */
+  constructor(labelOf: () => string, input: unknown, group: FakeTabGroup) {
+    this.#labelOf = labelOf;
     this.input = input;
     this.group = group;
+  }
+
+  get label(): string {
+    return this.#labelOf();
   }
 
   get isActive(): boolean {
@@ -254,7 +259,12 @@ export interface HostState {
   outputChannels: FakeOutputChannel[];
   decorationProviders: Set<vs.FileDecorationProvider>;
   messages: ShownMessage[];
+  /** The values of the workspace level. */
   configuration: Map<string, unknown>;
+  /** The values of the user level. */
+  userConfiguration: Map<string, unknown>;
+  /** When set, every update of the configuration is rejected with this error. */
+  configurationUpdateError: Error | undefined;
   configurationDefaults: Map<string, unknown>;
   workspaceFolders: string[];
   watchers: FakeWatcher[];
@@ -284,6 +294,8 @@ function createState(): HostState {
     decorationProviders: new Set(),
     messages: [],
     configuration: new Map(),
+    userConfiguration: new Map(),
+    configurationUpdateError: undefined,
     configurationDefaults: new Map(),
     workspaceFolders: [],
     watchers: [],
@@ -307,4 +319,16 @@ export function resetState(): void {
   const changed = state.changed;
   Object.assign(state, createState(), { changed });
   changed.fire();
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The value of a setting: the workspace over the user over the default; objects of the levels are merged, key by key. */
+export function configurationValue(full: string): unknown {
+  const levels = [state.configurationDefaults, state.userConfiguration, state.configuration].filter((level) => level.has(full)).map((level) => level.get(full));
+  const last = levels[levels.length - 1];
+  if (!isPlainObject(last)) return last;
+  return Object.assign({}, ...levels.filter(isPlainObject));
 }
