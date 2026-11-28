@@ -33,6 +33,7 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
 - A cor do rótulo de uma linha de árvore por decoração com esquema próprio.
 - O contador `1` no ícone do Ticketree na activity bar, com o tooltip `1 needs action`, e o resumo ao lado do nome da view `Reference`.
 - O botão `Open settings` da view `Reference` com a lista vazia: abre a tela de configurações já filtrada em `ticketree.referenceRepos`.
+- O vigia da view `Reference` num VS Code de verdade: trocar a branch de `billing-api` pelo terminal (`git switch`), alterar um arquivo dela e desfazer a alteração levam a linha para o topo e de volta ao grupo, sem comando e em menos de um segundo; tirar `billing-api` de `ticketree.referenceRepos` faz a linha sumir, e pôr de volta faz voltar. O aviso de uma troca de branch, que escreve dentro de `.git`, é o que não está confirmado (`docs/reference/vscode-api.md`).
 - Trocar o nome de um terminal já aberto.
 - O vigia da Stories folder num VS Code de verdade: uma Sub-task nova, um issue file gravado e um `git worktree add` fazem a árvore se reler sozinha em menos de um segundo, e salvar um arquivo de código dentro de um worktree não faz.
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.

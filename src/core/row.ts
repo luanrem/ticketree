@@ -41,3 +41,25 @@ export function labelColorAt(rows: Row[], address: { scheme: string; path: strin
   }
   return undefined;
 }
+
+function coloredAddresses(rows: Row[]): Map<string, { scheme: string; path: string }> {
+  const found = new Map<string, { scheme: string; path: string }>();
+  for (const row of rows) {
+    const address = rowAddress(row);
+    if (row.labelColor !== undefined) found.set(address.path, address);
+    for (const [path, inside] of coloredAddresses(row.children)) found.set(path, inside);
+  }
+  return found;
+}
+
+/**
+ * The addresses whose label color is not the same in the two readings: a row that got a color, lost it, or is only in one of them.
+ * VS Code keeps a decoration until the provider says the address changed, so these are the ones to say.
+ */
+export function changedLabelColors(before: Row[], after: Row[]): { scheme: string; path: string }[] {
+  const was = coloredAddresses(before);
+  const now = coloredAddresses(after);
+  const gone = [...was].filter(([path]) => !now.has(path)).map(([, address]) => address);
+  const arrived = [...now].filter(([path]) => !was.has(path)).map(([, address]) => address);
+  return [...gone, ...arrived];
+}

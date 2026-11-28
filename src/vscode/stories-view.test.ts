@@ -530,6 +530,13 @@ function countChanges(): { readonly count: number } {
   return counter;
 }
 
+/** How many times the Stories tree alone has announced a change since the call; the Reference view announces its own readings. */
+function countTreeChanges(): { readonly count: number } {
+  const counter = { count: 0 };
+  host.view(VIEW)?.provider.onDidChangeTreeData?.(() => counter.count++);
+  return counter;
+}
+
 const SUBTASK = '/workspace/z-tickets/ACME-1/ACME-2';
 
 describe('the Stories view, keeping up with the Stories folder', () => {
@@ -601,7 +608,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
 
   it('turns a notice from the watcher and a return of the focus that come together into one announcement', async () => {
     await openSettled();
-    const changes = countChanges();
+    const changes = countTreeChanges();
     host.fireWatchers('created', '/workspace/z-tickets/ACME-100/ACME-110');
     host.setWindowFocused(true);
     await vi.advanceTimersByTimeAsync(10_000);
@@ -614,7 +621,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['1']);
     host.setWindowFocused(false);
     files['/workspace/z-tickets/ACME-3/'] = '';
-    const changes = countChanges();
+    const changes = countTreeChanges();
 
     host.setWindowFocused(true);
     await vi.advanceTimersByTimeAsync(10_000);

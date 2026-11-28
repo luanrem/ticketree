@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ReferenceItem } from './reference-view.ts';
 import { buildReferenceView } from './reference-view.ts';
-import { labelColorAt, rowAddress } from './row.ts';
+import { changedLabelColors, labelColorAt, rowAddress } from './row.ts';
 
 const items: ReferenceItem[] = [
   { name: 'admin-tools', status: { kind: 'alert', reasons: ['onSubtaskBranch'], defaultBranch: 'master' } },
@@ -31,5 +31,28 @@ describe('the address of a row', () => {
   it('gives no color for an address of no row, or of another scheme', () => {
     expect(labelColorAt(rows, { scheme: 'ticketree', path: '/referenceAlert:missing' })).toBeUndefined();
     expect(labelColorAt(rows, { scheme: 'file', path: alert ? rowAddress(alert).path : '' })).toBeUndefined();
+  });
+});
+
+describe('the addresses whose label color changed between two readings', () => {
+  const alert = (name: string): ReferenceItem => ({ name, status: { kind: 'alert', reasons: ['onSubtaskBranch'], defaultBranch: 'main' } });
+  const upToDate = (name: string): ReferenceItem => ({ name, status: { kind: 'upToDate', defaultBranch: 'main', shallow: false } });
+  const paths = (before: ReferenceItem[], after: ReferenceItem[]): string[] =>
+    changedLabelColors(buildReferenceView(before).rows, buildReferenceView(after).rows).map((address) => address.path);
+
+  it('names the row that went into alert', () => {
+    expect(paths([upToDate('billing-api')], [alert('billing-api')])).toEqual(['/referenceAlert:billing-api']);
+  });
+
+  it('names the row that left the alert', () => {
+    expect(paths([alert('billing-api')], [upToDate('billing-api')])).toEqual(['/referenceAlert:billing-api']);
+  });
+
+  it('names the row of a Reference that left the list while in alert, and the one that came to it in alert', () => {
+    expect(paths([alert('billing-api')], [alert('web-app')])).toEqual(['/referenceAlert:billing-api', '/referenceAlert:web-app']);
+  });
+
+  it('names nothing when the same rows are in alert', () => {
+    expect(paths([alert('billing-api'), upToDate('web-app')], [alert('billing-api'), upToDate('web-app')])).toEqual([]);
   });
 });
