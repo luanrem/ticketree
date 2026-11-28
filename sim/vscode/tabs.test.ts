@@ -20,9 +20,7 @@ describe('window.tabGroups', () => {
   beforeEach(() => host.reset());
 
   it('starts with one active group that has no tab and no active tab', () => {
-    const { all, activeTabGroup } = vscode.window.tabGroups;
-    expect(all).toHaveLength(1);
-    expect(activeTabGroup).toBe(all[0]);
+    const { activeTabGroup } = vscode.window.tabGroups;
     expect([activeTabGroup.isActive, activeTabGroup.viewColumn, activeTabGroup.tabs.length, activeTabGroup.activeTab]).toEqual([true, 1, 0, undefined]);
   });
 
@@ -48,7 +46,6 @@ describe('window.tabGroups', () => {
     const tab = host.openTab(input);
     expect(tab.input).toBe(input);
     expect(tab.group).toBe(vscode.window.tabGroups.activeTabGroup);
-    expect([tab.isDirty, tab.isPinned, tab.isPreview]).toEqual([false, false, false]);
   });
 
   it('names a tab after its file, a comparison after both sides, and takes the label it is given', () => {
@@ -59,13 +56,14 @@ describe('window.tabGroups', () => {
   });
 
   it('opens a tab in the group of the column asked for, making that group the active one', () => {
-    host.openTab(new vscode.TabInputText(file('/ws/a.ts')));
+    const first = host.openTab(new vscode.TabInputText(file('/ws/a.ts')));
     const second = host.openTab(new vscode.TabInputText(file('/ws/b.ts')), { group: 1 });
-    const { all, activeTabGroup } = vscode.window.tabGroups;
-    expect(all.map((group) => [group.viewColumn, group.isActive, group.tabs.length])).toEqual([
+    const { activeTabGroup } = vscode.window.tabGroups;
+    expect([first.group, second.group].map((group) => [group.viewColumn, group.isActive, group.tabs.length])).toEqual([
       [1, false, 1],
       [2, true, 1],
     ]);
+    expect(activeTabGroup).toBe(second.group);
     expect(activeTabGroup.activeTab).toBe(second);
   });
 
@@ -76,11 +74,11 @@ describe('window.tabGroups', () => {
 
     host.activateTab(first);
 
-    const { all, activeTabGroup } = vscode.window.tabGroups;
-    expect(activeTabGroup).toBe(all[0]);
+    const { activeTabGroup } = vscode.window.tabGroups;
+    expect(activeTabGroup).toBe(first.group);
     expect(activeTabGroup.activeTab).toBe(first);
     expect(other.isActive).toBe(true);
-    expect(all[1]?.isActive).toBe(false);
+    expect(other.group.isActive).toBe(false);
   });
 
   it('gives the next tab the activity when the active tab closes, and none when the last one closes', () => {
@@ -113,8 +111,8 @@ describe('window.tabGroups', () => {
   it('forgets the tabs and the groups on reset', () => {
     host.openTab(new vscode.TabInputText(file('/ws/a.ts')), { group: 1 });
     host.reset();
-    expect(vscode.window.tabGroups.all).toHaveLength(1);
-    expect(vscode.window.tabGroups.activeTabGroup.tabs).toEqual([]);
+    const { activeTabGroup } = vscode.window.tabGroups;
+    expect([activeTabGroup.viewColumn, activeTabGroup.tabs]).toEqual([1, []]);
   });
 });
 

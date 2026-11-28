@@ -186,11 +186,18 @@ describe('the Arquivo item of the status bar', () => {
   it('hides when the Stories folder cannot be read, and shows again with a reading that can', async () => {
     vi.useFakeTimers();
     try {
-      const disk: DiskPort = { ...createMemoryDisk({}), list: () => Promise.reject(new Error('EACCES: permission denied')) };
-      open(disk, createMemoryGit({}));
+      let readable = false;
+      const readableDisk = createExampleDisk(ROOT);
+      const disk: DiskPort = { ...readableDisk, list: (path) => (readable ? readableDisk.list(path) : Promise.reject(new Error('EACCES: permission denied'))) };
+      open(disk, createExampleGit(ROOT));
       host.openTab(text(`${ACME_101}/src/late-fee.ts`));
       await vi.advanceTimersByTimeAsync(10);
       expect(shownOnTheLeft()).toEqual([]);
+
+      readable = true;
+      host.setWindowFocused(true);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(shownOnTheLeft().map((item) => item.text)).toEqual([BLUE_101.text]);
     } finally {
       vi.useRealTimers();
     }

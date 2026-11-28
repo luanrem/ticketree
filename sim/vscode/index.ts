@@ -157,9 +157,6 @@ export const window = {
   },
 
   tabGroups: {
-    get all(): readonly FakeTabGroup[] {
-      return [...state.tabGroups];
-    },
     get activeTabGroup(): FakeTabGroup {
       return state.activeTabGroup;
     },

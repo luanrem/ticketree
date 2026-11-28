@@ -206,9 +206,6 @@ export class FakeTab {
   readonly label: string;
   readonly input: unknown;
   readonly group: FakeTabGroup;
-  readonly isDirty = false;
-  readonly isPinned = false;
-  readonly isPreview = false;
 
   constructor(label: string, input: unknown, group: FakeTabGroup) {
     this.label = label;
