@@ -25,6 +25,9 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
 
 - O rótulo de aba de um arquivo sem extensão.
 - Que o item Arquivo da status bar fique depois dos itens do próprio VS Code, e com o item Sessões logo à direita dele quando existir.
+- O item Arquivo numa aba de comparação (vale o lado direito) e numa imagem.
+- A letra do Git e a sigla juntas na linha do Explorer e na aba de um arquivo alterado (`late-fee.ts` do sandbox), e se o Git acha o repo de um worktree que está fundo na pasta do workspace.
+- Abas reabertas antes de abrir a view `Stories`: o rótulo já aparece, a sigla e o item Arquivo só depois que a extensão liga.
 - Como os worktrees aparecem no Source Control nativo.
 - O efeito do filtro de busca na busca de texto e na abertura rápida.
 - A cor do rótulo de uma linha de árvore por decoração com esquema próprio.

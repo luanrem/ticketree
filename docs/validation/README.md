@@ -85,3 +85,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | Feature | Roteiro | Validado pelo dono |
 |---|---|---|
 | 01 Stories e Sub-tasks na sidebar | `docs/validation/01-stories-tree.md` | não |
+| 02 Saber de quem é o arquivo aberto | `docs/validation/02-file-identity.md` | não |
