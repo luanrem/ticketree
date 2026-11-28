@@ -1,3 +1,5 @@
+import type { StoriesIdentity } from './file-identity.ts';
+import { keyAndSummary } from './issue-file.ts';
 import type { DiskPort, GitPort } from './ports.ts';
 import type { Row } from './row.ts';
 import type { StoriesSettings } from './settings.ts';
@@ -20,7 +22,7 @@ export interface StoriesView {
 }
 
 function tooltipOf(key: string, issue: Story['issue']): string {
-  const first = issue?.summary ? `${key} ${issue.summary}` : key;
+  const first = keyAndSummary(key, issue);
   return issue?.status && issue.fetchedOn ? `${first}\n${issue.status}, as of ${issue.fetchedOn}` : first;
 }
 
@@ -145,9 +147,10 @@ export function buildStoriesView(model: StoriesModel, settings: StoriesSettings,
   };
 }
 
-/** The view, and the colors given so far in this window, which the next reading takes back. */
+/** The view; what the same reading says about whose a file is; and the colors given so far in this window, which the next reading takes back. */
 export interface LoadedStoriesView {
   view: StoriesView;
+  identity: StoriesIdentity;
   remembered: Map<string, StoryColor>;
 }
 
@@ -162,8 +165,11 @@ export async function loadStoriesView(
   settings: StoriesSettings,
   remembered: ReadonlyMap<string, StoryColor>,
 ): Promise<LoadedStoriesView> {
-  if (workspaceRoot === undefined) return { view: buildStoriesView({ stories: [], otherFolders: [], diagnostics: [] }, settings, new Map(), []), remembered: new Map(remembered) };
+  if (workspaceRoot === undefined) {
+    const identity: StoriesIdentity = { model: { stories: [], otherFolders: [], diagnostics: [] }, colors: new Map() };
+    return { view: buildStoriesView(identity.model, settings, identity.colors, []), identity, remembered: new Map(remembered) };
+  }
   const model = await readStoriesFolder(disk, git, workspaceRoot, settings);
   const resolved = await resolveStoryColors(disk, `${workspaceRoot}/${settings.storiesFolder}`, model.stories.map((story) => story.key.key), remembered);
-  return { view: buildStoriesView(model, settings, resolved.colors, resolved.warnings), remembered: resolved.remembered };
+  return { view: buildStoriesView(model, settings, resolved.colors, resolved.warnings), identity: { model, colors: resolved.colors }, remembered: resolved.remembered };
 }

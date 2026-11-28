@@ -9,7 +9,7 @@ import { createMemoryDisk } from './memory-disk.ts';
 export function createExampleDisk(workspaceRoot: string, extraFiles: Record<string, string> = {}): DiskPort {
   const root = workspaceRoot.replace(/\/+$/, '');
   const placed = Object.fromEntries(Object.entries(files).map(([path, text]) => [`${root}/${path}`, text]));
-  // A path that ends with `/` is an empty folder: the worktrees, whose files the Stories tree does not read.
-  const worktrees = Object.fromEntries(EXAMPLE_WORKTREES.map(({ path }) => [`${root}/${path}/`, '']));
+  // The Stories tree does not read inside a worktree; one file in each tells the files from the folders for the badges.
+  const worktrees = Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, file }) => [`${root}/${path}/${file}`, '']));
   return createMemoryDisk({ ...placed, ...worktrees, ...extraFiles });
 }
