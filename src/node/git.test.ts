@@ -1,4 +1,4 @@
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -194,15 +194,18 @@ describe('the git adapter', () => {
         }
       });
 
-      it('does not count a file that the repo ignores', async () => {
+      it('does not count a file that the .gitignore of the repo ignores', async () => {
         const file = join(reference(), 'debug.log');
-        await appendFile(join(reference(), '.git', 'info', 'exclude'), 'debug.log\n');
+        const gitignore = join(reference(), '.gitignore');
         await writeFile(file, 'ignored\n');
         try {
+          expect(await git.readReference(reference()), 'without the .gitignore the file counts').toMatchObject({ localChanges: true });
+          // The .gitignore lists itself, so that it does not show up as a new file.
+          await writeFile(gitignore, 'debug.log\n.gitignore\n');
           expect(await git.readReference(reference())).toMatchObject({ kind: 'repo', localChanges: false });
         } finally {
           await rm(file);
-          await writeFile(join(reference(), '.git', 'info', 'exclude'), '');
+          await rm(gitignore, { force: true });
         }
       });
 

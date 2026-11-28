@@ -41,25 +41,25 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPor
    * The default branch of a clone. The clone says it itself (`origin/HEAD`); when it does not, it is `main` if the clone kept
    * `origin/main` from its last fetch, else `master` if it kept `origin/master`, and else none. Nothing here asks the remote.
    */
+  /** Runs a git command that says "no" by exiting 1. Any other failure is a real one and goes up. */
+  const gitOrExit1 = async (cwd: string, ...args: string[]): Promise<string | undefined> => {
+    try {
+      return await git(cwd, ...args);
+    } catch (error) {
+      if ((error as GitFailure).code === 1) return undefined;
+      throw error;
+    }
+  };
+
   const readDefaultBranch = async (cwd: string): Promise<string | undefined> => {
     // `-q` makes a missing or not symbolic `origin/HEAD` exit 1 with no message; without it the exit is 128, like a real failure.
-    const head = await git(cwd, 'symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD').catch((error: unknown) => {
-      if ((error as GitFailure).code === 1) return '';
-      throw error;
-    });
+    const head = await gitOrExit1(cwd, 'symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD');
     // `origin/master` is the remote-tracking name; the default branch is what comes after the remote.
-    const named = head.trim().replace(/^origin\//, '');
+    const named = (head ?? '').trim().replace(/^origin\//, '');
     if (named !== '') return named;
     for (const candidate of ['main', 'master']) {
       // `show-ref --verify --quiet` exits 1 when the ref is not there.
-      const kept = await git(cwd, 'show-ref', '--verify', '--quiet', `refs/remotes/origin/${candidate}`).then(
-        () => true,
-        (error: unknown) => {
-          if ((error as GitFailure).code === 1) return false;
-          throw error;
-        },
-      );
-      if (kept) return candidate;
+      if ((await gitOrExit1(cwd, 'show-ref', '--verify', '--quiet', `refs/remotes/origin/${candidate}`)) !== undefined) return candidate;
     }
     return undefined;
   };

@@ -130,7 +130,7 @@ describe('the Reference view', () => {
     });
 
     it('says default branch unknown, with the reasons of the tooltip, for a clone that does not say its default', () => {
-      const { rows } = buildReferenceView([alert('web-app', ['defaultUnknown'], undefined)]);
+      const { rows } = buildReferenceView([alert('web-app', ['defaultBranchUnknown'], undefined)]);
       expect(rows[0]).toMatchObject({ description: 'default branch unknown', tooltip: 'default branch unknown' });
     });
 
@@ -148,7 +148,7 @@ describe('the Reference view', () => {
     });
 
     it('shows default branch unknown first and the branch reason after it, in the tooltip', () => {
-      const { rows } = buildReferenceView([alert('admin-tools', ['defaultUnknown', 'onSubtaskBranch', 'localChanges'], undefined)]);
+      const { rows } = buildReferenceView([alert('admin-tools', ['defaultBranchUnknown', 'onSubtaskBranch', 'localChanges'], undefined)]);
       expect(rows[0]).toMatchObject({ description: 'default branch unknown', tooltip: 'default branch unknown\non a Sub-task branch\nlocal changes' });
     });
 

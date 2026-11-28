@@ -67,15 +67,15 @@ describe('the status of a Reference', () => {
   });
 
   it('is an alert of default branch unknown when the clone does not say its default, whatever branch it is on', () => {
-    expect(referenceStatus(repo('main', undefined))).toEqual({ kind: 'alert', reasons: ['defaultUnknown'], defaultBranch: undefined });
-    expect(referenceStatus(repo('develop', undefined))).toEqual({ kind: 'alert', reasons: ['defaultUnknown'], defaultBranch: undefined });
-    expect(referenceStatus(repo(undefined, undefined))).toEqual({ kind: 'alert', reasons: ['defaultUnknown'], defaultBranch: undefined });
+    expect(referenceStatus(repo('main', undefined))).toEqual({ kind: 'alert', reasons: ['defaultBranchUnknown'], defaultBranch: undefined });
+    expect(referenceStatus(repo('develop', undefined))).toEqual({ kind: 'alert', reasons: ['defaultBranchUnknown'], defaultBranch: undefined });
+    expect(referenceStatus(repo(undefined, undefined))).toEqual({ kind: 'alert', reasons: ['defaultBranchUnknown'], defaultBranch: undefined });
   });
 
   it('keeps on a Sub-task branch with no default known, and has no not on default, which would have no name to say', () => {
     expect(referenceStatus(repo('ACME-104-audit-log', undefined))).toEqual({
       kind: 'alert',
-      reasons: ['defaultUnknown', 'onSubtaskBranch'],
+      reasons: ['defaultBranchUnknown', 'onSubtaskBranch'],
       defaultBranch: undefined,
     });
   });
@@ -83,12 +83,12 @@ describe('the status of a Reference', () => {
   it('gives default branch unknown first and local changes last, with no default known', () => {
     expect(referenceStatus(repo('ACME-104-audit-log', undefined, { localChanges: true }))).toEqual({
       kind: 'alert',
-      reasons: ['defaultUnknown', 'onSubtaskBranch', 'localChanges'],
+      reasons: ['defaultBranchUnknown', 'onSubtaskBranch', 'localChanges'],
       defaultBranch: undefined,
     });
     expect(referenceStatus(repo('develop', undefined, { localChanges: true }))).toEqual({
       kind: 'alert',
-      reasons: ['defaultUnknown', 'localChanges'],
+      reasons: ['defaultBranchUnknown', 'localChanges'],
       defaultBranch: undefined,
     });
   });

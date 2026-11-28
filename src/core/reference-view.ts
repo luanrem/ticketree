@@ -28,7 +28,7 @@ function reasonText(reason: ReferenceReason, defaultBranch: string | undefined):
   switch (reason) {
     case 'notAGitRepo':
       return 'not a git repo';
-    case 'defaultUnknown':
+    case 'defaultBranchUnknown':
       return 'default branch unknown';
     case 'onSubtaskBranch':
       return 'on a Sub-task branch';
