@@ -127,10 +127,8 @@ export const testCard: Scenario = {
     right.text = '$(sync~spin) right side';
     right.show();
 
-    host.setOpenEditors([
-      { path: '/workspace/plain.ts', active: false },
-      { path: '/workspace/decorated.ts', active: true },
-    ]);
+    host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/plain.ts')), { active: false });
+    host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/decorated.ts')));
 
     void vscode.window.showInformationMessage('A message, with the main button first.', 'Main', 'Other');
   },

@@ -20,7 +20,7 @@ Ainda não desenha: o seletor, o menu de contexto, a coluna do Claude com as aba
 ## Acrescentar um cenário
 
 1. Crie `sim/scenarios/nome.ts` exportando um `Scenario`. O `id` vira o nome do arquivo de imagem.
-2. No `setup`, use `host` para montar o palco (pastas, configurações, abas abertas) e chame a função de início da extensão.
+2. No `setup`, use `host` para montar o palco (pastas, configurações, abas abertas com `host.openTab`, que aceita os tipos de entrada de aba do VS Code e troca a ativa com `host.activateTab`) e chame a função de início da extensão.
 3. Sem `manifest`, o cenário usa o `package.json` da extensão: as views, os menus e as cores de verdade.
 4. Para mostrar os botões de uma linha, liste a linha em `hover`.
 5. Acrescente o cenário à lista de `sim/scenarios/index.ts`.

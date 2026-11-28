@@ -3,7 +3,16 @@
 
 import type * as vs from 'vscode';
 import { state, type FakeTreeView } from '../vscode/state.ts';
-import { StatusBarAlignment, TreeItemCollapsibleState, Uri } from '../vscode/types.ts';
+import {
+  StatusBarAlignment,
+  TabInputCustom,
+  TabInputNotebook,
+  TabInputNotebookDiff,
+  TabInputText,
+  TabInputTextDiff,
+  TreeItemCollapsibleState,
+  type Uri,
+} from '../vscode/types.ts';
 import { parseCodiconText, parseIconId, type TextPart } from './codicon-text.ts';
 import { rowActions, titleActions, welcomeLines, type Action, type Manifest, type WelcomeLine } from './manifest.ts';
 
@@ -117,6 +126,13 @@ function colorId(color: unknown): string {
   if (typeof color === 'string') return color;
   if (color && typeof color === 'object' && 'id' in color) return String(color.id);
   return '';
+}
+
+/** The file a tab shows, which is what the decoration of the tab is asked about; the right side of a comparison. None for a terminal or a page. */
+function fileOfTab(input: unknown): Uri | undefined {
+  if (input instanceof TabInputTextDiff || input instanceof TabInputNotebookDiff) return input.modified;
+  if (input instanceof TabInputText || input instanceof TabInputCustom || input instanceof TabInputNotebook) return input.uri;
+  return undefined;
 }
 
 async function decorationOf(uri: Uri | undefined): Promise<{ labelColor: string; badge: string }> {
@@ -236,8 +252,11 @@ export async function collectWorkbench(manifest: Manifest, options: SnapshotOpti
   }
 
   const tabs: TabSnapshot[] = [];
-  for (const editor of state.openEditors) {
-    tabs.push({ path: editor.path, label: basename(editor.path), ...(await decorationOf(Uri.file(editor.path))), active: editor.active });
+  for (const group of state.tabGroups) {
+    for (const tab of group.tabs) {
+      const uri = fileOfTab(tab.input);
+      tabs.push({ path: uri?.path ?? '', label: tab.label, ...(await decorationOf(uri)), active: tab.isActive });
+    }
   }
 
   return {

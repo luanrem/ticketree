@@ -135,12 +135,15 @@ export class FakeStatusBarItem {
     state.changed.fire();
   }
 
+  // Showing an item that is shown, or hiding one that is hidden, changes nothing on the screen, so nothing asks it to draw again.
   show(): void {
+    if (this.visible) return;
     this.visible = true;
     state.changed.fire();
   }
 
   hide(): void {
+    if (!this.visible) return;
     this.visible = false;
     state.changed.fire();
   }
@@ -198,9 +201,51 @@ export interface FakeWatcher {
   deleted: EventEmitter<Uri>;
 }
 
-export interface OpenEditor {
-  path: string;
-  active: boolean;
+/** A tab, as `window.tabGroups` gives it. It is the active one of its group while the group says so. */
+export class FakeTab {
+  readonly label: string;
+  readonly input: unknown;
+  readonly group: FakeTabGroup;
+  readonly isDirty = false;
+  readonly isPinned = false;
+  readonly isPreview = false;
+
+  constructor(label: string, input: unknown, group: FakeTabGroup) {
+    this.label = label;
+    this.input = input;
+    this.group = group;
+  }
+
+  get isActive(): boolean {
+    return this.group.activeTab === this;
+  }
+}
+
+/** A group of tabs. Its column is its place in the list of groups, counted from 1. */
+export class FakeTabGroup {
+  readonly viewColumn: number;
+  readonly tabs: FakeTab[] = [];
+  activeTab: FakeTab | undefined;
+
+  constructor(viewColumn: number) {
+    this.viewColumn = viewColumn;
+  }
+
+  get isActive(): boolean {
+    return state.activeTabGroup === this;
+  }
+}
+
+export interface TabsChange {
+  opened: readonly FakeTab[];
+  closed: readonly FakeTab[];
+  changed: readonly FakeTab[];
+}
+
+export interface TabGroupsChange {
+  opened: readonly FakeTabGroup[];
+  closed: readonly FakeTabGroup[];
+  changed: readonly FakeTabGroup[];
 }
 
 export interface HostState {
@@ -217,16 +262,21 @@ export interface HostState {
   workspaceFolders: string[];
   watchers: FakeWatcher[];
   windowFocused: boolean;
-  openEditors: OpenEditor[];
+  /** The groups of tabs; there is always at least one. */
+  tabGroups: FakeTabGroup[];
+  activeTabGroup: FakeTabGroup;
   openedExternal: string[];
   clipboard: string;
   /** Fires whenever something a screen would show has changed. */
   changed: EventEmitter<void>;
   windowStateChanged: EventEmitter<{ focused: boolean }>;
+  tabsChanged: EventEmitter<TabsChange>;
+  tabGroupsChanged: EventEmitter<TabGroupsChange>;
   configurationChanged: EventEmitter<{ affectsConfiguration(section: string): boolean }>;
 }
 
 function createState(): HostState {
+  const firstGroup = new FakeTabGroup(1);
   return {
     commands: new Map(),
     executedCommands: [],
@@ -241,11 +291,14 @@ function createState(): HostState {
     workspaceFolders: [],
     watchers: [],
     windowFocused: true,
-    openEditors: [],
+    tabGroups: [firstGroup],
+    activeTabGroup: firstGroup,
     openedExternal: [],
     clipboard: '',
     changed: new EventEmitter(),
     windowStateChanged: new EventEmitter(),
+    tabsChanged: new EventEmitter(),
+    tabGroupsChanged: new EventEmitter(),
     configurationChanged: new EventEmitter(),
   };
 }

@@ -8,11 +8,11 @@ import { start } from './start.ts';
 describe('start', () => {
   beforeEach(() => host.reset());
 
-  it('wires the extension without error and registers the Stories view and nothing else', () => {
+  it('wires the extension without error and registers the Stories view and shows no item of the status bar', () => {
     const context = host.createContext();
     expect(() => start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') })).not.toThrow();
     expect(host.views.map((view) => view.viewId)).toEqual(['ticketree.stories']);
-    expect(host.statusBarItems).toEqual([]);
+    expect(host.statusBarItems.filter((item) => item.visible)).toEqual([]);
   });
 
   it('returns the keys of the Stories the view shows, for the test inside VS Code', async () => {

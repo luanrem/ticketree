@@ -131,11 +131,9 @@ describe('the decoration of the files of a worktree', () => {
 
   it('shows the badge and the color on the tabs of the files of the worktrees, and on the other tabs nothing', async () => {
     open();
-    host.setOpenEditors([
-      { path: `${ACME_101}/src/late-fee.ts`, active: true },
-      { path: `${ACME_201}/src/invoices/filters.tsx`, active: false },
-      { path: `${STORIES}/ACME-100/spec.md`, active: false },
-    ]);
+    host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_101}/src/late-fee.ts`)));
+    host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_201}/src/invoices/filters.tsx`)), { active: false });
+    host.openTab(new vscode.TabInputText(vscode.Uri.file(`${STORIES}/ACME-100/spec.md`)), { active: false });
     const { tabs } = await collectWorkbench(manifest);
     expect(tabs.map((tab) => [tab.label, tab.badge, tab.labelColor])).toEqual([
       ['late-fee.ts', '01', 'ticketree.storyBlue'],

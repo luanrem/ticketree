@@ -299,7 +299,10 @@ O resumo da Story mostra só o estado mais urgente, nesta ordem: `needs permissi
 | Sessões | esquerdo | `$(terminal) Sessions: ` e as contagens diferentes de zero, na ordem `working`, `needs permission`, `your turn`, separadas por ` · `. Só ociosas: `{n} idle` | sem cor | lista as sessões (C12) |
 | Busca | direito | `fetched just now` (menos de 1 minuto), `fetched {n} min ago`, `fetched {h} h ago` (a partir de 60 minutos); nunca buscou, `not fetched yet`; buscando, `$(sync~spin) Syncing {i} of {n}` | sem cor | roda o Sync de tudo |
 
-- **Vazio:** o item Arquivo some quando o arquivo ativo não é de ninguém; o item Sessões some sem sessões abertas. **Foco, erro:** não tem. **Carregando:** só o item Busca.
+- **Posição:** os itens Arquivo e Sessões ficam do lado esquerdo, depois dos itens do próprio VS Code, o Arquivo primeiro e o Sessões logo à direita dele, quando existir.
+- **Tooltip do item Arquivo:** o mesmo da sigla (C7): `{chave inteira} {Summary}`, como `ACME-101 [billing-api] Calculate late fees`. Sub-task sem issue file, ou sem `Summary` nele, mostra só a chave inteira.
+- **Aba ativa:** o item Arquivo acompanha a aba ativa de qualquer tipo que tenha um arquivo (texto, comparação, imagem, notebook); na comparação vale o lado da direita. Aba sem arquivo (terminal, página web) deixa o item vazio.
+- **Vazio:** o item Arquivo some quando o arquivo ativo não é de ninguém, e quando não há aba ativa; o item Sessões some sem sessões abertas. **Foco, erro:** não tem. **Carregando:** só o item Busca.
 
 ### C9. Aba de terminal de uma sessão
 

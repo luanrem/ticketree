@@ -3,7 +3,7 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
-import { decorateFile, decorationKey, ownerOfFile, type FileOwner, type StoriesIdentity } from './file-identity.ts';
+import { decorateFile, decorationKey, fileItemOf, ownerOfFile, type FileOwner, type StoriesIdentity } from './file-identity.ts';
 import type { DiskPort, GitPort } from './ports.ts';
 import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
 import { readStoriesFolder } from './stories.ts';
@@ -143,6 +143,52 @@ describe('decorateFile', () => {
       colorId: undefined,
       tooltip: 'ACME-101 [billing-api] Calculate late fees',
     });
+  });
+});
+
+describe('fileItemOf', () => {
+  it('gives a file of ACME-101 the text with the short key and the repo, the blue of its Story and the tooltip with the whole key and the Summary', async () => {
+    expect(fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`))).toEqual({
+      text: '$(circle-filled) 101 · billing-api',
+      colorId: 'ticketree.storyBlue',
+      tooltip: 'ACME-101 [billing-api] Calculate late fees',
+    });
+  });
+
+  it('gives a file of ACME-201 the text with its short key and repo, and the purple of its Story', async () => {
+    expect(fileItemOf(await exampleIdentity(), file(`${ACME_201}/src/invoices/filters.tsx`))).toMatchObject({
+      text: '$(circle-filled) 201 · web-app',
+      colorId: 'ticketree.storyPurple',
+    });
+  });
+
+  it('gives a file of a Sub-task with a short key of one digit the whole short key, not the badge', async () => {
+    const worktree = `${STORIES}/ACME-1/ACME-7/web-app`;
+    const identity = await identityOf(createMemoryDisk({ [`${worktree}/src/index.ts`]: '' }), createMemoryGit({ [worktree]: { kind: 'branch', name: 'work' } }));
+    expect(fileItemOf(identity, file(`${worktree}/src/index.ts`))?.text).toBe('$(circle-filled) 7 · web-app');
+  });
+
+  it('gives a Sub-task with no issue file only its whole key as the tooltip', async () => {
+    const worktree = `${STORIES}/ACME-1/ACME-7/web-app`;
+    const identity = await identityOf(createMemoryDisk({ [`${worktree}/src/index.ts`]: '' }), createMemoryGit({ [worktree]: { kind: 'branch', name: 'work' } }));
+    expect(fileItemOf(identity, file(`${worktree}/src/index.ts`))?.tooltip).toBe('ACME-7');
+  });
+
+  it('gives no color when the Story has none, and keeps the text and the tooltip', async () => {
+    const identity = { ...(await exampleIdentity()), colors: new Map<string, StoryColor>() };
+    expect(fileItemOf(identity, file(`${ACME_101}/src/late-fee.ts`))).toEqual({
+      text: '$(circle-filled) 101 · billing-api',
+      colorId: undefined,
+      tooltip: 'ACME-101 [billing-api] Calculate late fees',
+    });
+  });
+
+  it('gives no item to a file that is not of a worktree, to an address with a scheme other than file, and to no address', async () => {
+    const identity = await exampleIdentity();
+    expect(fileItemOf(identity, file(`${STORIES}/ACME-100/spec.md`))).toBeUndefined();
+    expect(fileItemOf(identity, file(`${ROOT}/billing-api/src/late-fee.ts`))).toBeUndefined();
+    expect(fileItemOf(identity, { scheme: 'git', path: `${ACME_101}/src/late-fee.ts` })).toBeUndefined();
+    expect(fileItemOf(identity, undefined)).toBeUndefined();
   });
 });
 
