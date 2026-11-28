@@ -19,19 +19,19 @@ Com worktrees, o mesmo arquivo fica aberto em duas ou três cópias. Esta featur
 
 Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada critério é verificado por teste, do núcleo ou da camada fina, com os dados de exemplo. A captura do simulador serve de apoio a quem revisa.
 
-- [ ] Sem nenhuma cor gravada, as Stories 100, 200 e 300 dos dados de exemplo recebem azul, roxo e verde-água, nessa ordem. Uma quinta Story recebe azul de novo. (teste do núcleo)
-- [ ] Uma Story que já tem cor gravada fica com ela, mesmo que outra Story com número menor apareça depois. (teste do núcleo)
-- [ ] As cores atribuídas são gravadas na state folder e lidas de volta na ativação seguinte, com o mesmo resultado. (teste do adaptador, com pasta temporária)
-- [ ] O manifesto declara as quatro cores de Story com os ids e os valores da tabela "Próprias" do `DESIGN.md`, nos temas escuro, claro e nos dois de alto contraste. (teste da camada fina)
-- [ ] A linha da Story `ACME-100` tem o ícone `circle-filled` na cor `ticketree.storyBlue`; a da Sub-task `ACME-101`, o ícone `repo` na cor `ticketree.storyBlue`; a da `ACME-201`, `ticketree.storyPurple`. A `ACME-102`, sem worktree, continua na cor `disabledForeground`. (teste da camada fina)
-- [ ] Para o arquivo `src/late-fee.ts` dentro do worktree de `ACME-101`, o dono é a Sub-task `ACME-101`, da Story `ACME-100`, no repo `billing-api`. Para `spec.md` da Story, para um plan ticket e para um arquivo fora da Stories folder, o dono é ninguém. (teste do núcleo)
-- [ ] Depois da ativação no sandbox, a configuração de rótulos de aba do workspace tem exatamente três entradas da extensão, uma por worktree (`ACME-101`, `ACME-201`, `ACME-202`). A de `ACME-101` casa com todo arquivo dentro do worktree dele e produz, para `src/late-fee.ts`, o rótulo `late-fee.ts · 101`. (teste da camada fina)
-- [ ] Uma entrada que já existia nessa configuração, posta pelo usuário, continua lá com o mesmo valor depois da ativação. (teste da camada fina)
-- [ ] Quando um worktree deixa de existir e a árvore relê as pastas, a entrada dele sai da configuração e as outras ficam. (teste da camada fina)
-- [ ] Um arquivo do worktree de `ACME-101` tem a sigla `01` e a cor `ticketree.storyBlue`; um do worktree de `ACME-201`, a sigla `01` e a cor `ticketree.storyPurple`. Uma Sub-task de short key `7` tem a sigla `07`. Um arquivo que não é de worktree não tem decoração da extensão. (teste da camada fina)
-- [ ] Com um arquivo do worktree de `ACME-101` ativo, o item Arquivo está visível do lado esquerdo, com o texto `$(circle-filled) 101 · billing-api` e a cor `ticketree.storyBlue`. (teste da camada fina)
-- [ ] Ao ativar um arquivo de `ACME-201`, o item passa a `$(circle-filled) 201 · web-app`, na cor `ticketree.storyPurple`. Ao ativar um arquivo que não é de worktree, ou sem editor ativo, o item some. (teste da camada fina)
-- [ ] O simulador tem o cenário `file-identity`, com três abas abertas (uma de `ACME-101`, uma de `ACME-201`, uma sem dono), e `pnpm shot` grava `file-identity.dark.png` e `file-identity.light.png` com os rótulos, as siglas, as cores e o item Arquivo. (captura do simulador)
+- [x] Sem nenhuma cor gravada, as Stories 100, 200 e 300 dos dados de exemplo recebem azul, roxo e verde-água, nessa ordem. Uma quinta Story recebe azul de novo. (teste do núcleo)
+- [x] Uma Story que já tem cor gravada fica com ela, mesmo que outra Story com número menor apareça depois. (teste do núcleo)
+- [x] As cores atribuídas são gravadas na state folder e lidas de volta na ativação seguinte, com o mesmo resultado. (teste do adaptador, com pasta temporária)
+- [x] O manifesto declara as quatro cores de Story com os ids e os valores da tabela "Próprias" do `DESIGN.md`, nos temas escuro, claro e nos dois de alto contraste. (teste da camada fina)
+- [x] A linha da Story `ACME-100` tem o ícone `circle-filled` na cor `ticketree.storyBlue`; a da Sub-task `ACME-101`, o ícone `repo` na cor `ticketree.storyBlue`; a da `ACME-201`, `ticketree.storyPurple`. A `ACME-102`, sem worktree, continua na cor `disabledForeground`. (teste da camada fina)
+- [x] Para o arquivo `src/late-fee.ts` dentro do worktree de `ACME-101`, o dono é a Sub-task `ACME-101`, da Story `ACME-100`, no repo `billing-api`. Para `spec.md` da Story, para um plan ticket e para um arquivo fora da Stories folder, o dono é ninguém. (teste do núcleo)
+- [x] Depois da ativação no sandbox, a configuração de rótulos de aba do workspace tem exatamente três entradas da extensão, uma por worktree (`ACME-101`, `ACME-201`, `ACME-202`). A de `ACME-101` casa com todo arquivo dentro do worktree dele e produz, para `src/late-fee.ts`, o rótulo `late-fee.ts · 101`. (teste da camada fina)
+- [x] Uma entrada que já existia nessa configuração, posta pelo usuário, continua lá com o mesmo valor depois da ativação. (teste da camada fina)
+- [x] Quando um worktree deixa de existir e a árvore relê as pastas, a entrada dele sai da configuração e as outras ficam. (teste da camada fina)
+- [x] Um arquivo do worktree de `ACME-101` tem a sigla `01` e a cor `ticketree.storyBlue`; um do worktree de `ACME-201`, a sigla `01` e a cor `ticketree.storyPurple`. Uma Sub-task de short key `7` tem a sigla `07`. Um arquivo que não é de worktree não tem decoração da extensão. (teste da camada fina)
+- [x] Com um arquivo do worktree de `ACME-101` ativo, o item Arquivo está visível do lado esquerdo, com o texto `$(circle-filled) 101 · billing-api` e a cor `ticketree.storyBlue`. (teste da camada fina)
+- [x] Ao ativar um arquivo de `ACME-201`, o item passa a `$(circle-filled) 201 · web-app`, na cor `ticketree.storyPurple`. Ao ativar um arquivo que não é de worktree, ou sem editor ativo, o item some. (teste da camada fina)
+- [x] O simulador tem o cenário `file-identity`, com três abas abertas (uma de `ACME-101`, uma de `ACME-201`, uma sem dono), e `pnpm shot` grava `file-identity.dark.png` e `file-identity.light.png` com os rótulos, as siglas, as cores e o item Arquivo. (captura do simulador)
 
 ## Decisões já tomadas
 
@@ -44,6 +44,34 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - A extensão grava nas configurações do VS Code do workspace e na state folder, e em mais nenhum lugar (ADR 0006).
 - A cor de uma Story não muda depois de atribuída: cor que troca de dono faz errar a cópia.
 - Nada de modo de foco nem de fechar abas por Story: o autor achou estranho e trabalha com várias Stories abertas.
+
+## Decisões do planejamento
+
+O documento não dizia estes pontos. O planejamento (SOF-48) propôs uma opção para cada um e o dono decidiu num cartão de perguntas em 2026-11-28: confirmou 13 e trocou 3 (os itens 1, 10 e 13 abaixo).
+
+1. **Quando a extensão liga:** só quando a view `Stories` é aberta, como na feature 01. Até lá, as abas reabertas ficam sem sigla, cor e item da status bar; o rótulo, gravado na configuração, já aparece. Depois da ativação, a leitura da identidade roda na mudança da Stories folder e no foco da janela, mesmo com a view escondida.
+2. **Próxima cor:** a primeira da paleta que nenhuma Story da leitura atual usa. Com as quatro em uso, a menos usada; em empate, a primeira da tabela. Uma Story que sumiu não conta como cor em uso.
+3. **Cor de uma Story cuja pasta sumiu:** continua guardada, e a Story volta com ela. Durante a janela, as cores dadas ficam em memória: uma releitura não troca a cor, mesmo com a gravação falhando.
+4. **Explorer:** só os arquivos do worktree ganham sigla e cor; as pastas, inclusive a do worktree, não.
+5. **Tooltip da sigla e do item Arquivo:** a chave inteira com o repo e o título da Sub-task, `ACME-101 [billing-api] Calculate late fees`; sem issue file ou sem `Summary`, só `ACME-101`.
+6. **Posição do item Arquivo:** do lado esquerdo, depois dos itens do próprio VS Code, sem nome próprio e sem clique. O item Sessões, de uma feature futura, entra logo à direita dele. A posição exata só o dono confere.
+7. **Que abas o item acompanha:** a aba ativa do grupo ativo, de qualquer tipo de arquivo, inclusive imagem e comparação (pelo lado da direita). Terminal, página web, nenhuma aba ativa ou arquivo de ninguém: o item some. Só endereços com o esquema `file` têm dono.
+8. **Arquivo sem extensão:** uma entrada por worktree, como o documento diz, mesmo que `Makefile` possa sair `Makefile. · 101`. Se o dono vir isso na validação, vira um ticket de correção.
+9. **Entrada do usuário igual à da extensão:** a do usuário vale, e a extensão não grava a dela.
+10. **Entrada da extensão editada ou apagada à mão:** editada passa a ser do usuário e a extensão não mexe mais nela, nem quando o worktree sumir; apagada, volta na próxima leitura. A extensão sabe que foi editada porque guarda o valor que gravou. (trocado; o planejamento tinha proposto voltar sempre)
+11. **Rótulos personalizados desligados no VS Code:** a extensão deixa desligado. Ela não lê nem grava `workbench.editor.customLabels.enabled`; sem ele, a aba fica `late-fee.ts`, e a cor, a sigla e o item continuam.
+12. **Forma do padrão:** a partir do nome da pasta do workspace, não do caminho do disco: `{pasta do workspace}/{ticketree.storiesFolder}/{Story}/{Sub-task}/{repo}/**`. Vale a primeira pasta do workspace. O rótulo é `${filename}.${extname} · {shortKey}`.
+13. **Falha ao ler ou gravar os arquivos da extensão ou a configuração:** aviso de erro com o botão `Show output` e a linha com o detalhe no canal de saída `Ticketree`, como o erro da branch. Os textos (C11) são `Could not read the Story colors.`, `Could not save the Story colors.`, `Could not read the tab labels.` e `Could not save the tab labels.`; um aviso de cada tipo por leitura, enquanto a falha durar. Arquivo ilegível nunca é apagado nem reescrito: com `story-colors.json` ilegível, as cores são dadas em memória; com `vscode-settings.json` ilegível, a extensão não mexe nos rótulos, porque não sabe quais entradas são dela. (trocado; o planejamento tinha proposto só o canal de saída)
+14. **Arquivos da state folder:** dois, `story-colors.json` e `vscode-settings.json` (campos em `docs/reference/file-formats.md`). A pasta `.ticketree` e cada arquivo só são criados quando há o que gravar.
+15. **Cena da captura:** três abas, `late-fee.ts` de `ACME-101` (ativa), `filters.tsx` de `ACME-201` e `spec.md` da Story `ACME-100`, com a status bar de `ACME-101`.
+16. **Onde testar:** um teste dentro do VS Code de verdade confere as três entradas de rótulo gravadas no workspace de exemplo, e a configuração `ticketree.referenceRepos` continua lá. Cor, sigla e status bar ficam com o dono.
+
+Outras escolhas do planejamento, que o dono pode pedir para trocar:
+
+- **Nível da configuração:** a extensão lê e grava só o valor do nível do workspace, para não copiar para ele entradas do usuário de outro nível.
+- **Ordem e economia da gravação:** grava primeiro o registro, depois a configuração, para que uma gravação que falhe no meio seja refeita na leitura seguinte; e só grava o que mudou, para não reescrever o `settings.json` do workspace a cada foco da janela.
+- **Cores do manifesto:** `ticketree.storyBlue`, `storyPurple`, `storyTeal` e `storyPink`, com as descrições `Story blue`, `Story purple`, `Story teal` e `Story pink`. `dark` e `highContrast` usam o valor do tema escuro; `light` e `highContrastLight`, o do tema claro.
+- **Dono do arquivo:** a Sub-task cujo worktree contém o caminho. A Reference é da feature 03 e aqui não existe: nesta feature `File owner` só tem os casos `subtask` e `none`.
 
 ## Testing Decisions
 
