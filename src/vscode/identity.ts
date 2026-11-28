@@ -1,13 +1,13 @@
 import * as vscode from 'vscode';
 import { decorationKey, type StoriesIdentity } from '../core/file-identity.ts';
-import { resolveStoriesSettings, type StoriesSettings } from '../core/settings.ts';
 import { loadStoriesView, type StoriesView } from '../core/stories-view.ts';
 import type { StoryColor } from '../core/story-colors.ts';
 import { storiesWatchPattern } from '../core/stories-watch.ts';
 import { QUIET_TIME_MS } from './quiet.ts';
 import type { Ports } from './start.ts';
-import { syncTabLabelEntries } from './tab-labels.ts';
+import { currentSettings } from './stories-settings.ts';
 import { showWarning } from './warning.ts';
+import type { WorkspaceSettings } from './workspace-settings.ts';
 
 // A change comes in bursts: git writes many files to create a worktree. The Stories folder is read again once the burst is quiet.
 
@@ -25,17 +25,6 @@ export interface IdentityReader {
   onDidRead: vscode.Event<void>;
   /** Fires after a reading that changed what some file is decorated with. The first reading, at the start, is not a change. */
   onDidChangeDecorations: vscode.Event<undefined>;
-}
-
-/** Reads the settings the Stories folder depends on, with the value they have now. */
-function currentSettings(): StoriesSettings {
-  const settings = vscode.workspace.getConfiguration('ticketree');
-  return resolveStoriesSettings({
-    storiesFolder: settings.get('storiesFolder'),
-    storyIssueTypes: settings.get('storyIssueTypes'),
-    planFolder: settings.get('plan.folder'),
-    repoMarker: settings.get('plan.repoMarker'),
-  });
 }
 
 /**
@@ -68,10 +57,10 @@ function announceChanges(context: vscode.ExtensionContext, onChange: () => void)
 }
 
 /**
- * Starts reading the Stories folder, and reads it again at each change the watcher reports and each return of the focus, whether
+ * Starts reading the Stories folder, hands each reading to `workspaceSettings`, and reads it again at each change the watcher reports and each return of the focus, whether
  * the Stories view is open or not. Everything it creates goes to `context.subscriptions`.
  */
-export function createIdentityReader(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel): IdentityReader {
+export function createIdentityReader(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, workspaceSettings: WorkspaceSettings): IdentityReader {
   const read = new vscode.EventEmitter<void>();
   const decorationsChanged = new vscode.EventEmitter<undefined>();
   let disposed = false;
@@ -100,12 +89,8 @@ export function createIdentityReader(context: vscode.ExtensionContext, ports: Po
     for (const line of reading.view.diagnostics) output.appendLine(line);
     for (const warning of reading.view.warnings) showWarning(warning, output);
 
-    // A reading that failed shows no Story, and no Story would take every entry of the extension out: the labels wait for a good one.
-    const folder = vscode.workspace.workspaceFolders?.[0];
-    if (loaded && folder) {
-      const labelWarnings = await syncTabLabelEntries(ports, folder, settings, loaded.identity);
-      for (const warning of labelWarnings) showWarning(warning, output);
-    }
+    // A reading that failed shows no Story, and no Story would take every entry of the extension out: the entries wait for a good one.
+    await workspaceSettings.storiesRead(loaded?.identity.model);
     return reading;
   };
 

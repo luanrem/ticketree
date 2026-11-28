@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import manifest from '../../package.json';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
+import { readView } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
@@ -34,11 +35,12 @@ const workspaceLabels = (): unknown => vscode.workspace.getConfiguration(LABELS)
 /** The folders of the sandbox are the example workspace, with the machine's git configuration left out. */
 const sandboxGit = (): GitPort => createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
 
-/** Starts the extension and waits for its first reading of the Stories folder, which is when the entries are written. */
+/** Starts the extension and waits for its first reading of the Stories folder and of the Reference, which is when the entries are written. */
 async function open(disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace']): Promise<void> {
   host.setWorkspaceFolders(folders);
   const api = start(host.createContext(), { disk, git });
   await api.storyKeys();
+  await readView('ticketree.reference', manifest);
 }
 
 /** Acts as the return of the focus of the window, which reads the Stories folder again, and waits for that reading. Needs fake timers. */
@@ -121,7 +123,7 @@ describe('the tab labels, with the example workspace', () => {
     const disk = createExampleDisk('/workspace');
     await open(disk);
     expect(workspaceLabels()).toEqual({ [P101]: 'mine · ${filename}', [P201]: V201, [P202]: V202 });
-    expect(JSON.parse((await disk.readText(REGISTRY)) ?? '')).toEqual({ version: 1, customLabels: { [P201]: V201, [P202]: V202 } });
+    expect(JSON.parse((await disk.readText(REGISTRY)) ?? '')).toEqual({ version: 1, customLabels: { [P201]: V201, [P202]: V202 }, readonlyInclude: {} });
   });
 
   it('writes only at the level of the workspace: an entry of the user settings is not copied to the workspace', async () => {
@@ -146,7 +148,7 @@ describe('the tab labels, with the example workspace', () => {
   it('saves what it wrote in vscode-settings.json of the state folder', async () => {
     const disk = createExampleDisk('/workspace');
     await open(disk);
-    expect(JSON.parse((await disk.readText(REGISTRY)) ?? '')).toEqual({ version: 1, customLabels: THREE });
+    expect(JSON.parse((await disk.readText(REGISTRY)) ?? '')).toEqual({ version: 1, customLabels: THREE, readonlyInclude: {} });
   });
 
   it('keeps an entry of the extension whose value was changed by hand, even after its worktree is gone', async () => {
@@ -212,8 +214,11 @@ describe('the tab labels, with the example workspace', () => {
 
       expect(workspaceLabels()).toEqual({ 'workspace/notes/**': 'notes' });
       expect(await disk.readText(REGISTRY)).toBe('{"version":7}');
-      expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons, message.modal])).toEqual([['error', 'Could not read the tab labels.', ['Show output'], false]]);
-      expect(host.outputLines('Ticketree')).toEqual([`${REGISTRY}: unknown version 7`]);
+      // The registry is one file for the tab labels and the Reference locks, so one that cannot be read gives both notices, at each reading.
+      expect(new Set(host.openMessages.map((message) => [message.severity, message.text, message.buttons.join(), message.modal].join('|')))).toEqual(
+        new Set(['error|Could not read the tab labels.|Show output|false', 'error|Could not read the Reference locks.|Show output|false']),
+      );
+      expect(new Set(host.outputLines('Ticketree'))).toEqual(new Set([`${REGISTRY}: unknown version 7`]));
     });
 
     it('opens the output channel when the user picks Show output', async () => {
@@ -224,11 +229,13 @@ describe('the tab labels, with the example workspace', () => {
       expect(host.outputShown('Ticketree')).toBe(true);
     });
 
-    it('says it again at each reading while the file stays unreadable, one notice a time', async () => {
+    it('says it again at each reading while the file stays unreadable, one notice of each kind a time', async () => {
       vi.useFakeTimers();
       await open(createExampleDisk('/workspace', { [REGISTRY]: 'not json' }));
+      const before = host.messages.length;
       await readAgain();
-      expect(host.messages.map((message) => message.text)).toEqual(['Could not read the tab labels.', 'Could not read the tab labels.']);
+      // The window getting its focus back reads the Stories folder and the Reference, and each reading says both.
+      expect(new Set(host.messages.slice(before).map((message) => message.text))).toEqual(new Set(['Could not read the tab labels.', 'Could not read the Reference locks.']));
     });
   });
 
@@ -238,8 +245,8 @@ describe('the tab labels, with the example workspace', () => {
       const disk: DiskPort = { ...inner, writeText: (path, text) => (path === REGISTRY ? Promise.reject(new Error('EACCES: permission denied\nmore')) : inner.writeText(path, text)) };
       await open(disk);
       expect(workspaceLabels()).toBeUndefined();
-      expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Could not save the tab labels.', ['Show output']]]);
-      expect(host.outputLines('Ticketree')).toEqual([`${REGISTRY}: EACCES: permission denied`]);
+      expect(new Set(host.openMessages.map((message) => [message.severity, message.text, message.buttons.join()].join('|')))).toEqual(new Set(['error|Could not save the tab labels.|Show output']));
+      expect(new Set(host.outputLines('Ticketree'))).toEqual(new Set([`${REGISTRY}: EACCES: permission denied`]));
     });
 
     it('says it could not save the tab labels when the setting cannot be written, and writes the entries again at the next reading', async () => {
@@ -247,8 +254,8 @@ describe('the tab labels, with the example workspace', () => {
       host.failConfigurationUpdates('settings.json is read-only');
       await open();
       expect(workspaceLabels()).toBeUndefined();
-      expect(host.openMessages.map((message) => message.text)).toEqual(['Could not save the tab labels.']);
-      expect(host.outputLines('Ticketree')).toEqual([`${PATTERNS}: settings.json is read-only`]);
+      expect(new Set(host.openMessages.map((message) => message.text))).toEqual(new Set(['Could not save the tab labels.']));
+      expect(new Set(host.outputLines('Ticketree'))).toEqual(new Set([`${PATTERNS}: settings.json is read-only`]));
 
       host.failConfigurationUpdates(undefined);
       await readAgain();

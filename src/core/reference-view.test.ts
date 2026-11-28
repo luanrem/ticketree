@@ -209,7 +209,7 @@ describe('loading the Reference view', () => {
     localChanges,
     shallow: false,
   });
-  const empty = { rows: [], header: undefined, badge: undefined, warnings: [] };
+  const empty = { rows: [], header: undefined, badge: undefined, warnings: [], findings: { repos: [], failed: [] } };
 
   /** A git that knows the clones it is given and reads them in the order of the asks. */
   function gitWith(readings: Record<string, ReferenceReading>, asked: string[] = []): GitPort {
@@ -304,6 +304,26 @@ describe('loading the Reference view', () => {
       expect(view).toEqual(empty);
     }
     expect(asked).toEqual([]);
+  });
+
+  describe('what it found out about the list', () => {
+    it('names as repos the Reference that git confirmed as a clone, up to date or in alert, in the order of the list', async () => {
+      const git = gitWith({ '/ws/web-app': repo('main', 'main'), '/ws/admin-tools': repo('ACME-104-audit-log', 'master'), '/ws/docs-site': repo('main', undefined, true) });
+      const view = await loadReferenceView(git, '/ws', ['web-app', 'admin-tools', 'docs-site']);
+      expect(view.findings).toEqual({ repos: ['web-app', 'admin-tools', 'docs-site'], failed: [] });
+    });
+
+    it('names as neither a repo nor a failure a name that git says is not a repo, one that is not a folder of the workspace root and one that does not exist', async () => {
+      const asked: string[] = [];
+      const view = await loadReferenceView(gitWith({ '/ws/billing-api': repo('main', 'main') }, asked), '/ws', ['notes', 'z-tickets', 'libs/billing', '..', 'missing', 'billing-api']);
+      expect(view.findings).toEqual({ repos: ['billing-api'], failed: [] });
+    });
+
+    it('names as failed a Reference whose reading failed, apart from the repos', async () => {
+      const git = gitWith({ '/ws/billing-api': { kind: 'failed', detail: 'fatal: x' }, '/ws/web-app': repo('main', 'main') });
+      const view = await loadReferenceView(git, '/ws', ['billing-api', 'web-app']);
+      expect(view.findings).toEqual({ repos: ['web-app'], failed: ['billing-api'] });
+    });
   });
 
   describe('when git fails to read a Reference', () => {

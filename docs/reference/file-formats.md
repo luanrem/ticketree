@@ -112,30 +112,41 @@ A cor de cada Story, dada uma vez e gravada. A pasta `.ticketree` e o arquivo s�
 
 #### `vscode-settings.json`
 
-O que a extensão gravou nas configurações do VS Code do workspace, por configuração, para saber quais entradas são dela. A pasta `.ticketree` e o arquivo só são criados quando há uma entrada para registrar.
+O que a extensão gravou nas configurações do VS Code do workspace, por configuração, para saber quais entradas são dela. A pasta `.ticketree` e o arquivo só são criados quando há uma entrada para registrar. Num workspace sem a pasta das Stories (`ticketree.storiesFolder`), a extensão cria `{ticketree.storiesFolder}/.ticketree/` para guardar o registro das Reference: a view `Stories` continua dizendo `No Stories found in {pasta}.`, e `.ticketree` não aparece em "Other folders".
 
 ```json
-{ "version": 1, "customLabels": { "workspace/z-tickets/ACME-100/ACME-101/billing-api/**": "${filename}.${extname} · 101" } }
+{
+  "version": 1,
+  "customLabels": {
+    "workspace/z-tickets/ACME-100/ACME-101/billing-api/**": "${filename}.${extname} · 101",
+    "workspace/billing-api/**": "${filename}.${extname} · REF/billing-api"
+  },
+  "readonlyInclude": { "billing-api/**": true }
+}
 ```
 
 | Campo | O que é |
 |---|---|
 | `version` | `1`. Outra versão torna o arquivo ilegível |
-| `customLabels` | objeto do padrão de `workbench.editor.customLabels.patterns` para o valor que a extensão gravou nele. É o registro das entradas da extensão |
+| `customLabels` | objeto do padrão de `workbench.editor.customLabels.patterns` para o valor que a extensão gravou nele. É o registro das entradas da extensão: uma por worktree (`{pasta do workspace}/{pasta das Stories}/{Story}/{Sub-task}/{repo}/**`) e uma por Reference (`{pasta do workspace}/{repo}/**`, com o rótulo `${filename}.${extname} · REF/{repo}`) |
+| `readonlyInclude` | objeto do padrão de `files.readonlyInclude` para o valor que a extensão gravou nele, `true` ou `false`. Uma entrada por Reference confirmada como repo: `{repo}/**`, relativo à pasta do workspace. Campo da feature 03: o arquivo da feature 02 não o tem |
 
 - Uma entrada está no registro enquanto a configuração do workspace tem, para o mesmo padrão, o valor que a extensão gravou. Valor diferente quer dizer que o usuário mexeu: a entrada sai do registro e passa a ser do usuário. Entrada que sumiu da configuração, com o worktree ainda existindo, volta com o valor da extensão.
 - Um padrão que o usuário já tinha posto na configuração, antes de a extensão gravar o dela, não entra no registro: é do usuário.
 - A extensão grava primeiro o registro, depois a configuração, e só quando algo mudou.
-- Arquivo ausente vale como vazio, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `customLabels` que não é objeto, valor que não é texto) dá o aviso `Could not read the tab labels.`; a extensão nunca o apaga nem o reescreve e, sem saber quais entradas são dela, não mexe na configuração de rótulos.
-- Gravação que falha (do arquivo ou da configuração) dá o aviso `Could not save the tab labels.`. Se foi a configuração, a próxima leitura vê a entrada registrada e ausente, e grava de novo.
-- A feature 03 acrescenta ao mesmo arquivo o que for dela (o cadeado da Reference).
+- A regra de dono vale para as duas configurações, e para o cadeado como para o rótulo: o cadeado da extensão mudado à mão para `false` passa a ser do usuário e continua lá depois de o repo sair da lista; apagado, com a Reference na lista, volta na leitura seguinte; um repo que sai da lista, ou deixa de ser repo, perde as duas entradas, se ainda forem da extensão. Uma entrada do usuário para exatamente `billing-api/**` fica como está e não é registrada.
+- Uma parte que não foi lida não tira as entradas dela: com a leitura das Stories falhada, as dos worktrees ficam; com a leitura de uma Reference falhada, as dela ficam, e nenhuma é criada para ela. Um nome da lista que não é repo não ganha nada.
+- `readonlyInclude` ausente vale como "nenhum cadeado registrado": é o arquivo da feature 02, e a extensão o completa na primeira gravação.
+- Arquivo ausente vale como vazio, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `customLabels` ou `readonlyInclude` que não é objeto, valor de `customLabels` que não é texto, valor de `readonlyInclude` que não é `true` nem `false`) dá os dois avisos de leitura, `Could not read the tab labels.` e `Could not read the Reference locks.`; a extensão nunca o apaga nem o reescreve e, sem saber quais entradas são dela, não mexe em nenhuma das duas configurações.
+- Gravação que falha dá o aviso do assunto: `Could not save the tab labels.` ou `Could not save the Reference locks.`. Se foi a configuração, a próxima leitura vê a entrada registrada e ausente, e grava de novo. Se foi o arquivo, nenhuma das configurações cujo registro mudou é gravada.
+- O arquivo é gravado uma vez por leitura, com os dois registros, e as duas configurações uma depois da outra: nunca duas gravações ao mesmo tempo.
 
 ### As configurações do VS Code do workspace
 
 | Configuração do VS Code | Para quê |
 |---|---|
 | `workbench.editor.customLabels.patterns` | o rótulo das abas: uma entrada por worktree e uma por Reference. Só o nível do workspace; `workbench.editor.customLabels.enabled` a extensão não lê nem grava |
-| `files.readonlyInclude` | o cadeado das Reference |
+| `files.readonlyInclude` | o cadeado das Reference: uma entrada `{repo}/**` com `true` por Reference confirmada como repo. Só o nível do workspace |
 | `files.exclude` ou `search.exclude` | só se o usuário ligar o filtro de busca |
 
 A extensão acrescenta e retira só as entradas dela, e lembra quais são na state folder. As do usuário ficam intocadas.

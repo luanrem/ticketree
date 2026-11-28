@@ -21,3 +21,12 @@ export function referenceRepos(raw: unknown): string[] {
 export function isFolderName(name: string): boolean {
   return !/[/\\]/.test(name) && name !== '.' && name !== '..';
 }
+
+/**
+ * What a reading of the Reference list found out, for the entries the extension keeps in the settings of the workspace: the names git
+ * confirmed as the root of a clone, and the names whose reading failed. A name that is neither is not a repo (or not a folder at all).
+ */
+export interface ReferenceFindings {
+  repos: string[];
+  failed: string[];
+}

@@ -49,4 +49,12 @@ describe('workspace.getConfiguration', () => {
     await vscode.workspace.getConfiguration('demo').update('size', 6, vscode.ConfigurationTarget.Workspace);
     expect(vscode.workspace.getConfiguration('demo').get('size')).toBe(6);
   });
+
+  it('fails only the updates of the setting it is told to, and lets the others through', async () => {
+    host.failConfigurationUpdates('EACCES: settings.json is read-only', 'files.readonlyInclude');
+    await expect(vscode.workspace.getConfiguration('files').update('readonlyInclude', { 'a/**': true }, vscode.ConfigurationTarget.Workspace)).rejects.toThrow('EACCES');
+    await vscode.workspace.getConfiguration(LABELS).update('patterns', { 'a/**': 'x' }, vscode.ConfigurationTarget.Workspace);
+    expect(vscode.workspace.getConfiguration('files').inspect('readonlyInclude')?.workspaceValue).toBeUndefined();
+    expect(vscode.workspace.getConfiguration(LABELS).inspect('patterns')?.workspaceValue).toEqual({ 'a/**': 'x' });
+  });
 });

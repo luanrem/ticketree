@@ -204,8 +204,8 @@ export const workspace = {
         };
       },
       update(key: string, value: unknown, target?: ConfigurationTarget | boolean): Promise<void> {
-        if (state.configurationUpdateError) return Promise.reject(state.configurationUpdateError);
         const full = configurationKey(section, key);
+        if (state.configurationUpdateError && (state.configurationUpdateErrorKey === undefined || state.configurationUpdateErrorKey === full)) return Promise.reject(state.configurationUpdateError);
         // Without a target, VS Code writes to the workspace when there is one open.
         const level = target === ConfigurationTarget.Global || target === true ? state.userConfiguration : state.configuration;
         if (value === undefined) level.delete(full);

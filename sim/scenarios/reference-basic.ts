@@ -1,6 +1,8 @@
 // The Stories view and the Reference view with the example data: the six Reference of the sandbox, with admin-tools in alert at the
-// top and the group up to date, open, below it.
+// top and the group up to date, open, below it. Two tabs of src/late-fee.ts side by side: the one of the Reference billing-api,
+// which is locked and has no color and no badge, and the one of the worktree of ACME-101, with its badge in the color of its Story.
 
+import * as vscode from 'vscode';
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
 import { createExampleGit } from '../ports/example-git.ts';
@@ -16,8 +18,12 @@ export const referenceBasic: Scenario = {
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': EXAMPLE_REFERENCES.map(({ name }) => name) });
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });
-    // The Reference are read when the extension starts; the page draws when setup is over.
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });
+    host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/billing-api/src/late-fee.ts')));
+    host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts')), { active: false });
+    // The tab labels and the locks come from the entries the extension writes after its first readings: wait for them. The page
+    // draws when setup is over.
+    await api.storyKeys();
     await new Promise((resolve) => setTimeout(resolve, 0));
   },
 };

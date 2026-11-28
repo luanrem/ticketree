@@ -86,8 +86,8 @@ describe('the workbench snapshot of the test card', () => {
   it('decorates the tab of an open file', async () => {
     const workbench = await collectWorkbench(manifest);
     expect(workbench.tabs).toEqual([
-      { path: '/workspace/plain.ts', label: 'plain.ts', labelColor: '', badge: '', active: false },
-      { path: '/workspace/decorated.ts', label: 'decorated.ts', labelColor: 'simtest.accent', badge: '01', active: true },
+      { path: '/workspace/plain.ts', label: 'plain.ts', labelColor: '', badge: '', locked: false, active: false },
+      { path: '/workspace/decorated.ts', label: 'decorated.ts', labelColor: 'simtest.accent', badge: '01', locked: false, active: true },
     ]);
   });
 });
@@ -103,6 +103,38 @@ describe('the snapshot, with custom labels in the configuration', () => {
     host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/api/src/a.ts')));
     host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/notes/b.md')), { active: false });
     expect((await collectWorkbench({})).tabs.map((tab) => tab.label)).toEqual(['a.ts · 101', 'b.md']);
+  });
+});
+
+describe('the snapshot, with files.readonlyInclude in the configuration', () => {
+  beforeEach(() => {
+    host.reset();
+    host.setWorkspaceFolders(['/disk/workspace']);
+    host.setConfiguration({ 'files.readonlyInclude': { 'billing-api/**': true } });
+  });
+
+  it('marks the tab of a file that the setting covers as locked, and no other', async () => {
+    host.openTab(new vscode.TabInputText(vscode.Uri.file('/disk/workspace/billing-api/src/late-fee.ts')));
+    host.openTab(new vscode.TabInputText(vscode.Uri.file('/disk/workspace/z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts')), { active: false });
+    host.openTab(new vscode.TabInputText(vscode.Uri.file('/disk/other/billing-api/a.ts')), { active: false });
+    expect((await collectWorkbench({})).tabs.map((tab) => [tab.path, tab.locked])).toEqual([
+      ['/disk/workspace/billing-api/src/late-fee.ts', true],
+      ['/disk/workspace/z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts', false],
+      ['/disk/other/billing-api/a.ts', false],
+    ]);
+  });
+
+  it('locks the tab of the right side of a comparison, as it decorates it', async () => {
+    host.openTab(new vscode.TabInputTextDiff(vscode.Uri.file('/disk/workspace/web-app/a.ts'), vscode.Uri.file('/disk/workspace/billing-api/a.ts')));
+    expect((await collectWorkbench({})).tabs[0]?.locked).toBe(true);
+  });
+
+  it('marks no tab that shows no file, and no tab when the setting is gone', async () => {
+    host.openTab(new vscode.TabInputWebview('markdown.preview'));
+    expect((await collectWorkbench({})).tabs.map((tab) => tab.locked)).toEqual([false]);
+    host.setConfiguration({ 'files.readonlyInclude': {} });
+    host.openTab(new vscode.TabInputText(vscode.Uri.file('/disk/workspace/billing-api/src/late-fee.ts')));
+    expect((await collectWorkbench({})).tabs.map((tab) => tab.locked)).toEqual([false, false]);
   });
 });
 
