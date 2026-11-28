@@ -25,4 +25,18 @@ describe('the file-identity scenario', () => {
       { path: '/workspace/z-tickets/ACME-100/spec.md', label: 'spec.md', labelColor: '', badge: '', active: false },
     ]);
   });
+
+  it('shows the item Arquivo on the left of the status bar for the active tab: 101 · billing-api in the blue of its Story, with the tooltip and no command', async () => {
+    await fileIdentity.setup();
+    const workbench = await collectWorkbench(manifest);
+    expect(workbench.statusLeft).toMatchObject([
+      {
+        text: '$(circle-filled) 101 · billing-api',
+        tooltip: 'ACME-101 [billing-api] Calculate late fees',
+        color: 'ticketree.storyBlue',
+        command: '',
+      },
+    ]);
+    expect(workbench.statusRight).toEqual([]);
+  });
 });

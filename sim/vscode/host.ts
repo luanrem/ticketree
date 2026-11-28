@@ -4,7 +4,8 @@
 import type * as vs from 'vscode';
 import type { Disposable } from './events.ts';
 import { globMatches } from './glob.ts';
-import { resetState, state, type FakeStatusBarItem, type FakeTreeView, type OpenEditor, type ShownMessage } from './state.ts';
+import { resetState, state, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownMessage } from './state.ts';
+import { activateTab, closeTab, openTab, type OpenTabOptions } from './tabs.ts';
 import { ExtensionMode, Uri } from './types.ts';
 
 function memento(): vs.Memento & { setKeysForSync(keys: readonly string[]): void } {
@@ -77,9 +78,22 @@ export const host = {
     state.changed.fire();
   },
 
-  setOpenEditors(editors: OpenEditor[]): void {
-    state.openEditors = editors.map((editor) => ({ ...editor }));
-    state.changed.fire();
+  /**
+   * Acts as the user opening an editor in a tab. `input` is one of the `TabInput` classes. The tab becomes the active one of its
+   * group, and the group the active group, unless `active` is false. Returns the tab, which the other two methods take.
+   */
+  openTab(input: unknown, options?: OpenTabOptions): FakeTab {
+    return openTab(input, options);
+  },
+
+  /** Acts as the user switching to the tab, in its group; the group becomes the active one. */
+  activateTab(tab: FakeTab): void {
+    activateTab(tab);
+  },
+
+  /** Acts as the user closing the tab. The tab next to it becomes active; the group stays, empty, when it was the last one. */
+  closeTab(tab: FakeTab): void {
+    closeTab(tab);
   },
 
   setWindowFocused(focused: boolean): void {
@@ -144,10 +158,6 @@ export const host = {
 
   get contextKeys(): Record<string, unknown> {
     return Object.fromEntries(state.contextKeys);
-  },
-
-  get openEditors(): OpenEditor[] {
-    return state.openEditors;
   },
 
   get openedExternal(): string[] {

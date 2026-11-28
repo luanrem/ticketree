@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { DiskPort, GitPort } from '../core/ports.ts';
 import { registerFileDecorations } from './file-decorations.ts';
+import { registerFileStatusBar } from './file-status-bar.ts';
 import { createIdentityReader } from './identity.ts';
 import { registerStoriesView, type TestApi } from './stories-view.ts';
 
@@ -25,5 +26,6 @@ export function start(context: vscode.ExtensionContext, ports: Ports): TestApi {
   // One reading of the Stories folder feeds the tree and the decorations of the files.
   const reader = createIdentityReader(context, ports, output);
   registerFileDecorations(context, ports, output, reader);
+  registerFileStatusBar(context, output, reader);
   return registerStoriesView(context, reader);
 }

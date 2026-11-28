@@ -6,7 +6,16 @@
 
 import type * as vs from 'vscode';
 import { Disposable, EventEmitter } from './events.ts';
-import { FakeOutputChannel, FakeStatusBarItem, FakeTreeView, state, type ShownMessage } from './state.ts';
+import {
+  FakeOutputChannel,
+  FakeStatusBarItem,
+  FakeTreeView,
+  state,
+  type FakeTabGroup,
+  type ShownMessage,
+  type TabGroupsChange,
+  type TabsChange,
+} from './state.ts';
 import { StatusBarAlignment, Uri, type RelativePattern } from './types.ts';
 
 export { Disposable, EventEmitter } from './events.ts';
@@ -17,6 +26,13 @@ export {
   MarkdownString,
   RelativePattern,
   StatusBarAlignment,
+  TabInputCustom,
+  TabInputNotebook,
+  TabInputNotebookDiff,
+  TabInputTerminal,
+  TabInputText,
+  TabInputTextDiff,
+  TabInputWebview,
   ThemeColor,
   ThemeIcon,
   TreeItem,
@@ -138,6 +154,16 @@ export const window = {
 
   showErrorMessage(message: string, ...rest: unknown[]): Promise<string | undefined> {
     return showMessage('error', message, rest);
+  },
+
+  tabGroups: {
+    get activeTabGroup(): FakeTabGroup {
+      return state.activeTabGroup;
+    },
+    onDidChangeTabs: (listener: (event: TabsChange) => unknown, thisArgs?: unknown, disposables?: Disposable[]): Disposable =>
+      state.tabsChanged.event(listener, thisArgs, disposables),
+    onDidChangeTabGroups: (listener: (event: TabGroupsChange) => unknown, thisArgs?: unknown, disposables?: Disposable[]): Disposable =>
+      state.tabGroupsChanged.event(listener, thisArgs, disposables),
   },
 
   get state(): { focused: boolean } {

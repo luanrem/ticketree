@@ -71,6 +71,27 @@ export async function decorateFile(disk: DiskPort, identity: StoriesIdentity, ad
   return decorationOf(owner, identity.colors);
 }
 
+/** What the Arquivo item of the status bar shows for the active file (DESIGN.md C8). */
+export interface FileItem {
+  text: string;
+  /** The id of the theme color of the Story; undefined when the Story has no color. */
+  colorId: string | undefined;
+  tooltip: string;
+}
+
+/** The item for the file of the active tab; undefined, so that the item is hidden, for a file of nobody and for no file at all. */
+export function fileItemOf(identity: StoriesIdentity, address: FileAddress | undefined): FileItem | undefined {
+  if (!address) return undefined;
+  const owner = ownerOfFile(identity.model, address);
+  if (owner.kind === 'none') return undefined;
+  const color = identity.colors.get(owner.story.key.key);
+  return {
+    text: `$(circle-filled) ${owner.subtask.key.shortKey} · ${owner.worktree.name}`,
+    colorId: color === undefined ? undefined : storyColorId(color),
+    tooltip: keyAndSummary(owner.subtask.key.key, owner.subtask.issue),
+  };
+}
+
 /** A text that is the same for two readings exactly when every file of a worktree gets the same decoration from both. */
 export function decorationKey(identity: StoriesIdentity): string {
   const decorations = identity.model.stories.flatMap((story) =>
