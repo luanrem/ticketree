@@ -13,3 +13,11 @@ export function referenceRepos(raw: unknown): string[] {
   }
   return names;
 }
+
+/**
+ * Whether the name can be a folder of the workspace root. A name with a separator, or `.` or `..`, points somewhere else, and `git`
+ * must not be asked about it: the Reference list names repos that are folders of the workspace root and nothing else.
+ */
+export function isFolderName(name: string): boolean {
+  return !/[/\\]/.test(name) && name !== '.' && name !== '..';
+}

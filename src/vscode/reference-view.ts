@@ -3,14 +3,16 @@ import { labelColorAt, ROW_SCHEME, type Row } from '../core/row.ts';
 import { loadReferenceView, type ReferenceView } from '../core/reference-view.ts';
 import type { Ports } from './start.ts';
 import { toTreeItem } from './tree-item.ts';
+import { showWarning } from './warning.ts';
 
 const VIEW_ID = 'ticketree.reference';
 
-const EMPTY: ReferenceView = { rows: [], header: undefined, badge: undefined };
+const EMPTY: ReferenceView = { rows: [], header: undefined, badge: undefined, warnings: [] };
 
 /**
  * Registers the `Reference` view. It reads the Reference of `ticketree.referenceRepos` once, when the extension starts, and shows
- * what it read: the rows, the summary beside the name of the view and the counter of the icon. A row has no command.
+ * what it read: the rows, the summary beside the name of the view and the counter of the icon, and an error notice for each Reference
+ * that git could not read. A row has no command.
  */
 export function registerReferenceView(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel): void {
   const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -31,6 +33,7 @@ export function registerReferenceView(context: vscode.ExtensionContext, ports: P
   void reading.then((view) => {
     treeView.description = view.header;
     treeView.badge = view.badge;
+    for (const warning of view.warnings) showWarning(warning, output);
   });
 
   // The label of a row in alert is colored by the decoration of its address, because a native tree cannot color a label by itself.

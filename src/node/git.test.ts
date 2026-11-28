@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -127,7 +127,7 @@ describe('the git adapter', () => {
       const reference = sandbox.reference('web-app');
       await sandbox.git(reference, 'checkout', '--quiet', '--detach');
       try {
-        expect(await git.readReference(reference)).toEqual({ kind: 'repo', branch: { kind: 'detachedHead' }, defaultBranch: 'main', shallow: false });
+        expect(await git.readReference(reference)).toEqual({ kind: 'repo', branch: { kind: 'detachedHead' }, defaultBranch: 'main', localChanges: false, shallow: false });
       } finally {
         await sandbox.git(reference, 'checkout', '--quiet', 'main');
       }
@@ -139,6 +139,158 @@ describe('the git adapter', () => {
       expect(await git.readReference(join(sandbox.reference('billing-api'), 'src'))).toEqual({ kind: 'notARepo' });
       expect(await git.readReference(plain)).toEqual({ kind: 'notARepo' });
       expect(await git.readReference(join(folder, 'missing-reference'))).toEqual({ kind: 'notARepo' });
+    });
+
+    it('says it is not a repo for a path that is a file, not a folder', async () => {
+      const file = join(folder, 'a-file');
+      await writeFile(file, 'not a folder\n');
+      expect(await git.readReference(file)).toEqual({ kind: 'notARepo' });
+    });
+
+    it('says the six Reference of the sandbox have no local changes', async () => {
+      for (const { name } of EXAMPLE_REFERENCES) {
+        expect(await git.readReference(sandbox.reference(name)), name).toMatchObject({ kind: 'repo', localChanges: false });
+      }
+    });
+
+    describe('local changes', () => {
+      const reference = (): string => sandbox.reference('billing-api');
+
+      it('says there are local changes when a tracked file of a Reference on its default branch is changed', async () => {
+        await writeFile(join(reference(), 'README.md'), '# billing-api, edited\n');
+        try {
+          expect(await git.readReference(reference())).toMatchObject({ kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: true });
+        } finally {
+          await sandbox.git(reference(), 'checkout', '--quiet', '--', 'README.md');
+        }
+        expect(await git.readReference(reference())).toMatchObject({ localChanges: false });
+      });
+
+      it('says there are local changes for a new file that git does not track yet', async () => {
+        const file = join(reference(), 'notes.txt');
+        await writeFile(file, 'a new file\n');
+        try {
+          expect(await git.readReference(reference())).toMatchObject({ kind: 'repo', localChanges: true });
+        } finally {
+          await rm(file);
+        }
+      });
+
+      it('says there are local changes for a file that is staged and for one that is deleted', async () => {
+        const staged = join(reference(), 'staged.txt');
+        await writeFile(staged, 'staged\n');
+        await sandbox.git(reference(), 'add', 'staged.txt');
+        try {
+          expect(await git.readReference(reference())).toMatchObject({ localChanges: true });
+        } finally {
+          await sandbox.git(reference(), 'reset', '--quiet', '--', 'staged.txt');
+          await rm(staged);
+        }
+        await rm(join(reference(), 'README.md'));
+        try {
+          expect(await git.readReference(reference())).toMatchObject({ localChanges: true });
+        } finally {
+          await sandbox.git(reference(), 'checkout', '--quiet', '--', 'README.md');
+        }
+      });
+
+      it('does not count a file that the repo ignores', async () => {
+        const file = join(reference(), 'debug.log');
+        await appendFile(join(reference(), '.git', 'info', 'exclude'), 'debug.log\n');
+        await writeFile(file, 'ignored\n');
+        try {
+          expect(await git.readReference(reference())).toMatchObject({ kind: 'repo', localChanges: false });
+        } finally {
+          await rm(file);
+          await writeFile(join(reference(), '.git', 'info', 'exclude'), '');
+        }
+      });
+
+      it('says there are local changes and the branch together for a Reference that is off the default', async () => {
+        const file = join(sandbox.reference('admin-tools'), 'scratch.txt');
+        await writeFile(file, 'new\n');
+        try {
+          expect(await git.readReference(sandbox.reference('admin-tools'))).toMatchObject({
+            branch: { kind: 'branch', name: 'ACME-104-audit-log' },
+            defaultBranch: 'master',
+            localChanges: true,
+          });
+        } finally {
+          await rm(file);
+        }
+      });
+    });
+
+    describe('a clone that does not say the default branch of its remote', () => {
+      /** A clone of a repo of the sandbox in its own folder, with the remote that it came from gone: only what the clone kept is left. */
+      async function lonelyClone(repo: string, name: string): Promise<string> {
+        const remote = join(folder, `${name}-remote.git`);
+        const target = join(folder, name);
+        await sandbox.git(folder, 'clone', '--quiet', '--bare', join(sandbox.remotes, `${repo}.git`), remote);
+        await sandbox.git(folder, 'clone', '--quiet', remote, target);
+        await rm(remote, { recursive: true, force: true });
+        return target;
+      }
+
+      it('says main when the clone kept origin/main, with the remote gone', async () => {
+        const target = await lonelyClone('web-app', 'no-head-main');
+        await sandbox.git(target, 'remote', 'set-head', 'origin', '--delete');
+        expect(await git.readReference(target)).toEqual({ kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, shallow: false });
+      });
+
+      it('says master when the clone kept origin/master and not origin/main', async () => {
+        const target = await lonelyClone('admin-tools', 'no-head-master');
+        await sandbox.git(target, 'remote', 'set-head', 'origin', '--delete');
+        expect(await git.readReference(target)).toMatchObject({ kind: 'repo', branch: { kind: 'branch', name: 'master' }, defaultBranch: 'master' });
+      });
+
+      it('says main when the clone kept both origin/main and origin/master', async () => {
+        const target = await lonelyClone('web-app', 'no-head-both');
+        await sandbox.git(target, 'remote', 'set-head', 'origin', '--delete');
+        await sandbox.git(target, 'update-ref', 'refs/remotes/origin/master', 'refs/remotes/origin/main');
+        expect(await git.readReference(target)).toMatchObject({ defaultBranch: 'main' });
+      });
+
+      it('has no default branch when the clone kept neither origin/main nor origin/master, and that is a reading and not a failure', async () => {
+        const target = await lonelyClone('web-app', 'no-head-none');
+        await sandbox.git(target, 'remote', 'set-head', 'origin', '--delete');
+        await sandbox.git(target, 'update-ref', '-d', 'refs/remotes/origin/main');
+        expect(await git.readReference(target)).toEqual({ kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: undefined, localChanges: false, shallow: false });
+      });
+
+      it('prefers what the clone says over main and master', async () => {
+        const target = await lonelyClone('admin-tools', 'head-develop');
+        await sandbox.git(target, 'update-ref', 'refs/remotes/origin/develop', 'refs/remotes/origin/master');
+        await sandbox.git(target, 'remote', 'set-head', 'origin', 'develop');
+        expect(await git.readReference(target)).toMatchObject({ defaultBranch: 'develop' });
+      });
+
+      it('reads the default of the sandbox from a clone whose remote was deleted, without asking the remote', async () => {
+        const target = await lonelyClone('billing-api', 'no-remote');
+        expect(await git.readReference(target)).toMatchObject({ kind: 'repo', defaultBranch: 'main' });
+      });
+    });
+
+    describe('when git fails', () => {
+      it('says it failed, with the first line of the error, for a clone that git confirmed and then could not read', async () => {
+        const target = join(folder, 'broken-index');
+        await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'web-app.git'), target);
+        await writeFile(join(target, '.git', 'index'), 'garbage\n');
+        const reading = await git.readReference(target);
+        expect(reading).toEqual({ kind: 'failed', detail: expect.stringMatching(/^fatal: .*index/) as string });
+        expect((reading as { detail: string }).detail).not.toContain('\n');
+      });
+
+      it('says it failed when git cannot run at all, for a folder that is there', async () => {
+        const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
+        const reading = await without.readReference(sandbox.reference('billing-api'));
+        expect(reading).toEqual({ kind: 'failed', detail: expect.stringMatching(/\S/) as string });
+      });
+
+      it('says not a repo, and not failed, for a folder that is not there even when git cannot run', async () => {
+        const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
+        expect(await without.readReference(join(folder, 'missing-reference'))).toEqual({ kind: 'notARepo' });
+      });
     });
   });
 });

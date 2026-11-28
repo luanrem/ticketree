@@ -22,7 +22,7 @@ describe('the in-memory git', () => {
   });
 
   describe('the Reference', () => {
-    const billing: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', shallow: false };
+    const billing: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, shallow: false };
     const reading = createMemoryGit({}, { '/ws/billing-api/': billing });
 
     it('gives what it was given for a folder, with or without a slash at the end', async () => {
@@ -33,6 +33,14 @@ describe('the in-memory git', () => {
     it('says a folder it was not given is not a repo, and so is a folder inside one', async () => {
       expect(await reading.readReference('/ws/web-app')).toEqual({ kind: 'notARepo' });
       expect(await reading.readReference('/ws/billing-api/src')).toEqual({ kind: 'notARepo' });
+    });
+
+    it('gives a reading that failed, and a clone with no default branch or with local changes, as they were given', async () => {
+      const failed: ReferenceReading = { kind: 'failed', detail: 'fatal: broken' };
+      const unknown: ReferenceReading = { ...billing, kind: 'repo', defaultBranch: undefined };
+      const changed: ReferenceReading = { ...billing, kind: 'repo', localChanges: true };
+      const git = createMemoryGit({}, { '/ws/a': failed, '/ws/b': unknown, '/ws/c': changed });
+      expect([await git.readReference('/ws/a'), await git.readReference('/ws/b'), await git.readReference('/ws/c')]).toEqual([failed, unknown, changed]);
     });
 
     it('has no Reference when it is given none', async () => {
