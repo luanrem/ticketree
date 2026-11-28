@@ -10,6 +10,10 @@ describe('the manifest', () => {
     expect(manifest.contributes.viewsContainers.activitybar).toEqual([{ id: 'ticketree', title: 'Ticketree', icon: 'media/ticketree.svg' }]);
   });
 
+  it('activates once the window has started, so that the badges of the files do not wait for the Ticketree view to be opened', () => {
+    expect(manifest.activationEvents).toEqual(['onStartupFinished']);
+  });
+
   it('declares the Stories view inside that container', () => {
     expect(manifest.contributes.views).toEqual({ ticketree: [{ id: 'ticketree.stories', name: 'Stories' }] });
   });

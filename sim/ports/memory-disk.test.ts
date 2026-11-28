@@ -32,6 +32,14 @@ describe('the in-memory disk', () => {
     expect(await disk.tryReadText('/ws/a')).toMatchObject({ kind: 'failed' });
   });
 
+  it('tells a folder from a file, and a path that is not there is no folder', async () => {
+    expect(await disk.isDirectory('/ws/a')).toBe(true);
+    expect(await disk.isDirectory('/ws/a/b')).toBe(true);
+    expect(await disk.isDirectory('/ws/empty')).toBe(true);
+    expect(await disk.isDirectory('/ws/a/ticket.md')).toBe(false);
+    expect(await disk.isDirectory('/ws/a/missing')).toBe(false);
+  });
+
   it('writes a file, creating the folders that are missing, and reads it back and lists it', async () => {
     const written = createMemoryDisk({});
     await written.writeText('/ws/z-tickets/.ticketree/colors.json', '{}');

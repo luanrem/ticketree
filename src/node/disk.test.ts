@@ -72,6 +72,35 @@ describe('the disk adapter, against the sandbox', () => {
     expect(await disk.readText(join(sandbox.storiesRoot, 'ACME-100'))).toBeUndefined();
   });
 
+  it('tells a folder from a file, and a path that is not there is no folder', async () => {
+    expect(await disk.isDirectory(join(sandbox.storiesRoot, 'ACME-100'))).toBe(true);
+    expect(await disk.isDirectory(join(sandbox.storiesRoot, 'ACME-100', 'ticket.md'))).toBe(false);
+    expect(await disk.isDirectory(join(sandbox.storiesRoot, 'ACME-100', 'missing'))).toBe(false);
+    expect(await disk.isDirectory(join(sandbox.storiesRoot, 'ACME-100', 'ticket.md', 'below'))).toBe(false);
+  });
+
+  it('counts a symbolic link to a folder as a folder', async () => {
+    const links = await mkdtemp(join(tmpdir(), 'ticketree-links-'));
+    try {
+      await symlink(sandbox.storiesRoot, join(links, 'to-folder'));
+      expect(await disk.isDirectory(join(links, 'to-folder'))).toBe(true);
+    } finally {
+      await rm(links, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.getuid?.() === 0)('passes on the error of a path it cannot look at', async () => {
+    const locked = await mkdtemp(join(tmpdir(), 'ticketree-locked-'));
+    try {
+      await mkdir(join(locked, 'inside'));
+      await chmod(locked, 0o000);
+      await expect(disk.isDirectory(join(locked, 'inside'))).rejects.toMatchObject({ code: 'EACCES' });
+    } finally {
+      await chmod(locked, 0o755);
+      await rm(locked, { recursive: true, force: true });
+    }
+  });
+
   it('lists a symbolic link to a folder as a folder and a broken link as a file', async () => {
     const links = await mkdtemp(join(tmpdir(), 'ticketree-links-'));
     try {

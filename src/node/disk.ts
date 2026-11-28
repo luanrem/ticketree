@@ -33,6 +33,16 @@ export function createNodeDisk(): DiskPort {
       });
       return Promise.all(entries.map(async (entry) => ({ name: entry.name, kind: await kindOf(path, entry) })));
     },
+    async isDirectory(path) {
+      // `stat` follows a link, so a link to a folder is a folder, as in `list`.
+      return stat(path).then(
+        (info) => info.isDirectory(),
+        (error: unknown) => {
+          if (isMissing(error)) return false;
+          throw error;
+        },
+      );
+    },
     async readText(path) {
       // The spec reads an unreadable file as "nothing", the same as a missing one.
       return readFile(path, 'utf8').catch(() => undefined);

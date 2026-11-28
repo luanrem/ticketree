@@ -40,6 +40,7 @@ export function createMemoryDisk(files: Record<string, string>): DiskPort {
 
   return {
     list: (path) => Promise.resolve([...(children.get(normalize(path)) ?? [])].map(([name, kind]) => ({ name, kind }))),
+    isDirectory: (path) => Promise.resolve(isFolder(path)),
     readText: (path) => Promise.resolve(texts.get(normalize(path))),
     tryReadText(path) {
       const text = texts.get(normalize(path));

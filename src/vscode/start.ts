@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 import type { DiskPort, GitPort } from '../core/ports.ts';
+import { registerFileDecorations } from './file-decorations.ts';
+import { createIdentityReader } from './identity.ts';
 import { registerStoriesView, type TestApi } from './stories-view.ts';
 
 export type { TestApi };
@@ -20,5 +22,8 @@ export function start(context: vscode.ExtensionContext, ports: Ports): TestApi {
   // The detail of what fails goes here; the screen only gets a sentence (DESIGN.md C11).
   const output = vscode.window.createOutputChannel('Ticketree');
   context.subscriptions.push(output);
-  return registerStoriesView(context, ports, output);
+  // One reading of the Stories folder feeds the tree and the decorations of the files.
+  const reader = createIdentityReader(context, ports, output);
+  registerFileDecorations(context, ports, output, reader);
+  return registerStoriesView(context, reader);
 }

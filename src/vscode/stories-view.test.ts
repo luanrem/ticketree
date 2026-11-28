@@ -19,11 +19,28 @@ import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
 
+/** Acts as the return of the focus of the window, which reads the Stories folder again, and waits for that reading. Needs fake timers. */
+async function readAgain(): Promise<void> {
+  host.setWindowFocused(true);
+  await vi.advanceTimersByTimeAsync(10_000);
+}
+
+/** The tests that read again use fake timers, for the quiet time before a reading. */
+function useFakeTimers(): void {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+}
+
 /** A disk over files that the test changes while the extension runs; what the extension writes lands in the same record. */
 function liveDisk(files: Record<string, string>): DiskPort {
   const now = (): DiskPort => createMemoryDisk(files);
   return {
     list: (path) => now().list(path),
+    isDirectory: (path) => now().isDirectory(path),
     readText: (path) => now().readText(path),
     tryReadText: (path) => now().tryReadText(path),
     writeText: (path, text) => {
@@ -48,6 +65,7 @@ function openWithBranchOfAcme101(branch: BranchReading): void {
 }
 
 describe('the Stories view', () => {
+  useFakeTimers();
   beforeEach(() => {
     host.reset();
     host.loadConfigurationDefaults(manifest);
@@ -136,6 +154,7 @@ describe('the Stories view', () => {
     open(disk);
     expect((await readView(VIEW, manifest)).rows).toEqual([]);
     broken = false;
+    await readAgain();
     expect(await readView(VIEW, manifest)).toMatchObject({ message: '' });
     expect((await readView(VIEW, manifest)).rows).toHaveLength(4);
   });
@@ -166,11 +185,17 @@ describe('the Stories view', () => {
     expect(view.rows.map((row) => row.label)).toEqual(['8', 'Other folders']);
   });
 
-  it('reads the folder again each time the tree asks for its rows, so that a new folder shows up', async () => {
+  it('does not read the folder again each time the tree asks for its rows, only when the reader says it changed', async () => {
     const files: Record<string, string> = { '/workspace/z-tickets/ACME-1/': '' };
-    open(liveDisk(files));
+    const disk = liveDisk(files);
+    let listings = 0;
+    open({ ...disk, list: (path) => (listings++, disk.list(path)) });
     expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['1']);
+    const afterFirst = listings;
     files['/workspace/z-tickets/ACME-2/'] = '';
+    expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['1']);
+    expect(listings).toBe(afterFirst);
+    await readAgain();
     expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['1', '2']);
   });
 });
@@ -263,6 +288,7 @@ describe('the Stories view, Sub-tasks and branches', () => {
 });
 
 describe('the Stories view, when a worktree has no branch to show', () => {
+  useFakeTimers();
   beforeEach(() => {
     host.reset();
     host.loadConfigurationDefaults(manifest);
@@ -317,6 +343,7 @@ describe('the Stories view, when a worktree has no branch to show', () => {
   it('warns again at every reading while the problem lasts', async () => {
     openWithBranchOfAcme101({ kind: 'detachedHead' });
     await readView(VIEW, manifest);
+    await readAgain();
     await readView(VIEW, manifest);
     expect(host.messages.map((message) => message.text)).toEqual(['Detached HEAD in billing-api (101).', 'Detached HEAD in billing-api (101).']);
   });
@@ -337,6 +364,7 @@ describe('the Stories view, when a worktree has no branch to show', () => {
 const COLORS_FILE = '/workspace/z-tickets/.ticketree/story-colors.json';
 
 describe('the Stories view, colors of the Stories', () => {
+  useFakeTimers();
   beforeEach(() => {
     host.reset();
     host.loadConfigurationDefaults(manifest);
@@ -378,6 +406,7 @@ describe('the Stories view, colors of the Stories', () => {
     open(liveDisk(files));
     await readView(VIEW, manifest);
     files['/workspace/z-tickets/ACME-50/'] = '';
+    await readAgain();
     const rows = (await readView(VIEW, manifest)).rows;
     expect(rows.map((row) => [row.label, row.iconColor])).toEqual([
       ['50', 'ticketree.storyBlue'],
@@ -430,6 +459,7 @@ describe('the Stories view, colors of the Stories', () => {
     open(liveDisk(files));
     await readView(VIEW, manifest);
     files['/workspace/z-tickets/ACME-50/'] = '';
+    await readAgain();
     expect((await readView(VIEW, manifest)).rows.map((row) => [row.label, row.iconColor])).toEqual([
       ['50', 'ticketree.storyPurple'],
       ['100', 'ticketree.storyBlue'],
@@ -445,6 +475,7 @@ describe('the Stories view, colors of the Stories', () => {
     expect(host.outputLines('Ticketree')).toEqual([`${COLORS_FILE}: EACCES: permission denied`]);
 
     files['/workspace/z-tickets/ACME-50/'] = '';
+    await readAgain();
     const second = await readView(VIEW, manifest);
     expect(first.rows.map((row) => row.iconColor)).toEqual(['ticketree.storyBlue']);
     expect(second.rows.map((row) => [row.label, row.iconColor])).toEqual([
@@ -464,9 +495,11 @@ describe('the Stories view, colors of the Stories', () => {
     ]);
 
     delete files['/workspace/z-tickets/ACME-200/'];
+    await readAgain();
     expect((await readView(VIEW, manifest)).rows.map((row) => [row.label, row.iconColor])).toEqual([['100', 'ticketree.storyBlue']]);
 
     files['/workspace/z-tickets/ACME-200/'] = '';
+    await readAgain();
     expect((await readView(VIEW, manifest)).rows.map((row) => [row.label, row.iconColor])).toEqual(first);
   });
 });
@@ -527,7 +560,8 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     expect(host.fireWatchers('created', `${SUBTASK}/web-app/.git`)).toBe(1);
     await vi.advanceTimersByTimeAsync(10_000);
 
-    expect(changes.count).toBe(1);
+    // Once for the tree, and once for the decorations: the files of the new worktree are decorated now.
+    expect(changes.count).toBe(2);
     const row = findRow((await readView(VIEW, manifest)).rows, '2 web-app');
     expect(row).toMatchObject({ description: '', iconColor: 'ticketree.storyBlue' });
     expect(row?.children.map((child) => child.label)).toEqual(['ACME-2-first']);

@@ -16,6 +16,8 @@ export type TextReading =
 export interface DiskPort {
   /** The entries of a folder. A folder that does not exist, or a path that is not a folder, gives an empty list; any other failure is thrown. */
   list(path: string): Promise<DiskEntry[]>;
+  /** Whether the path is a folder. A path that is missing, or below a file, is no folder; any other failure is thrown. */
+  isDirectory(path: string): Promise<boolean>;
   /** The text of a file. A file that is missing or cannot be read gives undefined. */
   readText(path: string): Promise<string | undefined>;
   /** The text of a file, with a file that is not there told apart from one that cannot be read. */

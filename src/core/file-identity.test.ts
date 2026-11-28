@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest';
+import { createExampleDisk } from '../../sim/ports/example-disk.ts';
+import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
+import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import { decorateFile, decorationKey, ownerOfFile, type FileOwner, type StoriesIdentity } from './file-identity.ts';
+import type { DiskPort, GitPort } from './ports.ts';
+import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
+import { readStoriesFolder } from './stories.ts';
+import { giveStoryColors, type StoryColor } from './story-colors.ts';
+
+const ROOT = '/workspace';
+const STORIES = `${ROOT}/z-tickets`;
+const ACME_101 = `${STORIES}/ACME-100/ACME-101/billing-api`;
+const ACME_201 = `${STORIES}/ACME-200/ACME-201/web-app`;
+
+async function identityOf(disk: DiskPort, git: GitPort, known: ReadonlyMap<string, StoryColor> = new Map()): Promise<StoriesIdentity> {
+  const model = await readStoriesFolder(disk, git, ROOT, DEFAULT_STORIES_SETTINGS);
+  return { model, colors: giveStoryColors(model.stories.map((story) => story.key.key), known) };
+}
+
+const exampleDisk = createExampleDisk(ROOT);
+const exampleIdentity = (): Promise<StoriesIdentity> => identityOf(exampleDisk, createExampleGit(ROOT));
+const file = (path: string): { scheme: string; path: string } => ({ scheme: 'file', path });
+
+function subtaskOwner(owner: FileOwner): string[] {
+  return owner.kind === 'subtask' ? [owner.subtask.key.key, owner.story.key.key, owner.worktree.name] : [owner.kind];
+}
+
+describe('ownerOfFile', () => {
+  it('gives a file inside the worktree of ACME-101 to the Sub-task ACME-101, of the Story ACME-100, in the repo billing-api', async () => {
+    const { model } = await exampleIdentity();
+    expect(subtaskOwner(ownerOfFile(model, file(`${ACME_101}/src/late-fee.ts`)))).toEqual(['ACME-101', 'ACME-100', 'billing-api']);
+  });
+
+  it('gives a file inside the worktree of ACME-201 to the Sub-task ACME-201, of the Story ACME-200', async () => {
+    const { model } = await exampleIdentity();
+    expect(subtaskOwner(ownerOfFile(model, file(`${ACME_201}/src/invoices/filters.tsx`)))).toEqual(['ACME-201', 'ACME-200', 'web-app']);
+  });
+
+  it.each([
+    ['spec.md of a Story', `${STORIES}/ACME-100/spec.md`],
+    ['the notes of a Story', `${STORIES}/ACME-100/notes-kickoff.md`],
+    ['a plan ticket', `${STORIES}/ACME-100/ACME-101/tickets/01-calculate-late-fee.md`],
+    ['the issue file of a Sub-task', `${STORIES}/ACME-100/ACME-101/ticket.md`],
+    ['a file of the state folder', `${STORIES}/.ticketree/story-colors.json`],
+    ['a file of the Reference, the clone at the workspace root', `${ROOT}/billing-api/src/late-fee.ts`],
+    ['a file outside the Stories folder', `${ROOT}/other/src/late-fee.ts`],
+    ['a path that only starts with the name of the worktree', `${STORIES}/ACME-100/ACME-101/billing-api-old/src/late-fee.ts`],
+    ['a file of the worktree of a Sub-task with no worktree', `${STORIES}/ACME-100/ACME-102/web-app/src/index.ts`],
+  ])('gives %s to nobody', async (_what, path) => {
+    const { model } = await exampleIdentity();
+    expect(ownerOfFile(model, file(path))).toEqual({ kind: 'none' });
+  });
+
+  it('gives an address with a scheme other than file to nobody, even with the path of a file of a worktree', async () => {
+    const { model } = await exampleIdentity();
+    expect(ownerOfFile(model, { scheme: 'git', path: `${ACME_101}/src/late-fee.ts` })).toEqual({ kind: 'none' });
+    expect(ownerOfFile(model, { scheme: 'untitled', path: `${ACME_101}/src/late-fee.ts` })).toEqual({ kind: 'none' });
+  });
+});
+
+describe('decorateFile', () => {
+  it('gives a file of ACME-101 the badge 01, the blue of its Story and the tooltip with the whole key and the Summary', async () => {
+    expect(await decorateFile(exampleDisk, await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`))).toEqual({
+      badge: '01',
+      colorId: 'ticketree.storyBlue',
+      tooltip: 'ACME-101 [billing-api] Calculate late fees',
+    });
+  });
+
+  it('gives a file of ACME-201 the badge 01 and the purple of its Story', async () => {
+    expect(await decorateFile(exampleDisk, await exampleIdentity(), file(`${ACME_201}/src/invoices/filters.tsx`))).toMatchObject({
+      badge: '01',
+      colorId: 'ticketree.storyPurple',
+    });
+  });
+
+  it('gives the Sub-tasks of a Story the same color', async () => {
+    const identity = await exampleIdentity();
+    const first = await decorateFile(exampleDisk, identity, file(`${ACME_201}/src/invoices/filters.tsx`));
+    const second = await decorateFile(exampleDisk, identity, file(`${STORIES}/ACME-200/ACME-202/shared-types/src/filters.ts`));
+    expect(second?.colorId).toBe(first?.colorId);
+    expect(second?.badge).toBe('02');
+  });
+
+  it.each([
+    ['7', '07'],
+    ['101', '01'],
+    ['100', '00'],
+    ['9', '09'],
+    ['12345', '45'],
+  ])('gives a Sub-task with the short key %s the badge %s', async (shortKey, badge) => {
+    const worktree = `${STORIES}/ACME-1/ACME-${shortKey}/web-app`;
+    const disk = createMemoryDisk({ [`${worktree}/src/index.ts`]: '' });
+    const identity = await identityOf(disk, createMemoryGit({ [worktree]: { kind: 'branch', name: 'work' } }));
+    expect((await decorateFile(disk, identity, file(`${worktree}/src/index.ts`)))?.badge).toBe(badge);
+  });
+
+  it('gives a Sub-task with no issue file only its whole key as the tooltip', async () => {
+    const worktree = `${STORIES}/ACME-1/ACME-7/web-app`;
+    const disk = createMemoryDisk({ [`${worktree}/src/index.ts`]: '' });
+    const identity = await identityOf(disk, createMemoryGit({ [worktree]: { kind: 'branch', name: 'work' } }));
+    expect((await decorateFile(disk, identity, file(`${worktree}/src/index.ts`)))?.tooltip).toBe('ACME-7');
+  });
+
+  it('gives a Sub-task whose issue file has no Summary only its whole key as the tooltip', async () => {
+    const worktree = `${STORIES}/ACME-1/ACME-7/web-app`;
+    const disk = createMemoryDisk({ [`${STORIES}/ACME-1/ACME-7/ticket.md`]: '**Type:** Sub-task\n', [`${worktree}/src/index.ts`]: '' });
+    const identity = await identityOf(disk, createMemoryGit({ [worktree]: { kind: 'branch', name: 'work' } }));
+    expect((await decorateFile(disk, identity, file(`${worktree}/src/index.ts`)))?.tooltip).toBe('ACME-7');
+  });
+
+  it('gives no decoration to the folder of the worktree nor to a folder inside it', async () => {
+    const identity = await exampleIdentity();
+    expect(await decorateFile(exampleDisk, identity, file(ACME_101))).toBeUndefined();
+    expect(await decorateFile(exampleDisk, identity, file(`${ACME_101}/src`))).toBeUndefined();
+    expect(await decorateFile(exampleDisk, identity, file(`${ACME_201}/src/invoices`))).toBeUndefined();
+  });
+
+  it('gives a file that is not on the disk, as the tab of a file just deleted, the decoration of the worktree', async () => {
+    expect(await decorateFile(exampleDisk, await exampleIdentity(), file(`${ACME_101}/src/deleted.ts`))).toMatchObject({ badge: '01' });
+  });
+
+  it('gives no decoration to a file that is not of a worktree', async () => {
+    const identity = await exampleIdentity();
+    expect(await decorateFile(exampleDisk, identity, file(`${STORIES}/ACME-100/spec.md`))).toBeUndefined();
+    expect(await decorateFile(exampleDisk, identity, file(`${ROOT}/billing-api/src/late-fee.ts`))).toBeUndefined();
+    expect(await decorateFile(exampleDisk, identity, { scheme: 'git', path: `${ACME_101}/src/late-fee.ts` })).toBeUndefined();
+  });
+
+  it('does not ask the disk about a file that is not of a worktree', async () => {
+    const asked: string[] = [];
+    const disk: DiskPort = { ...exampleDisk, isDirectory: (path) => (asked.push(path), Promise.resolve(false)) };
+    await decorateFile(disk, await exampleIdentity(), file(`${STORIES}/ACME-100/spec.md`));
+    expect(asked).toEqual([]);
+  });
+
+  it('gives no color when the Story has none, and keeps the badge and the tooltip', async () => {
+    const identity = { ...(await exampleIdentity()), colors: new Map<string, StoryColor>() };
+    expect(await decorateFile(exampleDisk, identity, file(`${ACME_101}/src/late-fee.ts`))).toEqual({
+      badge: '01',
+      colorId: undefined,
+      tooltip: 'ACME-101 [billing-api] Calculate late fees',
+    });
+  });
+});
+
+describe('decorationKey', () => {
+  const git = (...worktrees: string[]): GitPort => createMemoryGit(Object.fromEntries(worktrees.map((path) => [path, { kind: 'branch', name: 'work' } as const])));
+  const A = `${STORIES}/ACME-1/ACME-2/web-app`;
+  const B = `${STORIES}/ACME-1/ACME-3/web-app`;
+
+  it('is the same for two readings that decorate every file the same way', async () => {
+    const disk = createMemoryDisk({ [`${A}/a.ts`]: '' });
+    expect(decorationKey(await identityOf(disk, git(A)))).toBe(decorationKey(await identityOf(disk, git(A))));
+  });
+
+  it('is the same when the branch changes, which no decoration shows', async () => {
+    const disk = createMemoryDisk({ [`${A}/a.ts`]: '' });
+    const other = createMemoryGit({ [A]: { kind: 'branch', name: 'another' } });
+    expect(decorationKey(await identityOf(disk, git(A)))).toBe(decorationKey(await identityOf(disk, other)));
+  });
+
+  it('is the same when a Sub-task with no worktree shows up', async () => {
+    const before = createMemoryDisk({ [`${A}/a.ts`]: '' });
+    const after = createMemoryDisk({ [`${A}/a.ts`]: '', [`${STORIES}/ACME-1/ACME-9/`]: '' });
+    expect(decorationKey(await identityOf(before, git(A)))).toBe(decorationKey(await identityOf(after, git(A))));
+  });
+
+  it('changes when a worktree shows up', async () => {
+    const disk = createMemoryDisk({ [`${A}/a.ts`]: '', [`${B}/b.ts`]: '' });
+    expect(decorationKey(await identityOf(disk, git(A)))).not.toBe(decorationKey(await identityOf(disk, git(A, B))));
+  });
+
+  it('changes when a worktree goes away', async () => {
+    const disk = createMemoryDisk({ [`${A}/a.ts`]: '', [`${B}/b.ts`]: '' });
+    expect(decorationKey(await identityOf(disk, git(A, B)))).not.toBe(decorationKey(await identityOf(disk, git(B))));
+  });
+
+  it('changes when the Summary of the Sub-task changes', async () => {
+    const issue = (summary: string): string => `**Type:** Sub-task\n**Summary:** ${summary}\n`;
+    const first = createMemoryDisk({ [`${STORIES}/ACME-1/ACME-2/ticket.md`]: issue('one'), [`${A}/a.ts`]: '' });
+    const second = createMemoryDisk({ [`${STORIES}/ACME-1/ACME-2/ticket.md`]: issue('two'), [`${A}/a.ts`]: '' });
+    expect(decorationKey(await identityOf(first, git(A)))).not.toBe(decorationKey(await identityOf(second, git(A))));
+  });
+
+  it('changes when the color of the Story changes', async () => {
+    const disk = createMemoryDisk({ [`${A}/a.ts`]: '' });
+    const blue = await identityOf(disk, git(A), new Map<string, StoryColor>([['ACME-1', 'blue']]));
+    const pink = await identityOf(disk, git(A), new Map<string, StoryColor>([['ACME-1', 'pink']]));
+    expect(decorationKey(blue)).not.toBe(decorationKey(pink));
+  });
+});

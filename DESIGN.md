@@ -283,6 +283,8 @@ O resumo da Story mostra só o estado mais urgente, nesta ordem: `needs permissi
 
 - **Peça:** a configuração `workbench.editor.customLabels.patterns`, um `FileDecorationProvider` e o menu `editor/title`.
 - **Arquivo de Sub-task:** `{arquivo} · {shortKey}`, texto e sigla na cor da Story. Sigla: os dois últimos dígitos da short key; com um dígito só, zero à esquerda.
+- **Tooltip da sigla:** `{chave inteira} {Summary}`, como `ACME-101 [billing-api] Calculate late fees` (o `[billing-api]` é parte do Summary do issue file). Sub-task sem issue file, ou sem `Summary` nele, mostra só a chave inteira.
+- **Explorer:** só os arquivos de um worktree ganham a sigla e a cor. A pasta do worktree e as pastas de dentro dele ficam sem decoração, assim como qualquer arquivo que não é de worktree.
 - **Extra repo:** `{arquivo} · {shortKey}/{repo}`.
 - **Arquivo da Reference:** `{arquivo} · REF/{repo}`, sem cor, sem sigla, com o cadeado que o VS Code põe em arquivo somente leitura.
 - **Botões do título do editor**, em arquivo de Sub-task: `go-to-file` "Open in Reference" e `diff` "Compare with Reference".

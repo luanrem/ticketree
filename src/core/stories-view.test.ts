@@ -17,6 +17,24 @@ async function exampleView(settings: Partial<StoriesSettings> = {}, files: Recor
   return (await loadStoriesView(createExampleDisk(ROOT, files), createExampleGit(ROOT), ROOT, { ...DEFAULT_STORIES_SETTINGS, ...settings }, new Map())).view;
 }
 
+describe('loadStoriesView, the identity it hands back for the badges of the files', () => {
+  it('hands back the Stories read and the color given to each', async () => {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(identity.model.stories.map((story) => story.key.key)).toEqual(['ACME-100', 'ACME-200', 'ACME-300']);
+    expect([...identity.colors]).toEqual([
+      ['ACME-100', 'blue'],
+      ['ACME-200', 'purple'],
+      ['ACME-300', 'teal'],
+    ]);
+  });
+
+  it('hands back no Story and no color with no folder open', async () => {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), undefined, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(identity.model.stories).toEqual([]);
+    expect(identity.colors.size).toBe(0);
+  });
+});
+
 describe('buildStoriesView, with the example data', () => {
   it('has four rows at the first level: Story 100, Story 200, Story 300 and Other folders', async () => {
     const { rows } = await exampleView();

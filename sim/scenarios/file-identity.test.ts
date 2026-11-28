@@ -1,0 +1,28 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import manifest from '../../package.json';
+import { collectWorkbench } from '../host/snapshot.ts';
+import { host } from '../vscode/host.ts';
+import { fileIdentity } from './file-identity.ts';
+import { scenarios } from './index.ts';
+
+describe('the file-identity scenario', () => {
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  it('is on the list of scenarios, so that pnpm shot captures it', () => {
+    expect(scenarios.map((scenario) => scenario.id)).toContain('file-identity');
+  });
+
+  it('shows the tree with the colors of the Stories, and three tabs: the active file of ACME-101 and one of ACME-201 with the badge in the color of their Story, and the spec of the Story with nothing', async () => {
+    await fileIdentity.setup();
+    const workbench = await collectWorkbench(manifest);
+    expect(workbench.containers[0]?.views[0]?.rows.slice(0, 3).map((row) => row.iconColor)).toEqual(['ticketree.storyBlue', 'ticketree.storyPurple', 'ticketree.storyTeal']);
+    expect(workbench.tabs).toEqual([
+      { path: '/workspace/z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts', label: 'late-fee.ts', labelColor: 'ticketree.storyBlue', badge: '01', active: true },
+      { path: '/workspace/z-tickets/ACME-200/ACME-201/web-app/src/invoices/filters.tsx', label: 'filters.tsx', labelColor: 'ticketree.storyPurple', badge: '01', active: false },
+      { path: '/workspace/z-tickets/ACME-100/spec.md', label: 'spec.md', labelColor: '', badge: '', active: false },
+    ]);
+  });
+});
