@@ -4,12 +4,12 @@ import { resolveStoriesSettings, type StoriesSettings } from '../core/settings.t
 import { loadStoriesView, type StoriesView } from '../core/stories-view.ts';
 import type { StoryColor } from '../core/story-colors.ts';
 import { storiesWatchPattern } from '../core/stories-watch.ts';
+import { QUIET_TIME_MS } from './quiet.ts';
 import type { Ports } from './start.ts';
 import { syncTabLabelEntries } from './tab-labels.ts';
 import { showWarning } from './warning.ts';
 
 // A change comes in bursts: git writes many files to create a worktree. The Stories folder is read again once the burst is quiet.
-const QUIET_TIME_MS = 300;
 
 /** What one reading of the Stories folder gave: the view of the tree, and the identity that tells whose a file is. */
 export interface Reading {

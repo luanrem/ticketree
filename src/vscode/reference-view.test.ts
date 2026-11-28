@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,8 +28,8 @@ function open(list: unknown, git: GitPort = createExampleGit('/workspace'), disk
   return context;
 }
 
-function clone(branch: string, defaultBranch: string, shallow = false): ReferenceReading {
-  return { kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch, localChanges: false, shallow };
+function clone(branch: string, defaultBranch: string, shallow = false, localChanges = false): ReferenceReading {
+  return { kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch, localChanges, shallow };
 }
 
 /** A git that says every Reference of the example is on its default branch, so that none needs action. */
@@ -324,6 +324,352 @@ describe('the Reference view', () => {
       await readView(VIEW, manifest);
       expect(host.openMessages).toEqual([]);
     });
+  });
+});
+
+/** A git whose Reference the test can move, as a terminal does, and that counts the readings: the repos it read, in order. */
+function movingGit(): { git: GitPort; readings: Map<string, ReferenceReading>; reads: string[]; open: () => number } {
+  const readings = new Map(EXAMPLE_REFERENCES.map(({ name, reading }) => [`/workspace/${name}`, reading]));
+  const reads: string[] = [];
+  let running = 0;
+  let mostRunning = 0;
+  const git: GitPort = {
+    ...createExampleGit('/workspace'),
+    readReference: async (path) => {
+      running++;
+      mostRunning = Math.max(mostRunning, running);
+      reads.push(path.split('/').pop() ?? path);
+      await Promise.resolve();
+      running--;
+      return readings.get(path) ?? { kind: 'notARepo' };
+    },
+  };
+  return { git, readings, reads, open: () => mostRunning };
+}
+
+describe('the Reference view, keeping up with the Reference', () => {
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The addresses a decoration provider said changed, however it said them: one address or a list. */
+  const askedAbout = (changes: unknown[]): string[] => changes.flatMap((change): unknown[] => (Array.isArray(change) ? (change as unknown[]) : [change])).map(String);
+
+  const settle = async (): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  };
+
+  /** How many times the view was read since `reads` was last emptied: the readings of one repo, which every reading reads once. */
+  const readings = (reads: string[], repo = 'billing-api'): number => reads.filter((name) => name === repo).length;
+
+  it('announces the change and delivers a Reference that switched branch at the top, after the watcher reports it, with no command', async () => {
+    const { git, readings: now } = movingGit();
+    open(SIX, git);
+    expect((await referenceView()).rows.map((row) => row.label)).toEqual(['admin-tools', 'up to date']);
+    const announced = vi.fn();
+    host.views[1]?.provider.onDidChangeTreeData?.(announced);
+
+    now.set('/workspace/billing-api', clone('ACME-103-late-fee', 'main'));
+    expect(host.fireWatchers('changed', '/workspace/billing-api/.git/HEAD')).toBe(1);
+    await settle();
+
+    expect(announced).toHaveBeenCalledTimes(1);
+    const view = await referenceView();
+    expect(view.rows.map((row) => [row.label, row.description])).toEqual([
+      ['admin-tools', 'on a Sub-task branch'],
+      ['billing-api', 'on a Sub-task branch'],
+      ['up to date', '(4)'],
+    ]);
+  });
+
+  it('delivers a Reference that gained a changed file at the top, and puts it back in the group when the change is undone', async () => {
+    const { git, readings: now } = movingGit();
+    open(SIX, git);
+    await referenceView();
+
+    now.set('/workspace/web-app', clone('main', 'main', false, true));
+    host.fireWatchers('changed', '/workspace/web-app/src/index.ts');
+    await settle();
+    expect((await referenceView()).rows.map((row) => [row.label, row.description])).toEqual([
+      ['admin-tools', 'on a Sub-task branch'],
+      ['web-app', 'local changes'],
+      ['up to date', '(4)'],
+    ]);
+
+    now.set('/workspace/web-app', clone('main', 'main'));
+    host.fireWatchers('changed', '/workspace/web-app/src/index.ts');
+    await settle();
+    expect((await referenceView()).rows.map((row) => row.label)).toEqual(['admin-tools', 'up to date']);
+  });
+
+  it('delivers the new state to the next reading of the rows, without the view being asked to open again', async () => {
+    const { git, readings: now } = movingGit();
+    open(SIX, git);
+    await referenceView();
+    now.set('/workspace/billing-api', clone('develop', 'main'));
+    host.fireWatchers('created', '/workspace/billing-api/.git/HEAD.lock');
+    await settle();
+    const rows = await host.views[1]?.provider.getChildren(undefined);
+    expect((rows as { label: string }[]).map((row) => row.label)).toEqual(['admin-tools', 'billing-api', 'up to date']);
+  });
+
+  it('reads the Reference once for a burst of notices from the watcher', async () => {
+    const { git, reads } = movingGit();
+    open(SIX, git);
+    await referenceView();
+    reads.length = 0;
+
+    for (let notice = 0; notice < 20; notice++) {
+      host.fireWatchers('changed', `/workspace/billing-api/.git/objects/${notice}`);
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    await settle();
+
+    expect(readings(reads)).toBe(1);
+  });
+
+  it('waits for 300 ms of quiet before it reads', async () => {
+    const { git, reads } = movingGit();
+    open(SIX, git);
+    await referenceView();
+    reads.length = 0;
+
+    host.fireWatchers('changed', '/workspace/billing-api/.git/HEAD');
+    await vi.advanceTimersByTimeAsync(299);
+    expect(readings(reads)).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(readings(reads)).toBe(1);
+  });
+
+  it('reads the Reference one at a time', async () => {
+    const moving = movingGit();
+    open(SIX, moving.git);
+    await referenceView();
+    host.fireWatchers('changed', '/workspace/billing-api/.git/HEAD');
+    await settle();
+    expect(moving.open()).toBe(1);
+  });
+
+  it('reads the Reference again when the window gets the focus back', async () => {
+    const { git, readings: now, reads } = movingGit();
+    open(SIX, git);
+    await referenceView();
+    host.setWindowFocused(false);
+    now.set('/workspace/docs-site', clone('develop', 'main', true));
+    reads.length = 0;
+
+    host.setWindowFocused(true);
+    await settle();
+
+    expect(readings(reads, 'docs-site')).toBe(1);
+    expect((await referenceView()).rows.map((row) => row.label)).toEqual(['admin-tools', 'docs-site', 'up to date']);
+  });
+
+  it('does not read when the window loses the focus', async () => {
+    const { git, reads } = movingGit();
+    open(SIX, git);
+    await referenceView();
+    reads.length = 0;
+    host.setWindowFocused(false);
+    await settle();
+    expect(reads).toEqual([]);
+  });
+
+  it('announces the change after each reading, once for a burst', async () => {
+    const { git } = movingGit();
+    open(SIX, git);
+    await referenceView();
+    const announced = vi.fn();
+    host.views[1]?.provider.onDidChangeTreeData?.(announced);
+    host.fireWatchers('changed', '/workspace/billing-api/src/a.ts');
+    host.fireWatchers('changed', '/workspace/billing-api/src/b.ts');
+    await settle();
+    expect(announced).toHaveBeenCalledTimes(1);
+  });
+
+  it('colors the label of a Reference that went into alert, and asks VS Code to decorate its address again', async () => {
+    const { git, readings: now } = movingGit();
+    open(SIX, git);
+    await referenceView();
+    const changed: unknown[] = [];
+    for (const provider of host.decorationProviders) provider.onDidChangeFileDecorations?.((change) => changed.push(change));
+
+    now.set('/workspace/billing-api', clone('develop', 'main'));
+    host.fireWatchers('changed', '/workspace/billing-api/.git/HEAD');
+    await settle();
+
+    expect(findRow((await referenceView()).rows, 'billing-api')?.labelColor).toBe('list.errorForeground');
+    const asked = askedAbout(changed);
+    expect(asked).toContain(vscode.Uri.from({ scheme: 'ticketree', path: '/referenceAlert:billing-api' }).toString());
+  });
+
+  it('asks VS Code to decorate again the address of a Reference that left the alert', async () => {
+    const { git, readings: now } = movingGit();
+    open(SIX, git);
+    await referenceView();
+    const changed: unknown[] = [];
+    for (const provider of host.decorationProviders) provider.onDidChangeFileDecorations?.((change) => changed.push(change));
+
+    now.set('/workspace/admin-tools', clone('master', 'master'));
+    host.fireWatchers('changed', '/workspace/admin-tools/.git/HEAD');
+    await settle();
+
+    const asked = askedAbout(changed);
+    expect(asked).toContain(vscode.Uri.from({ scheme: 'ticketree', path: '/referenceAlert:admin-tools' }).toString());
+  });
+
+  it('does not ask VS Code to decorate again when no row in alert changed', async () => {
+    const { git, readings: now } = movingGit();
+    open(SIX, git);
+    await referenceView();
+    const changed: unknown[] = [];
+    for (const provider of host.decorationProviders) provider.onDidChangeFileDecorations?.((change) => changed.push(change));
+
+    now.set('/workspace/docs-site', clone('main', 'main', false));
+    host.fireWatchers('changed', '/workspace/docs-site/.git/shallow');
+    await settle();
+
+    expect(changed.filter((change) => String(change).includes('referenceAlert'))).toEqual([]);
+  });
+
+  describe('with the list of Reference changing', () => {
+    it('takes a repo out of the view when it leaves ticketree.referenceRepos, with no command', async () => {
+      const { git } = movingGit();
+      open(SIX, git);
+      await referenceView();
+
+      await vscode.workspace.getConfiguration('ticketree').update('referenceRepos', SIX.filter((name) => name !== 'billing-api'));
+      await settle();
+
+      const view = await referenceView();
+      expect(findRow((await readView(VIEW, manifest)).rows, 'billing-api')).toBeUndefined();
+      expect(view.description).toBe('4 up to date, 1 needs action');
+    });
+
+    it('brings the row back when the repo returns to the list', async () => {
+      const { git } = movingGit();
+      open(SIX, git);
+      await referenceView();
+      const config = vscode.workspace.getConfiguration('ticketree');
+      await config.update('referenceRepos', SIX.filter((name) => name !== 'billing-api'));
+      await settle();
+      await config.update('referenceRepos', SIX);
+      await settle();
+      expect(findRow((await readView(VIEW, manifest)).rows, 'billing-api')).toBeDefined();
+    });
+
+    it('stops hearing a notice inside a repo that left the list, and hears it again when it returns', async () => {
+      const { git, reads } = movingGit();
+      open(SIX, git);
+      await referenceView();
+      const config = vscode.workspace.getConfiguration('ticketree');
+      await config.update('referenceRepos', SIX.filter((name) => name !== 'billing-api'));
+      await settle();
+      reads.length = 0;
+
+      expect(host.fireWatchers('changed', '/workspace/billing-api/.git/HEAD')).toBe(0);
+      await settle();
+      expect(reads).toEqual([]);
+
+      await config.update('referenceRepos', SIX);
+      await settle();
+      reads.length = 0;
+      expect(host.fireWatchers('changed', '/workspace/billing-api/.git/HEAD')).toBe(1);
+      await settle();
+      expect(readings(reads)).toBe(1);
+    });
+
+    it('keeps one watcher: the one of the new list', async () => {
+      const { git } = movingGit();
+      open(SIX, git);
+      await referenceView();
+      const config = vscode.workspace.getConfiguration('ticketree');
+      await config.update('referenceRepos', ['web-app']);
+      await settle();
+      expect(host.fireWatchers('changed', '/workspace/web-app/src/index.ts', '/**')).toBe(1);
+      expect(host.fireWatchers('changed', '/workspace/docs-site/src/index.ts', '/**')).toBe(0);
+    });
+
+    it('does not read again for the change of another setting', async () => {
+      const { git, reads } = movingGit();
+      open(SIX, git);
+      await referenceView();
+      reads.length = 0;
+      await vscode.workspace.getConfiguration('ticketree').update('storiesFolder', 'work-items');
+      await settle();
+      expect(reads).toEqual([]);
+    });
+
+    it('watches nothing when the list is empty, and watches again when it gets a name', async () => {
+      const { git, reads } = movingGit();
+      open([], git);
+      expect(host.fireWatchers('changed', '/workspace/billing-api/.git/HEAD', '/**')).toBe(0);
+      await vscode.workspace.getConfiguration('ticketree').update('referenceRepos', ['billing-api']);
+      await settle();
+      reads.length = 0;
+      expect(host.fireWatchers('changed', '/workspace/billing-api/.git/HEAD', '/**')).toBe(1);
+      await settle();
+      expect(readings(reads)).toBe(1);
+    });
+  });
+
+  it('delivers the counter and the header of the new reading: admin-tools back on master takes the counter away and says 6 up to date', async () => {
+    const { git, readings: now } = movingGit();
+    open(SIX, git);
+    expect(await referenceView()).toMatchObject({ description: '5 up to date, 1 needs action', badge: 1, badgeTooltip: '1 needs action' });
+
+    now.set('/workspace/admin-tools', clone('master', 'master'));
+    host.fireWatchers('changed', '/workspace/admin-tools/.git/HEAD');
+    await settle();
+
+    expect(await referenceView()).toMatchObject({ description: '6 up to date', badge: 0, badgeTooltip: '' });
+    expect((await collectWorkbench(manifest)).containers[0]?.badge).toBe(0);
+  });
+
+  it('delivers the counter again when a Reference goes out of the default', async () => {
+    const { git, readings: now } = movingGit();
+    now.set('/workspace/admin-tools', clone('master', 'master'));
+    open(SIX, git);
+    expect(await referenceView()).toMatchObject({ description: '6 up to date', badge: 0 });
+
+    now.set('/workspace/shared-types', clone('ACME-9-x', 'main'));
+    host.fireWatchers('changed', '/workspace/shared-types/.git/HEAD');
+    await settle();
+
+    expect(await referenceView()).toMatchObject({ description: '5 up to date, 1 needs action', badge: 1, badgeTooltip: '1 needs action' });
+  });
+
+  it('delivers no rows and writes to the output channel when a reading breaks, as the first reading does', async () => {
+    const { git: working } = movingGit();
+    let breaks = false;
+    const git: GitPort = { ...working, readReference: (path) => (breaks ? Promise.reject(new Error('fatal: broken')) : working.readReference(path)) };
+    open(SIX, git);
+    await referenceView();
+
+    breaks = true;
+    host.fireWatchers('changed', '/workspace/billing-api/.git/HEAD');
+    await settle();
+
+    expect((await referenceView()).rows).toEqual([]);
+    expect(host.outputLines('Ticketree').some((line) => line.includes('fatal: broken'))).toBe(true);
+  });
+
+  it('stops reading when the extension is disposed', async () => {
+    const { git, reads } = movingGit();
+    const context = open(SIX, git);
+    await referenceView();
+    for (const subscription of context.subscriptions) subscription.dispose();
+    reads.length = 0;
+    host.fireWatchers('changed', '/workspace/billing-api/.git/HEAD');
+    host.setWindowFocused(true);
+    await settle();
+    expect(reads).toEqual([]);
   });
 });
 
