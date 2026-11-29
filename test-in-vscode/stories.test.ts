@@ -1,6 +1,5 @@
 /// <reference types="mocha" />
 import * as assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import * as vscode from 'vscode';
 import type { TestApi } from '../src/vscode/start.ts';
 
@@ -47,8 +46,7 @@ suite('Ticketree inside VS Code', () => {
     const locks = vscode.workspace.getConfiguration('files').inspect<Record<string, unknown>>('readonlyInclude')?.workspaceValue;
     assert.deepEqual(locks, Object.fromEntries(repos.map((repo) => [`${repo}/**`, true])));
 
-    // The sandbox saves this setting in the workspace. It is read from the file, and writing the entries must not take it out.
-    const saved = JSON.parse(await readFile(`${folder.uri.fsPath}/.vscode/settings.json`, 'utf8')) as Record<string, unknown>;
-    assert.deepEqual(saved['ticketree.referenceRepos'], repos);
+    // The manifest declares the setting and the sandbox saves it in the workspace. Writing the entries must not take it out.
+    assert.deepEqual(vscode.workspace.getConfiguration('ticketree').get('referenceRepos'), repos);
   });
 });
