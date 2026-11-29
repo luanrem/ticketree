@@ -49,7 +49,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 O documento não dizia estes pontos. O planejamento (SOF-48) propôs uma opção para cada um e o dono decidiu num cartão de perguntas em 2026-11-28: confirmou 13 e trocou 3 (os itens 1, 10 e 13 abaixo).
 
-1. **Quando a extensão liga:** só quando a view `Stories` é aberta, como na feature 01. Até lá, as abas reabertas ficam sem sigla, cor e item da status bar; o rótulo, gravado na configuração, já aparece. Depois da ativação, a leitura da identidade roda na mudança da Stories folder e no foco da janela, mesmo com a view escondida.
+1. **Quando a extensão liga:** só quando a view `Stories` é aberta, como na feature 01. (Trocada na feature 03: a extensão passa a ligar ao abrir a janela, sem esperar a view.) Até lá, as abas reabertas ficam sem sigla, cor e item da status bar; o rótulo, gravado na configuração, já aparece. Depois da ativação, a leitura da identidade roda na mudança da Stories folder e no foco da janela, mesmo com a view escondida.
 2. **Próxima cor:** a primeira da paleta que nenhuma Story da leitura atual usa. Com as quatro em uso, a menos usada; em empate, a primeira da tabela. Uma Story que sumiu não conta como cor em uso.
 3. **Cor de uma Story cuja pasta sumiu:** continua guardada, e a Story volta com ela. Durante a janela, as cores dadas ficam em memória: uma releitura não troca a cor, mesmo com a gravação falhando.
 4. **Explorer:** só os arquivos do worktree ganham sigla e cor; as pastas, inclusive a do worktree, não.

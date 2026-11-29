@@ -28,6 +28,10 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Workspace root | (não aparece) | `workspaceRoot` | A pasta aberta no VS Code, onde os repos ficam lado a lado. |
 | Stories folder | (não aparece) | `storiesRoot` | A pasta que guarda as Stories. Fica dentro do workspace root. Configuração `ticketree.storiesFolder`. |
 | Reference | Reference, `REF` | `Reference` | O clone de um repo no workspace root. Fica sempre na default branch e é somente leitura no editor. Serve para ler e buscar. |
+| Reference list | (não aparece) | `referenceRepos` | Os nomes de `ticketree.referenceRepos`, limpos: sem espaços nas pontas, sem vazios e sem repetidos. O que não está nela não é Reference. |
+| Reference status | `up to date`, ou o motivo | `ReferenceStatus`: `upToDate`, `alert` | Se a Reference está em dia (repo, na default, sem alteração local) ou precisa de ação. |
+| Alert reason | `not a git repo`, `default branch unknown`, `on a Sub-task branch`, `not on {defaultBranch}`, `local changes` | `ReferenceReason`: `notAGitRepo`, `defaultBranchUnknown`, `onSubtaskBranch`, `notOnDefault`, `localChanges` | Por que uma Reference precisa de ação. A linha mostra o primeiro, na ordem do `DESIGN.md`; o tooltip, todos. |
+| Needs action | `1 needs action`, `{n} need action` | `needsAction` | Uma Reference em alerta. É o que o contador do ícone conta. |
 | Worktree | worktree | `Worktree` | A cópia editável de um repo (um `git worktree`), dentro da pasta da Sub-task, na branch dela. A extensão reconhece um worktree pela pasta que o `git` confirma ser a raiz de um worktree; o nome da pasta é o repo. |
 | Default branch | (o nome dela, como `main`) | `defaultBranch` | A branch padrão de cada repo, lida do próprio repo. Nunca é fixa no código. |
 | Extra repo | `101/web-app` | `extraRepo` | Um segundo worktree na mesma Sub-task. É exceção: a regra é um repo por Sub-task. |
@@ -98,7 +102,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Camada fina | `src/vscode` | O único lugar que importa `vscode`. |
 | Port | um `interface` no núcleo | O que o núcleo pede ao mundo de fora. Os adaptadores implementam; os testes imitam. |
 | Disk port | `DiskPort` | O port pelo qual o núcleo lista pastas, lê e grava arquivos de texto e pergunta se um caminho é pasta. |
-| Git port | `GitPort` | O port pelo qual o núcleo pergunta ao `git`; hoje, se uma pasta é a raiz de um worktree e qual é a branch atual de um worktree. |
+| Git port | `GitPort` | O port pelo qual o núcleo pergunta ao `git`: se uma pasta é a raiz de um worktree, qual é a branch atual de um worktree e o estado de uma Reference (se é a raiz de um clone, a branch, a default, se há alteração local e se é raso). |
 | Row | `Row` | Uma linha da árvore como dado puro, devolvida pelo núcleo com os campos do C4: rótulo, destaque, descrição, ícone, cor, tooltip, tipo, abertura e filhos. A camada fina só a converte em `TreeItem`. |
 | Simulador | `sim/` | Uma página web que imita o VS Code e desenha o que a camada fina registrou. É o que a captura de tela fotografa. Não é o produto. |
 | Sandbox | `scripts/sandbox.ts` | Um workspace de mentira, com repos, remotos locais e Stories, criado por script para os testes. |
