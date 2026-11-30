@@ -1,0 +1,20 @@
+// The Stories view with the example data and the changed files of the worktree of ACME-101, open under its branch: src/late-fee.test.ts and
+// src/late-fee.ts, each with the badge 01 and the blue of its Story. The git letter of each row is VS Code's own, and the page does not draw it.
+
+import { start } from '../../src/vscode/start.ts';
+import { createExampleDisk } from '../ports/example-disk.ts';
+import { createExampleGit } from '../ports/example-git.ts';
+import { host } from '../vscode/host.ts';
+import type { Scenario } from './types.ts';
+
+export const changedFiles: Scenario = {
+  id: 'changed-files',
+  title: 'Changed files',
+  async setup() {
+    host.setWorkspaceFolders(['/workspace']);
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });
+    // The files come with the status of the worktree, after the Stories folder is read; the page draws when setup is over.
+    await api.statusesRead();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  },
+};

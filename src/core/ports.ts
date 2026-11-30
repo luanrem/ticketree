@@ -61,6 +61,20 @@ export type ReferenceReading =
       shallow: boolean;
     };
 
+/** A file with a change that is not committed in a worktree, as `status` lists it: facts only, nothing here says what to show. */
+export interface ChangedFile {
+  /** Relative to the repo, as the file is named now: the new name of a renamed file. The name comes as it is, with no quotes. */
+  path: string;
+  /** The path a renamed file had in the last commit; undefined for a file that was not renamed. */
+  oldPath: string | undefined;
+  /**
+   * The two letters of `status --porcelain`: what the index says of the file, then what the disk says of it against the index
+   * (`A ` new and staged, ` M` changed and not staged, `??` new and not followed, ` D` deleted, `R ` renamed and staged). They tell
+   * whether the file is in the last commit and whether it is on the disk.
+   */
+  code: string;
+}
+
 /**
  * What `git` says about a worktree, as facts: nothing here says what to show. Every count comes from what is on the disk, from the last
  * fetch anyone did; nothing asks the remote.
@@ -82,8 +96,8 @@ export type WorktreeStatus =
       unpushed: number;
       /** The worktree is on a branch that the remote has not got (`refs/remotes/origin/{branch}` is not there). False on no branch. */
       localOnly: boolean;
-      /** The files with a change that is not committed, staged or not, with each new file that git does not follow and not those it ignores. */
-      localChanges: number;
+      /** The files with a change that is not committed, staged or not, with each new file that git does not follow and not those it ignores. The `●{n}` counts them. */
+      localChanges: ChangedFile[];
       shallow: boolean;
     };
 

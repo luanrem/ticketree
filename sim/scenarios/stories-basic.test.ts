@@ -25,6 +25,8 @@ describe('the stories-basic scenario', () => {
       '100 Late fees on invoices |  | expanded',
       '  101 billing-api | ↓3 ●2 | expanded',
       '    ACME-101-late-fee |  | none',
+    '    src/late-fee.test.ts |  | none',
+    '    src/late-fee.ts |  | none',
       '  102 web-app | no worktree | none',
       '200 Invoice list filters |  | expanded',
       '  201 web-app | ↓5 ↑2 | expanded',

@@ -3,6 +3,7 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import { changedFiles } from '../../sim/ports/changed-files.ts';
 import { decorateFile, decorationKey, fileItemOf, ownerOfFile, type FileOwner, type StoriesIdentity } from './file-identity.ts';
 import type { ReferenceClone } from './reference-view.ts';
 import type { DiskPort, GitPort, WorktreeStatus } from './ports.ts';
@@ -239,14 +240,14 @@ describe('fileItemOf, with the status of the worktree', () => {
     behindRemote: 0,
     unpushed: 0,
     localOnly: false,
-    localChanges: 0,
+    localChanges: [],
     shallow: false,
     ...changes,
   });
   const of101 = async (statuses: ReadonlyMap<string, WorktreeStatus>) => fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], statuses);
 
   it('puts the indicators of the row after the repo, with the blue of the Story and the tooltip without them', async () => {
-    expect(await of101(new Map([[ACME_101, read({ behindDefault: 3, localChanges: 2 })]]))).toEqual({
+    expect(await of101(new Map([[ACME_101, read({ behindDefault: 3, localChanges: changedFiles(2) })]]))).toEqual({
       text: '$(circle-filled) 101 · billing-api · ↓3 ●2',
       colorId: 'ticketree.storyBlue',
       tooltip: 'ACME-101 [billing-api] Calculate late fees',

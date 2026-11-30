@@ -3,7 +3,9 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
-import type { BranchReading, DiskPort, GitPort, WorktreeStatus } from './ports.ts';
+import { changedFiles } from '../../sim/ports/changed-files.ts';
+import type { BranchReading, ChangedFile, DiskPort, GitPort, WorktreeStatus } from './ports.ts';
+import type { Row } from './row.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
 import { buildStoriesView, loadStoriesView, type StoriesView } from './stories-view.ts';
 
@@ -445,7 +447,7 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
       behindRemote: 0,
       unpushed: 0,
       localOnly: false,
-      localChanges: 0,
+      localChanges: [],
       shallow: false,
       ...changes,
     };
@@ -458,7 +460,7 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
   }
 
   it('gives the Sub-task the indicators as description, ↓3 ●2 for ACME-101', async () => {
-    const view = await withStatuses([[billing, read({ behindDefault: 3, localChanges: 2 })]]);
+    const view = await withStatuses([[billing, read({ behindDefault: 3, localChanges: changedFiles(2) })]]);
     expect(subtaskRows(view)[0]?.description).toBe('↓3 ●2');
   });
 
@@ -469,7 +471,7 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
 
   it('colors the label of a Sub-task that is behind the default and of one that is behind its own remote branch', async () => {
     const view = await withStatuses([
-      [billing, read({ behindDefault: 3, localChanges: 2 })],
+      [billing, read({ behindDefault: 3, localChanges: changedFiles(2) })],
       [sharedTypes, read({ behindRemote: 4 })],
     ]);
     expect(subtaskRows(view, 0)[0]?.labelColor).toBe('list.warningForeground');
@@ -477,12 +479,12 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
   });
 
   it('leaves the label with no color for a Sub-task that only has ↑2 ●1', async () => {
-    const view = await withStatuses([[webApp, read({ unpushed: 2, localChanges: 1 })]]);
+    const view = await withStatuses([[webApp, read({ unpushed: 2, localChanges: changedFiles(1) })]]);
     expect(subtaskRows(view, 1)[0]).toMatchObject({ description: '↑2 ●1', labelColor: undefined });
   });
 
   it('puts the indicators, one for each line, after the line of the status in the tooltip, 3 commits behind main first and 2 files with local changes next', async () => {
-    const view = await withStatuses([[billing, read({ behindDefault: 3, localChanges: 2 })]]);
+    const view = await withStatuses([[billing, read({ behindDefault: 3, localChanges: changedFiles(2) })]]);
     expect(subtaskRows(view)[0]?.tooltip?.split('\n')).toEqual([
       'ACME-101 [billing-api] Calculate late fees',
       'In Progress, as of 2026-11-20',
@@ -495,7 +497,7 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
     const files = { [`${ROOT}/z-tickets/ACME-100/ticket.md`]: 'Key: ACME-100\nType: Story\n', [`${ROOT}/z-tickets/ACME-100/ACME-101/billing-api/x`]: '' };
     const git = createMemoryGit({ [billing]: { kind: 'branch', name: 'ACME-101-late-fee' } });
     const { identity } = await loadStoriesView(createMemoryDisk(files), git, ROOT, DEFAULT_STORIES_SETTINGS, new Map());
-    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], new Map([[billing, read({ localChanges: 1 })]]));
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], new Map([[billing, read({ localChanges: changedFiles(1) })]]));
     expect(subtaskRows(view)[0]?.tooltip?.split('\n')).toEqual(['ACME-101', '1 file with local changes']);
   });
 
@@ -512,5 +514,112 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
   it('gives a Sub-task with no worktree no indicators, whatever the statuses say', async () => {
     const view = await withStatuses([[`${ROOT}/z-tickets/ACME-100/ACME-102/web-app`, read({ behindDefault: 9 })]]);
     expect(subtaskRows(view)[1]).toMatchObject({ description: 'no worktree', labelColor: undefined });
+  });
+});
+
+describe('buildStoriesView, the changed files under a Sub-task', () => {
+  const billing = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+
+  function read(localChanges: ChangedFile[]): WorktreeStatus {
+    return {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+      defaultBranch: 'main',
+      behindDefault: 0,
+      behindRemote: 0,
+      unpushed: 0,
+      localOnly: false,
+      localChanges,
+      shallow: false,
+    };
+  }
+
+  const file = (path: string, code = ' M', oldPath?: string): ChangedFile => ({ path, oldPath, code });
+
+  async function viewWith(status: WorktreeStatus | undefined): Promise<StoriesView> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], new Map(status ? [[billing, status]] : []));
+  }
+
+  async function subtask101(status: WorktreeStatus | undefined): Promise<Row> {
+    const row = subtaskRows(await viewWith(status))[0];
+    if (!row) throw new Error('no row for 101');
+    return row;
+  }
+
+  const changedRows = (row: Row): Row[] => row.children.filter((child) => child.kind === 'changedFile');
+
+  it('gives the Sub-task one row for each changed file, after the branch, with the path relative to the repo as label', async () => {
+    const row = await subtask101(read([file('src/late-fee.test.ts', 'A '), file('src/late-fee.ts', 'M ')]));
+    expect(row.children.map((child) => [child.kind, child.label])).toEqual([
+      ['branch', 'ACME-101-late-fee'],
+      ['changedFile', 'src/late-fee.test.ts'],
+      ['changedFile', 'src/late-fee.ts'],
+    ]);
+  });
+
+  it('gives a changed file the file icon, no description, no tooltip, no arrow and no color', async () => {
+    const [first] = changedRows(await subtask101(read([file('src/late-fee.ts', 'M ')])));
+    expect(first).toEqual({
+      id: 'changedFile:ACME-100/ACME-101/src/late-fee.ts',
+      kind: 'changedFile',
+      label: 'src/late-fee.ts',
+      highlights: [],
+      description: '',
+      icon: 'file',
+      iconColor: undefined,
+      labelColor: undefined,
+      file: `${billing}/src/late-fee.ts`,
+      tooltip: undefined,
+      initialState: 'none',
+      children: [],
+    });
+  });
+
+  it('puts the changed files in the order of the Explorer on the whole path, README.md before src/ and alpha.ts before Zeta.ts', async () => {
+    const row = await subtask101(read([file('src/late-fee.ts'), file('Zeta.ts'), file('src/late-fee.test.ts'), file('alpha.ts'), file('README.md'), file('src/a/deep.ts')]));
+    expect(changedRows(row).map((child) => child.label)).toEqual(['alpha.ts', 'README.md', 'src/a/deep.ts', 'src/late-fee.test.ts', 'src/late-fee.ts', 'Zeta.ts']);
+  });
+
+  it('gives a deleted file the path it had, which points to the file in the worktree', async () => {
+    const [deleted] = changedRows(await subtask101(read([file('src/old.ts', ' D')])));
+    expect(deleted).toMatchObject({ label: 'src/old.ts', file: `${billing}/src/old.ts` });
+  });
+
+  it('gives a renamed file that was staged one row, with the new name', async () => {
+    const rows = changedRows(await subtask101(read([file('src/new-name.ts', 'R ', 'src/old-name.ts')])));
+    expect(rows.map((child) => [child.label, child.file])).toEqual([['src/new-name.ts', `${billing}/src/new-name.ts`]]);
+  });
+
+  it('gives a rename that was not staged two rows, the new file and the deleted one', async () => {
+    const rows = changedRows(await subtask101(read([file('b.ts', '??'), file('a.ts', ' D')])));
+    expect(rows.map((child) => child.label)).toEqual(['a.ts', 'b.ts']);
+  });
+
+  it('keeps the id of a changed file the same between readings, so that VS Code keeps what the user opened', async () => {
+    const idOf = (row: Row): string | undefined => changedRows(row).find((child) => child.label === 'src/late-fee.ts')?.id;
+    const before = idOf(await subtask101(read([file('src/late-fee.ts', 'M ')])));
+    const after = idOf(await subtask101(read([file('README.md'), file('src/late-fee.ts', ' M')])));
+    expect([before, after]).toEqual(['changedFile:ACME-100/ACME-101/src/late-fee.ts', 'changedFile:ACME-100/ACME-101/src/late-fee.ts']);
+  });
+
+  it('gives a Sub-task with no change no changed file row, only the branch', async () => {
+    expect((await subtask101(read([]))).children.map((child) => child.kind)).toEqual(['branch']);
+  });
+
+  it('gives a Sub-task with no status read yet no changed file row', async () => {
+    expect((await subtask101(undefined)).children.map((child) => child.kind)).toEqual(['branch']);
+  });
+
+  it('gives a Sub-task whose reading failed no changed file row and no ●', async () => {
+    const row = await subtask101({ kind: 'failed', detail: 'fatal: broken' });
+    expect([row.children.map((child) => child.kind), row.description]).toEqual([['branch'], '']);
+  });
+
+  it('gives a Sub-task as many changed file rows as the number after ● on the same row', async () => {
+    for (const count of [1, 2, 7]) {
+      const row = await subtask101(read(changedFiles(count)));
+      expect([changedRows(row).length, row.description]).toEqual([count, `●${count}`]);
+    }
   });
 });

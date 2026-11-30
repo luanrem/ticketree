@@ -41,6 +41,12 @@ describe('the workbench snapshot of the test card', () => {
     expect(findRow(view.rows, 'label in the attention colour')).toMatchObject({ labelColor: 'list.warningForeground', badge: '' });
   });
 
+  it('gives a row that points to a file the address of the file, the icon of the file and the decoration of that address', async () => {
+    const view = await readView('simtest.rows', manifest);
+    expect(findRow(view.rows, 'decorated.ts')).toMatchObject({ resource: 'file:///workspace/decorated.ts', icon: 'file', labelColor: 'simtest.accent', badge: '01' });
+    expect(findRow(view.rows, 'no icon')?.resource).toBe('');
+  });
+
   it('gives a row the inline buttons whose when clause matches it', async () => {
     const view = await readView('simtest.rows', manifest);
     expect(findRow(view.rows, 'row with buttons')?.actions.map((action) => action.title)).toEqual(['Start', 'Sync']);

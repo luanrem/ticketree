@@ -44,6 +44,7 @@ const rows: Node[] = [
     node('row with buttons', { iconPath: icon('repo'), description: 'hovered', contextValue: 'withActions' }),
     node('label in the attention colour', { resourceUri: vscode.Uri.parse('simtest:/attention'), iconPath: icon('repo') }),
     node('label in the error colour', { resourceUri: vscode.Uri.parse('simtest:/error'), iconPath: icon('repo'), description: 'with a badge' }),
+    node('decorated.ts', { resourceUri: vscode.Uri.file('/workspace/decorated.ts'), iconPath: vscode.ThemeIcon.File, description: 'points to a file' }),
     node('no icon', { description: 'a row may have none' }),
   ]),
   node('Nesting', { iconPath: icon('list-tree'), contextValue: 'group' }, [

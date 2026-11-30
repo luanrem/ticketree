@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReferenceReading, WorktreeStatus } from '../../src/core/ports.ts';
+import { changedFiles } from './changed-files.ts';
 import { createMemoryGit } from './memory-git.ts';
 
 describe('the in-memory git', () => {
@@ -57,7 +58,7 @@ describe('the in-memory git', () => {
       behindRemote: 0,
       unpushed: 0,
       localOnly: false,
-      localChanges: 2,
+      localChanges: changedFiles(2),
       shallow: false,
     };
 
@@ -70,7 +71,7 @@ describe('the in-memory git', () => {
       expect(await createMemoryGit({ '/ws/a/billing-api': { kind: 'branch', name: 'ACME-1-work' } }).readWorktreeStatus('/ws/a/billing-api')).toEqual({
         ...given,
         behindDefault: 0,
-        localChanges: 0,
+        localChanges: [],
       });
     });
 

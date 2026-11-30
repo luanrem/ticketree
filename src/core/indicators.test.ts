@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { changedFiles } from '../../sim/ports/changed-files.ts';
 import { indicatorsOf } from './indicators.ts';
 import type { WorktreeStatus } from './ports.ts';
 
@@ -14,7 +15,7 @@ function status(changes: Partial<Read> = {}): WorktreeStatus {
     behindRemote: 0,
     unpushed: 0,
     localOnly: false,
-    localChanges: 0,
+    localChanges: [],
     shallow: false,
     ...changes,
   };
@@ -26,32 +27,32 @@ describe('the indicators of a worktree', () => {
   });
 
   it('writes the four pieces as ↓3 ⇣4 from remote ↑2 ●1, in that order and with one space between them', () => {
-    expect(indicatorsOf(status({ behindDefault: 3, behindRemote: 4, unpushed: 2, localChanges: 1 })).description).toBe('↓3 ⇣4 from remote ↑2 ●1');
+    expect(indicatorsOf(status({ behindDefault: 3, behindRemote: 4, unpushed: 2, localChanges: changedFiles(1) })).description).toBe('↓3 ⇣4 from remote ↑2 ●1');
   });
 
   it.each([
     ['behind the default', { behindDefault: 3 }, '↓3'],
     ['behind its own remote branch', { behindRemote: 4 }, '⇣4 from remote'],
     ['with commits not pushed', { unpushed: 2 }, '↑2'],
-    ['with local changes', { localChanges: 2 }, '●2'],
+    ['with local changes', { localChanges: changedFiles(2) }, '●2'],
     ['on a branch that is not on the remote, with no new commit', { localOnly: true }, 'local only'],
   ])('writes only the piece of a worktree that is %s', (_name, changes, description) => {
     expect(indicatorsOf(status(changes)).description).toBe(description);
   });
 
   it('writes local only in the place of the ↑, with no ↑, whether the branch has new commits or none', () => {
-    expect(indicatorsOf(status({ localOnly: true, unpushed: 0, localChanges: 1 })).description).toBe('local only ●1');
-    expect(indicatorsOf(status({ localOnly: true, unpushed: 3, localChanges: 1 })).description).toBe('local only ●1');
+    expect(indicatorsOf(status({ localOnly: true, unpushed: 0, localChanges: changedFiles(1) })).description).toBe('local only ●1');
+    expect(indicatorsOf(status({ localOnly: true, unpushed: 3, localChanges: changedFiles(1) })).description).toBe('local only ●1');
     expect(indicatorsOf(status({ behindDefault: 2, localOnly: true, unpushed: 3 })).description).toBe('↓2 local only');
   });
 
   describe('a shallow clone', () => {
     it('writes only ●1 shallow, with no ↓, ⇣ or ↑, when it has commits not pushed and a changed file', () => {
-      expect(indicatorsOf(status({ shallow: true, behindDefault: 3, behindRemote: 4, unpushed: 2, localChanges: 1 })).description).toBe('●1 shallow');
+      expect(indicatorsOf(status({ shallow: true, behindDefault: 3, behindRemote: 4, unpushed: 2, localChanges: changedFiles(1) })).description).toBe('●1 shallow');
     });
 
     it('writes no local only, even on a branch that the remote has not got', () => {
-      expect(indicatorsOf(status({ shallow: true, localOnly: true, unpushed: 2, localChanges: 1 })).description).toBe('●1 shallow');
+      expect(indicatorsOf(status({ shallow: true, localOnly: true, unpushed: 2, localChanges: changedFiles(1) })).description).toBe('●1 shallow');
     });
 
     it('writes only shallow, in attention, when nothing is changed', () => {
@@ -63,7 +64,7 @@ describe('the indicators of a worktree', () => {
     });
 
     it('says only the ● and the shallow lines in the tooltip, with no line for the lines that are hidden', () => {
-      expect(indicatorsOf(status({ shallow: true, behindDefault: 3, behindRemote: 4, unpushed: 2, localOnly: true, localChanges: 2 })).tooltip).toEqual([
+      expect(indicatorsOf(status({ shallow: true, behindDefault: 3, behindRemote: 4, unpushed: 2, localOnly: true, localChanges: changedFiles(2) })).tooltip).toEqual([
         '2 files with local changes',
         'Shallow clone: behind counts unavailable',
       ]);
@@ -76,7 +77,7 @@ describe('the indicators of a worktree', () => {
 
   describe('a default branch that is unknown', () => {
     it('writes no ↓ and puts the line about the default branch in the tooltip, in the place of the ↓ line', () => {
-      expect(indicatorsOf(status({ defaultBranch: undefined, behindRemote: 4, unpushed: 2, localChanges: 1 }))).toEqual({
+      expect(indicatorsOf(status({ defaultBranch: undefined, behindRemote: 4, unpushed: 2, localChanges: changedFiles(1) }))).toEqual({
         description: '⇣4 from remote ↑2 ●1',
         severity: 'attention',
         tooltip: [
@@ -105,7 +106,7 @@ describe('the indicators of a worktree', () => {
     const detached = { branch: { kind: 'detachedHead' } as const };
 
     it('keeps ↓, ↑ and ● and has no ⇣ and no local only', () => {
-      expect(indicatorsOf(status({ ...detached, behindDefault: 3, unpushed: 2, localChanges: 1 })).description).toBe('↓3 ↑2 ●1');
+      expect(indicatorsOf(status({ ...detached, behindDefault: 3, unpushed: 2, localChanges: changedFiles(1) })).description).toBe('↓3 ↑2 ●1');
     });
 
     it('has no ⇣ even if it was given a count, and no local only', () => {
@@ -113,7 +114,7 @@ describe('the indicators of a worktree', () => {
     });
 
     it('says the lines of the pieces that are there', () => {
-      expect(indicatorsOf(status({ ...detached, behindDefault: 1, unpushed: 1, localChanges: 1 })).tooltip).toEqual([
+      expect(indicatorsOf(status({ ...detached, behindDefault: 1, unpushed: 1, localChanges: changedFiles(1) })).tooltip).toEqual([
         '1 commit behind main',
         '1 commit not pushed',
         '1 file with local changes',
@@ -135,7 +136,7 @@ describe('the indicators of a worktree', () => {
     });
 
     it('is none for ↑2 ●1, which is work in progress and not a problem', () => {
-      expect(indicatorsOf(status({ unpushed: 2, localChanges: 1 })).severity).toBeUndefined();
+      expect(indicatorsOf(status({ unpushed: 2, localChanges: changedFiles(1) })).severity).toBeUndefined();
     });
 
     it('is none for local only', () => {
@@ -145,7 +146,7 @@ describe('the indicators of a worktree', () => {
 
   describe('the tooltip, one line for each piece, in the order of the pieces', () => {
     it('says each piece in full, with the name of the default branch', () => {
-      expect(indicatorsOf(status({ behindDefault: 3, behindRemote: 4, unpushed: 2, localChanges: 5 })).tooltip).toEqual([
+      expect(indicatorsOf(status({ behindDefault: 3, behindRemote: 4, unpushed: 2, localChanges: changedFiles(5) })).tooltip).toEqual([
         '3 commits behind main',
         '4 commits behind its remote branch',
         '2 commits not pushed',
@@ -154,7 +155,7 @@ describe('the indicators of a worktree', () => {
     });
 
     it('says the singular for one commit and one file', () => {
-      expect(indicatorsOf(status({ behindDefault: 1, behindRemote: 1, unpushed: 1, localChanges: 1 })).tooltip).toEqual([
+      expect(indicatorsOf(status({ behindDefault: 1, behindRemote: 1, unpushed: 1, localChanges: changedFiles(1) })).tooltip).toEqual([
         '1 commit behind main',
         '1 commit behind its remote branch',
         '1 commit not pushed',
@@ -167,11 +168,11 @@ describe('the indicators of a worktree', () => {
     });
 
     it('says that the branch is not on the remote yet for local only', () => {
-      expect(indicatorsOf(status({ localOnly: true, localChanges: 2 })).tooltip).toEqual(['Branch not on the remote yet', '2 files with local changes']);
+      expect(indicatorsOf(status({ localOnly: true, localChanges: changedFiles(2) })).tooltip).toEqual(['Branch not on the remote yet', '2 files with local changes']);
     });
 
     it('says what a shallow clone cannot count, and leaves out the behind lines', () => {
-      expect(indicatorsOf(status({ shallow: true, behindDefault: 3, localChanges: 2 })).tooltip).toEqual(['2 files with local changes', 'Shallow clone: behind counts unavailable']);
+      expect(indicatorsOf(status({ shallow: true, behindDefault: 3, localChanges: changedFiles(2) })).tooltip).toEqual(['2 files with local changes', 'Shallow clone: behind counts unavailable']);
     });
   });
 

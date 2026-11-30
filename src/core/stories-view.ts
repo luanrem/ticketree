@@ -1,6 +1,7 @@
 import type { StoriesIdentity } from './file-identity.ts';
 import { indicatorsOf, SEVERITY_COLORS } from './indicators.ts';
 import { keyAndSummary } from './issue-file.ts';
+import { compareNames } from './issue-key.ts';
 import type { DiskPort, GitPort, WorktreeStatus } from './ports.ts';
 import type { Row } from './row.ts';
 import type { StoriesSettings } from './settings.ts';
@@ -45,6 +46,7 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
     icon: 'git-branch',
     iconColor: undefined,
     labelColor: undefined,
+    file: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
@@ -53,6 +55,31 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
 
 /** What the worktrees were last read to be, by the path of each. A worktree that is not here was not read yet. */
 export type WorktreeStatuses = ReadonlyMap<string, WorktreeStatus>;
+
+/**
+ * One row for each file that the `●{n}` counts, in the order of the Explorer on the whole path. They come from the same reading as the `●`,
+ * so a worktree with no status read, or whose reading failed, has none.
+ */
+function changedFileRows(storyKey: string, subtask: Subtask, status: WorktreeStatus | undefined): Row[] {
+  if (status?.kind !== 'read' || subtask.worktree === undefined) return [];
+  const { path: worktree } = subtask.worktree;
+  return [...status.localChanges]
+    .sort((a, b) => compareNames(a.path, b.path))
+    .map((changed) => ({
+      id: `changedFile:${storyKey}/${subtask.key.key}/${changed.path}`,
+      kind: 'changedFile',
+      label: changed.path,
+      highlights: [],
+      description: '',
+      icon: 'file',
+      iconColor: undefined,
+      labelColor: undefined,
+      file: `${worktree}/${changed.path}`,
+      tooltip: undefined,
+      initialState: 'none',
+      children: [],
+    }));
+}
 
 function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | undefined, statuses: WorktreeStatuses): Row {
   const { shortKey } = subtask.key;
@@ -71,10 +98,11 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
     icon: 'repo',
     iconColor: withWorktree ? storyColor : 'disabledForeground',
     labelColor: indicators?.severity && SEVERITY_COLORS[indicators.severity],
+    file: undefined,
     tooltip: [tooltip, ...(indicators?.tooltip ?? [])].join('\n'),
     // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same.
     initialState: withWorktree ? 'expanded' : 'none',
-    children: branch ? [branch] : [],
+    children: [...(branch ? [branch] : []), ...changedFileRows(storyKey, subtask, status)],
   };
 }
 
@@ -92,6 +120,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, statuse
     icon: 'circle-filled',
     iconColor: color,
     labelColor: undefined,
+    file: undefined,
     tooltip: tooltipOf(story.key.key, story.issue),
     initialState: story.subtasks.length === 0 ? 'none' : hasWorktree ? 'expanded' : 'collapsed',
     children: story.subtasks.map((subtask) => subtaskRow(story.key.key, subtask, color, statuses)),
@@ -125,6 +154,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     icon: 'folder',
     iconColor: undefined,
     labelColor: undefined,
+    file: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
@@ -141,6 +171,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     icon: 'folder',
     iconColor: undefined,
     labelColor: undefined,
+    file: undefined,
     tooltip: undefined,
     initialState: 'collapsed',
     children: folders.map(otherFolderRow),

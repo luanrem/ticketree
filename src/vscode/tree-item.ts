@@ -12,10 +12,12 @@ export function toTreeItem(row: Row): vscode.TreeItem {
   const item = new vscode.TreeItem({ label: row.label, highlights: row.highlights }, COLLAPSIBLE_STATES[row.initialState]);
   item.id = row.id;
   item.description = row.description;
-  item.iconPath = new vscode.ThemeIcon(row.icon, row.iconColor === undefined ? undefined : new vscode.ThemeColor(row.iconColor));
+  item.iconPath = row.file === undefined ? new vscode.ThemeIcon(row.icon, row.iconColor === undefined ? undefined : new vscode.ThemeColor(row.iconColor)) : vscode.ThemeIcon.File;
   item.tooltip = row.tooltip;
   item.contextValue = row.kind;
   // The color of a label comes from a file decoration, which VS Code asks for by address: a row with a colored label has one.
   if (row.labelColor !== undefined) item.resourceUri = vscode.Uri.from(rowAddress(row));
+  // A row that points to a file gets the icon of the theme and the decorations of the file from VS Code, by that address.
+  if (row.file !== undefined) item.resourceUri = vscode.Uri.file(row.file);
   return item;
 }
