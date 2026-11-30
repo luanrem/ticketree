@@ -267,9 +267,12 @@ A descrição de uma `subtask` e o item da status bar usam a mesma sequência, c
 | Hooks ausentes | `hooks missing` | Atenção | `Commit hooks are not installed in this worktree` |
 | Sem acesso | `no access` | Erro | a primeira linha do erro |
 
-A gravidade mais alta entre os pedaços pinta o rótulo da linha. A prévia só aparece em worktree sem alteração local. Em clone raso, os dois pedaços de atraso não aparecem.
+A gravidade mais alta entre os pedaços pinta o rótulo da linha. A prévia só aparece em worktree sem alteração local. Em clone raso, só aparecem `●{n}` e `shallow`: as outras contagens sairiam erradas sem erro.
 
 - **O `●` conta arquivos:** uma entrada por arquivo, staged ou não. Arquivo novo que o git ainda não acompanha conta, e cada arquivo de uma pasta nova conta, não a pasta. Arquivo ignorado não conta.
+- **Em HEAD solto:** só `↓{n}`, `↑{n}` e `●{n}`. Sem branch, não há `⇣` nem `local only`. O aviso `Detached HEAD in {repo} ({shortKey}).` (C11) continua.
+- **Default desconhecida:** o repo não diz qual é a default e não guardou `origin/main` nem `origin/master`. O `↓` não aparece, a cor não muda, e o tooltip ganha a linha `Default branch unknown: behind count unavailable` no lugar da linha do `↓`. Em clone raso essa linha não aparece: a linha `Shallow clone: …` já explica.
+- **Leitura que falhou:** a linha fica sem indicadores, sem cor e sem linhas de indicador no tooltip, e o item Arquivo da status bar termina no repo. Nenhum aviso na tela: o canal de saída `Ticketree` recebe `{caminho do worktree}: {primeira linha do erro}`, a cada leitura enquanto a falha durar. Os outros worktrees mostram os seus indicadores.
 - **Na primeira leitura:** a linha fica sem indicadores, sem cor e sem linhas no tooltip até o resultado chegar. Não mostra número inventado.
 - **Durante um recálculo:** a linha continua com o valor anterior até o novo chegar. Não há ícone de carregando nem texto de algo em andamento: o `loading~spin` do C3 é só para ações.
 

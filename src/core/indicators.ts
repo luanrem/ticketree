@@ -21,7 +21,8 @@ function plural(count: number, one: string, other: string): string {
 }
 
 interface Piece {
-  text: string;
+  /** What the description says; undefined for a line that is only in the tooltip. */
+  text?: string;
   tooltip: string;
   severity?: Severity;
 }
@@ -30,27 +31,35 @@ interface Piece {
 export function indicatorsOf(status: WorktreeStatus): Indicators {
   if (status.kind === 'failed') return { description: '', severity: undefined, tooltip: [] };
   const pieces: Piece[] = [];
-  // A shallow clone counts wrong without saying so, so it shows no behind count at all (docs/reference/git-commands.md).
-  if (status.behindDefault > 0 && status.defaultBranch !== undefined && !status.shallow) {
-    pieces.push({
-      text: `↓${status.behindDefault}`,
-      tooltip: `${plural(status.behindDefault, 'commit', 'commits')} behind ${status.defaultBranch}`,
-      severity: 'attention',
-    });
+  const onBranch = status.branch.kind === 'branch';
+  // A shallow clone counts wrong without saying so, and sees one branch of the remote, so what was pushed can look as if it was not:
+  // it shows only the local changes and `shallow` (docs/reference/git-commands.md).
+  if (!status.shallow) {
+    if (status.defaultBranch === undefined) {
+      // No piece for it, and no severity: the Reference view already warns about a repo with no known default. The line takes the place of the ↓ one.
+      pieces.push({ tooltip: 'Default branch unknown: behind count unavailable' });
+    } else if (status.behindDefault > 0) {
+      pieces.push({
+        text: `↓${status.behindDefault}`,
+        tooltip: `${plural(status.behindDefault, 'commit', 'commits')} behind ${status.defaultBranch}`,
+        severity: 'attention',
+      });
+    }
+    // With no branch (a detached HEAD) there is no remote branch to be behind of, and none that the remote lacks.
+    if (onBranch && status.behindRemote > 0) {
+      pieces.push({
+        text: `⇣${status.behindRemote} from remote`,
+        tooltip: `${plural(status.behindRemote, 'commit', 'commits')} behind its remote branch`,
+        severity: 'attention',
+      });
+    }
+    if (onBranch && status.localOnly) pieces.push({ text: 'local only', tooltip: 'Branch not on the remote yet' });
+    else if (status.unpushed > 0) pieces.push({ text: `↑${status.unpushed}`, tooltip: `${plural(status.unpushed, 'commit', 'commits')} not pushed` });
   }
-  if (status.behindRemote > 0 && !status.shallow) {
-    pieces.push({
-      text: `⇣${status.behindRemote} from remote`,
-      tooltip: `${plural(status.behindRemote, 'commit', 'commits')} behind its remote branch`,
-      severity: 'attention',
-    });
-  }
-  if (status.localOnly) pieces.push({ text: 'local only', tooltip: 'Branch not on the remote yet' });
-  else if (status.unpushed > 0) pieces.push({ text: `↑${status.unpushed}`, tooltip: `${plural(status.unpushed, 'commit', 'commits')} not pushed` });
   if (status.localChanges > 0) pieces.push({ text: `●${status.localChanges}`, tooltip: `${plural(status.localChanges, 'file', 'files')} with local changes` });
   if (status.shallow) pieces.push({ text: 'shallow', tooltip: 'Shallow clone: behind counts unavailable', severity: 'attention' });
   return {
-    description: pieces.map((piece) => piece.text).join(' '),
+    description: pieces.flatMap((piece) => (piece.text === undefined ? [] : [piece.text])).join(' '),
     severity: pieces.some((piece) => piece.severity === 'attention') ? 'attention' : undefined,
     tooltip: pieces.map((piece) => piece.tooltip),
   };
