@@ -54,7 +54,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 1. **Fato a verificar: a letra do Git aparece em worktree dentro de pasta funda?** O Git do VS Code só abre sozinho os repositórios do primeiro nível, e a detecção de worktrees vem desligada nas versões novas. Se aparecer, nada muda. Se não aparecer, recomendação: a extensão pede ao Git do VS Code para abrir o repositório de cada worktree; se isso poluir o Source Control, a extensão passa a dar a própria letra por decoração.
 2. **O clique na linha abre o arquivo ou o diff?** O `DESIGN.md` só define o botão. Recomendação: o clique abre o diff, como na view de Source Control.
 3. **O diff compara com o último commit ou com o stage?** Recomendação: com o último commit, porque mostra tudo o que ainda não foi comitado de uma vez.
-4. **Arquivo novo não rastreado entra na lista?** É a mesma pergunta do `04-worktree-status`, e a resposta tem de ser a mesma. Recomendação: entra.
+4. **Arquivo novo não rastreado entra na lista?** É a mesma pergunta do `04-worktree-status`, e a resposta tem de ser a mesma. A feature 04 já decidiu (SOF-68, 2026-11-30): arquivo novo conta no `●`, cada arquivo de uma pasta nova conta, e arquivo ignorado não. Recomendação: entra, com a mesma regra; confirmar com o dono.
 
 ## Fora do escopo
 
