@@ -5,7 +5,7 @@ import { EXAMPLE_REFERENCES } from './example-references.ts';
 import { EXAMPLE_WORKTREES } from './example-worktrees.ts';
 import { createMemoryGit } from './memory-git.ts';
 
-/** The example worktrees and Reference, as if the workspace root were `workspaceRoot`. */
+/** The example worktrees, with the files of their last commit, and Reference, as if the workspace root were `workspaceRoot`. */
 export function createExampleGit(workspaceRoot: string): GitPort {
   const root = workspaceRoot.replace(/\/+$/, '');
   return createMemoryGit(
@@ -13,5 +13,6 @@ export function createExampleGit(workspaceRoot: string): GitPort {
     Object.fromEntries(EXAMPLE_REFERENCES.map(({ name, reading }) => [`${root}/${name}`, reading])),
     Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, status }) => [`${root}/${path}`, status])),
     Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, gitFolders }) => [`${root}/${path}`, { gitDir: `${root}/${gitFolders.gitDir}`, commonDir: `${root}/${gitFolders.commonDir}` }])),
+    Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, committed }) => [`${root}/${path}`, committed])),
   );
 }

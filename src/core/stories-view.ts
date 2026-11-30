@@ -1,3 +1,4 @@
+import { fileDiffOf } from './file-diff.ts';
 import type { StoriesIdentity } from './file-identity.ts';
 import { indicatorsOf, SEVERITY_COLORS } from './indicators.ts';
 import { keyAndSummary } from './issue-file.ts';
@@ -47,6 +48,7 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
     iconColor: undefined,
     labelColor: undefined,
     file: undefined,
+    diff: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
@@ -75,6 +77,7 @@ function changedFileRows(storyKey: string, subtask: Subtask, status: WorktreeSta
       iconColor: undefined,
       labelColor: undefined,
       file: `${worktree}/${changed.path}`,
+      diff: fileDiffOf(worktree, subtask.key.shortKey, changed),
       tooltip: undefined,
       initialState: 'none',
       children: [],
@@ -99,6 +102,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
     iconColor: withWorktree ? storyColor : 'disabledForeground',
     labelColor: indicators?.severity && SEVERITY_COLORS[indicators.severity],
     file: undefined,
+    diff: undefined,
     tooltip: [tooltip, ...(indicators?.tooltip ?? [])].join('\n'),
     // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same.
     initialState: withWorktree ? 'expanded' : 'none',
@@ -121,6 +125,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, statuse
     iconColor: color,
     labelColor: undefined,
     file: undefined,
+    diff: undefined,
     tooltip: tooltipOf(story.key.key, story.issue),
     initialState: story.subtasks.length === 0 ? 'none' : hasWorktree ? 'expanded' : 'collapsed',
     children: story.subtasks.map((subtask) => subtaskRow(story.key.key, subtask, color, statuses)),
@@ -155,6 +160,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     iconColor: undefined,
     labelColor: undefined,
     file: undefined,
+    diff: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
@@ -172,6 +178,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     iconColor: undefined,
     labelColor: undefined,
     file: undefined,
+    diff: undefined,
     tooltip: undefined,
     initialState: 'collapsed',
     children: folders.map(otherFolderRow),

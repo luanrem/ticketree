@@ -113,6 +113,13 @@ export type WorktreeGitFoldersReading =
       commonDir: string;
     };
 
+/** What `git` says about a file in the last commit of a worktree. */
+export type CommittedFileReading =
+  /** The file as the last commit stores it, byte for byte, with no conversion of line endings or of anything else. */
+  | { kind: 'bytes'; bytes: Uint8Array }
+  /** `git` did not run, or failed: the last commit does not have the path, among other reasons. `detail` is the first line of its error. */
+  | { kind: 'failed'; detail: string };
+
 /** `git`, as the core sees it. Paths are text, with `/` as the separator. */
 export interface GitPort {
   /** Whether `git` confirms the folder is the root of a worktree, not a folder inside one, nor a repo with no work tree, nor a folder with a fake `.git`. */
@@ -125,4 +132,10 @@ export interface GitPort {
   readWorktreeStatus(path: string): Promise<WorktreeStatus>;
   /** Where the folders of git of the worktree in this folder are. A worktree has a `.git` file, not a folder, so only git knows. A failure of `git` is a reading, not an exception. */
   worktreeGitFolders(path: string): Promise<WorktreeGitFoldersReading>;
+  /**
+   * The file at `path`, relative to the repo, as the last commit of the worktree in this folder has it. A failure of `git` is a reading, not an
+   * exception, and so is a path that the last commit does not have: git fails the same way for it as for any other failure, so only the caller
+   * knows, from the code of `status`, whether the file is there. Nothing is written in the folder of git.
+   */
+  readCommittedFile(worktree: string, path: string): Promise<CommittedFileReading>;
 }

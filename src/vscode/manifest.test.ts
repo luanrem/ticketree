@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
+import { OPEN_DIFF } from '../core/file-diff.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
 import { STORY_COLORS, storyColorId } from '../core/story-colors.ts';
 
@@ -82,8 +83,26 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares no command, menu or button yet', () => {
-    expect(manifest.contributes).not.toHaveProperty('commands');
-    expect(manifest.contributes).not.toHaveProperty('menus');
+  it('declares the command Open diff with the icon diff, and no other command', () => {
+    expect((manifest.contributes as { commands?: unknown }).commands).toEqual([{ command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)' }]);
+  });
+
+  it('declares the command of the diff with the text and the id of the core, so that the row and the manifest name the same command', () => {
+    const [command] = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
+    expect([command?.command, command?.title]).toEqual([OPEN_DIFF.command, OPEN_DIFF.title]);
+  });
+
+  it('puts Open diff as the one button of a changedFile row in the Stories view, and in no other row or view', () => {
+    const menus = (manifest.contributes as { menus?: Record<string, { command: string; when?: string; group?: string }[]> }).menus;
+    expect(menus?.['view/item/context']).toEqual([{ command: 'ticketree.openDiff', when: 'view == ticketree.stories && viewItem == changedFile', group: 'inline' }]);
+  });
+
+  it('keeps the command that needs a row out of the command palette', () => {
+    const menus = (manifest.contributes as { menus?: Record<string, { command: string; when?: string }[]> }).menus;
+    expect(menus?.commandPalette).toEqual([{ command: 'ticketree.openDiff', when: 'false' }]);
+  });
+
+  it('declares no menu other than the button of the row and the palette rule', () => {
+    expect(Object.keys((manifest.contributes as { menus?: object }).menus ?? {}).sort()).toEqual(['commandPalette', 'view/item/context']);
   });
 });

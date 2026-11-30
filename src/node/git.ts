@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { realpath, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { BranchReading, ChangedFile, GitPort, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { BranchReading, ChangedFile, CommittedFileReading, GitPort, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -54,6 +54,20 @@ async function isFolder(path: string): Promise<boolean> {
 export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPort {
   const git = (cwd: string, ...args: string[]): Promise<string> =>
     run('git', args, { cwd, env: options.env ?? process.env }).then(({ stdout }) => stdout);
+
+  /** Like `git`, with the output as bytes: a file is not always text, and text decoding would scramble the rest. */
+  const gitBytes = async (cwd: string, ...args: string[]): Promise<Uint8Array> => {
+    try {
+      // A file may be as big as the repo allows, so the limit of the output is lifted.
+      const { stdout } = await run('git', args, { cwd, env: options.env ?? process.env, encoding: 'buffer', maxBuffer: Infinity });
+      return new Uint8Array(stdout);
+    } catch (error) {
+      // With the output as bytes the message comes as bytes too; the failure goes up with it as text, like that of `git`.
+      const failure = error as { stderr?: Buffer | string };
+      failure.stderr = failure.stderr?.toString();
+      throw error;
+    }
+  };
 
   /**
    * The default branch of a clone. The clone says it itself (`origin/HEAD`); when it does not, it is `main` if the clone kept
@@ -176,6 +190,15 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPor
       } catch (error) {
         return { kind: 'failed', detail: describeFailure(error) };
       }
+    },
+
+    async readCommittedFile(worktree, path): Promise<CommittedFileReading> {
+      // `cat-file` gives the object as it is stored, where `show` or a checkout would apply the filters of the repo. `HEAD:{path}` is read from
+      // the root of the repo whatever the folder git runs in. It exits 128 for a path the last commit does not have, like any failure.
+      return gitBytes(worktree, 'cat-file', 'blob', `HEAD:${path}`).then(
+        (bytes): CommittedFileReading => ({ kind: 'bytes', bytes }),
+        (error: unknown): CommittedFileReading => ({ kind: 'failed', detail: describeFailure(error) }),
+      );
     },
 
     async worktreeGitFolders(path): Promise<WorktreeGitFoldersReading> {

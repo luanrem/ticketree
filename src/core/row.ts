@@ -1,3 +1,5 @@
+import type { FileDiff } from './file-diff.ts';
+
 /** The kinds of row (`contextValue`) of DESIGN.md C4 that the tree has so far. */
 export type RowKind = 'story' | 'subtask' | 'branch' | 'changedFile' | 'otherFolders' | 'otherFolder' | 'referenceAlert' | 'referenceGroup' | 'referenceRepo';
 
@@ -21,6 +23,8 @@ export interface Row {
    * gets the icon of the file from the theme, and the decorations of that address (the git letter, the badge and the color of the Story).
    */
   file: string | undefined;
+  /** What a click on the row, and its button `Open diff`, compares, in a `changedFile` row that has a diff; undefined for any other. The thin layer then gives the row the command `OPEN_DIFF`. */
+  diff: FileDiff | undefined;
   /** Undefined for no tooltip. */
   tooltip: string | undefined;
   /** `none` is a row with no arrow. */

@@ -393,6 +393,7 @@ describe('the Arquivo item of the status bar, keeping up with the Stories folder
         readReference: (path) => createMemoryGit(worktrees).readReference(path),
         readWorktreeStatus: (path) => createMemoryGit(worktrees).readWorktreeStatus(path),
         worktreeGitFolders: (path) => createMemoryGit(worktrees).worktreeGitFolders(path),
+        readCommittedFile: (worktree, path) => createMemoryGit(worktrees).readCommittedFile(worktree, path),
       },
     };
   }

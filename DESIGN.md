@@ -206,6 +206,7 @@ Cada componente tem um nome, que os documentos de feature citam. "Peça" é a pa
 - **Peça:** `TreeItem`.
 - **Anatomia, da esquerda para a direita:** seta (se tem filhos), ícone, rótulo, descrição (mais apagada), botões da linha, sigla de decoração (se houver).
 - **Normal:** como descrito na tabela C4.
+- **Botão de linha na paleta de comandos:** o comando de um botão de linha precisa saber a linha em que foi clicado, então fica fora da paleta de comandos (`menus.commandPalette` com `when: false`). Vale para `Open diff`.
 - **Foco:** com o mouse em cima ou selecionada, aparecem os botões da linha, só ícone com tooltip, na ordem da tabela.
 - **Erro:** o rótulo fica na cor de Erro e o ícone vira `warning` quando a tabela disser.
 - **Atenção:** o rótulo fica na cor de Atenção.
@@ -299,6 +300,7 @@ O resumo da Story mostra só o estado mais urgente, nesta ordem: `needs permissi
 - **Extra repo:** `{arquivo} · {shortKey}/{repo}`.
 - **Arquivo da Reference:** `{arquivo} · REF/{repo}`, sem cor, sem sigla, com o cadeado que o VS Code põe em arquivo somente leitura.
 - **Botões do título do editor**, em arquivo de Sub-task: `go-to-file` "Open in Reference" e `diff` "Compare with Reference".
+- **Aba do diff de um `changedFile`** (o botão `Open diff` e o clique na linha, C4): o título é `{arquivo} · {shortKey} (last commit ↔ disk)`, como `late-fee.ts · 101 (last commit ↔ disk)`; `{arquivo}` é o nome sem as pastas. Abre como prévia: a aba fica em itálico e o próximo diff aberto por um clique toma o lugar dela. À esquerda, o arquivo como está no último commit da branch, somente leitura; à direita, o arquivo do worktree, editável. Arquivo novo, staged ou não, abre com o lado esquerdo vazio.
 - **Outros arquivos:** a extensão não mexe.
 - **Erro, vazio, carregando:** não tem.
 

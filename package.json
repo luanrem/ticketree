@@ -45,6 +45,28 @@
         }
       ]
     },
+    "commands": [
+      {
+        "command": "ticketree.openDiff",
+        "title": "Open diff",
+        "icon": "$(diff)"
+      }
+    ],
+    "menus": {
+      "view/item/context": [
+        {
+          "command": "ticketree.openDiff",
+          "when": "view == ticketree.stories && viewItem == changedFile",
+          "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "ticketree.openDiff",
+          "when": "false"
+        }
+      ]
+    },
     "viewsWelcome": [
       {
         "view": "ticketree.reference",

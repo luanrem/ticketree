@@ -1,37 +1,42 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import * as vscode from 'vscode';
 import manifest from '../../package.json';
 import { findRow, readView, type RowSnapshot } from '../../sim/host/snapshot.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
+import { OPEN_DIFF } from '../core/file-diff.ts';
+import type { GitPort } from '../core/ports.ts';
+import type { Row } from '../core/row.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
 
+let folder: string;
+let sandbox: Sandbox;
+// The machine's git configuration never counts (CODING_STANDARDS.md 15).
+const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' } });
+
+// One sandbox for both groups: building it is the slow part. A test that changes a worktree puts it back before it ends.
+beforeAll(async () => {
+  folder = await mkdtemp(join(tmpdir(), 'ticketree-changed-files-'));
+  sandbox = await buildSandbox(join(folder, 'sandbox'));
+});
+
+afterAll(async () => {
+  await rm(folder, { recursive: true, force: true });
+});
+
+beforeEach(() => {
+  host.reset();
+  host.loadConfigurationDefaults(manifest);
+});
+
 describe('the changed files under a Sub-task, read from the sandbox', () => {
-  let folder: string;
-  let sandbox: Sandbox;
-  // The machine's git configuration never counts (CODING_STANDARDS.md 15).
-  const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' } });
-
-  beforeAll(async () => {
-    folder = await mkdtemp(join(tmpdir(), 'ticketree-changed-files-'));
-    sandbox = await buildSandbox(join(folder, 'sandbox'));
-  });
-
-  afterAll(async () => {
-    await rm(folder, { recursive: true, force: true });
-  });
-
-  beforeEach(() => {
-    host.reset();
-    host.loadConfigurationDefaults(manifest);
-  });
-
   async function subtask(label: string): Promise<RowSnapshot | undefined> {
     host.setWorkspaceFolders([sandbox.workspace]);
     const api = start(host.createContext(), { disk: createNodeDisk(), git });
@@ -74,6 +79,216 @@ describe('the changed files under a Sub-task, read from the sandbox', () => {
       expect(row?.children.filter((child) => child.contextValue === 'changedFile').map((child) => child.label)).toEqual(['README.md', 'src/late-fee.test.ts', 'src/late-fee.ts']);
     } finally {
       await sandbox.git(sandbox.worktree('ACME-100', 'ACME-101', 'billing-api'), 'checkout', '--quiet', '--', 'README.md');
+    }
+  });
+});
+
+describe('Open diff, the button and the click of a changed file row, with the sandbox', () => {
+  const acme101 = (): string => sandbox.worktree('ACME-100', 'ACME-101', 'billing-api');
+
+  async function started(withGit: GitPort = git): Promise<void> {
+    host.setWorkspaceFolders([sandbox.workspace]);
+    await start(host.createContext(), { disk: createNodeDisk(), git: withGit }).statusesRead();
+  }
+
+  async function snapshot(label: string): Promise<RowSnapshot> {
+    const row = findRow((await readView(VIEW, manifest)).rows, label);
+    if (!row) throw new Error(`no row ${label}`);
+    return row;
+  }
+
+  async function rowOf(label: string): Promise<Row> {
+    const walk = async (parent: Row | undefined): Promise<Row | undefined> => {
+      for (const row of (await host.view(VIEW)?.provider.getChildren(parent)) ?? []) {
+        if ((row as Row).label === label) return row as Row;
+        const inside = await walk(row as Row);
+        if (inside) return inside;
+      }
+      return undefined;
+    };
+    const found = await walk(undefined);
+    if (!found) throw new Error(`no row ${label}`);
+    return found;
+  }
+
+  /** Acts as the user clicking the row: the command it has, with the arguments it has. */
+  async function click(label: string): Promise<void> {
+    const row = await snapshot(label);
+    if (!row.command) throw new Error(`the row ${label} has no command`);
+    await vscode.commands.executeCommand(row.command, ...row.commandArguments);
+  }
+
+  /** Acts as the user pressing the button of the row: the command of the button, with the row as the only argument. */
+  async function press(label: string): Promise<void> {
+    await vscode.commands.executeCommand(OPEN_DIFF.command, await rowOf(label));
+  }
+
+  function diffsAsked(): { left: vscode.Uri; right: vscode.Uri; title: unknown; options: unknown }[] {
+    return host.executedCommands.filter((asked) => asked.command === 'vscode.diff').map(({ args }) => ({ left: args[0] as vscode.Uri, right: args[1] as vscode.Uri, title: args[2], options: args[3] }));
+  }
+
+  function countingGit(): { git: GitPort; asked: string[] } {
+    const asked: string[] = [];
+    return { asked, git: { ...git, readCommittedFile: (worktree, path) => (asked.push(path), git.readCommittedFile(worktree, path)) } };
+  }
+
+  const readLeft = async (uri: vscode.Uri): Promise<Uint8Array> => vscode.workspace.fs.readFile(uri);
+
+  it('gives each changed file row of ACME-101 one button, with the icon diff and the tooltip Open diff', async () => {
+    await started();
+    const rows = (await snapshot('101 billing-api')).children.filter((child) => child.contextValue === 'changedFile');
+    expect(rows.map((row) => [row.label, row.actions])).toEqual(
+      ['src/late-fee.test.ts', 'src/late-fee.ts'].map((label) => [label, [{ command: 'ticketree.openDiff', title: 'Open diff', icon: 'diff' }]]),
+    );
+  });
+
+  it('gives no other row of the Stories view that button', async () => {
+    await started();
+    const others = (await snapshot('101 billing-api')).children.filter((child) => child.contextValue !== 'changedFile');
+    expect(others.flatMap((row) => row.actions.filter((action) => action.command === 'ticketree.openDiff'))).toEqual([]);
+    expect((await snapshot('101 billing-api')).actions.filter((action) => action.command === 'ticketree.openDiff')).toEqual([]);
+  });
+
+  it('makes the click on a changed file row run the same command as its button, with the row', async () => {
+    await started();
+    for (const label of ['src/late-fee.test.ts', 'src/late-fee.ts']) {
+      const row = await snapshot(label);
+      expect([row.command, row.commandArguments, row.actions.map((action) => action.command)]).toEqual([OPEN_DIFF.command, [await rowOf(label)], [OPEN_DIFF.command]]);
+    }
+  });
+
+  it('registers the command of the diff, and nothing else the palette could run', async () => {
+    await started();
+    expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.'))).toEqual(['ticketree.openDiff']);
+  });
+
+  it('asks VS Code for a diff editor of src/late-fee.ts with the last commit on the left and the file of the worktree on the right', async () => {
+    await started();
+    await click('src/late-fee.ts');
+    const [asked, ...more] = diffsAsked();
+    expect(more).toEqual([]);
+    expect([asked?.left.scheme, asked?.left.path, asked?.right.toString()]).toEqual(['ticketree-commit', '/src/late-fee.ts', `file://${acme101()}/src/late-fee.ts`]);
+    expect(Buffer.from(await readLeft(asked?.left as vscode.Uri)).toString('utf8')).toBe('export function lateFee(): number {\n  return 0;\n}\n');
+  });
+
+  it('gives the diff of src/late-fee.ts the title late-fee.ts · 101 (last commit ↔ disk) and asks for a preview', async () => {
+    await started();
+    await click('src/late-fee.ts');
+    expect(diffsAsked().map(({ title, options }) => [title, options])).toEqual([['late-fee.ts · 101 (last commit ↔ disk)', { preview: true }]]);
+  });
+
+  it('does the same when the button is pressed as when the row is clicked', async () => {
+    await started();
+    await click('src/late-fee.ts');
+    await press('src/late-fee.ts');
+    const [byClick, byButton] = diffsAsked();
+    expect(byButton).toEqual(byClick);
+  });
+
+  it('asks for a diff of src/late-fee.test.ts, which is new and staged, with an empty left side, and does not ask git for the last commit', async () => {
+    const counting = countingGit();
+    await started(counting.git);
+    await click('src/late-fee.test.ts');
+    const [asked] = diffsAsked();
+    expect([asked?.left.scheme, asked?.left.path, asked?.right.toString(), asked?.title]).toEqual([
+      'ticketree-commit',
+      '/src/late-fee.test.ts',
+      `file://${acme101()}/src/late-fee.test.ts`,
+      'late-fee.test.ts · 101 (last commit ↔ disk)',
+    ]);
+    expect(await readLeft(asked?.left as vscode.Uri)).toEqual(new Uint8Array());
+    expect(counting.asked).toEqual([]);
+  });
+
+  it('asks for a diff with an empty left side for a new file that git does not follow, without asking git for the last commit', async () => {
+    const created = join(acme101(), 'src/untracked.ts');
+    await writeFile(created, 'export const untracked = true;\n');
+    try {
+      const counting = countingGit();
+      await started(counting.git);
+      await click('src/untracked.ts');
+      const [asked] = diffsAsked();
+      expect(await readLeft(asked?.left as vscode.Uri)).toEqual(new Uint8Array());
+      expect(counting.asked).toEqual([]);
+    } finally {
+      await unlink(created);
+    }
+  });
+
+  it('gives the left side the bytes of the last commit of a binary file, the same as the commit has them, and not those of the disk', async () => {
+    const tree = sandbox.worktree('ACME-200', 'ACME-202', 'shared-types');
+    const committed = Uint8Array.from({ length: 600 }, (_, index) => (index * 7) % 256);
+    await writeFile(join(tree, 'logo.bin'), committed);
+    await sandbox.git(tree, 'add', 'logo.bin');
+    await sandbox.git(tree, 'commit', '--quiet', '-m', 'Add the logo');
+    try {
+      await writeFile(join(tree, 'logo.bin'), Uint8Array.of(9, 9, 9));
+      await started();
+      await click('logo.bin');
+      const [asked] = diffsAsked();
+      expect(Buffer.from(await readLeft(asked?.left as vscode.Uri)).equals(Buffer.from(committed))).toBe(true);
+      expect([...(await readFile(join(tree, 'logo.bin')))]).toEqual([9, 9, 9]);
+    } finally {
+      await sandbox.git(tree, 'reset', '--quiet', '--hard', 'HEAD~1');
+    }
+  });
+
+  it('registers the file system of the left side as read-only', async () => {
+    await started();
+    expect(host.fileSystemProvider('ticketree-commit')?.options).toEqual({ isReadonly: true });
+  });
+
+  it('says the size of the left side to VS Code, as the bytes it will give', async () => {
+    await started();
+    await click('src/late-fee.ts');
+    const left = diffsAsked()[0]?.left as vscode.Uri;
+    const provider = host.fileSystemProvider('ticketree-commit')?.provider;
+    expect(await provider?.stat(left)).toEqual({ type: vscode.FileType.File, ctime: 0, mtime: 0, size: (await readLeft(left)).length });
+  });
+
+  it('refuses every write to the left side, which is read-only', async () => {
+    await started();
+    const provider = host.fileSystemProvider('ticketree-commit')?.provider;
+    const left = vscode.Uri.from({ scheme: 'ticketree-commit', path: '/src/late-fee.ts', query: acme101() });
+    expect(() => provider?.writeFile(left, new Uint8Array(), { create: true, overwrite: true })).toThrowError(expect.objectContaining({ code: 'NoPermissions' }));
+    expect(() => provider?.delete(left, { recursive: false })).toThrowError(expect.objectContaining({ code: 'NoPermissions' }));
+    expect(() => provider?.rename(left, left, { overwrite: true })).toThrowError(expect.objectContaining({ code: 'NoPermissions' }));
+    expect(() => provider?.createDirectory(left)).toThrowError(expect.objectContaining({ code: 'NoPermissions' }));
+  });
+
+  it('reads the left side by its address alone, as the last commit has the file at the time of the read', async () => {
+    await started();
+    const left = vscode.Uri.from({ scheme: 'ticketree-commit', path: '/src/late-fee.ts', query: acme101() });
+    expect(Buffer.from(await readLeft(left)).toString('utf8')).toBe('export function lateFee(): number {\n  return 0;\n}\n');
+  });
+
+  it('fails the read of an address that is not one the extension makes, and one of a file that the last commit does not have', async () => {
+    await started();
+    await expect(readLeft(vscode.Uri.from({ scheme: 'ticketree-commit', path: '/' }))).rejects.toMatchObject({ code: 'Unavailable' });
+    await expect(readLeft(vscode.Uri.from({ scheme: 'ticketree-commit', path: '/src/late-fee.test.ts', query: acme101() }))).rejects.toMatchObject({
+      code: 'Unavailable',
+      message: "fatal: path 'src/late-fee.test.ts' exists on disk, but not in 'HEAD'",
+    });
+  });
+
+  it('asks for no diff when git fails to read the last commit, and writes what failed to the output channel', async () => {
+    const failing: GitPort = { ...git, readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'fatal: bad object HEAD' }) };
+    await started(failing);
+    await click('src/late-fee.ts');
+    expect(diffsAsked()).toEqual([]);
+    expect(host.outputLines('Ticketree').some((line) => line.includes('src/late-fee.ts') && line.includes('fatal: bad object HEAD'))).toBe(true);
+  });
+
+  it('asks for no diff yet for a deleted file, whose row has no click and whose button does nothing', async () => {
+    const worktree = acme101();
+    await unlink(join(worktree, 'package.json'));
+    try {
+      await started();
+      expect((await snapshot('package.json')).command).toBe('');
+      await press('package.json');
+      expect(diffsAsked()).toEqual([]);
+    } finally {
+      await sandbox.git(worktree, 'checkout', '--quiet', '--', 'package.json');
     }
   });
 });

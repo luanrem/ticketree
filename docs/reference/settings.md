@@ -34,6 +34,8 @@ O layout das pastas (Story, Sub-task, repo) é fixo na primeira versão (ADR 000
 | Chaves de contexto | `ticketree.` mais um nome em camelCase |
 | Canal de saída | `Ticketree` |
 | Esquema de endereço das linhas da árvore | `ticketree` |
+| Esquema de endereço do lado esquerdo do diff | `ticketree-commit`. O caminho do endereço é o do arquivo no repo (`/src/late-fee.ts`), para o editor saber a linguagem; a consulta é a pasta do worktree, e sem consulta o lado é vazio. A extensão registra um sistema de arquivos somente leitura (`isReadonly`) para ele |
+| Comando do diff | `ticketree.openDiff`, título `Open diff`, ícone `$(diff)`. Fora da paleta de comandos (`menus.commandPalette` com `when: "false"`): precisa da linha em que foi clicado |
 
 ## Versões
 

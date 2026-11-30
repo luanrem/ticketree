@@ -44,6 +44,7 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - a leitura não atrapalha o git de uma sessão do Claude no mesmo worktree: nenhum `index.lock` recusa um `git add` nem um commit (passos 28 e 29);
   - num Codespace com clones rasos de verdade, os números da linha contra os do terminal, e `●{n} shallow` no lugar de `↓` e `⇣` (passos 24 a 27).
 - O rótulo em amarelo de Atenção da linha de uma Sub-task atrás da default (`↓`, `⇣` ou `shallow`), e o item Arquivo com os indicadores, nos dois temas (`docs/validation/04-worktree-status.md`, passos 1 a 11).
+- O diff de `Open diff` num VS Code de verdade, nos arquivos de `ACME-101` do sandbox: o botão `diff` com o tooltip `Open diff` ao pôr o mouse na linha e o clique na linha abrindo o mesmo diff; a aba com o título `late-fee.ts · 101 (last commit ↔ disk)`, em itálico (prévia) e trocada pelo diff seguinte; o lado esquerdo com o arquivo do último commit, sem poder digitar, e o direito editável; `late-fee.test.ts`, novo, com o lado esquerdo vazio; um binário comitado abrindo o lado esquerdo sem ser embaralhado; o comando fora da paleta (`Ticketree: Open diff` não aparece em `Ctrl+Shift+P`).
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.
 
 ## Pendências conhecidas do git e do ambiente

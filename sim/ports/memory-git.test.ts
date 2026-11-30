@@ -106,4 +106,28 @@ describe('the in-memory git', () => {
       expect(await git.worktreeGitFolders('/ws/a')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
     });
   });
+
+  describe('the files of the last commit', () => {
+    const committed = createMemoryGit(
+      { '/ws/a/billing-api': { kind: 'branch', name: 'work' } },
+      {},
+      {},
+      {},
+      { '/ws/a/billing-api/': { 'src/late-fee.ts': 'return 0;\n', 'logo.bin': Uint8Array.of(0, 255, 13, 10) } },
+    );
+
+    it('gives the bytes of a file it was given, with or without a slash at the end of the worktree, a text as its UTF-8 bytes', async () => {
+      expect(await committed.readCommittedFile('/ws/a/billing-api', 'src/late-fee.ts')).toEqual({ kind: 'bytes', bytes: new TextEncoder().encode('return 0;\n') });
+      expect(await committed.readCommittedFile('/ws/a/billing-api/', 'logo.bin')).toEqual({ kind: 'bytes', bytes: Uint8Array.of(0, 255, 13, 10) });
+    });
+
+    it('says it failed, as git does, for a path the last commit does not have', async () => {
+      expect(await committed.readCommittedFile('/ws/a/billing-api', 'src/new.ts')).toEqual({ kind: 'failed', detail: "fatal: path 'src/new.ts' does not exist in 'HEAD'" });
+    });
+
+    it('says it failed for a worktree it was not given files of, and for a folder that is no worktree', async () => {
+      expect(await git.readCommittedFile('/ws/a/billing-api', 'src/late-fee.ts')).toEqual({ kind: 'failed', detail: "fatal: path 'src/late-fee.ts' does not exist in 'HEAD'" });
+      expect(await git.readCommittedFile('/ws/a', 'src/late-fee.ts')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
+    });
+  });
 });
