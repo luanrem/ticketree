@@ -56,6 +56,7 @@ function gitWithout(gone: Set<string>): GitPort {
     isWorktreeRoot: (path) => (gone.has(path) ? Promise.resolve({ root: false }) : example.isWorktreeRoot(path)),
     currentBranch: (path) => example.currentBranch(path),
     readReference: (path) => example.readReference(path),
+    readWorktreeStatus: (path) => example.readWorktreeStatus(path),
   };
 }
 

@@ -3,9 +3,9 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
-import type { BranchReading, DiskPort, GitPort } from './ports.ts';
+import type { BranchReading, DiskPort, GitPort, WorktreeStatus } from './ports.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
-import { loadStoriesView, type StoriesView } from './stories-view.ts';
+import { buildStoriesView, loadStoriesView, type StoriesView } from './stories-view.ts';
 
 const ROOT = '/workspace';
 
@@ -421,10 +421,95 @@ describe('buildStoriesView, the warnings about the branch', () => {
       isWorktreeRoot: () => Promise.resolve({ root: false, problem: 'spawn git ENOENT' }),
       currentBranch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       readReference: () => Promise.resolve({ kind: 'notARepo' }),
+      readWorktreeStatus: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
     };
     const view = await viewOf(files, {}, git);
     expect(view.warnings).toEqual([]);
     expect(view.diagnostics).toEqual([`${tree}: spawn git ENOENT`]);
     expect(subtaskRows(view)[0]).toMatchObject({ label: '101', description: 'no worktree' });
+  });
+});
+
+describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
+  const billing = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const webApp = `${ROOT}/z-tickets/ACME-200/ACME-201/web-app`;
+  const sharedTypes = `${ROOT}/z-tickets/ACME-200/ACME-202/shared-types`;
+
+  function read(changes: Partial<Extract<WorktreeStatus, { kind: 'read' }>>): WorktreeStatus {
+    return {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+      defaultBranch: 'main',
+      behindDefault: 0,
+      behindRemote: 0,
+      unpushed: 0,
+      localOnly: false,
+      localChanges: 0,
+      shallow: false,
+      ...changes,
+    };
+  }
+
+  /** The example Stories folder, built with the statuses that were read so far, by the path of the worktree. */
+  async function withStatuses(statuses: [string, WorktreeStatus][]): Promise<StoriesView> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], new Map(statuses));
+  }
+
+  it('gives the Sub-task the indicators as description, ↓3 ●2 for ACME-101', async () => {
+    const view = await withStatuses([[billing, read({ behindDefault: 3, localChanges: 2 })]]);
+    expect(subtaskRows(view)[0]?.description).toBe('↓3 ●2');
+  });
+
+  it('gives a worktree that is level with everything an empty description, and no color', async () => {
+    const row = subtaskRows(await withStatuses([[billing, read({})]]))[0];
+    expect(row).toMatchObject({ description: '', labelColor: undefined });
+  });
+
+  it('colors the label of a Sub-task that is behind the default and of one that is behind its own remote branch', async () => {
+    const view = await withStatuses([
+      [billing, read({ behindDefault: 3, localChanges: 2 })],
+      [sharedTypes, read({ behindRemote: 4 })],
+    ]);
+    expect(subtaskRows(view, 0)[0]?.labelColor).toBe('list.warningForeground');
+    expect(subtaskRows(view, 1)[1]?.labelColor).toBe('list.warningForeground');
+  });
+
+  it('leaves the label with no color for a Sub-task that only has ↑2 ●1', async () => {
+    const view = await withStatuses([[webApp, read({ unpushed: 2, localChanges: 1 })]]);
+    expect(subtaskRows(view, 1)[0]).toMatchObject({ description: '↑2 ●1', labelColor: undefined });
+  });
+
+  it('puts the indicators, one for each line, after the line of the status in the tooltip, 3 commits behind main first and 2 files with local changes next', async () => {
+    const view = await withStatuses([[billing, read({ behindDefault: 3, localChanges: 2 })]]);
+    expect(subtaskRows(view)[0]?.tooltip?.split('\n')).toEqual([
+      'ACME-101 [billing-api] Calculate late fees',
+      'In Progress, as of 2026-11-20',
+      '3 commits behind main',
+      '2 files with local changes',
+    ]);
+  });
+
+  it('puts the indicators right after the key and title when the issue file has no status', async () => {
+    const files = { [`${ROOT}/z-tickets/ACME-100/ticket.md`]: 'Key: ACME-100\nType: Story\n', [`${ROOT}/z-tickets/ACME-100/ACME-101/billing-api/x`]: '' };
+    const git = createMemoryGit({ [billing]: { kind: 'branch', name: 'ACME-101-late-fee' } });
+    const { identity } = await loadStoriesView(createMemoryDisk(files), git, ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], new Map([[billing, read({ localChanges: 1 })]]));
+    expect(subtaskRows(view)[0]?.tooltip?.split('\n')).toEqual(['ACME-101', '1 file with local changes']);
+  });
+
+  it('gives the Sub-task with no status read yet the row as it was: empty description, no color and the tooltip of the issue file only', async () => {
+    const row = subtaskRows(await withStatuses([]))[0];
+    expect(row).toMatchObject({ description: '', labelColor: undefined, tooltip: 'ACME-101 [billing-api] Calculate late fees\nIn Progress, as of 2026-11-20' });
+  });
+
+  it('gives the Sub-task whose reading failed the row as it was', async () => {
+    const row = subtaskRows(await withStatuses([[billing, { kind: 'failed', detail: 'fatal: broken' }]]))[0];
+    expect(row).toMatchObject({ description: '', labelColor: undefined, tooltip: 'ACME-101 [billing-api] Calculate late fees\nIn Progress, as of 2026-11-20' });
+  });
+
+  it('gives a Sub-task with no worktree no indicators, whatever the statuses say', async () => {
+    const view = await withStatuses([[`${ROOT}/z-tickets/ACME-100/ACME-102/web-app`, read({ behindDefault: 9 })]]);
+    expect(subtaskRows(view)[1]).toMatchObject({ description: 'no worktree', labelColor: undefined });
   });
 });

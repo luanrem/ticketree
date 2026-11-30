@@ -377,6 +377,7 @@ describe('the Arquivo item of the status bar, keeping up with the Stories folder
         isWorktreeRoot: (path) => createMemoryGit(worktrees).isWorktreeRoot(path),
         currentBranch: (path) => createMemoryGit(worktrees).currentBranch(path),
         readReference: (path) => createMemoryGit(worktrees).readReference(path),
+        readWorktreeStatus: (path) => createMemoryGit(worktrees).readWorktreeStatus(path),
       },
     };
   }

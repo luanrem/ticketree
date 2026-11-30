@@ -241,7 +241,7 @@ Cada componente tem um nome, que os documentos de feature citam. "Peça" é a pa
 
 Regras que valem para a tabela:
 
-- **Tooltip de `story` e `subtask`:** na primeira linha, `{chave inteira} {título}`; na segunda, `{status}, as of {data da busca}`, quando o issue file traz os dois. Na `subtask`, seguem os indicadores por extenso (C5). Tooltip de `pr`: o título do PR. Tooltip de `plan`: o título do próximo plan ticket; travado, a linha de bloqueio como está no arquivo. Tooltip de `changedFile` marcado: `Edited by 101 · implement and 101 · review`.
+- **Tooltip de `story` e `subtask`:** na primeira linha, `{chave inteira} {título}`; na segunda, `{status}, as of {data da busca}`, quando o issue file traz os dois. Na `subtask`, as linhas dos indicadores por extenso (C5) vêm depois da linha do status, uma por pedaço, na ordem dos pedaços. Tooltip de `pr`: o título do PR. Tooltip de `plan`: o título do próximo plan ticket; travado, a linha de bloqueio como está no arquivo. Tooltip de `changedFile` marcado: `Edited by 101 · implement and 101 · review`.
 - **Abertura inicial:** `story` abre se alguma Sub-task dela tem worktree; `subtask` abre se tem worktree; `sessions` abre; `notes`, `otherFolders` e `referenceGroup` começam fechados.
 - **Ordem dentro de uma `story`:** `sessions`, `issueLink`, `docLink`, `notes`, depois as `subtask` em ordem de número. Dentro de uma `subtask`: `branch`, `pr`, `plan`, depois os `changedFile` em ordem alfabética. Stories em ordem de número; `otherFolders` por último.
 - **Motivo de alerta da Reference:** `on a Sub-task branch` quando o nome da branch tem uma issue key; `not on {defaultBranch}` para qualquer outra branch ou HEAD solto. Sem default conhecida (`default branch unknown`), `not on {defaultBranch}` não existe, porque não há nome para pôr nele: `on a Sub-task branch` continua valendo, e uma branch sem issue key, ou HEAD solto, não traz motivo de branch. Com mais de um motivo, a descrição mostra o primeiro desta ordem (`not a git repo`, `default branch unknown`, branch, `local changes`, `local commits`, `no access`) e o tooltip traz todos, um por linha. Branch e `local changes` juntos são uma linha só, com a descrição da branch. `not a git repo` vale sozinho: é o que mostra o nome da lista que não é uma pasta do workspace root (nome com `/`, `\`, `.` ou `..` entra aqui sem o git ser consultado), a pasta que não existe, que não é repo ou que está dentro de um repo, e a leitura que falhou.
@@ -259,15 +259,19 @@ A descrição de uma `subtask` e o item da status bar usam a mesma sequência, c
 | Pedaço | Texto | Gravidade | No tooltip |
 |---|---|---|---|
 | Merge em andamento | `merging · conflict in {k} files` | Erro | `Update in progress: {k} files in conflict`, e um caminho por linha |
-| Atrás da default | `↓{n}`; com prévia, `↓{n} · no conflicts` ou `↓{n} · conflict in {k} files` | Atenção; com conflito, Erro | `{n} commits behind {defaultBranch}`; com prévia, `, no conflicts expected` ou `, conflict in {k} files:` e um caminho por linha |
-| Atrás do próprio remoto | `⇣{n} from remote` | Atenção | `{n} commits behind its remote branch` |
-| Não enviados | `↑{n}`; sem branch no remoto, `local only` | nenhuma | `{n} commits not pushed`; `Branch not on the remote yet` |
-| Alterações locais | `●{n}` | nenhuma | `{n} files with local changes` |
+| Atrás da default | `↓{n}`; com prévia, `↓{n} · no conflicts` ou `↓{n} · conflict in {k} files` | Atenção; com conflito, Erro | `{n} commits behind {defaultBranch}`, e com 1, `1 commit behind {defaultBranch}`; com prévia, `, no conflicts expected` ou `, conflict in {k} files:` e um caminho por linha |
+| Atrás do próprio remoto | `⇣{n} from remote` | Atenção | `{n} commits behind its remote branch`, e com 1, `1 commit behind its remote branch` |
+| Não enviados | `↑{n}`; sem branch no remoto, `local only`, mesmo sem commit novo, no lugar do `↑` | nenhuma | `{n} commits not pushed`, e com 1, `1 commit not pushed`; `Branch not on the remote yet` |
+| Alterações locais | `●{n}` | nenhuma | `{n} files with local changes`, e com 1, `1 file with local changes` |
 | Clone raso | `shallow` | Atenção | `Shallow clone: behind counts unavailable` |
 | Hooks ausentes | `hooks missing` | Atenção | `Commit hooks are not installed in this worktree` |
 | Sem acesso | `no access` | Erro | a primeira linha do erro |
 
 A gravidade mais alta entre os pedaços pinta o rótulo da linha. A prévia só aparece em worktree sem alteração local. Em clone raso, os dois pedaços de atraso não aparecem.
+
+- **O `●` conta arquivos:** uma entrada por arquivo, staged ou não. Arquivo novo que o git ainda não acompanha conta, e cada arquivo de uma pasta nova conta, não a pasta. Arquivo ignorado não conta.
+- **Na primeira leitura:** a linha fica sem indicadores, sem cor e sem linhas no tooltip até o resultado chegar. Não mostra número inventado.
+- **Durante um recálculo:** a linha continua com o valor anterior até o novo chegar. Não há ícone de carregando nem texto de algo em andamento: o `loading~spin` do C3 é só para ações.
 
 ### C6. Sessão
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ReferenceReading } from '../../src/core/ports.ts';
+import type { ReferenceReading, WorktreeStatus } from '../../src/core/ports.ts';
 import { createMemoryGit } from './memory-git.ts';
 
 describe('the in-memory git', () => {
@@ -45,6 +45,41 @@ describe('the in-memory git', () => {
 
     it('has no Reference when it is given none', async () => {
       expect(await createMemoryGit({}).readReference('/ws/billing-api')).toEqual({ kind: 'notARepo' });
+    });
+  });
+
+  describe('the status of a worktree', () => {
+    const given: WorktreeStatus = {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-1-work' },
+      defaultBranch: 'main',
+      behindDefault: 3,
+      behindRemote: 0,
+      unpushed: 0,
+      localOnly: false,
+      localChanges: 2,
+      shallow: false,
+    };
+
+    it('gives what it was given for a worktree', async () => {
+      const git = createMemoryGit({ '/ws/a/billing-api': { kind: 'branch', name: 'ACME-1-work' } }, {}, { '/ws/a/billing-api/': given });
+      expect(await git.readWorktreeStatus('/ws/a/billing-api')).toEqual(given);
+    });
+
+    it('says a worktree it was given no status for is level with everything, on its branch', async () => {
+      expect(await createMemoryGit({ '/ws/a/billing-api': { kind: 'branch', name: 'ACME-1-work' } }).readWorktreeStatus('/ws/a/billing-api')).toEqual({
+        ...given,
+        behindDefault: 0,
+        localChanges: 0,
+      });
+    });
+
+    it('says a worktree with no branch is level with everything and on no branch', async () => {
+      expect(await createMemoryGit({ '/ws/a/billing-api': { kind: 'detachedHead' } }).readWorktreeStatus('/ws/a/billing-api')).toMatchObject({ kind: 'read', branch: { kind: 'detachedHead' } });
+    });
+
+    it('says it failed for a folder that is no worktree', async () => {
+      expect(await createMemoryGit({}).readWorktreeStatus('/ws/a')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
     });
   });
 });

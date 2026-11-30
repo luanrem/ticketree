@@ -1,4 +1,4 @@
-// The example workspace as a GitPort: the worktrees of the sandbox, each on its branch, and the Reference of the sandbox, as git reads them.
+// The example workspace as a GitPort: the worktrees of the sandbox, each on its branch and with its status, and the Reference of the sandbox, as git reads them.
 
 import type { GitPort } from '../../src/core/ports.ts';
 import { EXAMPLE_REFERENCES } from './example-references.ts';
@@ -11,5 +11,6 @@ export function createExampleGit(workspaceRoot: string): GitPort {
   return createMemoryGit(
     Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, branch }) => [`${root}/${path}`, branch])),
     Object.fromEntries(EXAMPLE_REFERENCES.map(({ name, reading }) => [`${root}/${name}`, reading])),
+    Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, status }) => [`${root}/${path}`, status])),
   );
 }
