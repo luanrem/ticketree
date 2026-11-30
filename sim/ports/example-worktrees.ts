@@ -4,7 +4,7 @@ import type { BranchReading, WorktreeStatus } from '../../src/core/ports.ts';
 
 /** What git says about a worktree on a branch of the sandbox that the remote has, level with `main`, with the counts that differ. */
 function status(branch: string, counts: Partial<Extract<WorktreeStatus, { kind: 'read' }>>): WorktreeStatus {
-  return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: 0, shallow: false, ...counts };
+  return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, ...counts };
 }
 
 /**
@@ -15,7 +15,13 @@ export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; status: W
   {
     path: 'z-tickets/ACME-100/ACME-101/billing-api',
     branch: { kind: 'branch', name: 'ACME-101-late-fee' },
-    status: status('ACME-101-late-fee', { behindDefault: 3, localChanges: 2 }),
+    status: status('ACME-101-late-fee', {
+      behindDefault: 3,
+      localChanges: [
+        { path: 'src/late-fee.test.ts', oldPath: undefined, code: 'A ' },
+        { path: 'src/late-fee.ts', oldPath: undefined, code: 'M ' },
+      ],
+    }),
     file: 'src/late-fee.ts',
     gitFolders: { gitDir: 'billing-api/.git/worktrees/billing-api', commonDir: 'billing-api/.git' },
   },

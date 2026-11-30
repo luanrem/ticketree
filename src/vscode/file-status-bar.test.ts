@@ -8,6 +8,7 @@ import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
 import type { BranchReading, DiskPort, GitPort, ReferenceReading, WorktreeStatus } from '../core/ports.ts';
+import { changedFiles } from '../../sim/ports/changed-files.ts';
 import { start } from './start.ts';
 
 const ROOT = '/workspace';
@@ -27,7 +28,7 @@ function levelGit(): GitPort {
   return {
     ...example,
     readWorktreeStatus: () =>
-      Promise.resolve({ kind: 'read', branch: { kind: 'branch', name: 'work' }, defaultBranch: 'main', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: 0, shallow: false }),
+      Promise.resolve({ kind: 'read', branch: { kind: 'branch', name: 'work' }, defaultBranch: 'main', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false }),
   };
 }
 
@@ -461,7 +462,7 @@ describe('the Arquivo item of the status bar, with the indicators of the worktre
     behindRemote: 0,
     unpushed: 0,
     localOnly: false,
-    localChanges: 0,
+    localChanges: [],
     shallow: false,
     ...changes,
   });
@@ -523,26 +524,26 @@ describe('the Arquivo item of the status bar, with the indicators of the worktre
     await settle();
     expect(shownText()).toEqual([BLUE_101.text]);
 
-    arrive(read({ behindDefault: 3, localChanges: 2 }));
+    arrive(read({ behindDefault: 3, localChanges: changedFiles(2) }));
     await settle();
     expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●2`]);
   });
 
   it('changes the text from ↓3 ●2 to ↓3 ●3 when the state of the worktree changes, with no change of tab', async () => {
-    let status = read({ behindDefault: 3, localChanges: 2 });
+    let status = read({ behindDefault: 3, localChanges: changedFiles(2) });
     open(createExampleDisk(ROOT), gitSaying(() => Promise.resolve(status)));
     host.openTab(text(`${ACME_101}/src/late-fee.ts`));
     await settle();
     expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●2`]);
 
-    status = read({ behindDefault: 3, localChanges: 3 });
+    status = read({ behindDefault: 3, localChanges: changedFiles(3) });
     host.setWindowFocused(true);
     await settle();
     expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●3`]);
   });
 
   it('takes the indicators off when the worktree gets level, and keeps the color of the Story', async () => {
-    let status = read({ behindDefault: 3, localChanges: 2 });
+    let status = read({ behindDefault: 3, localChanges: changedFiles(2) });
     open(createExampleDisk(ROOT), gitSaying(() => Promise.resolve(status)));
     host.openTab(text(`${ACME_101}/src/late-fee.ts`));
     await settle();

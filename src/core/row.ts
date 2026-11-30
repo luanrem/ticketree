@@ -1,5 +1,5 @@
 /** The kinds of row (`contextValue`) of DESIGN.md C4 that the tree has so far. */
-export type RowKind = 'story' | 'subtask' | 'branch' | 'otherFolders' | 'otherFolder' | 'referenceAlert' | 'referenceGroup' | 'referenceRepo';
+export type RowKind = 'story' | 'subtask' | 'branch' | 'changedFile' | 'otherFolders' | 'otherFolder' | 'referenceAlert' | 'referenceGroup' | 'referenceRepo';
 
 /** A row of the tree as plain data, with the fields of DESIGN.md C3 and C4. The thin layer only converts it. */
 export interface Row {
@@ -16,6 +16,11 @@ export interface Row {
   iconColor: string | undefined;
   /** A theme colour id for the whole label, given by a file decoration at the address of the row (DESIGN.md principle 6); undefined for the default colour. */
   labelColor: string | undefined;
+  /**
+   * The absolute path of the file that the row stands for, in a row that points to a file (`changedFile`); undefined for any other. The row then
+   * gets the icon of the file from the theme, and the decorations of that address (the git letter, the badge and the color of the Story).
+   */
+  file: string | undefined;
   /** Undefined for no tooltip. */
   tooltip: string | undefined;
   /** `none` is a row with no arrow. */

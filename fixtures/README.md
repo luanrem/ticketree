@@ -48,6 +48,7 @@ O plano de `ACME-101` tem quatro plan tickets, nenhum feito. O de `ACME-201` tem
 
 Estes casos não vêm prontos. O teste que precisa de um deles monta o caso em cima do sandbox, numa pasta temporária:
 
+- um worktree com os casos da lista de arquivos alterados, montados em cima de um worktree novo de `billing-api`: um arquivo coberto pelo `.gitignore` (não aparece), um arquivo rastreado que foi apagado (aparece com o caminho que tinha), um renomeado com `git mv` (um item, com o caminho antigo) e um renomear sem stage (dois itens), um arquivo com espaço e acento no nome (sai como é), e um terceiro arquivo de `ACME-101` alterado sem stage (a terceira linha);
 - uma Reference com alteração local: um arquivo alterado, ou um arquivo novo que o git ainda não acompanha;
 - um clone do sandbox sem `origin/HEAD`, com o remoto dele apagado: `main` ou `master` pelo que o clone guardou, e sem nenhuma das duas, `default branch unknown`;
 - um clone com o índice corrompido, que o git confirma como clone e não consegue ler: a falha de leitura da Reference;

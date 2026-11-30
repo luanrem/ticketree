@@ -56,7 +56,8 @@ export function indicatorsOf(status: WorktreeStatus): Indicators {
     if (onBranch && status.localOnly) pieces.push({ text: 'local only', tooltip: 'Branch not on the remote yet' });
     else if (status.unpushed > 0) pieces.push({ text: `↑${status.unpushed}`, tooltip: `${plural(status.unpushed, 'commit', 'commits')} not pushed` });
   }
-  if (status.localChanges > 0) pieces.push({ text: `●${status.localChanges}`, tooltip: `${plural(status.localChanges, 'file', 'files')} with local changes` });
+  const changed = status.localChanges.length;
+  if (changed > 0) pieces.push({ text: `●${changed}`, tooltip: `${plural(changed, 'file', 'files')} with local changes` });
   if (status.shallow) pieces.push({ text: 'shallow', tooltip: 'Shallow clone: behind counts unavailable', severity: 'attention' });
   return {
     description: pieces.flatMap((piece) => (piece.text === undefined ? [] : [piece.text])).join(' '),

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { realpath, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { BranchReading, GitPort, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { BranchReading, ChangedFile, GitPort, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -19,6 +19,24 @@ function firstLine(text: string | undefined): string {
 function describeFailure(error: unknown): string {
   const failure = error as GitFailure;
   return firstLine(failure.stderr) || firstLine(failure.message) || 'git failed';
+}
+
+/**
+ * The files of `status --porcelain -z`: each entry is `XY path` ended by NUL. A rename or a copy is followed by one more entry, the path it
+ * came from (`R  new\0old\0`). `-z` keeps a name as it is, with no quotes and no codes for a space or an accent.
+ */
+function parseChangedFiles(output: string): ChangedFile[] {
+  const entries = output.split('\0');
+  const files: ChangedFile[] = [];
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index] ?? '';
+    // The last entry is empty, after the final NUL; a line is two letters, a space and a path.
+    if (entry.length < 4) continue;
+    const code = entry.slice(0, 2);
+    const moved = code.includes('R') || code.includes('C');
+    files.push({ path: entry.slice(3), oldPath: moved ? entries[++index] : undefined, code });
+  }
+  return files;
 }
 
 /** Whether the path is a folder. A path that is missing, or below a file, is no folder; any other failure is thrown. */
@@ -131,9 +149,9 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPor
           git(path, 'branch', '--show-current'),
           readDefaultBranch(path),
           git(path, 'rev-parse', '--is-shallow-repository'),
-          // One line for each file. `--untracked-files=all` lists each file of a new folder, not the folder, and wins over the
+          // One entry for each file. `--untracked-files=all` lists each file of a new folder, not the folder, and wins over the
           // `status.showUntrackedFiles` of the configuration.
-          git(path, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=all'),
+          git(path, '--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all'),
           git(path, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'),
         ]);
         const name = branchText.trim();
@@ -152,7 +170,7 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPor
           behindRemote: count(behindRemote),
           unpushed: count(unpushed),
           localOnly: name !== '' && !onRemote,
-          localChanges: status.split('\n').filter((line) => line !== '').length,
+          localChanges: parseChangedFiles(status),
           shallow: shallow.trim() === 'true',
         };
       } catch (error) {

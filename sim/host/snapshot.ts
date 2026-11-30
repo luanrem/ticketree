@@ -32,6 +32,8 @@ export interface RowSnapshot {
   labelColor: string;
   /** The decoration badge, at most 2 characters; empty for none. */
   badge: string;
+  /** The address the row points to (`resourceUri`), as text; empty for none. */
+  resource: string;
   tooltip: string;
   contextValue: string;
   collapsible: 'none' | 'collapsed' | 'expanded';
@@ -191,6 +193,7 @@ async function collectRows(
       iconSpin: icon.spin,
       iconColor,
       ...(await decorationOf(uri)),
+      resource: uri?.toString() ?? '',
       tooltip: tooltipText(item.tooltip),
       contextValue,
       collapsible: !canOpen ? 'none' : open ? 'expanded' : 'collapsed',

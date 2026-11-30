@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import { indicatorsOf } from '../core/indicators.ts';
-import type { WorktreeStatus } from '../core/ports.ts';
+import type { ChangedFile, WorktreeStatus } from '../core/ports.ts';
 import { worktreesToRead } from '../core/worktree-watch.ts';
 import { createNodeGit } from './git.ts';
 
@@ -98,9 +98,16 @@ describe('what the git adapter says about a worktree', () => {
         behindRemote: 0,
         unpushed: 0,
         localOnly: false,
-        localChanges: 2,
+        localChanges: [
+          { path: 'src/late-fee.test.ts', oldPath: undefined, code: 'A ' },
+          { path: 'src/late-fee.ts', oldPath: undefined, code: 'M ' },
+        ],
         shallow: false,
       });
+    });
+
+    it('says no changed file for ACME-202, which has no local change', async () => {
+      expect(await git.readWorktreeStatus(acme202())).toMatchObject({ localChanges: [] });
     });
 
     it('says local only for a branch that the remote has not got, with no new commit, and no commit not pushed', async () => {
@@ -243,53 +250,106 @@ describe('what the git adapter says about a worktree', () => {
   });
 
   describe('local changes', () => {
-    it('counts a new file that git does not track yet', async () => {
+    /** The files that the adapter lists for the worktree, in the order it lists them. */
+    async function changedFilesOf(path: string): Promise<ChangedFile[]> {
+      const status = await git.readWorktreeStatus(path);
+      if (status.kind !== 'read') throw new Error(status.detail);
+      return status.localChanges;
+    }
+
+    async function changedPaths(path: string): Promise<string[]> {
+      return (await changedFilesOf(path)).map((file) => file.path);
+    }
+
+    it('lists a new file that git does not track yet', async () => {
       const tree = await scratchWorktree();
       await writeFile(join(tree, 'notes.txt'), 'new\n');
-      expect(await git.readWorktreeStatus(tree)).toMatchObject({ localChanges: 1 });
+      expect(await changedFilesOf(tree)).toEqual([{ path: 'notes.txt', oldPath: undefined, code: '??' }]);
     });
 
-    it('counts each of the 5 files of a new folder, and not the folder as one', async () => {
+    it('lists each of the 5 files of a new folder, and not the folder as one', async () => {
       const tree = await scratchWorktree();
       await mkdir(join(tree, 'docs/new'), { recursive: true });
       for (const name of ['a', 'b', 'c', 'd', 'e']) await writeFile(join(tree, 'docs/new', `${name}.md`), `${name}\n`);
-      expect(await git.readWorktreeStatus(tree)).toMatchObject({ localChanges: 5 });
+      expect(await changedPaths(tree)).toEqual(['docs/new/a.md', 'docs/new/b.md', 'docs/new/c.md', 'docs/new/d.md', 'docs/new/e.md']);
     });
 
-    it('does not count a file that the .gitignore ignores', async () => {
+    it('does not list a file that the .gitignore ignores', async () => {
       const tree = await scratchWorktree();
       await writeFile(join(tree, '.gitignore'), 'debug.log\n');
       await sandbox.git(tree, 'add', '.gitignore');
       await sandbox.git(tree, 'commit', '--quiet', '-m', 'Ignore the debug log');
       await writeFile(join(tree, 'debug.log'), 'ignored\n');
-      expect(await git.readWorktreeStatus(tree)).toMatchObject({ localChanges: 0 });
+      expect(await changedPaths(tree)).toEqual([]);
       await writeFile(join(tree, 'notes.txt'), 'new\n');
-      expect(await git.readWorktreeStatus(tree)).toMatchObject({ localChanges: 1 });
+      expect(await changedPaths(tree)).toEqual(['notes.txt']);
     });
 
-    it('counts a file once whether it is staged, changed after that, or both', async () => {
+    it('lists a file once whether it is staged, changed after that, or both', async () => {
       const tree = await scratchWorktree();
       await writeFile(join(tree, 'README.md'), '# edited\n');
-      expect(await git.readWorktreeStatus(tree), 'changed, not staged').toMatchObject({ localChanges: 1 });
+      expect(await changedPaths(tree), 'changed, not staged').toEqual(['README.md']);
       await sandbox.git(tree, 'add', 'README.md');
-      expect(await git.readWorktreeStatus(tree), 'staged').toMatchObject({ localChanges: 1 });
+      expect(await changedPaths(tree), 'staged').toEqual(['README.md']);
       await writeFile(join(tree, 'README.md'), '# edited again\n');
-      expect(await git.readWorktreeStatus(tree), 'staged, then changed again').toMatchObject({ localChanges: 1 });
+      expect(await changedPaths(tree), 'staged, then changed again').toEqual(['README.md']);
     });
 
-    it('counts a renamed file once', async () => {
+    it('lists a third file of ACME-101 that was changed and not staged next to the two staged ones', async () => {
+      const tree = acme101();
+      await writeFile(join(tree, 'README.md'), '# edited\n');
+      try {
+        expect(await changedFilesOf(tree)).toEqual([
+          { path: 'README.md', oldPath: undefined, code: ' M' },
+          { path: 'src/late-fee.test.ts', oldPath: undefined, code: 'A ' },
+          { path: 'src/late-fee.ts', oldPath: undefined, code: 'M ' },
+        ]);
+      } finally {
+        await sandbox.git(tree, 'checkout', '--quiet', '--', 'README.md');
+      }
+    });
+
+    it('lists a file that is tracked and was deleted, with the path it had', async () => {
+      const tree = await scratchWorktree();
+      await rm(join(tree, 'README.md'));
+      expect(await changedFilesOf(tree)).toEqual([{ path: 'README.md', oldPath: undefined, code: ' D' }]);
+    });
+
+    it('lists a file renamed with git mv as one item, with the new name and the old path', async () => {
       const tree = await scratchWorktree();
       await sandbox.git(tree, 'mv', 'README.md', 'READ-ME.md');
-      expect(await git.readWorktreeStatus(tree)).toMatchObject({ localChanges: 1 });
+      expect(await changedFilesOf(tree)).toEqual([{ path: 'READ-ME.md', oldPath: 'README.md', code: 'R ' }]);
     });
 
-    it('still counts a new file when the repo has status.showUntrackedFiles=no', async () => {
+    it('lists a rename that was not staged as two items, a deleted file and a new one', async () => {
+      const tree = await scratchWorktree();
+      await rename(join(tree, 'README.md'), join(tree, 'READ-ME.md'));
+      expect(await changedFilesOf(tree)).toEqual([
+        { path: 'README.md', oldPath: undefined, code: ' D' },
+        { path: 'READ-ME.md', oldPath: undefined, code: '??' },
+      ]);
+    });
+
+    it('lists a file whose name has a space and an accent as it is, with no quotes', async () => {
+      const tree = await scratchWorktree();
+      await mkdir(join(tree, 'relatório final'), { recursive: true });
+      await writeFile(join(tree, 'relatório final', 'cobrança de multa.md'), 'new\n');
+      expect(await changedPaths(tree)).toEqual(['relatório final/cobrança de multa.md']);
+    });
+
+    it('lists a renamed file whose new name has a space and an accent as one item, with both names as they are', async () => {
+      const tree = await scratchWorktree();
+      await sandbox.git(tree, 'mv', 'README.md', 'leia-me é bom.md');
+      expect(await changedFilesOf(tree)).toEqual([{ path: 'leia-me é bom.md', oldPath: 'README.md', code: 'R ' }]);
+    });
+
+    it('still lists a new file when the repo has status.showUntrackedFiles=no', async () => {
       const target = join(folder, 'untracked-off');
       await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'billing-api.git'), target);
       await sandbox.git(target, 'config', 'status.showUntrackedFiles', 'no');
       await writeFile(join(target, 'notes.txt'), 'new\n');
       expect(await sandbox.git(target, 'status', '--porcelain'), 'the setting hides the file from a plain status').toBe('');
-      expect(await git.readWorktreeStatus(target)).toMatchObject({ localChanges: 1 });
+      expect(await changedPaths(target)).toEqual(['notes.txt']);
     });
   });
 
@@ -360,13 +420,15 @@ describe('what the git adapter says about a worktree', () => {
 
       await writeFile(join(tree, 'notes.txt'), 'new\n');
       await sandbox.git(tree, 'add', 'notes.txt');
-      await sandbox.git(tree, 'commit', '--quiet', '-m', 'Add the notes');
+      // No automatic maintenance: it may pack the refs after the commit, and then the ref of the branch is not a file of its own.
+      await sandbox.git(tree, '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', 'commit', '--quiet', '-m', 'Add the notes');
 
       const [ownAfter, sharedAfter] = [await snapshot(reading.gitDir), await snapshot(reading.commonDir)];
       const changed = [...ownAfter, ...sharedAfter].filter(([path, mark]) => (ownBefore.get(path) ?? sharedBefore.get(path)) !== mark).map(([path]) => path);
-      expect(changed.map((path) => relative(reading.commonDir, path)), 'the commit writes its log, its index and the ref of its branch').toEqual(
-        expect.arrayContaining([`worktrees/${relative(join(reading.commonDir, 'worktrees'), reading.gitDir)}/index`, `refs/heads/${await sandbox.git(tree, 'branch', '--show-current')}`]),
-      );
+      const written = changed.map((path) => relative(reading.commonDir, path));
+      expect(written, 'the commit writes its log and its index').toEqual(expect.arrayContaining([`worktrees/${relative(join(reading.commonDir, 'worktrees'), reading.gitDir)}/index`]));
+      // The ref of the branch is a file of its own, or a line of `packed-refs` if git packed the refs: both are in what the core reads.
+      expect(written, 'the commit writes the ref of its branch').toEqual(expect.arrayContaining([expect.stringMatching(/^(refs\/heads\/.+|packed-refs)$/) as string]));
       // Everything the commit wrote, apart from files no watcher reads (the temporary files git renames over a ref), takes the core to the worktree.
       const taken = changed.filter((path) => worktreesToRead(path, folders).length > 0);
       expect(taken.length).toBeGreaterThanOrEqual(3);

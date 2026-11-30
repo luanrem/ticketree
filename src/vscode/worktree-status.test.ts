@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../package.json';
 import { findRow, readView, type RowSnapshot } from '../../sim/host/snapshot.ts';
+import { changedFiles } from '../../sim/ports/changed-files.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
@@ -25,7 +26,7 @@ function read(changes: Partial<Read> = {}): WorktreeStatus {
     behindRemote: 0,
     unpushed: 0,
     localOnly: false,
-    localChanges: 0,
+    localChanges: [],
     shallow: false,
     ...changes,
   };
@@ -104,7 +105,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
   });
 
   it('puts no color on the label of a row that only has ↑2 ●1', async () => {
-    open(gitWith({ [ACME_101]: read({ unpushed: 2, localChanges: 1 }) }));
+    open(gitWith({ [ACME_101]: read({ unpushed: 2, localChanges: changedFiles(1) }) }));
     await settle();
     expect(await subtask('101 billing-api')).toMatchObject({ description: '↑2 ●1', labelColor: '' });
   });
@@ -132,13 +133,13 @@ describe('the indicators on the rows of the Sub-tasks', () => {
         tooltip: 'ACME-101 [billing-api] Calculate late fees\nIn Progress, as of 2026-11-20',
       });
 
-      waiting.resolve(read({ behindDefault: 3, localChanges: 2 }));
+      waiting.resolve(read({ behindDefault: 3, localChanges: changedFiles(2) }));
       await settle();
       expect(await subtask('101 billing-api')).toMatchObject({ description: '↓3 ●2', labelColor: 'list.warningForeground', icon: 'repo' });
     });
 
     it('keeps the value it had while a new reading comes, with no loading icon, and shows the new one when it arrives', async () => {
-      let answer: () => Promise<WorktreeStatus> = () => Promise.resolve(read({ behindDefault: 3, localChanges: 2 }));
+      let answer: () => Promise<WorktreeStatus> = () => Promise.resolve(read({ behindDefault: 3, localChanges: changedFiles(2) }));
       open(gitWith({ [ACME_101]: () => answer() }));
       await settle();
       expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●2');
@@ -149,7 +150,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       await settle();
       expect(await subtask('101 billing-api')).toMatchObject({ description: '↓3 ●2', labelColor: 'list.warningForeground', icon: 'repo' });
 
-      waiting.resolve(read({ behindDefault: 3, localChanges: 3 }));
+      waiting.resolve(read({ behindDefault: 3, localChanges: changedFiles(3) }));
       await settle();
       expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●3');
     });
@@ -157,7 +158,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     it('takes the indicators off a row whose worktree left the Stories folder, and reads it as a first reading when it is back', async () => {
       const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/ACME-101/notes.md': '', '/workspace/z-tickets/ACME-100/ACME-101/billing-api/x': '' };
       const disk: DiskPort = { ...createMemoryDisk({}), list: (path) => createMemoryDisk(files).list(path), isDirectory: (path) => createMemoryDisk(files).isDirectory(path), readText: (path) => createMemoryDisk(files).readText(path), tryReadText: (path) => createMemoryDisk(files).tryReadText(path) };
-      let answer: () => Promise<WorktreeStatus> = () => Promise.resolve(read({ localChanges: 1 }));
+      let answer: () => Promise<WorktreeStatus> = () => Promise.resolve(read({ localChanges: changedFiles(1) }));
       const worktrees = { [ACME_101]: { kind: 'branch', name: 'ACME-101-late-fee' } } as const;
       open(gitWith({ [ACME_101]: () => answer() }, createMemoryGit(worktrees)), disk);
       await settle();
@@ -174,7 +175,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       host.setWindowFocused(true);
       await settle();
       expect((await subtask('101 billing-api'))?.description).toBe('');
-      waiting.resolve(read({ localChanges: 4 }));
+      waiting.resolve(read({ localChanges: changedFiles(4) }));
       await settle();
       expect((await subtask('101 billing-api'))?.description).toBe('●4');
     });
@@ -203,7 +204,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
           most = Math.max(most, running);
           await new Promise<void>((resolve) => waiting.set(path, resolve));
           running--;
-          return read({ localChanges: 1 });
+          return read({ localChanges: changedFiles(1) });
         },
       };
       return { git, disk: createMemoryDisk(files), started, running: () => running, most: () => most, finish: (path) => waiting.get(path)?.() };
@@ -252,9 +253,9 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       expect(calls).toBe(1);
 
       // The newer reading answers first in time, as it is asked after the old one is done; the old one cannot win over it.
-      first.resolve(read({ localChanges: 1 }));
+      first.resolve(read({ localChanges: changedFiles(1) }));
       await settle();
-      second.resolve(read({ localChanges: 2 }));
+      second.resolve(read({ localChanges: changedFiles(2) }));
       await settle();
       expect(most).toBe(1);
       expect((await subtask('101 billing-api'))?.description).toBe('●2');
@@ -298,7 +299,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
 
   describe('the cases that the sandbox does not have', () => {
     it('shows ●1 shallow on the row of a shallow clone, with the label in the attention color and the shallow line in the tooltip', async () => {
-      open(gitWith({ [ACME_101]: read({ shallow: true, behindDefault: 3, unpushed: 2, localOnly: true, localChanges: 1 }) }));
+      open(gitWith({ [ACME_101]: read({ shallow: true, behindDefault: 3, unpushed: 2, localOnly: true, localChanges: changedFiles(1) }) }));
       await settle();
       const row = await subtask('101 billing-api');
       expect(row).toMatchObject({ description: '●1 shallow', labelColor: 'list.warningForeground' });
@@ -326,7 +327,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     });
 
     it('shows ↓, ↑ and ● on a detached HEAD, and the warning about the detached HEAD goes on', async () => {
-      open(gitWith({ [ACME_101]: read({ branch: { kind: 'detachedHead' }, behindDefault: 3, behindRemote: 4, localOnly: true, unpushed: 1, localChanges: 2 }) }));
+      open(gitWith({ [ACME_101]: read({ branch: { kind: 'detachedHead' }, behindDefault: 3, behindRemote: 4, localOnly: true, unpushed: 1, localChanges: changedFiles(2) }) }));
       await settle();
       expect(await subtask('101 billing-api')).toMatchObject({ description: '↓3 ↑1 ●2', labelColor: 'list.warningForeground' });
     });
@@ -353,7 +354,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     });
 
     it('takes the indicators and the color off a row that had them when the reading starts to fail', async () => {
-      let answer: WorktreeStatus = read({ behindDefault: 3, localChanges: 2 });
+      let answer: WorktreeStatus = read({ behindDefault: 3, localChanges: changedFiles(2) });
       open(gitWith({ [ACME_101]: () => Promise.resolve(answer) }));
       await settle();
       expect(await subtask('101 billing-api')).toMatchObject({ description: '↓3 ●2', labelColor: 'list.warningForeground' });
@@ -438,24 +439,51 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     });
 
     it('goes from ↓3 ●2 to ↓3 ●3 on the row of ACME-101 when a third file changes and the watcher says so, with no command', async () => {
-      const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: 2 }) });
+      const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2) }) });
       await opened(seen.git);
       expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●2');
 
-      seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: 3 });
+      seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: changedFiles(3) });
       touch(`${ACME_101}/src/third.ts`);
       await after(1000);
       expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●3');
     });
 
+    it('adds the row of a new file under ACME-101, in its place in the order, when the watcher says it changed, with no command', async () => {
+      const [first, second] = [
+        { path: 'src/late-fee.test.ts', oldPath: undefined, code: 'A ' },
+        { path: 'src/late-fee.ts', oldPath: undefined, code: 'M ' },
+      ];
+      const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: [first, second] }) });
+      await opened(seen.git);
+      const labels = async (): Promise<string[]> => (await subtask('101 billing-api'))?.children.map((row) => row.label) ?? [];
+      expect(await labels()).toEqual(['ACME-101-late-fee', 'src/late-fee.test.ts', 'src/late-fee.ts']);
+
+      seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: [first, { path: 'README.md', oldPath: undefined, code: '??' }, second] });
+      touch(`${ACME_101}/README.md`);
+      await after(1000);
+      expect(await labels()).toEqual(['ACME-101-late-fee', 'README.md', 'src/late-fee.test.ts', 'src/late-fee.ts']);
+    });
+
+    it('takes the rows of the files away from ACME-101 when the watcher says the last change was committed, with no command', async () => {
+      const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2) }) });
+      await opened(seen.git);
+      expect((await subtask('101 billing-api'))?.children.map((row) => row.contextValue)).toEqual(['branch', 'changedFile', 'changedFile']);
+
+      seen.answers[ACME_101] = read({ behindDefault: 3 });
+      touch(`${ACME_101}/src/file-1.ts`);
+      await after(1000);
+      expect((await subtask('101 billing-api'))?.children.map((row) => row.contextValue)).toEqual(['branch']);
+    });
+
     it('shows the new count in the Arquivo item of the status bar, with no change of tab', async () => {
-      const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: 2 }) });
+      const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2) }) });
       host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_101}/src/late-fee.ts`)));
       await opened(seen.git);
       const item = (): string[] => host.statusBarItems.filter((entry) => entry.visible).map((entry) => entry.text);
       expect(item()).toEqual(['$(circle-filled) 101 · billing-api · ↓3 ●2']);
 
-      seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: 3 });
+      seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: changedFiles(3) });
       touch(`${ACME_101}/src/third.ts`);
       await after(1000);
       expect(item()).toEqual(['$(circle-filled) 101 · billing-api · ↓3 ●3']);
@@ -581,7 +609,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
           gitWith({
             [ACME_101]: async () => {
               const answer = answers[calls++];
-              if (!answer) return read({ behindDefault: 3, localChanges: 9 });
+              if (!answer) return read({ behindDefault: 3, localChanges: changedFiles(9) });
               running++;
               most = Math.max(most, running);
               const status = await answer.promise;
@@ -598,10 +626,10 @@ describe('the indicators on the rows of the Sub-tasks', () => {
         await after(1000);
         expect(calls, 'the notices wait for the reading that goes on').toBe(1);
 
-        first.resolve(read({ behindDefault: 3, localChanges: 1 }));
+        first.resolve(read({ behindDefault: 3, localChanges: changedFiles(1) }));
         await after(0);
         expect(calls, 'both notices ask for one more reading').toBe(2);
-        second.resolve(read({ behindDefault: 3, localChanges: 2 }));
+        second.resolve(read({ behindDefault: 3, localChanges: changedFiles(2) }));
         await after(10_000);
         expect(calls).toBe(2);
         expect(most).toBe(1);
@@ -615,7 +643,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
           gitWith({
             [ACME_101]: () => {
               calls++;
-              return calls === 2 ? slow.promise : Promise.resolve(read({ behindDefault: 3, localChanges: calls === 1 ? 2 : 5 }));
+              return calls === 2 ? slow.promise : Promise.resolve(read({ behindDefault: 3, localChanges: changedFiles(calls === 1 ? 2 : 5) }));
             },
           }),
         );
@@ -624,7 +652,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
         touch(`${ACME_101}/src/b.ts`);
         await after(1000);
         expect(calls, 'the second reading is slow and the notice waits for it').toBe(2);
-        slow.resolve(read({ behindDefault: 3, localChanges: 4 }));
+        slow.resolve(read({ behindDefault: 3, localChanges: changedFiles(4) }));
         await after(10_000);
         expect(calls).toBe(3);
         expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●5');
@@ -659,12 +687,12 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     describe('when git cannot say where its folders are', () => {
       it('writes the path and the first line of the error to the output channel, and still hears the files of the worktree', async () => {
         const base = createExampleGit('/workspace');
-        const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: 2 }) }, { ...base, worktreeGitFolders: (path) => (path === ACME_101 ? Promise.resolve({ kind: 'failed', detail: 'fatal: broken' }) : base.worktreeGitFolders(path)) });
+        const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2) }) }, { ...base, worktreeGitFolders: (path) => (path === ACME_101 ? Promise.resolve({ kind: 'failed', detail: 'fatal: broken' }) : base.worktreeGitFolders(path)) });
         await opened(seen.git);
         expect(host.outputLines('Ticketree')).toContain(`${ACME_101}: fatal: broken`);
         expect(host.messages).toEqual([]);
 
-        seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: 3 });
+        seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: changedFiles(3) });
         expect(touch(`${ACME_101}/src/a.ts`)).toBeGreaterThan(0);
         await after(1000);
         expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●3');
