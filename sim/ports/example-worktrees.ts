@@ -9,9 +9,10 @@ function status(branch: string, counts: Partial<Extract<WorktreeStatus, { kind: 
 
 /**
  * Where each worktree is, relative to the workspace root, the branch it is on, what git says about it, one of its files, relative to the worktree,
- * and its folders of git, relative to the workspace root: the clone is the Reference next to the Stories folder.
+ * its folders of git, relative to the workspace root (the clone is the Reference next to the Stories folder), and the files of its last commit that the
+ * status changes, by path relative to the repo: the new file is not there, as in the real last commit.
  */
-export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; status: WorktreeStatus; file: string; gitFolders: { gitDir: string; commonDir: string } }[] = [
+export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; status: WorktreeStatus; file: string; gitFolders: { gitDir: string; commonDir: string }; committed: Record<string, string> }[] = [
   {
     path: 'z-tickets/ACME-100/ACME-101/billing-api',
     branch: { kind: 'branch', name: 'ACME-101-late-fee' },
@@ -24,6 +25,7 @@ export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; status: W
     }),
     file: 'src/late-fee.ts',
     gitFolders: { gitDir: 'billing-api/.git/worktrees/billing-api', commonDir: 'billing-api/.git' },
+    committed: { 'src/late-fee.ts': 'export function lateFee(): number {\n  return 0;\n}\n' },
   },
   {
     path: 'z-tickets/ACME-200/ACME-201/web-app',
@@ -31,6 +33,7 @@ export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; status: W
     status: status('ACME-201-invoice-filters', { behindDefault: 5, unpushed: 2 }),
     file: 'src/invoices/filters.tsx',
     gitFolders: { gitDir: 'web-app/.git/worktrees/web-app', commonDir: 'web-app/.git' },
+    committed: {},
   },
   {
     path: 'z-tickets/ACME-200/ACME-202/shared-types',
@@ -38,5 +41,6 @@ export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; status: W
     status: status('ACME-202-filter-types', { behindRemote: 4 }),
     file: 'src/filters.ts',
     gitFolders: { gitDir: 'shared-types/.git/worktrees/shared-types', commonDir: 'shared-types/.git' },
+    committed: {},
   },
 ];

@@ -183,6 +183,11 @@ export const host = {
     return [...state.decorationProviders];
   },
 
+  /** The provider of the file system registered for the scheme, with its options; undefined when there is none. */
+  fileSystemProvider(scheme: string): { provider: vs.FileSystemProvider; options: { isCaseSensitive?: boolean; isReadonly?: boolean | vs.MarkdownString } } | undefined {
+    return state.fileSystemProviders.get(scheme);
+  },
+
   /** Called after anything a screen would show has changed. */
   onDidChange(listener: () => void): Disposable {
     return state.changed.event(listener);

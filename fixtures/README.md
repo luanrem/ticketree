@@ -26,7 +26,7 @@ A default branch é `main` em todos os repos, menos em `admin-tools`, que usa `m
 
 | Story | Sub-task | Repo e branch | Estado do worktree |
 |---|---|---|---|
-| `ACME-100` Late fees on invoices | `ACME-101` | `billing-api`, `ACME-101-late-fee` | 3 commits atrás da `main`, sem conflito; branch enviada; 2 arquivos staged: `src/late-fee.ts` (modificado) e `src/late-fee.test.ts` (novo) |
+| `ACME-100` Late fees on invoices | `ACME-101` | `billing-api`, `ACME-101-late-fee` | 3 commits atrás da `main`, sem conflito; branch enviada; 2 arquivos staged: `src/late-fee.ts` (modificado) e `src/late-fee.test.ts` (novo). No último commit, `src/late-fee.ts` é `export function lateFee(): number {\n  return 0;\n}\n` e `src/late-fee.test.ts` não existe; é o lado esquerdo do diff, e o git de exemplo do simulador o dá (`sim/ports/example-worktrees.ts`) |
 | | `ACME-102` | `web-app`, sem branch | Sem worktree. Tem plano. |
 | `ACME-200` Invoice list filters | `ACME-201` | `web-app`, `ACME-201-invoice-filters` | 5 commits atrás da `main`, com conflito em 2 arquivos; 2 commits não enviados |
 | | `ACME-202` | `shared-types`, `ACME-202-filter-types` | 4 commits atrás do próprio remoto; em dia com a `main` |
@@ -49,6 +49,7 @@ O plano de `ACME-101` tem quatro plan tickets, nenhum feito. O de `ACME-201` tem
 Estes casos não vêm prontos. O teste que precisa de um deles monta o caso em cima do sandbox, numa pasta temporária:
 
 - um worktree com os casos da lista de arquivos alterados, montados em cima de um worktree novo de `billing-api`: um arquivo coberto pelo `.gitignore` (não aparece), um arquivo rastreado que foi apagado (aparece com o caminho que tinha), um renomeado com `git mv` (um item, com o caminho antigo) e um renomear sem stage (dois itens), um arquivo com espaço e acento no nome (sai como é), e um terceiro arquivo de `ACME-101` alterado sem stage (a terceira linha);
+- os casos do diff de um arquivo alterado, montados em cima de um worktree novo de `billing-api`, ou nos de `ACME-101` e `ACME-202`, com o que se muda desfeito no fim: um arquivo binário (os 256 valores de byte, e um arquivo de mais de 1 MB) criado e comitado, com os bytes lidos de volta iguais; um arquivo de texto com fim de linha `CRLF` comitado com `core.autocrlf` ligado (o commit guarda `LF`, e a leitura devolve o que o commit guarda); um arquivo com espaço e acento no nome; um arquivo comitado e alterado de novo, no stage e no disco (vale o último commit); e um novo não acompanhado (`src/untracked.ts`, no worktree de `ACME-101`), que abre com o lado esquerdo vazio;
 - uma Reference com alteração local: um arquivo alterado, ou um arquivo novo que o git ainda não acompanha;
 - um clone do sandbox sem `origin/HEAD`, com o remoto dele apagado: `main` ou `master` pelo que o clone guardou, e sem nenhuma das duas, `default branch unknown`;
 - um clone com o índice corrompido, que o git confirma como clone e não consegue ler: a falha de leitura da Reference;

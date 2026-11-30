@@ -258,6 +258,8 @@ export interface HostState {
   statusBarItems: FakeStatusBarItem[];
   outputChannels: FakeOutputChannel[];
   decorationProviders: Set<vs.FileDecorationProvider>;
+  /** The providers of file systems, by the scheme of the addresses they answer for, with the options they were registered with. */
+  fileSystemProviders: Map<string, { provider: vs.FileSystemProvider; options: { isCaseSensitive?: boolean; isReadonly?: boolean | vs.MarkdownString } }>;
   messages: ShownMessage[];
   /** The values of the workspace level. */
   configuration: Map<string, unknown>;
@@ -294,6 +296,7 @@ function createState(): HostState {
     statusBarItems: [],
     outputChannels: [],
     decorationProviders: new Set(),
+    fileSystemProviders: new Map(),
     messages: [],
     configuration: new Map(),
     userConfiguration: new Map(),

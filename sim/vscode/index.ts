@@ -17,13 +17,15 @@ import {
   type TabGroupsChange,
   type TabsChange,
 } from './state.ts';
-import { ConfigurationTarget, StatusBarAlignment, Uri, type RelativePattern } from './types.ts';
+import { ConfigurationTarget, FileSystemError, StatusBarAlignment, Uri, type RelativePattern } from './types.ts';
 
 export { Disposable, EventEmitter } from './events.ts';
 export {
   ConfigurationTarget,
   ExtensionMode,
   FileDecoration,
+  FileSystemError,
+  FileType,
   MarkdownString,
   RelativePattern,
   StatusBarAlignment,
@@ -55,6 +57,11 @@ export const commands = {
     if (command === 'setContext') {
       state.contextKeys.set(String(args[0]), args[1]);
       state.changed.fire();
+      return undefined as T;
+    }
+    // A command of VS Code itself: it is only recorded, as asked, and nothing opens. Its arguments are `(left: Uri, right: Uri, title?, options?)`.
+    if (command === 'vscode.diff') {
+      if (!(args[0] instanceof Uri) || !(args[1] instanceof Uri)) throw new Error('Invalid arguments to vscode.diff: the left and the right side must be addresses');
       return undefined as T;
     }
     const handler = state.commands.get(command);
@@ -224,6 +231,21 @@ export const workspace = {
     thisArgs?: unknown,
     disposables?: Disposable[],
   ): Disposable => state.configurationChanged.event(listener, thisArgs, disposables),
+
+  registerFileSystemProvider(scheme: string, provider: vs.FileSystemProvider, options: { isCaseSensitive?: boolean; isReadonly?: boolean | vs.MarkdownString } = {}): Disposable {
+    if (state.fileSystemProviders.has(scheme)) throw new Error(`a provider for the scheme '${scheme}' is already registered`);
+    state.fileSystemProviders.set(scheme, { provider, options });
+    return new Disposable(() => state.fileSystemProviders.delete(scheme));
+  },
+
+  fs: {
+    /** Reads through the provider of the scheme of the address. Only the providers of extensions: the disk is not imitated. */
+    async readFile(uri: Uri): Promise<Uint8Array> {
+      const registered = state.fileSystemProviders.get(uri.scheme);
+      if (!registered) throw FileSystemError.Unavailable(`No file system provider found for resource '${uri.toString()}'`);
+      return registered.provider.readFile(uri);
+    },
+  },
 
   createFileSystemWatcher(globPattern: string | RelativePattern) {
     const watcher = {

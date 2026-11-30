@@ -93,6 +93,9 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Owned entry | (não aparece) | `registry` (de `EntriesPlan`) | Uma label entry ou uma lock entry que a extensão gravou e cujo valor ainda é o que ela gravou. Fica registrada na state folder, em `vscode-settings.json` (`customLabels` e `readonlyInclude`). Qualquer outra entrada é do usuário e fica intocada. |
 | File item | o item Arquivo da status bar (`$(circle-filled) 101 · billing-api`; na Reference, `$(lock) REF · billing-api · main · read-only`) | `FileItem`, `fileItemOf` | O item da status bar que diz de quem é o arquivo da aba ativa. Some quando o arquivo não é de nenhuma Sub-task nem de uma Reference. |
 | Indicators | `↓3 ●2` | `indicators` | A sequência de marcas de estado de um worktree, na ordem fixa do `DESIGN.md`, a mesma na linha da Sub-task e no item Arquivo. Worktree em dia não tem nenhuma. A gravidade mais alta entre elas pinta o rótulo da linha. |
+| Open diff | `Open diff` | `OPEN_DIFF`, `FileDiff` | O botão da linha `changedFile`, e o clique nela: abre o editor de diff do arquivo, com o último commit à esquerda e o arquivo do worktree à direita. Título da aba: `late-fee.ts · 101 (last commit ↔ disk)`. |
+| Last commit | `last commit` (no título do diff) | `lastCommit`, `readCommittedFile` | O commit em que a branch do worktree está (`HEAD`), sem o que ainda não foi comitado nem o que está no stage. É o lado esquerdo do diff. |
+| Left side | (o lado esquerdo do diff) | `DiffLeft`, `LEFT_SCHEME` | O que o diff mostra à esquerda: o arquivo como o último commit o guarda, ou nada (`empty`) para um arquivo novo. Chega ao VS Code por um sistema de arquivos somente leitura da extensão, no esquema `ticketree-commit`. |
 
 ## O projeto
 
@@ -103,7 +106,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Camada fina | `src/vscode` | O único lugar que importa `vscode`. |
 | Port | um `interface` no núcleo | O que o núcleo pede ao mundo de fora. Os adaptadores implementam; os testes imitam. |
 | Disk port | `DiskPort` | O port pelo qual o núcleo lista pastas, lê e grava arquivos de texto e pergunta se um caminho é pasta. |
-| Git port | `GitPort` | O port pelo qual o núcleo pergunta ao `git`: se uma pasta é a raiz de um worktree, qual é a branch atual de um worktree, o estado de um worktree (`readWorktreeStatus`) e o estado de uma Reference (se é a raiz de um clone, a branch, a default, se há alteração local e se é raso) e onde ficam as pastas do git de um worktree (a própria e a que o clone compartilha), para o vigia saber o que ouvir. |
-| Row | `Row` | Uma linha da árvore como dado puro, devolvida pelo núcleo com os campos do C4: rótulo, destaque, descrição, ícone, cor, tooltip, tipo, abertura e filhos. A camada fina só a converte em `TreeItem`. |
+| Git port | `GitPort` | O port pelo qual o núcleo pergunta ao `git`: se uma pasta é a raiz de um worktree, qual é a branch atual de um worktree, o estado de um worktree (`readWorktreeStatus`) e o estado de uma Reference (se é a raiz de um clone, a branch, a default, se há alteração local e se é raso) onde ficam as pastas do git de um worktree (a própria e a que o clone compartilha), para o vigia saber o que ouvir, e o conteúdo de um arquivo no último commit de um worktree, em bytes (`readCommittedFile`). |
+| Row | `Row` | Uma linha da árvore como dado puro, devolvida pelo núcleo com os campos do C4: rótulo, destaque, descrição, ícone, cor, tooltip, tipo, abertura, filhos e, na linha `changedFile`, o diff que ela abre. A camada fina só a converte em `TreeItem`. |
 | Simulador | `sim/` | Uma página web que imita o VS Code e desenha o que a camada fina registrou. É o que a captura de tela fotografa. Não é o produto. |
 | Sandbox | `scripts/sandbox.ts` | Um workspace de mentira, com repos, remotos locais e Stories, criado por script para os testes. |

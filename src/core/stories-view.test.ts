@@ -425,6 +425,7 @@ describe('buildStoriesView, the warnings about the branch', () => {
       readReference: () => Promise.resolve({ kind: 'notARepo' }),
       readWorktreeStatus: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       worktreeGitFolders: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+      readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
     };
     const view = await viewOf(files, {}, git);
     expect(view.warnings).toEqual([]);
@@ -570,10 +571,35 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
       iconColor: undefined,
       labelColor: undefined,
       file: `${billing}/src/late-fee.ts`,
+      diff: {
+        worktree: billing,
+        left: { kind: 'lastCommit', path: 'src/late-fee.ts' },
+        path: 'src/late-fee.ts',
+        right: `${billing}/src/late-fee.ts`,
+        title: 'late-fee.ts · 101 (last commit ↔ disk)',
+      },
       tooltip: undefined,
       initialState: 'none',
       children: [],
     });
+  });
+
+  it('gives a new changed file a diff with nothing on the left, staged or not', async () => {
+    const rows = changedRows(await subtask101(read([file('src/late-fee.test.ts', 'A '), file('src/untracked.ts', '??')])));
+    expect(rows.map((row) => [row.label, row.diff?.left])).toEqual([
+      ['src/late-fee.test.ts', { kind: 'empty' }],
+      ['src/untracked.ts', { kind: 'empty' }],
+    ]);
+  });
+
+  it('gives a deleted or renamed file no diff yet, which is the next ticket', async () => {
+    const rows = changedRows(await subtask101(read([file('src/old.ts', ' D'), file('src/new-name.ts', 'R ', 'src/old-name.ts')])));
+    expect(rows.map((row) => row.diff)).toEqual([undefined, undefined]);
+  });
+
+  it('gives no other kind of row a diff', async () => {
+    const row = await subtask101(read([file('src/late-fee.ts', 'M ')]));
+    expect([row.diff, ...row.children.filter((child) => child.kind !== 'changedFile').map((child) => child.diff)]).toEqual([undefined, undefined]);
   });
 
   it('puts the changed files in the order of the Explorer on the whole path, README.md before src/ and alpha.ts before Zeta.ts', async () => {

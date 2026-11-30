@@ -43,4 +43,18 @@ describe('the changed-files scenario', () => {
       'file:///workspace/z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts',
     ]);
   });
+
+  it('puts the mouse over src/late-fee.ts, so that the picture shows its one button, diff, which says Open diff', async () => {
+    await changedFiles.setup();
+    const rows = (await collectWorkbench(manifest)).containers[0]?.views[0]?.rows ?? [];
+    const row = findRow(rows, 'src/late-fee.ts');
+    expect(changedFiles.hover).toEqual([{ view: 'ticketree.stories', path: row?.path }]);
+    expect(row?.actions).toEqual([{ command: 'ticketree.openDiff', title: 'Open diff', icon: 'diff' }]);
+  });
+
+  it('gives the click on the row the command of the button', async () => {
+    await changedFiles.setup();
+    const rows = (await collectWorkbench(manifest)).containers[0]?.views[0]?.rows ?? [];
+    expect(findRow(rows, 'src/late-fee.ts')?.command).toBe('ticketree.openDiff');
+  });
 });

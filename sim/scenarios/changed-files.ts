@@ -1,5 +1,6 @@
 // The Stories view with the example data and the changed files of the worktree of ACME-101, open under its branch: src/late-fee.test.ts and
-// src/late-fee.ts, each with the badge 01 and the blue of its Story. The git letter of each row is VS Code's own, and the page does not draw it.
+// src/late-fee.ts, each with the badge 01 and the blue of its Story, and the mouse over src/late-fee.ts, which shows its button Open diff. The git letter of
+// each row is VS Code's own, and the page does not draw it.
 
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
@@ -10,6 +11,8 @@ import type { Scenario } from './types.ts';
 export const changedFiles: Scenario = {
   id: 'changed-files',
   title: 'Changed files',
+  // ACME-101 is the first Sub-task of the first Story: its rows are 0/0/0 (the branch), 0/0/1 (src/late-fee.test.ts) and 0/0/2 (src/late-fee.ts).
+  hover: [{ view: 'ticketree.stories', path: '0/0/2' }],
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });

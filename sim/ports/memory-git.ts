@@ -1,6 +1,6 @@
 // A GitPort that lives in memory, for tests of the core and for the simulator.
 
-import type { BranchReading, GitPort, ReferenceReading, WorktreeGitFoldersReading, WorktreeStatus } from '../../src/core/ports.ts';
+import type { BranchReading, CommittedFileReading, GitPort, ReferenceReading, WorktreeGitFoldersReading, WorktreeStatus } from '../../src/core/ports.ts';
 
 function normalize(path: string): string {
   return path.replace(/\/+$/, '');
@@ -17,17 +17,20 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `statuses` maps the folder of a worktree to what git says about it as a whole; a worktree that is not there is level with everything.
  * `folders` maps the folder of a worktree to its folders of git; a worktree that is not there has them in a made-up place outside
  * the workspace, as if its clone lived there, and no other worktree shares the clone.
+ * `committed` maps the folder of a worktree to the files of its last commit, by path relative to the repo; a text is given as its UTF-8 bytes.
  */
 export function createMemoryGit(
   worktrees: Record<string, BranchReading>,
   references: Record<string, ReferenceReading> = {},
   statuses: Record<string, WorktreeStatus> = {},
   folders: Record<string, Omit<GitFolders, 'kind'>> = {},
+  committed: Record<string, Record<string, string | Uint8Array>> = {},
 ): GitPort {
   const known = new Map(Object.entries(worktrees).map(([path, branch]) => [normalize(path), branch]));
   const clones = new Map(Object.entries(references).map(([path, reading]) => [normalize(path), reading]));
   const told = new Map(Object.entries(statuses).map(([path, status]) => [normalize(path), status]));
   const placed = new Map(Object.entries(folders).map(([path, where]) => [normalize(path), where]));
+  const stored = new Map(Object.entries(committed).map(([path, files]) => [normalize(path), files]));
   return {
     isWorktreeRoot: (path) => Promise.resolve({ root: known.has(normalize(path)) }),
     currentBranch: (path) => Promise.resolve(known.get(normalize(path)) ?? { kind: 'failed', detail: NOT_A_REPO }),
@@ -38,6 +41,14 @@ export function createMemoryGit(
       if (where) return Promise.resolve({ kind: 'folders', ...where });
       if (!known.has(root)) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO });
       return Promise.resolve({ kind: 'folders', gitDir: `/git-of-memory${root}/worktree`, commonDir: `/git-of-memory${root}/common` });
+    },
+    readCommittedFile(worktree, path): Promise<CommittedFileReading> {
+      const root = normalize(worktree);
+      if (!known.has(root)) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO });
+      const file = stored.get(root)?.[path];
+      // The first line of what git says for a path the last commit does not have.
+      if (file === undefined) return Promise.resolve({ kind: 'failed', detail: `fatal: path '${path}' does not exist in 'HEAD'` });
+      return Promise.resolve({ kind: 'bytes', bytes: typeof file === 'string' ? new TextEncoder().encode(file) : file });
     },
     readWorktreeStatus(path) {
       const given = told.get(normalize(path));

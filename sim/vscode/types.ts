@@ -121,6 +121,28 @@ export type ConfigurationTarget = (typeof ConfigurationTarget)[keyof typeof Conf
 
 export const ExtensionMode = { Production: 1, Development: 2, Test: 3 } as const;
 
+export const FileType = { Unknown: 0, File: 1, Directory: 2, SymbolicLink: 64 } as const;
+export type FileType = (typeof FileType)[keyof typeof FileType];
+
+/** The error a file system provider throws, as VS Code tells them apart: by `code`, the name of the kind. */
+export class FileSystemError extends Error {
+  static NoPermissions(message?: string): FileSystemError {
+    return new FileSystemError(message ?? '', 'NoPermissions');
+  }
+
+  static Unavailable(message?: string): FileSystemError {
+    return new FileSystemError(message ?? '', 'Unavailable');
+  }
+
+  readonly code: string;
+
+  private constructor(message: string, code: string) {
+    super(message);
+    this.name = 'FileSystemError';
+    this.code = code;
+  }
+}
+
 export interface TreeItemLabel {
   label: string;
   highlights?: [number, number][];

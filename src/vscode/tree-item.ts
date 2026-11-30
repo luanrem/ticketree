@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { OPEN_DIFF } from '../core/file-diff.ts';
 import { rowAddress, type Row } from '../core/row.ts';
 
 const COLLAPSIBLE_STATES = {
@@ -19,5 +20,7 @@ export function toTreeItem(row: Row): vscode.TreeItem {
   if (row.labelColor !== undefined) item.resourceUri = vscode.Uri.from(rowAddress(row));
   // A row that points to a file gets the icon of the theme and the decorations of the file from VS Code, by that address.
   if (row.file !== undefined) item.resourceUri = vscode.Uri.file(row.file);
+  // The click does what the button does, and the command takes the row, as the button's does.
+  if (row.diff !== undefined) item.command = { ...OPEN_DIFF, arguments: [row] };
   return item;
 }

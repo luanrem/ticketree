@@ -303,6 +303,7 @@ describe('readStoriesFolder, the worktree of a Sub-task', () => {
       readReference: () => Promise.resolve({ kind: 'notARepo' }),
       readWorktreeStatus: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       worktreeGitFolders: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+      readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
     };
     const model = await read({ [`${STORY}/ACME-101/billing-api/package.json`]: '{}' }, {}, git);
     expect(model.stories[0]?.subtasks[0]?.worktree).toBeUndefined();
