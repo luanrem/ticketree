@@ -1,12 +1,15 @@
 import * as vscode from 'vscode';
 import { decorationKey, type StoriesIdentity } from '../core/file-identity.ts';
-import { loadStoriesView, type StoriesView } from '../core/stories-view.ts';
+import { changedLabelColors } from '../core/row.ts';
+import { loadStoriesView, rowsOf, type StoriesView } from '../core/stories-view.ts';
+import { worktreePaths } from '../core/stories.ts';
 import type { StoryColor } from '../core/story-colors.ts';
 import { storiesWatchPattern } from '../core/stories-watch.ts';
 import { QUIET_TIME_MS } from './quiet.ts';
 import type { Ports } from './start.ts';
 import { currentSettings } from './stories-settings.ts';
 import { showWarning } from './warning.ts';
+import { createWorktreeStates } from './worktree-states.ts';
 import type { WorkspaceSettings } from './workspace-settings.ts';
 
 // A change comes in bursts: git writes many files to create a worktree. The Stories folder is read again once the burst is quiet.
@@ -21,8 +24,12 @@ export interface Reading {
 export interface IdentityReader {
   /** The newest reading; while one is in progress, the one that follows it. */
   latest(): Promise<Reading>;
-  /** Fires after each reading that a change of the Stories folder or the focus of the window asked for. */
+  /** Fires after each reading that a change of the Stories folder or the focus of the window asked for, and when what was read of a worktree changed. */
   onDidRead: vscode.Event<void>;
+  /** Resolves when the newest reading of the Stories folder has the status of each worktree read and shown in its rows. */
+  statusesRead(): Promise<void>;
+  /** Fires with the addresses of the rows whose label color changed, in a reading of the Stories folder or of a worktree (DESIGN.md principle 6). */
+  onDidChangeLabelColors: vscode.Event<vscode.Uri[]>;
   /** Fires after a reading that changed what some file is decorated with. The first reading, at the start, is not a change. */
   onDidChangeDecorations: vscode.Event<undefined>;
 }
@@ -63,17 +70,27 @@ function announceChanges(context: vscode.ExtensionContext, onChange: () => void)
 export function createIdentityReader(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, workspaceSettings: WorkspaceSettings): IdentityReader {
   const read = new vscode.EventEmitter<void>();
   const decorationsChanged = new vscode.EventEmitter<undefined>();
+  const labelColorsChanged = new vscode.EventEmitter<vscode.Uri[]>();
   let disposed = false;
-  context.subscriptions.push(read, decorationsChanged, { dispose: () => (disposed = true) });
+  context.subscriptions.push(read, decorationsChanged, labelColorsChanged, { dispose: () => (disposed = true) });
+  const states = createWorktreeStates(context, ports, output);
+  const fireLabelColors = (before: Reading, after: Reading): void => {
+    const changed = changedLabelColors(before.view.rows, after.view.rows);
+    if (changed.length > 0) labelColorsChanged.fire(changed.map((address) => vscode.Uri.from(address)));
+  };
 
   // The colors given in this window, so that a reading does not change one when saving it failed.
   let colorMemory: ReadonlyMap<string, StoryColor> = new Map();
 
   const readOnce = async (): Promise<Reading> => {
     const settings = currentSettings();
-    const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory).then(
+    const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory, states.statuses()).then(
       (result) => {
         colorMemory = result.remembered;
+        // The worktrees are read without the view waiting for them: the rows show what was last read of each, and again when a reading arrives.
+        states.readAll(worktreePaths(result.identity.model)).catch((error: unknown) => {
+          output.appendLine(`Could not read the worktrees: ${error instanceof Error ? error.message : String(error)}`);
+        });
         return result;
       },
       (error: unknown) => {
@@ -100,6 +117,7 @@ export function createIdentityReader(context: vscode.ExtensionContext, ports: Po
     latest = latest.then(async (previous) => {
       const next = await readOnce();
       if (disposed) return next;
+      fireLabelColors(previous, next);
       read.fire();
       if (decorationKey(next.identity) !== decorationKey(previous.identity)) decorationsChanged.fire(undefined);
       return next;
@@ -107,5 +125,28 @@ export function createIdentityReader(context: vscode.ExtensionContext, ports: Po
   };
   announceChanges(context, readAgain);
 
-  return { latest: () => latest, onDidRead: read.event, onDidChangeDecorations: decorationsChanged.event };
+  // A reading of a worktree changes its row only: the rows are built again from the same reading of the Stories folder.
+  context.subscriptions.push(
+    states.onDidChange(() => {
+      latest = latest.then((current) => {
+        if (disposed) return current;
+        const rows = rowsOf(current.identity.model, current.identity.colors, states.statuses());
+        // A status that shows nothing new is no change: the tree does not draw again for it.
+        if (JSON.stringify(rows) === JSON.stringify(current.view.rows)) return current;
+        const next: Reading = { ...current, view: { ...current.view, rows } };
+        fireLabelColors(current, next);
+        read.fire();
+        return next;
+      });
+    }),
+  );
+
+  const statusesRead = async (): Promise<void> => {
+    // The readings of the worktrees are asked while the Stories folder is read; their results are put in the rows after them.
+    await latest;
+    await states.idle();
+    await latest;
+  };
+
+  return { latest: () => latest, statusesRead, onDidRead: read.event, onDidChangeLabelColors: labelColorsChanged.event, onDidChangeDecorations: decorationsChanged.event };
 }

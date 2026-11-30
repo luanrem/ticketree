@@ -15,7 +15,7 @@ describe('the stories-basic scenario', () => {
     expect(scenarios.map((scenario) => scenario.id)).toContain('stories-basic');
   });
 
-  it('shows the Ticketree container with the Stories view, the Reference view with no Reference repos configured, and the Stories with their Sub-tasks and branches', async () => {
+  it('shows the Ticketree container with the Stories view, the Reference view with no Reference repos configured, and the Stories with their Sub-tasks, indicators and branches', async () => {
     await storiesBasic.setup();
     const [container] = (await collectWorkbench(manifest)).containers;
     expect(container).toMatchObject({ title: 'Ticketree', views: [{ name: 'Stories' }, { name: 'Reference', rows: [] }] });
@@ -23,13 +23,13 @@ describe('the stories-basic scenario', () => {
       rows.flatMap((row) => [`${'  '.repeat(depth)}${row.label} | ${row.description} | ${row.collapsible}`, ...tree(row.children, depth + 1)]);
     expect(tree(container?.views[0]?.rows ?? [])).toEqual([
       '100 Late fees on invoices |  | expanded',
-      '  101 billing-api |  | expanded',
+      '  101 billing-api | ↓3 ●2 | expanded',
       '    ACME-101-late-fee |  | none',
       '  102 web-app | no worktree | none',
       '200 Invoice list filters |  | expanded',
-      '  201 web-app |  | expanded',
+      '  201 web-app | ↓5 ↑2 | expanded',
       '    ACME-201-invoice-filters |  | none',
-      '  202 shared-types |  | expanded',
+      '  202 shared-types | ⇣4 from remote | expanded',
       '    ACME-202-filter-types |  | none',
       '300 Export invoices to CSV |  | collapsed',
       'Other folders | (3) | collapsed',

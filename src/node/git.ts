@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { realpath, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { BranchReading, GitPort, ReferenceReading, WorktreeRootReading } from '../core/ports.ts';
+import type { BranchReading, GitPort, ReferenceReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -79,6 +79,9 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPor
     return { root: top === here };
   };
 
+  /** A count that git prints alone on its line (`rev-list --count`). */
+  const count = (text: string): number => Number.parseInt(text.trim(), 10);
+
   return {
     isWorktreeRoot,
 
@@ -114,6 +117,42 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPor
           defaultBranch,
           // The porcelain lists what changed, staged or not, and what is new and not ignored; a clean tree prints nothing.
           localChanges: status.trim() !== '',
+          shallow: shallow.trim() === 'true',
+        };
+      } catch (error) {
+        return { kind: 'failed', detail: describeFailure(error) };
+      }
+    },
+
+    async readWorktreeStatus(path): Promise<WorktreeStatus> {
+      // Everything here reads what is on the disk, and nothing writes in the git folder: the only command that could, `status`, is told not to.
+      try {
+        const [branchText, defaultBranch, shallow, status, unpushed] = await Promise.all([
+          git(path, 'branch', '--show-current'),
+          readDefaultBranch(path),
+          git(path, 'rev-parse', '--is-shallow-repository'),
+          // One line for each file. `--untracked-files=all` lists each file of a new folder, not the folder, and wins over the
+          // `status.showUntrackedFiles` of the configuration.
+          git(path, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=all'),
+          git(path, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'),
+        ]);
+        const name = branchText.trim();
+        // The remote is asked in no way: a branch is on it when the last fetch left it among the refs of the clone.
+        // `show-ref --verify --quiet` exits 1 when the ref is not there.
+        const onRemote = name !== '' && (await gitOrExit1(path, 'show-ref', '--verify', '--quiet', `refs/remotes/origin/${name}`)) !== undefined;
+        const [behindDefault, behindRemote] = await Promise.all([
+          defaultBranch === undefined ? '0' : git(path, 'rev-list', '--left-right', '--count', `origin/${defaultBranch}...HEAD`).then((text) => text.split(/\s+/)[0] ?? '0'),
+          onRemote ? git(path, 'rev-list', '--count', `HEAD..origin/${name}`) : '0',
+        ]);
+        return {
+          kind: 'read',
+          branch: name === '' ? { kind: 'detachedHead' } : { kind: 'branch', name },
+          defaultBranch,
+          behindDefault: count(behindDefault),
+          behindRemote: count(behindRemote),
+          unpushed: count(unpushed),
+          localOnly: name !== '' && !onRemote,
+          localChanges: status.split('\n').filter((line) => line !== '').length,
           shallow: shallow.trim() === 'true',
         };
       } catch (error) {

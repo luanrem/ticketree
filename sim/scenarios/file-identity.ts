@@ -20,8 +20,8 @@ export const fileIdentity: Scenario = {
     host.openTab(new vscode.TabInputText(vscode.Uri.file(`${STORIES}/ACME-100/ACME-101/billing-api/src/late-fee.ts`)));
     host.openTab(new vscode.TabInputText(vscode.Uri.file(`${STORIES}/ACME-200/ACME-201/web-app/src/invoices/filters.tsx`)), { active: false });
     host.openTab(new vscode.TabInputText(vscode.Uri.file(`${STORIES}/ACME-100/spec.md`)), { active: false });
-    // The item of the status bar follows the tab after the Stories folder is read; the page draws when setup is over.
-    await api.storyKeys();
+    // The item of the status bar follows the tab after the Stories folder is read, and the indicators come after it; the page draws when setup is over.
+    await api.statusesRead();
     await new Promise((resolve) => setTimeout(resolve, 0));
   },
 };

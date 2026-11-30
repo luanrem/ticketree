@@ -1,10 +1,30 @@
 // The worktrees that scripts/sandbox.ts creates, as the example disk and the example git both need them.
+// src/node/worktree-status.test.ts checks that the real git reads the same from the sandbox, so this list cannot drift from it.
+import type { BranchReading, WorktreeStatus } from '../../src/core/ports.ts';
 
-import type { BranchReading } from '../../src/core/ports.ts';
+/** What git says about a worktree on a branch of the sandbox that the remote has, level with `main`, with the counts that differ. */
+function status(branch: string, counts: Partial<Extract<WorktreeStatus, { kind: 'read' }>>): WorktreeStatus {
+  return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: 0, shallow: false, ...counts };
+}
 
-/** Where each worktree is, relative to the workspace root, the branch it is on and one of its files, relative to the worktree. */
-export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; file: string }[] = [
-  { path: 'z-tickets/ACME-100/ACME-101/billing-api', branch: { kind: 'branch', name: 'ACME-101-late-fee' }, file: 'src/late-fee.ts' },
-  { path: 'z-tickets/ACME-200/ACME-201/web-app', branch: { kind: 'branch', name: 'ACME-201-invoice-filters' }, file: 'src/invoices/filters.tsx' },
-  { path: 'z-tickets/ACME-200/ACME-202/shared-types', branch: { kind: 'branch', name: 'ACME-202-filter-types' }, file: 'src/filters.ts' },
+/** Where each worktree is, relative to the workspace root, the branch it is on, what git says about it and one of its files, relative to the worktree. */
+export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; status: WorktreeStatus; file: string }[] = [
+  {
+    path: 'z-tickets/ACME-100/ACME-101/billing-api',
+    branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+    status: status('ACME-101-late-fee', { behindDefault: 3, localChanges: 2 }),
+    file: 'src/late-fee.ts',
+  },
+  {
+    path: 'z-tickets/ACME-200/ACME-201/web-app',
+    branch: { kind: 'branch', name: 'ACME-201-invoice-filters' },
+    status: status('ACME-201-invoice-filters', { behindDefault: 5, unpushed: 2 }),
+    file: 'src/invoices/filters.tsx',
+  },
+  {
+    path: 'z-tickets/ACME-200/ACME-202/shared-types',
+    branch: { kind: 'branch', name: 'ACME-202-filter-types' },
+    status: status('ACME-202-filter-types', { behindRemote: 4 }),
+    file: 'src/filters.ts',
+  },
 ];

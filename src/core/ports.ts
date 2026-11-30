@@ -61,6 +61,32 @@ export type ReferenceReading =
       shallow: boolean;
     };
 
+/**
+ * What `git` says about a worktree, as facts: nothing here says what to show. Every count comes from what is on the disk, from the last
+ * fetch anyone did; nothing asks the remote.
+ */
+export type WorktreeStatus =
+  /** `git` did not run, or failed on the worktree. `detail` is the first line of its error. */
+  | { kind: 'failed'; detail: string }
+  | {
+      kind: 'read';
+      /** The branch the worktree is on, or no branch at all. */
+      branch: Exclude<BranchReading, { kind: 'failed' }>;
+      /** The branch `origin` points to, as the clone says, else `main` or `master` as for a Reference; undefined when there is none. */
+      defaultBranch: string | undefined;
+      /** The commits of the default branch of the remote that the worktree does not have; 0 when the default is unknown. */
+      behindDefault: number;
+      /** The commits of the branch of the worktree on the remote that the worktree does not have; 0 when there is no such branch. */
+      behindRemote: number;
+      /** The commits that no branch of the remote has. */
+      unpushed: number;
+      /** The worktree is on a branch that the remote has not got (`refs/remotes/origin/{branch}` is not there). False on no branch. */
+      localOnly: boolean;
+      /** The files with a change that is not committed, staged or not, with each new file that git does not follow and not those it ignores. */
+      localChanges: number;
+      shallow: boolean;
+    };
+
 /** `git`, as the core sees it. Paths are text, with `/` as the separator. */
 export interface GitPort {
   /** Whether `git` confirms the folder is the root of a worktree, not a folder inside one, nor a repo with no work tree, nor a folder with a fake `.git`. */
@@ -69,4 +95,6 @@ export interface GitPort {
   currentBranch(path: string): Promise<BranchReading>;
   /** What the clone in this folder says about itself. A failure of `git` is a reading, not an exception: the Reference list goes on. */
   readReference(path: string): Promise<ReferenceReading>;
+  /** What the worktree in this folder says about itself. A failure of `git` is a status, not an exception: the other worktrees go on. */
+  readWorktreeStatus(path: string): Promise<WorktreeStatus>;
 }

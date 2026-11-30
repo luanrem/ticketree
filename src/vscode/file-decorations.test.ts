@@ -63,6 +63,7 @@ function changing(files: Record<string, string>, worktrees: Record<string, Branc
     isWorktreeRoot: (path) => createMemoryGit(worktrees).isWorktreeRoot(path),
     currentBranch: (path) => createMemoryGit(worktrees).currentBranch(path),
     readReference: (path) => createMemoryGit(worktrees).readReference(path),
+    readWorktreeStatus: (path) => createMemoryGit(worktrees).readWorktreeStatus(path),
   };
   return { disk, git };
 }
@@ -73,9 +74,9 @@ describe('the decoration of the files of a worktree', () => {
     host.loadConfigurationDefaults(manifest);
   });
 
-  it('registers two providers of decorations: one for the files of the worktrees and one for the labels of the Reference rows', () => {
+  it('registers three providers of decorations: one for the files of the worktrees, one for the labels of the Sub-task rows and one for the labels of the Reference rows', () => {
     open();
-    expect(host.decorationProviders).toHaveLength(2);
+    expect(host.decorationProviders).toHaveLength(3);
   });
 
   it('gives a file of the worktree of ACME-101 the badge 01 in the blue of its Story, with the tooltip, and does not carry it up to the folders', async () => {

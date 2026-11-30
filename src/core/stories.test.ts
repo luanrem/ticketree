@@ -5,7 +5,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import type { BranchReading, GitPort } from './ports.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
-import { readStoriesFolder, type StoriesModel } from './stories.ts';
+import { readStoriesFolder, worktreePaths, type StoriesModel } from './stories.ts';
 
 const ROOT = '/workspace';
 
@@ -301,6 +301,7 @@ describe('readStoriesFolder, the worktree of a Sub-task', () => {
       isWorktreeRoot: () => Promise.resolve({ root: false, problem: 'spawn git ENOENT' }),
       currentBranch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       readReference: () => Promise.resolve({ kind: 'notARepo' }),
+      readWorktreeStatus: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
     };
     const model = await read({ [`${STORY}/ACME-101/billing-api/package.json`]: '{}' }, {}, git);
     expect(model.stories[0]?.subtasks[0]?.worktree).toBeUndefined();
@@ -361,5 +362,20 @@ describe('readStoriesFolder, the Sub-tasks of the example data', () => {
       ],
       [['ACME-301', '', undefined]],
     ]);
+  });
+});
+
+describe('worktreePaths', () => {
+  it('lists the folder of each worktree of the example Stories, in the order of the Stories and their Sub-tasks, and none for a Sub-task with no worktree', async () => {
+    const model = await readStoriesFolder(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
+    expect(worktreePaths(model)).toEqual([
+      `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`,
+      `${ROOT}/z-tickets/ACME-200/ACME-201/web-app`,
+      `${ROOT}/z-tickets/ACME-200/ACME-202/shared-types`,
+    ]);
+  });
+
+  it('lists none for no Story', () => {
+    expect(worktreePaths({ stories: [], otherFolders: [], diagnostics: [] })).toEqual([]);
   });
 });

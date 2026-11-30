@@ -5,7 +5,7 @@ Uma página web que imita a janela do VS Code e desenha o que a extensão regist
 ## Como funciona
 
 1. `sim/vscode/` é uma imitação do módulo `vscode`. No build do simulador e nos testes, `import ... from 'vscode'` resolve para ela.
-2. Um cenário (`sim/scenarios/`) monta o palco e chama a camada fina de verdade (`src/vscode`), com ports de exemplo no lugar dos adaptadores. Os ports de exemplo ficam em `sim/ports/`; o do disco é montado de `fixtures/workspace/` (a mesma pasta que o sandbox copia), mais as pastas dos worktrees que o sandbox cria, cada uma com um arquivo (para o disco dizer o que é arquivo e o que é pasta nas siglas); o do git (`example-git.ts`) confirma essas pastas como raiz de worktree e diz a branch de cada uma. As duas listas, e o arquivo de cada worktree, vêm de `example-worktrees.ts`.
+2. Um cenário (`sim/scenarios/`) monta o palco e chama a camada fina de verdade (`src/vscode`), com ports de exemplo no lugar dos adaptadores. Os ports de exemplo ficam em `sim/ports/`; o do disco é montado de `fixtures/workspace/` (a mesma pasta que o sandbox copia), mais as pastas dos worktrees que o sandbox cria, cada uma com um arquivo (para o disco dizer o que é arquivo e o que é pasta nas siglas); o do git (`example-git.ts`) confirma essas pastas como raiz de worktree e diz a branch e o estado (`↓`, `⇣`, `↑`, `●`) de cada uma. As duas listas, o estado e o arquivo de cada worktree vêm de `example-worktrees.ts`.
 3. `sim/host/snapshot.ts` lê o que foi registrado na imitação e devolve dados puros: views, linhas, status bar, avisos, abas.
 4. `sim/host/render.ts` desenha esses dados. Não decide nada.
 
