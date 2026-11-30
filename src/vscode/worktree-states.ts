@@ -14,6 +14,16 @@ export interface WorktreeStates {
    * A worktree is never read twice at once: a reading that is asked while another of the same worktree goes on comes after it.
    */
   readAll(paths: readonly string[]): Promise<void>;
+  /**
+   * Reads these worktrees again, with the same limit and the same order as `readAll`, and leaves the list of worktrees as it is: a path
+   * that is not in the list is not read. A reading already asked and not started yet is the same reading, so a burst of asks is one reading
+   * after the one that goes on. Resolves when they are read.
+   */
+  read(paths: readonly string[]): Promise<void>;
+  /** The worktrees now in the list, by the path of their folders. */
+  paths(): readonly string[];
+  /** Fires with the worktrees in the list when it changed, and at its first reading. A list with the same worktrees is no change. */
+  onDidChangeWorktrees: vscode.Event<readonly string[]>;
   /** Resolves when every reading asked so far is done. */
   idle(): Promise<void>;
   /** Fires when the status of some worktree changed, or one was taken away. */
@@ -26,10 +36,12 @@ export interface WorktreeStates {
  */
 export function createWorktreeStates(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel): WorktreeStates {
   const changed = new vscode.EventEmitter<void>();
+  const listChanged = new vscode.EventEmitter<readonly string[]>();
   const statuses = new Map<string, WorktreeStatus>();
   let tracked = new Set<string>();
+  let listed = false;
   let disposed = false;
-  context.subscriptions.push(changed, { dispose: () => (disposed = true) });
+  context.subscriptions.push(changed, listChanged, { dispose: () => (disposed = true) });
 
   // The slots of the readings. A slot that is freed goes straight to the one that waits, so that there are never more than MAX_READINGS.
   let busy = 0;
@@ -50,8 +62,14 @@ export function createWorktreeStates(context: vscode.ExtensionContext, ports: Po
   // The last reading asked of each worktree: the next one of the same worktree starts when it is done, so the newest answer is the last to arrive.
   const queues = new Map<string, Promise<void>>();
 
+  // The reading of each worktree that is asked and has not started: asking again before it starts is asking for the same reading.
+  const notStarted = new Map<string, Promise<void>>();
+
   const readOne = (path: string): Promise<void> => {
+    const waiting = notStarted.get(path);
+    if (waiting) return waiting;
     const next = (queues.get(path) ?? Promise.resolve()).then(async () => {
+      notStarted.delete(path);
       await acquire();
       let status: WorktreeStatus;
       try {
@@ -69,6 +87,7 @@ export function createWorktreeStates(context: vscode.ExtensionContext, ports: Po
       if (JSON.stringify(before) !== JSON.stringify(status)) changed.fire();
     });
     queues.set(path, next);
+    notStarted.set(path, next);
     void next.then(() => {
       if (queues.get(path) === next) queues.delete(path);
     });
@@ -77,15 +96,25 @@ export function createWorktreeStates(context: vscode.ExtensionContext, ports: Po
 
   return {
     statuses: () => statuses,
+    paths: () => [...tracked],
     onDidChange: changed.event,
+    onDidChangeWorktrees: listChanged.event,
     idle: async () => {
       await Promise.all(queues.values());
     },
+    async read(paths) {
+      await Promise.all(paths.filter((path) => tracked.has(path)).map(readOne));
+    },
     async readAll(paths) {
+      const before = tracked;
       tracked = new Set(paths);
       const gone = [...statuses.keys()].filter((path) => !tracked.has(path));
       for (const path of gone) statuses.delete(path);
       if (gone.length > 0) changed.fire();
+      // The first list is a change even when it is empty, so that whoever listens learns there is nothing to watch.
+      const same = listed && before.size === tracked.size && [...tracked].every((path) => before.has(path));
+      listed = true;
+      if (!same) listChanged.fire([...tracked]);
       await Promise.all(paths.map(readOne));
     },
   };

@@ -10,6 +10,7 @@ import type { Ports } from './start.ts';
 import { currentSettings } from './stories-settings.ts';
 import { showWarning } from './warning.ts';
 import { createWorktreeStates } from './worktree-states.ts';
+import { watchWorktrees } from './worktree-watchers.ts';
 import type { WorkspaceSettings } from './workspace-settings.ts';
 
 // A change comes in bursts: git writes many files to create a worktree. The Stories folder is read again once the burst is quiet.
@@ -76,6 +77,7 @@ export function createIdentityReader(context: vscode.ExtensionContext, ports: Po
   let disposed = false;
   context.subscriptions.push(read, decorationsChanged, labelColorsChanged, { dispose: () => (disposed = true) });
   const states = createWorktreeStates(context, ports, output);
+  watchWorktrees(context, ports, output, states);
   const fireLabelColors = (before: Reading, after: Reading): void => {
     const changed = changedLabelColors(before.view.rows, after.view.rows);
     if (changed.length > 0) labelColorsChanged.fire(changed.map((address) => vscode.Uri.from(address)));

@@ -77,6 +77,45 @@ describe('a file watcher made with a RelativePattern', () => {
   });
 });
 
+describe('a file watcher on a folder outside the workspace or inside a .git folder', () => {
+  beforeEach(() => {
+    host.reset();
+    host.setWorkspaceFolders(['/ws']);
+  });
+
+  it('hears about a path under a base that is not in any workspace folder', () => {
+    expect(created('**', ['/clones/billing-api/.git/refs/heads/main', '/ws/src/index.ts'], '/clones/billing-api/.git')).toEqual(['/clones/billing-api/.git/refs/heads/main']);
+  });
+
+  it('hears about a folder that starts with a dot, and about the .git entry of a worktree, with two stars', () => {
+    expect(created('**', ['/ws/tree/.git', '/ws/tree/.github/workflows/ci.yml', '/ws/tree/src/a.ts'], '/ws/tree')).toEqual(['/ws/tree/.git', '/ws/tree/.github/workflows/ci.yml', '/ws/tree/src/a.ts']);
+  });
+
+  it('hears about the own entries of a git folder and about nothing else of it, with a group that has a two stars alternative', () => {
+    expect(
+      created('{HEAD,index,logs/**}', ['/c/.git/worktrees/w/HEAD', '/c/.git/worktrees/w/index', '/c/.git/worktrees/w/logs/refs/heads/work', '/c/.git/worktrees/w/ORIG_HEAD', '/c/.git/worktrees/w/gitdir'], '/c/.git/worktrees/w'),
+    ).toEqual(['/c/.git/worktrees/w/HEAD', '/c/.git/worktrees/w/index', '/c/.git/worktrees/w/logs/refs/heads/work']);
+  });
+
+  it('hears about the shared refs of a clone and not about its objects, with a group that has a two stars alternative', () => {
+    expect(created('{refs/**,packed-refs}', ['/c/.git/refs/heads/main', '/c/.git/refs/remotes/origin/main', '/c/.git/packed-refs', '/c/.git/objects/ab/cdef', '/c/.git/config'], '/c/.git')).toEqual([
+      '/c/.git/refs/heads/main',
+      '/c/.git/refs/remotes/origin/main',
+      '/c/.git/packed-refs',
+    ]);
+  });
+
+  it('hears about a change and a delete as it does about a create, from a folder outside the workspace', () => {
+    const seen: string[] = [];
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern('/c/.git', 'packed-refs'));
+    watcher.onDidChange((uri) => seen.push(`changed ${uri.fsPath}`));
+    watcher.onDidDelete((uri) => seen.push(`deleted ${uri.fsPath}`));
+    host.fireWatchers('changed', '/c/.git/packed-refs');
+    host.fireWatchers('deleted', '/c/.git/packed-refs');
+    expect(seen).toEqual(['changed /c/.git/packed-refs', 'deleted /c/.git/packed-refs']);
+  });
+});
+
 describe('a file watcher made with a string pattern', () => {
   beforeEach(() => host.reset());
 

@@ -86,4 +86,23 @@ describe('the in-memory git', () => {
       expect(await createMemoryGit({}).readWorktreeStatus('/ws/a')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
     });
   });
+
+  describe('the git folders of a worktree', () => {
+    it('gives the folders it was given for a worktree, with or without a slash at the end', async () => {
+      const folders = { gitDir: '/clones/billing-api/.git/worktrees/billing-api', commonDir: '/clones/billing-api/.git' };
+      const placed = createMemoryGit({ '/ws/a/billing-api': { kind: 'branch', name: 'work' } }, {}, {}, { '/ws/a/billing-api/': folders });
+      expect(await placed.worktreeGitFolders('/ws/a/billing-api')).toEqual({ kind: 'folders', ...folders });
+      expect(await placed.worktreeGitFolders('/ws/a/billing-api/')).toEqual({ kind: 'folders', ...folders });
+    });
+
+    it('puts the folders of a worktree it was not told about outside the workspace, apart from the folders of every other worktree', async () => {
+      const [a, b] = await Promise.all(['/ws/a/billing-api', '/ws/b/web-app'].map((path) => git.worktreeGitFolders(path)));
+      expect(a).toEqual({ kind: 'folders', gitDir: '/git-of-memory/ws/a/billing-api/worktree', commonDir: '/git-of-memory/ws/a/billing-api/common' });
+      expect(b).not.toEqual(a);
+    });
+
+    it('says it failed for a folder that is no worktree', async () => {
+      expect(await git.worktreeGitFolders('/ws/a')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
+    });
+  });
 });

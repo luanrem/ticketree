@@ -355,6 +355,7 @@ describe('the Stories view, when a worktree has no branch to show', () => {
       currentBranch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       readReference: () => Promise.resolve({ kind: 'notARepo' }),
       readWorktreeStatus: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+      worktreeGitFolders: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
     };
     open(createExampleDisk('/workspace'), ['/workspace'], git);
     const view = await readView(VIEW, manifest);
@@ -515,6 +516,7 @@ function openChanging(files: Record<string, string>, worktrees: Record<string, B
     currentBranch: (path) => createMemoryGit(worktrees).currentBranch(path),
     readReference: (path) => createMemoryGit(worktrees).readReference(path),
     readWorktreeStatus: (path) => createMemoryGit(worktrees).readWorktreeStatus(path),
+    worktreeGitFolders: (path) => createMemoryGit(worktrees).worktreeGitFolders(path),
   };
   return open(disk, ['/workspace'], git);
 }

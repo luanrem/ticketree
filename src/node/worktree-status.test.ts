@@ -1,11 +1,12 @@
-import { mkdir, mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import { indicatorsOf } from '../core/indicators.ts';
 import type { WorktreeStatus } from '../core/ports.ts';
+import { worktreesToRead } from '../core/worktree-watch.ts';
 import { createNodeGit } from './git.ts';
 
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -289,6 +290,112 @@ describe('what the git adapter says about a worktree', () => {
       await writeFile(join(target, 'notes.txt'), 'new\n');
       expect(await sandbox.git(target, 'status', '--porcelain'), 'the setting hides the file from a plain status').toBe('');
       expect(await git.readWorktreeStatus(target)).toMatchObject({ localChanges: 1 });
+    });
+  });
+
+  describe('the git folders of a worktree', () => {
+    /** Each file of the folder, below `base`, with its size and modification time, to see what a command wrote. The objects are left out as the watcher leaves them out. */
+    async function snapshot(base: string, folderPath: string = base, found: Map<string, string> = new Map()): Promise<Map<string, string>> {
+      for (const entry of await readdir(folderPath, { withFileTypes: true })) {
+        const path = join(folderPath, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== 'objects') await snapshot(base, path, found);
+        } else {
+          const info = await stat(path);
+          found.set(path, `${info.size}:${info.mtimeMs}`);
+        }
+      }
+      return found;
+    }
+
+    it('says the own folder of git of the worktree of ACME-101 and the folder its clone shares, with absolute paths', async () => {
+      const clone = await realpath(sandbox.reference('billing-api'));
+      expect(await git.worktreeGitFolders(acme101())).toEqual({ kind: 'folders', gitDir: join(clone, '.git', 'worktrees', 'billing-api'), commonDir: join(clone, '.git') });
+    });
+
+    it('says the same absolute paths when it is asked from a folder inside the worktree', async () => {
+      const clone = await realpath(sandbox.reference('billing-api'));
+      expect(await git.worktreeGitFolders(join(acme101(), 'src'))).toEqual({ kind: 'folders', gitDir: join(clone, '.git', 'worktrees', 'billing-api'), commonDir: join(clone, '.git') });
+    });
+
+    it('gives each worktree of the sandbox its own folder and the folder of its clone', async () => {
+      const [a, b, c] = await Promise.all([acme101(), acme201(), acme202()].map((path) => git.worktreeGitFolders(path)));
+      const commons = [a, b, c].map((reading) => (reading?.kind === 'folders' ? reading.commonDir : reading));
+      expect(new Set(commons).size).toBe(3);
+      for (const reading of [a, b, c]) {
+        expect(reading).toMatchObject({ kind: 'folders' });
+        if (reading?.kind === 'folders') expect(reading.gitDir.startsWith(`${reading.commonDir}/worktrees/`)).toBe(true);
+      }
+    });
+
+    it('reads the folders of the three worktrees as the example git of the simulator has them', async () => {
+      for (const { path, gitFolders } of EXAMPLE_WORKTREES) {
+        const [, story, subtask, repo] = path.split('/');
+        const workspace = await realpath(sandbox.workspace);
+        expect(await git.worktreeGitFolders(sandbox.worktree(story ?? '', subtask ?? '', repo ?? '')), path).toEqual({
+          kind: 'folders',
+          gitDir: join(workspace, gitFolders.gitDir),
+          commonDir: join(workspace, gitFolders.commonDir),
+        });
+      }
+    });
+
+    it('says a clone own folder of git is the folder it shares', async () => {
+      const clone = await realpath(sandbox.reference('billing-api'));
+      expect(await git.worktreeGitFolders(clone)).toEqual({ kind: 'folders', gitDir: join(clone, '.git'), commonDir: join(clone, '.git') });
+    });
+
+    it('says it failed, with the first line of the error, for a folder that is not in a repo', async () => {
+      const outside = join(folder, 'not-a-repo');
+      await mkdir(outside, { recursive: true });
+      expect(await git.worktreeGitFolders(outside)).toEqual({ kind: 'failed', detail: expect.stringMatching(/^fatal: /) as string });
+    });
+
+    it('changes, with a commit made by git in the worktree, a path that the core takes to that worktree', async () => {
+      const tree = await scratchWorktree();
+      const reading = await git.worktreeGitFolders(tree);
+      if (reading.kind !== 'folders') throw new Error(reading.detail);
+      const folders = [{ path: tree, gitDir: reading.gitDir, commonDir: reading.commonDir }];
+      const [ownBefore, sharedBefore] = [await snapshot(reading.gitDir), await snapshot(reading.commonDir)];
+
+      await writeFile(join(tree, 'notes.txt'), 'new\n');
+      await sandbox.git(tree, 'add', 'notes.txt');
+      await sandbox.git(tree, 'commit', '--quiet', '-m', 'Add the notes');
+
+      const [ownAfter, sharedAfter] = [await snapshot(reading.gitDir), await snapshot(reading.commonDir)];
+      const changed = [...ownAfter, ...sharedAfter].filter(([path, mark]) => (ownBefore.get(path) ?? sharedBefore.get(path)) !== mark).map(([path]) => path);
+      expect(changed.map((path) => relative(reading.commonDir, path)), 'the commit writes its log, its index and the ref of its branch').toEqual(
+        expect.arrayContaining([`worktrees/${relative(join(reading.commonDir, 'worktrees'), reading.gitDir)}/index`, `refs/heads/${await sandbox.git(tree, 'branch', '--show-current')}`]),
+      );
+      // Everything the commit wrote, apart from files no watcher reads (the temporary files git renames over a ref), takes the core to the worktree.
+      const taken = changed.filter((path) => worktreesToRead(path, folders).length > 0);
+      expect(taken.length).toBeGreaterThanOrEqual(3);
+      for (const path of taken) expect(worktreesToRead(path, folders)).toEqual([tree]);
+    });
+
+    it('changes, with a fetch made by git in the clone, a path that the core takes to every worktree of that clone', async () => {
+      const first = await scratchWorktree();
+      const second = await scratchWorktree();
+      const readings = await Promise.all([first, second].map((path) => git.worktreeGitFolders(path)));
+      const folders = readings.map((reading, index) => {
+        if (reading.kind !== 'folders') throw new Error(reading.detail);
+        return { path: [first, second][index] ?? '', gitDir: reading.gitDir, commonDir: reading.commonDir };
+      });
+      const common = folders[0]?.commonDir ?? '';
+      const before = await snapshot(common);
+
+      const other = join(folder, `pusher-${++scratchCount}`);
+      await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'billing-api.git'), other);
+      await writeFile(join(other, 'pushed.txt'), 'pushed\n');
+      await sandbox.git(other, 'add', 'pushed.txt');
+      await sandbox.git(other, 'commit', '--quiet', '-m', 'Push one more');
+      await sandbox.git(other, 'push', '--quiet', 'origin', 'HEAD:refs/heads/main');
+      await sandbox.git(sandbox.reference('billing-api'), 'fetch', '--quiet', 'origin');
+
+      const changed = [...(await snapshot(common))].filter(([path, mark]) => before.get(path) !== mark).map(([path]) => path);
+      const taken = changed.filter((path) => worktreesToRead(path, folders).length > 0);
+      expect(taken.length, 'the fetch moves origin/main').toBeGreaterThan(0);
+      for (const path of taken) expect(worktreesToRead(path, folders)).toEqual([first, second]);
     });
   });
 

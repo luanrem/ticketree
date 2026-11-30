@@ -1,0 +1,80 @@
+import * as vscode from 'vscode';
+import { worktreesToRead, worktreeWatchTargets, type WorktreeFolders } from '../core/worktree-watch.ts';
+import { quietlyEach, WORKTREE_QUIET_TIME_MS } from './quiet.ts';
+import type { Ports } from './start.ts';
+import type { WorktreeStates } from './worktree-states.ts';
+
+/**
+ * Reads a worktree again when something in it changes: a file of it, or what git writes in its own folder or in the refs its clone
+ * shares when something is committed, pushed or fetched, even from a terminal. It only listens; the readings it asks for write nothing in
+ * the folders it watches, so they do not wake it. Each worktree waits for a second of silence of its own before it is read.
+ *
+ * The watchers follow the list of worktrees: a worktree that came is heard, one that left is not. The clone of a worktree can be anywhere,
+ * outside the workspace too, so the watchers are made with a `RelativePattern` on each folder. Everything it creates goes to
+ * `context.subscriptions`.
+ */
+export function watchWorktrees(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, states: WorktreeStates): void {
+  let known: WorktreeFolders[] = [];
+  let watchers: vscode.Disposable[] = [];
+  let disposed = false;
+  // What git said about each worktree, so that it is asked once for each one that stays in the list.
+  const told = new Map<string, WorktreeFolders>();
+  // The newest list wins: a list that was asked while an older one waits for git makes the older one give up.
+  let generation = 0;
+
+  const readLater = quietlyEach(
+    context,
+    (path) => {
+      states.read([path]).catch((error: unknown) => {
+        output.appendLine(`Could not read the worktree ${path}: ${error instanceof Error ? error.message : String(error)}`);
+      });
+    },
+    WORKTREE_QUIET_TIME_MS,
+  );
+
+  const heard = (uri: vscode.Uri): void => {
+    for (const path of worktreesToRead(uri.fsPath, known)) readLater(path);
+  };
+
+  const foldersOf = async (path: string): Promise<WorktreeFolders> => {
+    const cached = told.get(path);
+    if (cached) return cached;
+    const reading = await ports.git.worktreeGitFolders(path).catch((error: unknown) => ({ kind: 'failed' as const, detail: error instanceof Error ? error.message : String(error) }));
+    if (reading.kind === 'failed') {
+      // The worktree is still heard for its own files; its git folders are asked again when the list changes.
+      output.appendLine(`${path}: ${reading.detail}`);
+      return { path, gitDir: undefined, commonDir: undefined };
+    }
+    const folders = { path, gitDir: reading.gitDir, commonDir: reading.commonDir };
+    told.set(path, folders);
+    return folders;
+  };
+
+  const follow = async (paths: readonly string[]): Promise<void> => {
+    const mine = ++generation;
+    for (const path of [...told.keys()]) if (!paths.includes(path)) told.delete(path);
+    const list = await Promise.all(paths.map(foldersOf));
+    if (disposed || mine !== generation) return;
+    for (const watcher of watchers) watcher.dispose();
+    known = list;
+    watchers = worktreeWatchTargets(known).map(({ base, pattern }) => {
+      const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(base), pattern));
+      return vscode.Disposable.from(watcher, watcher.onDidCreate(heard), watcher.onDidChange(heard), watcher.onDidDelete(heard));
+    });
+  };
+
+  context.subscriptions.push(
+    states.onDidChangeWorktrees((paths) => {
+      follow(paths).catch((error: unknown) => {
+        output.appendLine(`Could not watch the worktrees: ${error instanceof Error ? error.message : String(error)}`);
+      });
+    }),
+    {
+      dispose: () => {
+        disposed = true;
+        for (const watcher of watchers) watcher.dispose();
+        watchers = [];
+      },
+    },
+  );
+}

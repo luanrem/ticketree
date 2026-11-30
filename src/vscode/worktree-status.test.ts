@@ -381,4 +381,305 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       expect(host.messages).toEqual([]);
     });
   });
+
+  describe('keeping up to date by itself', () => {
+    const ACME_201 = '/workspace/z-tickets/ACME-200/ACME-201/web-app';
+    const BILLING_GIT = '/workspace/billing-api/.git';
+    const WEB_APP_GIT = '/workspace/web-app/.git';
+
+    /** The example git, with the answers the test sets for each worktree, and the paths of each reading in the order they started. */
+    function watched(answers: Record<string, WorktreeStatus> = {}, base: GitPort = createExampleGit('/workspace')): { git: GitPort; reads: string[]; answers: Record<string, WorktreeStatus> } {
+      const reads: string[] = [];
+      const git: GitPort = {
+        ...base,
+        readWorktreeStatus(path) {
+          reads.push(path);
+          return answers[path] ? Promise.resolve(answers[path]) : base.readWorktreeStatus(path);
+        },
+      };
+      return { git, reads, answers };
+    }
+
+    /** Two Sub-tasks of the same clone of billing-api, and one of the clone of web-app, as when a Story has two Sub-tasks in one repo. */
+    function sharedClone(): GitPort {
+      const example = createExampleGit('/workspace');
+      return {
+        ...example,
+        worktreeGitFolders: (path) =>
+          Promise.resolve(
+            path === ACME_202
+              ? { kind: 'folders', gitDir: `${BILLING_GIT}/worktrees/shared-types`, commonDir: BILLING_GIT }
+              : path === ACME_101
+                ? { kind: 'folders', gitDir: `${BILLING_GIT}/worktrees/billing-api`, commonDir: BILLING_GIT }
+                : { kind: 'folders', gitDir: `${WEB_APP_GIT}/worktrees/web-app`, commonDir: WEB_APP_GIT },
+          ),
+      };
+    }
+
+    /** Starts the window, reads everything once, and forgets what that read. */
+    async function opened(git: GitPort, disk: DiskPort = createExampleDisk('/workspace')): Promise<void> {
+      open(git, disk);
+      await settle();
+    }
+
+    const touch = (path: string): number => host.fireWatchers('changed', path);
+    const after = async (ms: number): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(ms);
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      host.reset();
+      host.loadConfigurationDefaults(manifest);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('goes from ↓3 ●2 to ↓3 ●3 on the row of ACME-101 when a third file changes and the watcher says so, with no command', async () => {
+      const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: 2 }) });
+      await opened(seen.git);
+      expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●2');
+
+      seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: 3 });
+      touch(`${ACME_101}/src/third.ts`);
+      await after(1000);
+      expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●3');
+    });
+
+    it('shows the new count in the Arquivo item of the status bar, with no change of tab', async () => {
+      const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: 2 }) });
+      host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_101}/src/late-fee.ts`)));
+      await opened(seen.git);
+      const item = (): string[] => host.statusBarItems.filter((entry) => entry.visible).map((entry) => entry.text);
+      expect(item()).toEqual(['$(circle-filled) 101 · billing-api · ↓3 ●2']);
+
+      seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: 3 });
+      touch(`${ACME_101}/src/third.ts`);
+      await after(1000);
+      expect(item()).toEqual(['$(circle-filled) 101 · billing-api · ↓3 ●3']);
+    });
+
+    it('reads a worktree when the watcher says a file of it changed, and only that worktree', async () => {
+      const seen = watched();
+      await opened(seen.git);
+      seen.reads.length = 0;
+      touch(`${ACME_101}/src/late-fee.ts`);
+      await after(1000);
+      expect(seen.reads).toEqual([ACME_101]);
+    });
+
+    it('turns a burst of notices of one worktree into one reading, 1 second after the last notice', async () => {
+      const seen = watched();
+      await opened(seen.git);
+      seen.reads.length = 0;
+      touch(`${ACME_101}/src/a.ts`);
+      await after(600);
+      touch(`${ACME_101}/src/b.ts`);
+      await after(900);
+      touch(`${ACME_101}/src/c.ts`);
+      await after(999);
+      expect(seen.reads, '999 ms after the last notice').toEqual([]);
+      await after(1);
+      expect(seen.reads, '1 second after the last notice').toEqual([ACME_101]);
+      await after(5000);
+      expect(seen.reads).toEqual([ACME_101]);
+    });
+
+    it('does not let the burst of one worktree delay the reading of another', async () => {
+      const seen = watched();
+      await opened(seen.git);
+      seen.reads.length = 0;
+      touch(`${ACME_101}/src/a.ts`);
+      await after(400);
+      touch(`${ACME_201}/src/a.ts`);
+      touch(`${ACME_101}/src/b.ts`);
+      await after(400);
+      touch(`${ACME_101}/src/c.ts`);
+      await after(200);
+      expect(seen.reads, '1 second after the first notice of ACME-101, which its burst delays').toEqual([]);
+      await after(400);
+      expect(seen.reads, '1 second after the notice of ACME-201, while ACME-101 is still being delayed').toEqual([ACME_201]);
+      await after(400);
+      expect(seen.reads, '1 second after the last notice of ACME-101').toEqual([ACME_201, ACME_101]);
+    });
+
+    it('reads only ACME-101 for a notice on its own git folder, which is where a commit writes the index and the log', async () => {
+      const seen = watched();
+      await opened(seen.git);
+      seen.reads.length = 0;
+      expect(touch(`${BILLING_GIT}/worktrees/billing-api/index`)).toBeGreaterThan(0);
+      expect(touch(`${BILLING_GIT}/worktrees/billing-api/logs/HEAD`)).toBeGreaterThan(0);
+      await after(1000);
+      expect(seen.reads).toEqual([ACME_101]);
+    });
+
+    it('reads every worktree of the clone for a notice on its shared refs, and no worktree of another clone', async () => {
+      const seen = watched({}, sharedClone());
+      await opened(seen.git);
+      seen.reads.length = 0;
+      expect(touch(`${BILLING_GIT}/refs/remotes/origin/main`)).toBeGreaterThan(0);
+      await after(1000);
+      expect([...seen.reads].sort()).toEqual([ACME_101, ACME_202]);
+      seen.reads.length = 0;
+      expect(touch(`${BILLING_GIT}/packed-refs`)).toBeGreaterThan(0);
+      await after(1000);
+      expect([...seen.reads].sort()).toEqual([ACME_101, ACME_202]);
+    });
+
+    it('reads nothing for a notice on the objects of git, and nothing for a path outside every worktree', async () => {
+      const seen = watched({}, sharedClone());
+      await opened(seen.git);
+      seen.reads.length = 0;
+      expect(touch(`${BILLING_GIT}/objects/ab/cdef`)).toBe(0);
+      expect(touch('/workspace/src/index.ts')).toBe(0);
+      await after(5000);
+      expect(seen.reads).toEqual([]);
+    });
+
+    it('reads again every worktree, at most 4 at the same time, when the window gets the focus back', async () => {
+      const seen = watched();
+      await opened(seen.git);
+      seen.reads.length = 0;
+      host.setWindowFocused(true);
+      await after(10_000);
+      expect([...seen.reads].sort()).toEqual([ACME_101, ACME_201, ACME_202]);
+    });
+
+    it('does not read the Stories folder again when a code file of a worktree is saved', async () => {
+      const disk = createExampleDisk('/workspace');
+      let listings = 0;
+      await opened(watched().git, { ...disk, list: (path) => (listings++, disk.list(path)) });
+      const before = listings;
+      expect(before).toBeGreaterThan(0);
+      touch(`${ACME_101}/src/late-fee.ts`);
+      touch(`${ACME_101}/package.json`);
+      await after(10_000);
+      expect(listings).toBe(before);
+    });
+
+    it('reads each worktree once, and only once, for a change of the Stories folder, which is what a worktree that came or left needs', async () => {
+      const seen = watched();
+      await opened(seen.git);
+      seen.reads.length = 0;
+      host.fireWatchers('changed', '/workspace/z-tickets/ACME-100/ticket.md');
+      await after(10_000);
+      // The Stories folder is read once, and that reads each worktree once.
+      expect([...seen.reads].sort()).toEqual([ACME_101, ACME_201, ACME_202]);
+    });
+
+    describe('while a reading goes on', () => {
+      it('asks for one more reading after it, never two readings of the same worktree at the same time, and lets the old result never replace the new', async () => {
+        const first = deferred<WorktreeStatus>();
+        const second = deferred<WorktreeStatus>();
+        const answers = [first, second];
+        let calls = 0;
+        let running = 0;
+        let most = 0;
+        await opened(
+          gitWith({
+            [ACME_101]: async () => {
+              const answer = answers[calls++];
+              if (!answer) return read({ behindDefault: 3, localChanges: 9 });
+              running++;
+              most = Math.max(most, running);
+              const status = await answer.promise;
+              running--;
+              return status;
+            },
+          }),
+        );
+        expect(calls).toBe(1);
+
+        touch(`${ACME_101}/src/a.ts`);
+        await after(1000);
+        touch(`${ACME_101}/src/b.ts`);
+        await after(1000);
+        expect(calls, 'the notices wait for the reading that goes on').toBe(1);
+
+        first.resolve(read({ behindDefault: 3, localChanges: 1 }));
+        await after(0);
+        expect(calls, 'both notices ask for one more reading').toBe(2);
+        second.resolve(read({ behindDefault: 3, localChanges: 2 }));
+        await after(10_000);
+        expect(calls).toBe(2);
+        expect(most).toBe(1);
+        expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●2');
+      });
+
+      it('shows the newest result when a notice comes while an old reading is still slow, even if the old one comes last', async () => {
+        const slow = deferred<WorktreeStatus>();
+        let calls = 0;
+        await opened(
+          gitWith({
+            [ACME_101]: () => {
+              calls++;
+              return calls === 2 ? slow.promise : Promise.resolve(read({ behindDefault: 3, localChanges: calls === 1 ? 2 : 5 }));
+            },
+          }),
+        );
+        touch(`${ACME_101}/src/a.ts`);
+        await after(1000);
+        touch(`${ACME_101}/src/b.ts`);
+        await after(1000);
+        expect(calls, 'the second reading is slow and the notice waits for it').toBe(2);
+        slow.resolve(read({ behindDefault: 3, localChanges: 4 }));
+        await after(10_000);
+        expect(calls).toBe(3);
+        expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●5');
+      });
+    });
+
+    describe('following the list of worktrees', () => {
+      /** A Stories folder with the worktree of ACME-101, to which the test adds and takes away a file. */
+      function liveFolder(): { disk: DiskPort; files: Record<string, string> } {
+        const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/ACME-101/notes.md': '', [`${ACME_101}/x`]: '' };
+        const now = (): DiskPort => createMemoryDisk(files);
+        return { files, disk: { ...now(), list: (path) => now().list(path), isDirectory: (path) => now().isDirectory(path), readText: (path) => now().readText(path), tryReadText: (path) => now().tryReadText(path) } };
+      }
+      const worktrees = { [ACME_101]: { kind: 'branch', name: 'ACME-101-late-fee' }, [ACME_201]: { kind: 'branch', name: 'ACME-201-work' } } as const;
+
+      it('stops hearing a worktree that left the Stories folder, and hears one that came', async () => {
+        const { disk, files } = liveFolder();
+        await opened(watched({}, createMemoryGit(worktrees)).git, disk);
+        expect(touch(`${ACME_101}/src/a.ts`)).toBeGreaterThan(0);
+        expect(touch(`${ACME_201}/src/a.ts`)).toBe(0);
+
+        delete files[`${ACME_101}/x`];
+        files[`${ACME_201}/x`] = '';
+        files['/workspace/z-tickets/ACME-200/ACME-201/notes.md'] = '';
+        host.setWindowFocused(true);
+        await settle();
+        expect(touch(`${ACME_101}/src/a.ts`)).toBe(0);
+        expect(touch(`${ACME_201}/src/a.ts`)).toBeGreaterThan(0);
+      });
+    });
+
+    describe('when git cannot say where its folders are', () => {
+      it('writes the path and the first line of the error to the output channel, and still hears the files of the worktree', async () => {
+        const base = createExampleGit('/workspace');
+        const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: 2 }) }, { ...base, worktreeGitFolders: (path) => (path === ACME_101 ? Promise.resolve({ kind: 'failed', detail: 'fatal: broken' }) : base.worktreeGitFolders(path)) });
+        await opened(seen.git);
+        expect(host.outputLines('Ticketree')).toContain(`${ACME_101}: fatal: broken`);
+        expect(host.messages).toEqual([]);
+
+        seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: 3 });
+        expect(touch(`${ACME_101}/src/a.ts`)).toBeGreaterThan(0);
+        await after(1000);
+        expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●3');
+        expect(touch(`${BILLING_GIT}/refs/heads/main`), 'its git folders are not known, so they are not heard').toBe(0);
+      });
+    });
+
+    it('stops hearing everything when the extension is disposed', async () => {
+      const context = host.createContext();
+      host.setWorkspaceFolders(['/workspace']);
+      start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });
+      await settle();
+      expect(touch(`${ACME_101}/src/a.ts`)).toBeGreaterThan(0);
+      for (const item of context.subscriptions) item.dispose();
+      expect(touch(`${ACME_101}/src/a.ts`)).toBe(0);
+    });
+  });
 });
