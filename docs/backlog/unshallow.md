@@ -11,7 +11,7 @@ Um clone raso mostra contagens erradas e não deixa atualizar. O Unshallow compl
 - O Unshallow não pede confirmação: ele só muda o que ninguém edita.
 - Enquanto roda, a linha mostra o estado Carregando do C3: ícone `loading~spin` e descrição `unshallowing…`.
 - Ele entra na mesma fila do Sync, para nunca rodar junto com outra busca no mesmo repo.
-- Depois dele, o `shallow` some da linha da Reference e de todos os worktrees daquele repo. Os atrasos voltam a ser contados, e o Update e o Start em branch existente deixam de estar desabilitados por esse motivo.
+- Depois dele, o `shallow` some da linha da Reference e de todos os worktrees daquele repo. Os atrasos voltam a ser contados, o `↑` e o `local only` voltam a aparecer, e o Update e o Start em branch existente deixam de estar desabilitados por esse motivo.
 - A Reference continua no mesmo commit, e nenhum arquivo de worktree muda.
 - Se falhar, aparece um aviso de erro (C11) com o botão `Show output`, e a linha continua como estava.
 

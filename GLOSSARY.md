@@ -47,15 +47,16 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Update | Update, Update… | `update` | Traz a default branch para dentro da branch da Sub-task, com merge. |
 | Behind default | `↓3` | `behindDefault` | Commits da default que a branch da Sub-task ainda não tem. |
 | Behind remote | `⇣23 from remote` | `behindRemote` | Commits da própria branch no remoto que o worktree ainda não tem. |
-| Unpushed | `↑2` | `unpushed` | Commits locais que não estão em nenhuma branch do remoto. |
-| Local only | `local only` | `localOnly` | A branch ainda não existe no remoto. |
-| Local changes | `●4` | `localChanges` | Arquivos com alteração não comitada (staged ou não). |
+| Unpushed | `↑2` | `unpushed` | Commits locais que não estão em nenhuma branch do remoto. Vale também em HEAD solto. |
+| Local only | `local only` | `localOnly` | A branch não existe no remoto, pelo que o clone guardou na última busca. Aparece mesmo sem commit novo, no lugar do `↑`. |
+| Local changes | `●4` | `localChanges` | Arquivos com alteração não comitada (staged ou não), inclusive arquivo novo que o git não acompanha. Cada arquivo conta, mesmo dentro de uma pasta nova; arquivo ignorado não conta. |
+| Worktree status | (os indicadores) | `WorktreeStatus`: `read`, `failed` | O que a leitura de um worktree diz: atrás da default, atrás do próprio remoto, não enviados ou `local only`, alterações locais e raso; ou a falha da leitura. É de onde saem os indicadores. |
 | Conflict preview | `no conflicts`, `conflict in 2 files` | `ConflictPreview` | O que aconteceria num Update, calculado sem tocar nos arquivos. Só enxerga o que está comitado. |
-| Shallow | `shallow` | `shallow` | Clone raso. As contagens saem erradas e o merge falha; Update e Start em branch existente ficam desabilitados. |
+| Shallow | `shallow` | `shallow` | Clone raso. As contagens saem erradas e o merge falha; Update e Start em branch existente ficam desabilitados. Num worktree de repo raso, a linha só mostra `●` e `shallow`. |
 | No access | `no access` | `noAccess` | O token do ambiente não alcança aquele repo. |
 | No worktree | `no worktree` | `noWorktree` | A Sub-task existe, mas ainda não tem cópia do código. |
 | Hooks missing | `hooks missing` | `hooksMissing` | Os hooks de commit do repo não estão instalados naquele worktree. |
-| Detached HEAD | `Detached HEAD in {repo} ({shortKey}).` | `detachedHead` | O worktree não está em nenhuma branch. A linha `branch` não aparece e sai um aviso de erro. |
+| Detached HEAD | `Detached HEAD in {repo} ({shortKey}).` | `detachedHead` | O worktree não está em nenhuma branch. A linha `branch` não aparece e sai um aviso de erro. A linha da Sub-task continua com `↓`, `↑` e `●`. |
 
 ## As ações sobre uma Sub-task
 
@@ -91,7 +92,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Lock entry | (não aparece) | uma entrada de `READONLY_INCLUDE_SETTING` | Uma entrada de `files.readonlyInclude`: um padrão de caminho relativo à pasta do workspace e `true`, que trava os arquivos dele. A extensão grava uma por Reference (`billing-api/**`), no nível do workspace. |
 | Owned entry | (não aparece) | `registry` (de `EntriesPlan`) | Uma label entry ou uma lock entry que a extensão gravou e cujo valor ainda é o que ela gravou. Fica registrada na state folder, em `vscode-settings.json` (`customLabels` e `readonlyInclude`). Qualquer outra entrada é do usuário e fica intocada. |
 | File item | o item Arquivo da status bar (`$(circle-filled) 101 · billing-api`; na Reference, `$(lock) REF · billing-api · main · read-only`) | `FileItem`, `fileItemOf` | O item da status bar que diz de quem é o arquivo da aba ativa. Some quando o arquivo não é de nenhuma Sub-task nem de uma Reference. |
-| Indicators | `↓3 ●2` | `indicators` | A sequência de marcas de estado de um worktree, na ordem fixa do `DESIGN.md`. |
+| Indicators | `↓3 ●2` | `indicators` | A sequência de marcas de estado de um worktree, na ordem fixa do `DESIGN.md`, a mesma na linha da Sub-task e no item Arquivo. Worktree em dia não tem nenhuma. A gravidade mais alta entre elas pinta o rótulo da linha. |
 
 ## O projeto
 
@@ -102,7 +103,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Camada fina | `src/vscode` | O único lugar que importa `vscode`. |
 | Port | um `interface` no núcleo | O que o núcleo pede ao mundo de fora. Os adaptadores implementam; os testes imitam. |
 | Disk port | `DiskPort` | O port pelo qual o núcleo lista pastas, lê e grava arquivos de texto e pergunta se um caminho é pasta. |
-| Git port | `GitPort` | O port pelo qual o núcleo pergunta ao `git`: se uma pasta é a raiz de um worktree, qual é a branch atual de um worktree e o estado de uma Reference (se é a raiz de um clone, a branch, a default, se há alteração local e se é raso) e onde ficam as pastas do git de um worktree (a própria e a que o clone compartilha), para o vigia saber o que ouvir. |
+| Git port | `GitPort` | O port pelo qual o núcleo pergunta ao `git`: se uma pasta é a raiz de um worktree, qual é a branch atual de um worktree, o estado de um worktree (`readWorktreeStatus`) e o estado de uma Reference (se é a raiz de um clone, a branch, a default, se há alteração local e se é raso) e onde ficam as pastas do git de um worktree (a própria e a que o clone compartilha), para o vigia saber o que ouvir. |
 | Row | `Row` | Uma linha da árvore como dado puro, devolvida pelo núcleo com os campos do C4: rótulo, destaque, descrição, ícone, cor, tooltip, tipo, abertura e filhos. A camada fina só a converte em `TreeItem`. |
 | Simulador | `sim/` | Uma página web que imita o VS Code e desenha o que a camada fina registrou. É o que a captura de tela fotografa. Não é o produto. |
 | Sandbox | `scripts/sandbox.ts` | Um workspace de mentira, com repos, remotos locais e Stories, criado por script para os testes. |
