@@ -102,7 +102,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Camada fina | `src/vscode` | O único lugar que importa `vscode`. |
 | Port | um `interface` no núcleo | O que o núcleo pede ao mundo de fora. Os adaptadores implementam; os testes imitam. |
 | Disk port | `DiskPort` | O port pelo qual o núcleo lista pastas, lê e grava arquivos de texto e pergunta se um caminho é pasta. |
-| Git port | `GitPort` | O port pelo qual o núcleo pergunta ao `git`: se uma pasta é a raiz de um worktree, qual é a branch atual de um worktree e o estado de uma Reference (se é a raiz de um clone, a branch, a default, se há alteração local e se é raso). |
+| Git port | `GitPort` | O port pelo qual o núcleo pergunta ao `git`: se uma pasta é a raiz de um worktree, qual é a branch atual de um worktree e o estado de uma Reference (se é a raiz de um clone, a branch, a default, se há alteração local e se é raso) e onde ficam as pastas do git de um worktree (a própria e a que o clone compartilha), para o vigia saber o que ouvir. |
 | Row | `Row` | Uma linha da árvore como dado puro, devolvida pelo núcleo com os campos do C4: rótulo, destaque, descrição, ícone, cor, tooltip, tipo, abertura e filhos. A camada fina só a converte em `TreeItem`. |
 | Simulador | `sim/` | Uma página web que imita o VS Code e desenha o que a camada fina registrou. É o que a captura de tela fotografa. Não é o produto. |
 | Sandbox | `scripts/sandbox.ts` | Um workspace de mentira, com repos, remotos locais e Stories, criado por script para os testes. |

@@ -422,6 +422,7 @@ describe('buildStoriesView, the warnings about the branch', () => {
       currentBranch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       readReference: () => Promise.resolve({ kind: 'notARepo' }),
       readWorktreeStatus: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+      worktreeGitFolders: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
     };
     const view = await viewOf(files, {}, git);
     expect(view.warnings).toEqual([]);

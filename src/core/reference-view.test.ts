@@ -217,6 +217,7 @@ describe('loading the Reference view', () => {
       isWorktreeRoot: () => Promise.reject(new Error('not asked')),
       currentBranch: () => Promise.reject(new Error('not asked')),
       readWorktreeStatus: () => Promise.reject(new Error('not asked')),
+      worktreeGitFolders: () => Promise.reject(new Error('not asked')),
       readReference: (path) => {
         asked.push(path);
         return Promise.resolve(readings[path] ?? { kind: 'notARepo' });

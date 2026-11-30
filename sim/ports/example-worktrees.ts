@@ -7,24 +7,30 @@ function status(branch: string, counts: Partial<Extract<WorktreeStatus, { kind: 
   return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: 0, shallow: false, ...counts };
 }
 
-/** Where each worktree is, relative to the workspace root, the branch it is on, what git says about it and one of its files, relative to the worktree. */
-export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; status: WorktreeStatus; file: string }[] = [
+/**
+ * Where each worktree is, relative to the workspace root, the branch it is on, what git says about it, one of its files, relative to the worktree,
+ * and its folders of git, relative to the workspace root: the clone is the Reference next to the Stories folder.
+ */
+export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; status: WorktreeStatus; file: string; gitFolders: { gitDir: string; commonDir: string } }[] = [
   {
     path: 'z-tickets/ACME-100/ACME-101/billing-api',
     branch: { kind: 'branch', name: 'ACME-101-late-fee' },
     status: status('ACME-101-late-fee', { behindDefault: 3, localChanges: 2 }),
     file: 'src/late-fee.ts',
+    gitFolders: { gitDir: 'billing-api/.git/worktrees/billing-api', commonDir: 'billing-api/.git' },
   },
   {
     path: 'z-tickets/ACME-200/ACME-201/web-app',
     branch: { kind: 'branch', name: 'ACME-201-invoice-filters' },
     status: status('ACME-201-invoice-filters', { behindDefault: 5, unpushed: 2 }),
     file: 'src/invoices/filters.tsx',
+    gitFolders: { gitDir: 'web-app/.git/worktrees/web-app', commonDir: 'web-app/.git' },
   },
   {
     path: 'z-tickets/ACME-200/ACME-202/shared-types',
     branch: { kind: 'branch', name: 'ACME-202-filter-types' },
     status: status('ACME-202-filter-types', { behindRemote: 4 }),
     file: 'src/filters.ts',
+    gitFolders: { gitDir: 'shared-types/.git/worktrees/shared-types', commonDir: 'shared-types/.git' },
   },
 ];

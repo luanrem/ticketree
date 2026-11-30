@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { realpath, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { BranchReading, GitPort, ReferenceReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { BranchReading, GitPort, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -155,6 +155,17 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPor
           localChanges: status.split('\n').filter((line) => line !== '').length,
           shallow: shallow.trim() === 'true',
         };
+      } catch (error) {
+        return { kind: 'failed', detail: describeFailure(error) };
+      }
+    },
+
+    async worktreeGitFolders(path): Promise<WorktreeGitFoldersReading> {
+      try {
+        // `--path-format=absolute` makes both answers absolute: without it a clone's own folder is answered as `.git`, relative to where git ran.
+        const [gitDir, commonDir] = (await git(path, 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir')).split('\n');
+        if (!gitDir || !commonDir) return { kind: 'failed', detail: 'git did not say where its folders are' };
+        return { kind: 'folders', gitDir, commonDir };
       } catch (error) {
         return { kind: 'failed', detail: describeFailure(error) };
       }

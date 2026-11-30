@@ -12,5 +12,6 @@ export function createExampleGit(workspaceRoot: string): GitPort {
     Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, branch }) => [`${root}/${path}`, branch])),
     Object.fromEntries(EXAMPLE_REFERENCES.map(({ name, reading }) => [`${root}/${name}`, reading])),
     Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, status }) => [`${root}/${path}`, status])),
+    Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, gitFolders }) => [`${root}/${path}`, { gitDir: `${root}/${gitFolders.gitDir}`, commonDir: `${root}/${gitFolders.commonDir}` }])),
   );
 }

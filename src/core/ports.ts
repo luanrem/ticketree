@@ -87,6 +87,18 @@ export type WorktreeStatus =
       shallow: boolean;
     };
 
+/** What `git` says about where the folders of a worktree are. */
+export type WorktreeGitFoldersReading =
+  /** `git` did not run, or failed on the folder. `detail` is the first line of its error. */
+  | { kind: 'failed'; detail: string }
+  | {
+      kind: 'folders';
+      /** The folder of git that is the worktree's own, as an absolute path: its `HEAD`, its index and its log. */
+      gitDir: string;
+      /** The folder of git that the clone shares among its worktrees, as an absolute path: the refs, `packed-refs` and the objects. */
+      commonDir: string;
+    };
+
 /** `git`, as the core sees it. Paths are text, with `/` as the separator. */
 export interface GitPort {
   /** Whether `git` confirms the folder is the root of a worktree, not a folder inside one, nor a repo with no work tree, nor a folder with a fake `.git`. */
@@ -97,4 +109,6 @@ export interface GitPort {
   readReference(path: string): Promise<ReferenceReading>;
   /** What the worktree in this folder says about itself. A failure of `git` is a status, not an exception: the other worktrees go on. */
   readWorktreeStatus(path: string): Promise<WorktreeStatus>;
+  /** Where the folders of git of the worktree in this folder are. A worktree has a `.git` file, not a folder, so only git knows. A failure of `git` is a reading, not an exception. */
+  worktreeGitFolders(path: string): Promise<WorktreeGitFoldersReading>;
 }

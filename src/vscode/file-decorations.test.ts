@@ -64,6 +64,7 @@ function changing(files: Record<string, string>, worktrees: Record<string, Branc
     currentBranch: (path) => createMemoryGit(worktrees).currentBranch(path),
     readReference: (path) => createMemoryGit(worktrees).readReference(path),
     readWorktreeStatus: (path) => createMemoryGit(worktrees).readWorktreeStatus(path),
+    worktreeGitFolders: (path) => createMemoryGit(worktrees).worktreeGitFolders(path),
   };
   return { disk, git };
 }
