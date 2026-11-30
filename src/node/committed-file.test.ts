@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -119,6 +119,29 @@ describe('what the git adapter reads of a file in the last commit of a worktree'
     await commitFile(tree, 'docs/relatório final.md', '# relatório\n');
     const reading = await git.readCommittedFile(tree, 'docs/relatório final.md');
     expect(Buffer.from(bytesOf(reading) as Uint8Array).toString('utf8')).toBe('# relatório\n');
+  });
+
+  it.each([
+    ['not staged', false],
+    ['staged', true],
+  ])('gives the bytes of the last commit for a file that was deleted and %s, though the disk no longer has it', async (_how, stage) => {
+    const tree = await scratchWorktree();
+    const binary = Uint8Array.from({ length: 300 }, (_, index) => (index * 5) % 256);
+    await commitFile(tree, 'assets/old.bin', binary);
+    if (stage) await sandbox.git(tree, 'rm', '--quiet', '--', 'assets/old.bin');
+    else await unlink(join(tree, 'assets/old.bin'));
+    const reading = await git.readCommittedFile(tree, 'assets/old.bin');
+    expect(reading.kind).toBe('bytes');
+    expect(Buffer.from(bytesOf(reading) as Uint8Array).equals(Buffer.from(binary))).toBe(true);
+  });
+
+  it('gives the bytes of the last commit by the old path for a file renamed with git mv, and fails by the new path, which the last commit does not have', async () => {
+    const tree = await scratchWorktree();
+    await commitFile(tree, 'src/rate.ts', 'export const rate = 1;\n');
+    await sandbox.git(tree, 'mv', 'src/rate.ts', 'src/fee-rate.ts');
+    const old = await git.readCommittedFile(tree, 'src/rate.ts');
+    expect(Buffer.from(bytesOf(old) as Uint8Array).toString('utf8')).toBe('export const rate = 1;\n');
+    expect(await git.readCommittedFile(tree, 'src/fee-rate.ts')).toEqual({ kind: 'failed', detail: "fatal: path 'src/fee-rate.ts' exists on disk, but not in 'HEAD'" });
   });
 
   it('fails with the first line of the error for a file that is new and staged, which the last commit does not have', async () => {

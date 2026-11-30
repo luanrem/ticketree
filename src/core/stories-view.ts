@@ -77,7 +77,7 @@ function changedFileRows(storyKey: string, subtask: Subtask, status: WorktreeSta
       iconColor: undefined,
       labelColor: undefined,
       file: `${worktree}/${changed.path}`,
-      diff: fileDiffOf(worktree, subtask.key.shortKey, changed),
+      diff: fileDiffOf(worktree, subtask.key.shortKey, subtask.repo, changed),
       tooltip: undefined,
       initialState: 'none',
       children: [],

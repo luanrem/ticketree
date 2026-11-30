@@ -44,7 +44,13 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - a leitura não atrapalha o git de uma sessão do Claude no mesmo worktree: nenhum `index.lock` recusa um `git add` nem um commit (passos 28 e 29);
   - num Codespace com clones rasos de verdade, os números da linha contra os do terminal, e `●{n} shallow` no lugar de `↓` e `⇣` (passos 24 a 27).
 - O rótulo em amarelo de Atenção da linha de uma Sub-task atrás da default (`↓`, `⇣` ou `shallow`), e o item Arquivo com os indicadores, nos dois temas (`docs/validation/04-worktree-status.md`, passos 1 a 11).
-- O diff de `Open diff` num VS Code de verdade, nos arquivos de `ACME-101` do sandbox: o botão `diff` com o tooltip `Open diff` ao pôr o mouse na linha e o clique na linha abrindo o mesmo diff; a aba com o título `late-fee.ts · 101 (last commit ↔ disk)`, em itálico (prévia) e trocada pelo diff seguinte; o lado esquerdo com o arquivo do último commit, sem poder digitar, e o direito editável; `late-fee.test.ts`, novo, com o lado esquerdo vazio; um binário comitado abrindo o lado esquerdo sem ser embaralhado; o comando fora da paleta (`Ticketree: Open diff` não aparece em `Ctrl+Shift+P`).
+- Os arquivos alterados sob a Sub-task num VS Code de verdade, nos arquivos de `ACME-101` do sandbox (`docs/validation/05-changed-files.md`):
+  - a letra do Git nas linhas `changedFile` de um worktree que está fundo na pasta do workspace (`A, 01` e `M, 01`); se aparecer só a sigla, vira um ticket de correção que pede ao Git do VS Code para abrir cada worktree (passo 2);
+  - qual cor vence na linha, a da Story ou a do Git, nos dois temas (passos 3 e 23);
+  - o botão `diff` com o tooltip `Open diff` e o clique na linha abrindo o mesmo diff; a aba com o título `late-fee.ts · 101 (last commit ↔ disk)` (e não um rótulo de aba da feature 02), em itálico (prévia) e trocada pelo diff seguinte; o lado esquerdo com o arquivo do último commit, sem poder digitar, e o direito editável (passos 7 a 10);
+  - o diff de um arquivo novo (lado esquerdo vazio), de um apagado (lado direito vazio, staged ou não), de um renomeado com `git mv` (o caminho antigo à esquerda, o novo à direita) e de um binário comitado (sem texto embaralhado) (passos 9, 13, 14, 17 e 21);
+  - o comando fora da paleta: `Ticketree: Open diff` não aparece em `Ctrl+Shift+P` (passo 11);
+  - a lista se atualizando sozinha quando um arquivo é apagado, renomeado ou criado no terminal (passos 12, 16, 18 e 20).
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.
 
 ## Pendências conhecidas do git e do ambiente

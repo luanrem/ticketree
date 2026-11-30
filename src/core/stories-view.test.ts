@@ -575,8 +575,10 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
         worktree: billing,
         left: { kind: 'lastCommit', path: 'src/late-fee.ts' },
         path: 'src/late-fee.ts',
-        right: `${billing}/src/late-fee.ts`,
+        right: { kind: 'disk', path: `${billing}/src/late-fee.ts` },
         title: 'late-fee.ts · 101 (last commit ↔ disk)',
+        repo: 'billing-api',
+        shortKey: '101',
       },
       tooltip: undefined,
       initialState: 'none',
@@ -592,9 +594,17 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
     ]);
   });
 
-  it('gives a deleted or renamed file no diff yet, which is the next ticket', async () => {
+  it('gives a deleted file a diff with the last commit on the left and nothing on the right, and a renamed one the old path on the left and the new on the right', async () => {
     const rows = changedRows(await subtask101(read([file('src/old.ts', ' D'), file('src/new-name.ts', 'R ', 'src/old-name.ts')])));
-    expect(rows.map((row) => row.diff)).toEqual([undefined, undefined]);
+    expect(rows.map((row) => [row.label, row.diff?.left, row.diff?.right])).toEqual([
+      ['src/new-name.ts', { kind: 'lastCommit', path: 'src/old-name.ts' }, { kind: 'disk', path: `${billing}/src/new-name.ts` }],
+      ['src/old.ts', { kind: 'lastCommit', path: 'src/old.ts' }, { kind: 'empty' }],
+    ]);
+  });
+
+  it('gives a conflicted file no diff yet', async () => {
+    const rows = changedRows(await subtask101(read([file('src/late-fee.ts', 'UU')])));
+    expect(rows.map((row) => row.diff)).toEqual([undefined]);
   });
 
   it('gives no other kind of row a diff', async () => {

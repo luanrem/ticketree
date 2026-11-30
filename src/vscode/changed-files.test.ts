@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -271,24 +271,156 @@ describe('Open diff, the button and the click of a changed file row, with the sa
     });
   });
 
-  it('asks for no diff when git fails to read the last commit, and writes what failed to the output channel', async () => {
+  it('asks for no diff when git fails to read the last commit, and says so with the error notice and its Show output button', async () => {
     const failing: GitPort = { ...git, readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'fatal: bad object HEAD' }) };
     await started(failing);
     await click('src/late-fee.ts');
     expect(diffsAsked()).toEqual([]);
-    expect(host.outputLines('Ticketree').some((line) => line.includes('src/late-fee.ts') && line.includes('fatal: bad object HEAD'))).toBe(true);
+    expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons])).toEqual([
+      ['error', 'Could not open the diff of src/late-fee.ts in billing-api (101).', ['Show output']],
+    ]);
   });
 
-  it('asks for no diff yet for a deleted file, whose row has no click and whose button does nothing', async () => {
-    const worktree = acme101();
-    await unlink(join(worktree, 'package.json'));
-    try {
-      await started();
-      expect((await snapshot('package.json')).command).toBe('');
-      await press('package.json');
-      expect(diffsAsked()).toEqual([]);
-    } finally {
-      await sandbox.git(worktree, 'checkout', '--quiet', '--', 'package.json');
+  it('writes the folder of the worktree and the first line of the error to the output channel when git fails to read the last commit', async () => {
+    const failing: GitPort = { ...git, readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'fatal: bad object HEAD' }) };
+    await started(failing);
+    await click('src/late-fee.ts');
+    expect(host.outputLines('Ticketree')).toContain(`${acme101()}: fatal: bad object HEAD`);
+  });
+
+  it('opens the output channel when the user picks Show output on the notice of a diff that could not be opened', async () => {
+    const failing: GitPort = { ...git, readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'fatal: bad object HEAD' }) };
+    await started(failing);
+    await click('src/late-fee.ts');
+    const [message] = host.openMessages;
+    if (!message) throw new Error('no notice');
+    expect(host.outputShown('Ticketree')).toBe(false);
+    host.answer(message, 'Show output');
+    await Promise.resolve();
+    expect(host.outputShown('Ticketree')).toBe(true);
+  });
+
+  describe('a file that was deleted', () => {
+    async function deleted(stage: boolean, then: () => Promise<void>): Promise<void> {
+      const worktree = acme101();
+      if (stage) await sandbox.git(worktree, 'rm', '--quiet', '--', 'package.json');
+      else await unlink(join(worktree, 'package.json'));
+      try {
+        await then();
+      } finally {
+        await sandbox.git(worktree, 'reset', '--quiet', '--', 'package.json');
+        await sandbox.git(worktree, 'checkout', '--quiet', '--', 'package.json');
+      }
     }
+    const committedPackage = (): Promise<string> => sandbox.git(acme101(), 'show', 'HEAD:package.json');
+
+    it.each([
+      ['not staged', false],
+      ['staged', true],
+    ])('keeps its row, with the path it had and a click that opens the diff, when it was deleted and %s', async (_how, stage) => {
+      await deleted(stage, async () => {
+        await started();
+        const row = await snapshot('package.json');
+        expect([row.contextValue, row.command, row.resource]).toEqual(['changedFile', OPEN_DIFF.command, `file://${acme101()}/package.json`]);
+      });
+    });
+
+    it.each([
+      ['not staged', false],
+      ['staged', true],
+    ])('asks for a diff with the last commit on the left and an empty right side, titled with the name, when it was deleted and %s', async (_how, stage) => {
+      await deleted(stage, async () => {
+        const counting = countingGit();
+        await started(counting.git);
+        await click('package.json');
+        const [asked, ...more] = diffsAsked();
+        expect(more).toEqual([]);
+        expect([asked?.left.scheme, asked?.left.path, asked?.right.scheme, asked?.right.path, asked?.title, asked?.options]).toEqual([
+          'ticketree-commit',
+          '/package.json',
+          'ticketree-commit',
+          '/package.json',
+          'package.json · 101 (last commit ↔ disk)',
+          { preview: true },
+        ]);
+        expect(Buffer.from(await readLeft(asked?.left as vscode.Uri)).toString('utf8').trim()).toBe(await committedPackage());
+        expect(await readLeft(asked?.right as vscode.Uri)).toEqual(new Uint8Array());
+        expect(counting.asked).toEqual(['package.json', 'package.json']);
+      });
+    });
+
+    it('does the same when the button is pressed as when the row is clicked', async () => {
+      await deleted(false, async () => {
+        await started();
+        await click('package.json');
+        await press('package.json');
+        const [byClick, byButton] = diffsAsked();
+        expect(byButton).toEqual(byClick);
+      });
+    });
+
+    it('gives the empty side the same address for two deleted files only by their paths, so that each tab knows its language', async () => {
+      const worktree = acme101();
+      await unlink(join(worktree, 'package.json'));
+      await unlink(join(worktree, 'README.md'));
+      try {
+        await started();
+        await click('package.json');
+        await click('README.md');
+        expect(diffsAsked().map((asked) => asked.right.path)).toEqual(['/package.json', '/README.md']);
+      } finally {
+        await sandbox.git(worktree, 'checkout', '--quiet', '--', 'package.json', 'README.md');
+      }
+    });
+  });
+
+  describe('a file that was renamed', () => {
+    it('keeps one row, with the new name, when git mv renamed it and staged it', async () => {
+      const worktree = acme101();
+      await sandbox.git(worktree, 'mv', 'package.json', 'package.renamed.json');
+      try {
+        await started();
+        const labels = (await snapshot('101 billing-api')).children.filter((child) => child.contextValue === 'changedFile').map((child) => child.label);
+        expect(labels).toEqual(['package.renamed.json', 'src/late-fee.test.ts', 'src/late-fee.ts']);
+      } finally {
+        await sandbox.git(worktree, 'mv', 'package.renamed.json', 'package.json');
+      }
+    });
+
+    it('asks for a diff with the last commit by the old path on the left and the new file on the right, with the new name in the title', async () => {
+      const worktree = acme101();
+      await sandbox.git(worktree, 'mv', 'package.json', 'package.renamed.json');
+      try {
+        await started();
+        await click('package.renamed.json');
+        const [asked, ...more] = diffsAsked();
+        expect(more).toEqual([]);
+        expect([asked?.left.scheme, asked?.left.path, asked?.right.toString(), asked?.title, asked?.options]).toEqual([
+          'ticketree-commit',
+          '/package.json',
+          `file://${worktree}/package.renamed.json`,
+          'package.renamed.json · 101 (last commit ↔ disk)',
+          { preview: true },
+        ]);
+        expect(Buffer.from(await readLeft(asked?.left as vscode.Uri)).toString('utf8').trim()).toBe(await sandbox.git(worktree, 'show', 'HEAD:package.json'));
+      } finally {
+        await sandbox.git(worktree, 'mv', 'package.renamed.json', 'package.json');
+      }
+    });
+
+    it('asks for two diffs, one for the deleted file and one for the new, when the file was renamed without staging', async () => {
+      const worktree = acme101();
+      await rename(join(worktree, 'package.json'), join(worktree, 'package.renamed.json'));
+      try {
+        await started();
+        await click('package.json');
+        await click('package.renamed.json');
+        expect(diffsAsked().map((asked) => [asked.left.path, asked.right.scheme === 'file' ? asked.right.path : 'empty', asked.title])).toEqual([
+          ['/package.json', 'empty', 'package.json · 101 (last commit ↔ disk)'],
+        ].concat([['/package.renamed.json', `${worktree}/package.renamed.json`, 'package.renamed.json · 101 (last commit ↔ disk)']]));
+      } finally {
+        await rename(join(worktree, 'package.renamed.json'), join(worktree, 'package.json'));
+      }
+    });
   });
 });
