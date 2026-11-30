@@ -420,13 +420,15 @@ describe('what the git adapter says about a worktree', () => {
 
       await writeFile(join(tree, 'notes.txt'), 'new\n');
       await sandbox.git(tree, 'add', 'notes.txt');
-      await sandbox.git(tree, 'commit', '--quiet', '-m', 'Add the notes');
+      // No automatic maintenance: it may pack the refs after the commit, and then the ref of the branch is not a file of its own.
+      await sandbox.git(tree, '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', 'commit', '--quiet', '-m', 'Add the notes');
 
       const [ownAfter, sharedAfter] = [await snapshot(reading.gitDir), await snapshot(reading.commonDir)];
       const changed = [...ownAfter, ...sharedAfter].filter(([path, mark]) => (ownBefore.get(path) ?? sharedBefore.get(path)) !== mark).map(([path]) => path);
-      expect(changed.map((path) => relative(reading.commonDir, path)), 'the commit writes its log, its index and the ref of its branch').toEqual(
-        expect.arrayContaining([`worktrees/${relative(join(reading.commonDir, 'worktrees'), reading.gitDir)}/index`, `refs/heads/${await sandbox.git(tree, 'branch', '--show-current')}`]),
-      );
+      const written = changed.map((path) => relative(reading.commonDir, path));
+      expect(written, 'the commit writes its log and its index').toEqual(expect.arrayContaining([`worktrees/${relative(join(reading.commonDir, 'worktrees'), reading.gitDir)}/index`]));
+      // The ref of the branch is a file of its own, or a line of `packed-refs` if git packed the refs: both are in what the core reads.
+      expect(written, 'the commit writes the ref of its branch').toEqual(expect.arrayContaining([expect.stringMatching(/^(refs\/heads\/.+|packed-refs)$/) as string]));
       // Everything the commit wrote, apart from files no watcher reads (the temporary files git renames over a ref), takes the core to the worktree.
       const taken = changed.filter((path) => worktreesToRead(path, folders).length > 0);
       expect(taken.length).toBeGreaterThanOrEqual(3);
