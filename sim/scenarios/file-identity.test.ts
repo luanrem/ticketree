@@ -26,12 +26,12 @@ describe('the file-identity scenario', () => {
     ]);
   });
 
-  it('shows the item Arquivo on the left of the status bar for the active tab: 101 · billing-api in the blue of its Story, with the tooltip and no command', async () => {
+  it('shows the item Arquivo on the left of the status bar for the active tab: 101 · billing-api and its indicators in the blue of its Story, with the tooltip and no command', async () => {
     await fileIdentity.setup();
     const workbench = await collectWorkbench(manifest);
     expect(workbench.statusLeft).toMatchObject([
       {
-        text: '$(circle-filled) 101 · billing-api',
+        text: '$(circle-filled) 101 · billing-api · ↓3 ●2',
         tooltip: 'ACME-101 [billing-api] Calculate late fees',
         color: 'ticketree.storyBlue',
         command: '',

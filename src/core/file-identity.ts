@@ -1,6 +1,7 @@
+import { indicatorsOf } from './indicators.ts';
 import { keyAndSummary } from './issue-file.ts';
 import type { IssueKey } from './issue-key.ts';
-import type { DiskPort } from './ports.ts';
+import type { DiskPort, WorktreeStatus } from './ports.ts';
 import type { ReferenceClone } from './reference-view.ts';
 import type { StoriesModel, Story, Subtask, Worktree } from './stories.ts';
 import { storyColorId, type StoryColor } from './story-colors.ts';
@@ -92,9 +93,15 @@ export interface FileItem {
 
 /**
  * The item for the file of the active tab; undefined, so that the item is hidden, for a file of nobody and for no file at all.
- * `references` are the clones git confirmed, as for `ownerOfFile`.
+ * `references` are the clones git confirmed, as for `ownerOfFile`. `statuses` are what was last read of each worktree, by its path: the Sub-task
+ * item takes the indicators of the row, and only the text has them, so the tooltip and the color stay the ones of the Story.
  */
-export function fileItemOf(identity: StoriesIdentity, address: FileAddress | undefined, references: readonly ReferenceClone[] = []): FileItem | undefined {
+export function fileItemOf(
+  identity: StoriesIdentity,
+  address: FileAddress | undefined,
+  references: readonly ReferenceClone[] = [],
+  statuses: ReadonlyMap<string, WorktreeStatus> = new Map(),
+): FileItem | undefined {
   if (!address) return undefined;
   const owner = ownerOfFile(identity.model, address, references);
   if (owner.kind === 'none') return undefined;
@@ -107,8 +114,11 @@ export function fileItemOf(identity: StoriesIdentity, address: FileAddress | und
     };
   }
   const color = identity.colors.get(owner.story.key.key);
+  // A worktree not read yet, or whose reading failed, has no indicators, and the text ends at the repo.
+  const status = statuses.get(owner.worktree.path);
+  const { description } = status ? indicatorsOf(status) : { description: '' };
   return {
-    text: `$(circle-filled) ${owner.subtask.key.shortKey} · ${owner.worktree.name}`,
+    text: `$(circle-filled) ${owner.subtask.key.shortKey} · ${owner.worktree.name}${description === '' ? '' : ` · ${description}`}`,
     colorId: color === undefined ? undefined : storyColorId(color),
     tooltip: keyAndSummary(owner.subtask.key.key, owner.subtask.issue),
   };

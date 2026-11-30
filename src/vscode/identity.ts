@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { decorationKey, type StoriesIdentity } from '../core/file-identity.ts';
 import { changedLabelColors } from '../core/row.ts';
-import { loadStoriesView, rowsOf, type StoriesView } from '../core/stories-view.ts';
+import { loadStoriesView, rowsOf, type StoriesView, type WorktreeStatuses } from '../core/stories-view.ts';
 import { worktreePaths } from '../core/stories.ts';
 import type { StoryColor } from '../core/story-colors.ts';
 import { storiesWatchPattern } from '../core/stories-watch.ts';
@@ -26,6 +26,8 @@ export interface IdentityReader {
   latest(): Promise<Reading>;
   /** Fires after each reading that a change of the Stories folder or the focus of the window asked for, and when what was read of a worktree changed. */
   onDidRead: vscode.Event<void>;
+  /** What was last read of each worktree, by the path of its folder; a worktree not read yet is not in it. It changes in place, so ask again at each use. */
+  statuses(): WorktreeStatuses;
   /** Resolves when the newest reading of the Stories folder has the status of each worktree read and shown in its rows. */
   statusesRead(): Promise<void>;
   /** Fires with the addresses of the rows whose label color changed, in a reading of the Stories folder or of a worktree (DESIGN.md principle 6). */
@@ -148,5 +150,5 @@ export function createIdentityReader(context: vscode.ExtensionContext, ports: Po
     await latest;
   };
 
-  return { latest: () => latest, statusesRead, onDidRead: read.event, onDidChangeLabelColors: labelColorsChanged.event, onDidChangeDecorations: decorationsChanged.event };
+  return { latest: () => latest, statuses: () => states.statuses(), statusesRead, onDidRead: read.event, onDidChangeLabelColors: labelColorsChanged.event, onDidChangeDecorations: decorationsChanged.event };
 }
