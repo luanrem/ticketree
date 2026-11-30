@@ -5,7 +5,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { decorateFile, decorationKey, fileItemOf, ownerOfFile, type FileOwner, type StoriesIdentity } from './file-identity.ts';
 import type { ReferenceClone } from './reference-view.ts';
-import type { DiskPort, GitPort } from './ports.ts';
+import type { DiskPort, GitPort, WorktreeStatus } from './ports.ts';
 import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
 import { readStoriesFolder } from './stories.ts';
 import { giveStoryColors, type StoryColor } from './story-colors.ts';
@@ -227,6 +227,51 @@ describe('fileItemOf', () => {
     expect(fileItemOf(identity, file(`${ROOT}/billing-api/src/late-fee.ts`))).toBeUndefined();
     expect(fileItemOf(identity, { scheme: 'git', path: `${ACME_101}/src/late-fee.ts` })).toBeUndefined();
     expect(fileItemOf(identity, undefined)).toBeUndefined();
+  });
+});
+
+describe('fileItemOf, with the status of the worktree', () => {
+  const read = (changes: Partial<Extract<WorktreeStatus, { kind: 'read' }>> = {}): WorktreeStatus => ({
+    kind: 'read',
+    branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+    defaultBranch: 'main',
+    behindDefault: 0,
+    behindRemote: 0,
+    unpushed: 0,
+    localOnly: false,
+    localChanges: 0,
+    shallow: false,
+    ...changes,
+  });
+  const of101 = async (statuses: ReadonlyMap<string, WorktreeStatus>) => fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], statuses);
+
+  it('puts the indicators of the row after the repo, with the blue of the Story and the tooltip without them', async () => {
+    expect(await of101(new Map([[ACME_101, read({ behindDefault: 3, localChanges: 2 })]]))).toEqual({
+      text: '$(circle-filled) 101 · billing-api · ↓3 ●2',
+      colorId: 'ticketree.storyBlue',
+      tooltip: 'ACME-101 [billing-api] Calculate late fees',
+    });
+  });
+
+  it('ends the text at the repo for a worktree that is level with everything', async () => {
+    expect((await of101(new Map([[ACME_101, read()]])))?.text).toBe('$(circle-filled) 101 · billing-api');
+  });
+
+  it('ends the text at the repo when the reading of the worktree failed', async () => {
+    expect((await of101(new Map([[ACME_101, { kind: 'failed', detail: 'fatal: not a git repository' }]])))?.text).toBe('$(circle-filled) 101 · billing-api');
+  });
+
+  it('ends the text at the repo before the first reading of the worktree', async () => {
+    expect((await of101(new Map()))?.text).toBe('$(circle-filled) 101 · billing-api');
+  });
+
+  it('takes the status of the worktree of the file, not the one of another', async () => {
+    expect((await of101(new Map([[ACME_201, read({ behindDefault: 5, unpushed: 2 })]])))?.text).toBe('$(circle-filled) 101 · billing-api');
+  });
+
+  it('keeps the text of the Reference with no indicators, whatever the statuses say', async () => {
+    const item = fileItemOf(await exampleIdentity(), file(`${ROOT}/billing-api/src/late-fee.ts`), REFERENCES, new Map([[ACME_101, read({ behindDefault: 3 })]]));
+    expect(item?.text).toBe('$(lock) REF · billing-api · main · read-only');
   });
 });
 

@@ -7,7 +7,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
-import type { BranchReading, DiskPort, GitPort, ReferenceReading } from '../core/ports.ts';
+import type { BranchReading, DiskPort, GitPort, ReferenceReading, WorktreeStatus } from '../core/ports.ts';
 import { start } from './start.ts';
 
 const ROOT = '/workspace';
@@ -18,7 +18,20 @@ const ACME_201 = `${STORIES}/ACME-200/ACME-201/web-app`;
 const file = (path: string): vscode.Uri => vscode.Uri.file(path);
 const text = (path: string): vscode.TabInputText => new vscode.TabInputText(file(path));
 
-function open(disk: DiskPort = createExampleDisk(ROOT), git: GitPort = createExampleGit(ROOT)): vscode.ExtensionContext {
+/**
+ * The git of the example, but with every worktree level with everything, so that the text of the item is the one of the identity, whenever the readings of the worktrees come.
+ * The tests of the indicators ask for the real example.
+ */
+function levelGit(): GitPort {
+  const example = createExampleGit(ROOT);
+  return {
+    ...example,
+    readWorktreeStatus: () =>
+      Promise.resolve({ kind: 'read', branch: { kind: 'branch', name: 'work' }, defaultBranch: 'main', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: 0, shallow: false }),
+  };
+}
+
+function open(disk: DiskPort = createExampleDisk(ROOT), git: GitPort = levelGit()): vscode.ExtensionContext {
   host.setWorkspaceFolders([ROOT]);
   const context = host.createContext();
   start(context, { disk, git });
@@ -189,7 +202,7 @@ describe('the Arquivo item of the status bar', () => {
       let readable = false;
       const readableDisk = createExampleDisk(ROOT);
       const disk: DiskPort = { ...readableDisk, list: (path) => (readable ? readableDisk.list(path) : Promise.reject(new Error('EACCES: permission denied'))) };
-      open(disk, createExampleGit(ROOT));
+      open(disk, levelGit());
       host.openTab(text(`${ACME_101}/src/late-fee.ts`));
       await vi.advanceTimersByTimeAsync(10);
       expect(shownOnTheLeft()).toEqual([]);
@@ -227,7 +240,7 @@ describe('the Arquivo item of the status bar, for the Reference', () => {
     host.loadConfigurationDefaults(manifest);
   });
 
-  function openWithList(list: unknown, git: GitPort = createExampleGit(ROOT)): void {
+  function openWithList(list: unknown, git: GitPort = levelGit()): void {
     host.setConfiguration({ 'ticketree.referenceRepos': list });
     open(createExampleDisk(ROOT), git);
   }
@@ -434,5 +447,116 @@ describe('the Arquivo item of the status bar, keeping up with the Stories folder
     host.fireWatchers('changed', `${SUBTASK}/ticket.md`);
     await readAgain();
     expect(shownOnTheLeft().map((item) => item.tooltip)).toEqual(['ACME-2 [web-app] Second title']);
+  });
+});
+
+describe('the Arquivo item of the status bar, with the indicators of the worktree', () => {
+  type Read = Extract<WorktreeStatus, { kind: 'read' }>;
+  const read = (changes: Partial<Read> = {}): WorktreeStatus => ({
+    kind: 'read',
+    branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+    defaultBranch: 'main',
+    behindDefault: 0,
+    behindRemote: 0,
+    unpushed: 0,
+    localOnly: false,
+    localChanges: 0,
+    shallow: false,
+    ...changes,
+  });
+  /** The git of the example, with what it says about the worktree of ACME-101 given by the test, read again at each question. */
+  const gitSaying = (answer: () => Promise<WorktreeStatus>): GitPort => ({
+    ...createExampleGit(ROOT),
+    readWorktreeStatus: (path) => (path === ACME_101 ? answer() : createExampleGit(ROOT).readWorktreeStatus(path)),
+  });
+  const settle = async (): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  };
+  const shownText = (): string[] => shownOnTheLeft().map((item) => item.text);
+
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows ↓3 ●2 after the repo with a file of ACME-101 active, in the blue of its Story and with the tooltip of the key and the Summary only, even with ↓', async () => {
+    open(createExampleDisk(ROOT), createExampleGit(ROOT));
+    host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+    await settle();
+    expect(shownOnTheLeft().map((item) => [item.text, item.color, item.tooltip])).toEqual([[`${BLUE_101.text} · ↓3 ●2`, BLUE_101.color, BLUE_101.tooltip]]);
+  });
+
+  it('shows ↓5 ↑2 for a file of ACME-201, which is behind and has commits not pushed', async () => {
+    open(createExampleDisk(ROOT), createExampleGit(ROOT));
+    host.openTab(text(`${ACME_201}/src/invoices/filters.tsx`));
+    await settle();
+    expect(shownText()).toEqual(['$(circle-filled) 201 · web-app · ↓5 ↑2']);
+  });
+
+  it('ends the text at the repo for a file of a worktree that is level with everything', async () => {
+    open(createExampleDisk(ROOT), gitSaying(() => Promise.resolve(read())));
+    host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+    await settle();
+    expect(shownText()).toEqual([BLUE_101.text]);
+  });
+
+  it('ends the text at the repo when the reading of the worktree fails', async () => {
+    open(createExampleDisk(ROOT), gitSaying(() => Promise.reject(new Error('fatal: not a git repository'))));
+    host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+    await settle();
+    expect(shownText()).toEqual([BLUE_101.text]);
+  });
+
+  it('ends the text at the repo until the first reading of the worktree arrives, and then shows the indicators', async () => {
+    let arrive: (status: WorktreeStatus) => void = () => undefined;
+    const first = new Promise<WorktreeStatus>((resolve) => {
+      arrive = resolve;
+    });
+    open(createExampleDisk(ROOT), gitSaying(() => first));
+    host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+    await settle();
+    expect(shownText()).toEqual([BLUE_101.text]);
+
+    arrive(read({ behindDefault: 3, localChanges: 2 }));
+    await settle();
+    expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●2`]);
+  });
+
+  it('changes the text from ↓3 ●2 to ↓3 ●3 when the state of the worktree changes, with no change of tab', async () => {
+    let status = read({ behindDefault: 3, localChanges: 2 });
+    open(createExampleDisk(ROOT), gitSaying(() => Promise.resolve(status)));
+    host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+    await settle();
+    expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●2`]);
+
+    status = read({ behindDefault: 3, localChanges: 3 });
+    host.setWindowFocused(true);
+    await settle();
+    expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●3`]);
+  });
+
+  it('takes the indicators off when the worktree gets level, and keeps the color of the Story', async () => {
+    let status = read({ behindDefault: 3, localChanges: 2 });
+    open(createExampleDisk(ROOT), gitSaying(() => Promise.resolve(status)));
+    host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+    await settle();
+
+    status = read();
+    host.setWindowFocused(true);
+    await settle();
+    expect(shownOnTheLeft().map((item) => [item.text, item.color])).toEqual([[BLUE_101.text, BLUE_101.color]]);
+  });
+
+  it('shows no indicators for a file of the Reference', async () => {
+    host.setConfiguration({ 'ticketree.referenceRepos': SIX });
+    open(createExampleDisk(ROOT), createExampleGit(ROOT));
+    host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
+    await settle();
+    expect(shownText()).toEqual(['$(lock) REF · billing-api · main · read-only']);
   });
 });

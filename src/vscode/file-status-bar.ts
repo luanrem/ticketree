@@ -17,7 +17,7 @@ function addressOf(tab: vscode.Tab | undefined): FileAddress | undefined {
 }
 
 /**
- * The Arquivo item of the status bar: whose the file of the active tab is (DESIGN.md C8). It follows the tabs and each reading of the Stories folder and of the Reference. The core says what it shows and whether
+ * The Arquivo item of the status bar: whose the file of the active tab is (DESIGN.md C8). It follows the tabs and each reading of the Stories folder, of the worktrees and of the Reference. The core says what it shows and whether
  * it shows; this only moves that to the item. It has no click. Everything it creates goes to `context.subscriptions`.
  */
 export function registerFileStatusBar(context: vscode.ExtensionContext, output: vscode.OutputChannel, reader: IdentityReader, references: ReferenceReader): void {
@@ -28,7 +28,7 @@ export function registerFileStatusBar(context: vscode.ExtensionContext, output: 
     const [{ identity }, clones] = await Promise.all([reader.latest(), references.latest()]);
     if (disposed) return;
     // The tab is read after the readings, not before: the one that changed while the readers worked is the one that counts.
-    const shown = fileItemOf(identity, addressOf(vscode.window.tabGroups.activeTabGroup.activeTab), clones);
+    const shown = fileItemOf(identity, addressOf(vscode.window.tabGroups.activeTabGroup.activeTab), clones, reader.statuses());
     if (!shown) {
       item.hide();
       return;
