@@ -107,6 +107,140 @@ describe('what the git adapter says about a worktree', () => {
     });
   });
 
+  describe('a branch that was never pushed', () => {
+    it('says local only for a branch made in the sandbox and never pushed, with no ↑', async () => {
+      const tree = await scratchWorktree();
+      const description = await descriptionOf(tree);
+      expect(description).toBe('local only');
+      expect(description).not.toContain('↑');
+    });
+
+    it('says local only and no ↑ also with commits that no branch of the remote has, because the ↑ gives way to local only', async () => {
+      const tree = await scratchWorktree();
+      await writeFile(join(tree, 'notes.txt'), 'new\n');
+      await sandbox.git(tree, 'add', 'notes.txt');
+      await sandbox.git(tree, 'commit', '--quiet', '-m', 'Add the notes');
+      expect(await git.readWorktreeStatus(tree)).toMatchObject({ localOnly: true, unpushed: 1 });
+      expect(await descriptionOf(tree)).toBe('local only');
+    });
+  });
+
+  describe('a worktree of a shallow clone', () => {
+    /** A worktree of docs-site, which the sandbox clones with --depth=1, on a new branch at origin/main. */
+    async function shallowWorktree(): Promise<string> {
+      const path = join(folder, `shallow-${++scratchCount}`);
+      await sandbox.git(sandbox.reference('docs-site'), 'worktree', 'add', '--quiet', '--no-track', '-b', `shallow-${scratchCount}`, path, 'origin/main');
+      return path;
+    }
+
+    it('says shallow, and no ↓, no ⇣ and no local only, with the label in attention', async () => {
+      const tree = await shallowWorktree();
+      expect(await git.readWorktreeStatus(tree)).toMatchObject({ kind: 'read', shallow: true });
+      expect(indicatorsOf(await git.readWorktreeStatus(tree))).toEqual({
+        description: 'shallow',
+        severity: 'attention',
+        tooltip: ['Shallow clone: behind counts unavailable'],
+      });
+    });
+
+    it('says ●1 shallow with a commit not pushed and a changed file, with no ↑ and no local only', async () => {
+      const tree = await shallowWorktree();
+      await writeFile(join(tree, 'extra.md'), '# Extra\n');
+      await sandbox.git(tree, 'add', 'extra.md');
+      await sandbox.git(tree, 'commit', '--quiet', '-m', 'Add the extra page');
+      await writeFile(join(tree, 'index.md'), '# Docs, edited\n');
+      expect(await descriptionOf(tree)).toBe('●1 shallow');
+    });
+  });
+
+  describe('a worktree of a repo whose default branch is not main', () => {
+    /** A worktree of admin-tools, which is 1 commit behind its default after the remote gets one more commit. */
+    async function behindWorktree(): Promise<string> {
+      const other = join(folder, `admin-tools-other-${++scratchCount}`);
+      await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'admin-tools.git'), other);
+      await writeFile(join(other, 'src/audit.ts'), 'export const audit = "more";\n');
+      await sandbox.git(other, 'commit', '--quiet', '-am', 'Audit more');
+      await sandbox.git(other, 'push', '--quiet', 'origin', 'master');
+      const reference = sandbox.reference('admin-tools');
+      const before = await sandbox.git(reference, 'rev-parse', 'origin/master');
+      await sandbox.git(reference, 'fetch', '--quiet', 'origin');
+      const path = join(folder, `admin-tools-tree-${scratchCount}`);
+      await sandbox.git(reference, 'worktree', 'add', '--quiet', '--no-track', '-b', `admin-tools-${scratchCount}`, path, before);
+      return path;
+    }
+
+    it('ends the tooltip of the ↓ in behind master, with the name of the default read from the repo', async () => {
+      const tree = await behindWorktree();
+      const indicators = indicatorsOf(await git.readWorktreeStatus(tree));
+      expect(indicators.description).toBe('↓1 local only');
+      expect(indicators.tooltip[0]).toMatch(/behind master$/);
+    });
+
+    it('takes whatever name the clone says, so that trunk says trunk', async () => {
+      const target = join(folder, 'trunk-clone');
+      await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'web-app.git'), target);
+      await sandbox.git(target, 'update-ref', 'refs/remotes/origin/trunk', 'refs/remotes/origin/main~1');
+      await sandbox.git(target, 'remote', 'set-head', 'origin', 'trunk');
+      await sandbox.git(target, 'update-ref', 'refs/remotes/origin/feature-x', 'refs/remotes/origin/main');
+      expect(await git.readWorktreeStatus(target)).toMatchObject({ defaultBranch: 'trunk', behindDefault: 0 });
+      await sandbox.git(target, 'reset', '--quiet', '--hard', 'HEAD~2');
+      expect(indicatorsOf(await git.readWorktreeStatus(target)).tooltip[0]).toMatch(/commits? behind trunk$/);
+    });
+  });
+
+  describe('a clone that does not know its default branch', () => {
+    async function unknownDefault(name: string): Promise<string> {
+      const target = join(folder, name);
+      await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'web-app.git'), target);
+      await sandbox.git(target, 'remote', 'set-head', 'origin', '--delete');
+      await sandbox.git(target, 'update-ref', '-d', 'refs/remotes/origin/main');
+      return target;
+    }
+
+    it('has no ↓, no color for it, and the tooltip line in the place of the ↓, and that is not a failure', async () => {
+      const target = await unknownDefault('unknown-default');
+      expect(await git.readWorktreeStatus(target)).toMatchObject({ kind: 'read', defaultBranch: undefined, behindDefault: 0 });
+      expect(indicatorsOf(await git.readWorktreeStatus(target))).toEqual({
+        description: 'local only',
+        severity: undefined,
+        tooltip: ['Default branch unknown: behind count unavailable', 'Branch not on the remote yet'],
+      });
+    });
+  });
+
+  describe('a worktree on a detached HEAD', () => {
+    /** A worktree of billing-api detached at the commit of ACME-101, which is 3 commits behind main. */
+    async function detachedWorktree(): Promise<string> {
+      const path = join(folder, `detached-${++scratchCount}`);
+      const head = await sandbox.git(acme101(), 'rev-parse', 'HEAD');
+      await sandbox.git(sandbox.reference('billing-api'), 'worktree', 'add', '--quiet', '--detach', path, head);
+      return path;
+    }
+
+    it('says the branch is detached, and is not a failure', async () => {
+      expect(await git.readWorktreeStatus(await detachedWorktree())).toMatchObject({ kind: 'read', branch: { kind: 'detachedHead' }, localOnly: false, behindRemote: 0 });
+    });
+
+    it('has ↓, ↑ and ● and has no ⇣ and no local only', async () => {
+      const tree = await detachedWorktree();
+      await writeFile(join(tree, 'notes.txt'), 'new\n');
+      await sandbox.git(tree, 'add', 'notes.txt');
+      await sandbox.git(tree, 'commit', '--quiet', '-m', 'Add the notes');
+      await writeFile(join(tree, 'README.md'), '# edited\n');
+      expect(await descriptionOf(tree)).toBe('↓3 ↑1 ●1');
+    });
+  });
+
+  describe('a worktree that git cannot read', () => {
+    it('says it failed, with the first line of the error of git, when the index of the worktree is corrupt', async () => {
+      const tree = await scratchWorktree();
+      await writeFile(join(await sandbox.git(tree, 'rev-parse', '--absolute-git-dir'), 'index'), 'garbage\n');
+      const status = await git.readWorktreeStatus(tree);
+      expect(status).toEqual({ kind: 'failed', detail: expect.stringMatching(/^fatal: .*index/) as string });
+      expect((status as { detail: string }).detail).not.toContain('\n');
+    });
+  });
+
   describe('local changes', () => {
     it('counts a new file that git does not track yet', async () => {
       const tree = await scratchWorktree();

@@ -296,12 +296,88 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     });
   });
 
+  describe('the cases that the sandbox does not have', () => {
+    it('shows ●1 shallow on the row of a shallow clone, with the label in the attention color and the shallow line in the tooltip', async () => {
+      open(gitWith({ [ACME_101]: read({ shallow: true, behindDefault: 3, unpushed: 2, localOnly: true, localChanges: 1 }) }));
+      await settle();
+      const row = await subtask('101 billing-api');
+      expect(row).toMatchObject({ description: '●1 shallow', labelColor: 'list.warningForeground' });
+      expect(row?.tooltip.split('\n').slice(2)).toEqual(['1 file with local changes', 'Shallow clone: behind counts unavailable']);
+    });
+
+    it('shows local only with no ↑ and no color on the row of a branch that was never pushed', async () => {
+      open(gitWith({ [ACME_101]: read({ localOnly: true, unpushed: 2 }) }));
+      await settle();
+      expect(await subtask('101 billing-api')).toMatchObject({ description: 'local only', labelColor: '' });
+    });
+
+    it('says behind master on the tooltip of a repo whose default is master', async () => {
+      open(gitWith({ [ACME_101]: read({ defaultBranch: 'master', behindDefault: 2 }) }));
+      await settle();
+      expect((await subtask('101 billing-api'))?.tooltip.split('\n')).toContain('2 commits behind master');
+    });
+
+    it('shows no ↓, no color for it, and the unknown default line in the tooltip, for a repo with no known default', async () => {
+      open(gitWith({ [ACME_101]: read({ defaultBranch: undefined, unpushed: 1 }) }));
+      await settle();
+      const row = await subtask('101 billing-api');
+      expect(row).toMatchObject({ description: '↑1', labelColor: '' });
+      expect(row?.tooltip.split('\n').slice(2)).toEqual(['Default branch unknown: behind count unavailable', '1 commit not pushed']);
+    });
+
+    it('shows ↓, ↑ and ● on a detached HEAD, and the warning about the detached HEAD goes on', async () => {
+      open(gitWith({ [ACME_101]: read({ branch: { kind: 'detachedHead' }, behindDefault: 3, behindRemote: 4, localOnly: true, unpushed: 1, localChanges: 2 }) }));
+      await settle();
+      expect(await subtask('101 billing-api')).toMatchObject({ description: '↓3 ↑1 ●2', labelColor: 'list.warningForeground' });
+    });
+  });
+
   describe('a reading that failed', () => {
+    const broken: WorktreeStatus = { kind: 'failed', detail: 'fatal: index file smaller than expected' };
+
     it('shows the row with no indicators and writes the path of the worktree and the first line of the error to the output channel, with no notice', async () => {
-      open(gitWith({ [ACME_101]: { kind: 'failed', detail: 'fatal: index file smaller than expected' } }));
+      open(gitWith({ [ACME_101]: broken }));
       await settle();
       expect(await subtask('101 billing-api')).toMatchObject({ description: '', labelColor: '' });
       expect(host.outputLines('Ticketree')).toContain(`${ACME_101}: fatal: index file smaller than expected`);
+      expect(host.messages).toEqual([]);
+    });
+
+    it('leaves the tooltip with no line of indicators, and the other worktrees with theirs', async () => {
+      open(gitWith({ [ACME_101]: broken }));
+      await settle();
+      expect((await subtask('101 billing-api'))?.tooltip.split('\n')).toEqual(['ACME-101 [billing-api] Calculate late fees', 'In Progress, as of 2026-11-20']);
+      expect((await subtask('201 web-app'))?.description).toBe('↓5 ↑2');
+      expect((await subtask('202 shared-types'))?.description).toBe('⇣4 from remote');
+      expect(host.outputLines('Ticketree').filter((line) => line.includes('fatal:'))).toHaveLength(1);
+    });
+
+    it('takes the indicators and the color off a row that had them when the reading starts to fail', async () => {
+      let answer: WorktreeStatus = read({ behindDefault: 3, localChanges: 2 });
+      open(gitWith({ [ACME_101]: () => Promise.resolve(answer) }));
+      await settle();
+      expect(await subtask('101 billing-api')).toMatchObject({ description: '↓3 ●2', labelColor: 'list.warningForeground' });
+
+      answer = broken;
+      host.setWindowFocused(true);
+      await settle();
+      expect(await subtask('101 billing-api')).toMatchObject({ description: '', labelColor: '' });
+    });
+
+    it('writes the line again at each reading while the failure lasts, and stops when the reading works', async () => {
+      let answer: WorktreeStatus = broken;
+      open(gitWith({ [ACME_101]: () => Promise.resolve(answer) }));
+      await settle();
+      host.setWindowFocused(true);
+      await settle();
+      const lines = (): string[] => host.outputLines('Ticketree').filter((line) => line === `${ACME_101}: fatal: index file smaller than expected`);
+      expect(lines()).toHaveLength(2);
+
+      answer = read({ behindDefault: 3 });
+      host.setWindowFocused(true);
+      await settle();
+      expect(lines()).toHaveLength(2);
+      expect(await subtask('101 billing-api')).toMatchObject({ description: '↓3' });
       expect(host.messages).toEqual([]);
     });
   });

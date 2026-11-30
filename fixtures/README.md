@@ -51,8 +51,10 @@ Estes casos não vêm prontos. O teste que precisa de um deles monta o caso em c
 - uma Reference com alteração local: um arquivo alterado, ou um arquivo novo que o git ainda não acompanha;
 - um clone do sandbox sem `origin/HEAD`, com o remoto dele apagado: `main` ou `master` pelo que o clone guardou, e sem nenhuma das duas, `default branch unknown`;
 - um clone com o índice corrompido, que o git confirma como clone e não consegue ler: a falha de leitura da Reference;
-- um worktree num clone raso, e um worktree em `admin-tools`;
-- uma branch que nunca foi enviada (`local only`);
+- um worktree num clone raso (`docs-site`), e um worktree em `admin-tools`, que está atrás da `master` quando o teste leva um commit novo ao remoto;
+- um worktree em HEAD solto: um worktree de `billing-api` criado com `git worktree add --detach` no commit de `ACME-101` (`↓3`), com um commit novo e um arquivo alterado (`↓3 ↑1 ●1`);
+- uma branch que nunca foi enviada (`local only`), que é um worktree novo de `billing-api` saído de `origin/main`;
+- um worktree com o índice corrompido, em que o `status` falha com `fatal: .git/index: index file smaller than expected`: a falha de leitura do worktree;
 - a pasta da Sub-task `ACME-104`, dona da branch em que `admin-tools` está;
 - um merge parado em conflito;
 - os hooks de commit instalados num worktree.

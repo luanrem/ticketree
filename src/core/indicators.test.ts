@@ -45,8 +45,80 @@ describe('the indicators of a worktree', () => {
     expect(indicatorsOf(status({ behindDefault: 2, localOnly: true, unpushed: 3 })).description).toBe('↓2 local only');
   });
 
-  it('hides ↓ and ⇣ of a shallow clone and writes shallow after the ●', () => {
-    expect(indicatorsOf(status({ shallow: true, behindDefault: 3, behindRemote: 4, localChanges: 1 })).description).toBe('●1 shallow');
+  describe('a shallow clone', () => {
+    it('writes only ●1 shallow, with no ↓, ⇣ or ↑, when it has commits not pushed and a changed file', () => {
+      expect(indicatorsOf(status({ shallow: true, behindDefault: 3, behindRemote: 4, unpushed: 2, localChanges: 1 })).description).toBe('●1 shallow');
+    });
+
+    it('writes no local only, even on a branch that the remote has not got', () => {
+      expect(indicatorsOf(status({ shallow: true, localOnly: true, unpushed: 2, localChanges: 1 })).description).toBe('●1 shallow');
+    });
+
+    it('writes only shallow, in attention, when nothing is changed', () => {
+      expect(indicatorsOf(status({ shallow: true, localOnly: true }))).toEqual({
+        description: 'shallow',
+        severity: 'attention',
+        tooltip: ['Shallow clone: behind counts unavailable'],
+      });
+    });
+
+    it('says only the ● and the shallow lines in the tooltip, with no line for the lines that are hidden', () => {
+      expect(indicatorsOf(status({ shallow: true, behindDefault: 3, behindRemote: 4, unpushed: 2, localOnly: true, localChanges: 2 })).tooltip).toEqual([
+        '2 files with local changes',
+        'Shallow clone: behind counts unavailable',
+      ]);
+    });
+
+    it('says no line about an unknown default, because the shallow line already says why the ↓ is missing', () => {
+      expect(indicatorsOf(status({ shallow: true, defaultBranch: undefined })).tooltip).toEqual(['Shallow clone: behind counts unavailable']);
+    });
+  });
+
+  describe('a default branch that is unknown', () => {
+    it('writes no ↓ and puts the line about the default branch in the tooltip, in the place of the ↓ line', () => {
+      expect(indicatorsOf(status({ defaultBranch: undefined, behindRemote: 4, unpushed: 2, localChanges: 1 }))).toEqual({
+        description: '⇣4 from remote ↑2 ●1',
+        severity: 'attention',
+        tooltip: [
+          'Default branch unknown: behind count unavailable',
+          '4 commits behind its remote branch',
+          '2 commits not pushed',
+          '1 file with local changes',
+        ],
+      });
+    });
+
+    it('does not paint the label for it', () => {
+      expect(indicatorsOf(status({ defaultBranch: undefined }))).toEqual({
+        description: '',
+        severity: undefined,
+        tooltip: ['Default branch unknown: behind count unavailable'],
+      });
+    });
+
+    it('does not say the line when the default is known, even with nothing behind it', () => {
+      expect(indicatorsOf(status({ defaultBranch: 'master' })).tooltip).toEqual([]);
+    });
+  });
+
+  describe('a detached HEAD', () => {
+    const detached = { branch: { kind: 'detachedHead' } as const };
+
+    it('keeps ↓, ↑ and ● and has no ⇣ and no local only', () => {
+      expect(indicatorsOf(status({ ...detached, behindDefault: 3, unpushed: 2, localChanges: 1 })).description).toBe('↓3 ↑2 ●1');
+    });
+
+    it('has no ⇣ even if it was given a count, and no local only', () => {
+      expect(indicatorsOf(status({ ...detached, behindRemote: 4, localOnly: true })).description).toBe('');
+    });
+
+    it('says the lines of the pieces that are there', () => {
+      expect(indicatorsOf(status({ ...detached, behindDefault: 1, unpushed: 1, localChanges: 1 })).tooltip).toEqual([
+        '1 commit behind main',
+        '1 commit not pushed',
+        '1 file with local changes',
+      ]);
+    });
   });
 
   describe('the severity that paints the label', () => {
