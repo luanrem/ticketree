@@ -77,5 +77,5 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 - `01-stories-tree`: a linha `subtask` e a leitura do plano.
 - `03-reference`: a lista de Reference, de onde saem os repos.
-- `worktree-status.md`: o `local only` depois de uma branch nova.
+- `04-worktree-status`: o `local only` depois de uma branch nova.
 - `add-existing-subtask.md` é opcional: fornece o repo e a branch vindos de um PR.

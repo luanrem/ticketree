@@ -1,6 +1,6 @@
 # Validação: 03 reference
 
-Validado pelo dono: não
+Validado pelo dono: sim, em 2026-11-30
 
 ## Preparar
 

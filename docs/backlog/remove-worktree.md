@@ -75,6 +75,6 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Depende de
 
 - `01-stories-tree`: as linhas `story` e `subtask`.
-- `worktree-status.md`: alterações locais e commits não enviados.
+- `04-worktree-status`: alterações locais e commits não enviados.
 - `pr-status.md`: saber se o PR está mesclado. Sem ela, a branch nunca é apagada à força.
 - `session-state.md`: saber se há sessão aberta. Sem ela, a linha de sessão não aparece.

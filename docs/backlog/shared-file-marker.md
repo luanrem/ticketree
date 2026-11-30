@@ -13,7 +13,7 @@ As sessões de uma Sub-task dividem o mesmo worktree. Quando duas delas mexem no
 - O tooltip da linha diz quais sessões, pelo nome da aba de cada uma.
 - A marca dura enquanto o arquivo estiver na lista de alterados. Quando ele sai da lista, por commit ou por ter voltado ao que era, os registros dele são descartados, e uma edição nova começa a contagem do zero.
 - A marca não muda a cerca: a segunda sessão continua podendo editar o arquivo.
-- O botão "Open diff" da linha é o mesmo de `changed-files.md`.
+- O botão "Open diff" da linha é o mesmo de `05-changed-files`.
 
 ## Critérios de aceitação
 
@@ -64,5 +64,5 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Depende de
 
 - `session-state.md`.
-- `changed-files.md`.
+- `05-changed-files`.
 - `fence.md`, só para o critério de que a marca não vira bloqueio.

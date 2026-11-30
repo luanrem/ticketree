@@ -1,6 +1,6 @@
 # Validação: 01 stories-tree
 
-Validado pelo dono: não
+Validado pelo dono: sim, em 2026-11-30
 
 ## Preparar
 

@@ -1,4 +1,4 @@
-# Worktree status
+# 04: Worktree status
 
 ## O que é
 
@@ -69,7 +69,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 - Buscar no remoto (`sync.md`, `background-refresh.md`).
 - A prévia de conflito colada ao `↓` (`conflict-preview.md`).
-- A lista de arquivos alterados sob a Sub-task (`changed-files.md`).
+- A lista de arquivos alterados sob a Sub-task (`05-changed-files`).
 - Os indicadores `hooks missing` e `no access`, que vêm com as features deles.
 - Qualquer botão de linha: Pull, Update, Commit e Push são outros documentos.
 

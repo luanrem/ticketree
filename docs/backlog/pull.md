@@ -65,5 +65,5 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 ## Depende de
 
-- `worktree-status.md`: o indicador `⇣` e o recálculo.
+- `04-worktree-status`: o indicador `⇣` e o recálculo.
 - `sync.md`: para o `⇣` refletir o remoto de agora.

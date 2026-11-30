@@ -66,4 +66,4 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 - `session-state.md`.
 - `03-reference`, pela parte do contador que já existe.
-- `changed-files.md`, para a frase de arquivos staged e o `View changes`. Sem ele, o aviso sai sem a frase e sem o segundo botão.
+- `05-changed-files`, para a frase de arquivos staged e o `View changes`. Sem ele, o aviso sai sem a frase e sem o segundo botão.

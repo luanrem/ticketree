@@ -59,7 +59,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Fora do escopo
 
 - O estado de PR e de CI a cada 5 minutos (`pr-status.md`).
-- O recálculo do estado local quando um arquivo muda (`worktree-status.md`).
+- O recálculo do estado local quando um arquivo muda (`04-worktree-status`).
 - Aviso do sistema ou no celular.
 - Qualquer mudança em worktree.
 
@@ -67,4 +67,4 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 - `sync.md`: a fila, a busca, o avanço da Reference e o `no access`.
 - `03-reference`: a lista de repos de Reference.
-- `worktree-status.md`: o recálculo dos indicadores.
+- `04-worktree-status`: o recálculo dos indicadores.

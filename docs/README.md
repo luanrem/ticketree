@@ -9,14 +9,15 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/01-stories-tree.md`: ver as Stories e as Sub-tasks na sidebar, com o repo e a branch de cada uma. Estado: entregue.
 - `docs/features/02-file-identity.md`: saber de quem é o arquivo aberto, pelo rótulo da aba, pela cor com sigla e pela status bar. Estado: entregue.
 - `docs/features/03-reference.md`: ver a Reference de cada repo, com cadeado no editor e alerta quando ela sai da default ou ganha alteração. Estado: entregue.
+- `docs/features/04-worktree-status.md`: os indicadores de cada worktree (`↓`, `⇣`, `↑`, `●`, `local only`, `shallow`) na linha e na status bar, sem usar a rede. Estado: rascunho.
+- `docs/features/05-changed-files.md`: os arquivos alterados sob a Sub-task, com o diff a um clique. Estado: rascunho.
+- `docs/features/06-where-am-i.md`: a view que lista todas as cópias do arquivo ativo e deixa abrir ou comparar com a Reference. Estado: rascunho.
+- `docs/features/07-restricted-mode-and-settings-save.md`: corrigir dois defeitos que o dono achou ao validar: a extensão some sem explicar em Restricted Mode, e o aviso de gravação que se repete quando o arquivo de configurações do workspace tem alteração não salva. Estado: rascunho.
 
 ## Backlog
 
 Na ordem em que entrariam na fila. Ao promover um, ele ganha o próximo número e vai para `docs/features/`.
 
-- `docs/backlog/worktree-status.md`: os indicadores de cada worktree (`↓`, `⇣`, `↑`, `●`, `local only`, `shallow`) na linha e na status bar, sem usar a rede.
-- `docs/backlog/changed-files.md`: os arquivos alterados sob a Sub-task, com o diff a um clique.
-- `docs/backlog/where-am-i.md`: a view que lista todas as cópias do arquivo ativo e deixa abrir ou comparar com a Reference.
 - `docs/backlog/sync.md`: o Sync nos três alcances: busca em fila, avanço da Reference e recálculo dos estados.
 - `docs/backlog/background-refresh.md`: a busca periódica e o "fetched N min ago" na status bar.
 - `docs/backlog/conflict-preview.md`: a prévia de conflito na linha, antes de qualquer Update.
