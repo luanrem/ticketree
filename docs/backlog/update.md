@@ -71,7 +71,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 ## Depende de
 
-- `worktree-status.md`: o `↓`, o `●` e o `shallow`.
+- `04-worktree-status`: o `↓`, o `●` e o `shallow`.
 - `conflict-preview.md`: o que a confirmação espera.
-- `changed-files.md`: a lista dos arquivos em conflito sob a Sub-task.
+- `05-changed-files`: a lista dos arquivos em conflito sob a Sub-task.
 - `session-state.md`: saber se há sessão em `working`. Sem ela, essa condição não vale.

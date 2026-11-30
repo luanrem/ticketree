@@ -111,7 +111,7 @@ Nada.
 - Sugerir a lista de Reference a partir das pastas do workspace (`first-run.md`).
 - Reference na default com commit local.
 - A cerca das sessões (`fence.md`).
-- A view `Where am I` e as linhas `copyReference` (`where-am-i.md`).
+- A view `Where am I` e as linhas `copyReference` (`06-where-am-i`).
 - O clique na linha da view `Reference` e no item Arquivo.
 - O comando do VS Code que destrava um arquivo na hora: a extensão não o vê nem o desfaz.
 - As sessões em `needs permission` no contador do ícone (`session-attention.md`).

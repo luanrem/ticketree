@@ -63,5 +63,5 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 ## Depende de
 
-- `worktree-status.md`: o pedaço `↓` e a gravidade da linha.
+- `04-worktree-status`: o pedaço `↓` e a gravidade da linha.
 - `sync.md`: o recálculo depois da busca.

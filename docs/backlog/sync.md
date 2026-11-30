@@ -73,4 +73,4 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 - `01-stories-tree`: as linhas `story` e `subtask`.
 - `03-reference`: a view `Reference`, o resumo dela e a linha `referenceAlert`.
-- `worktree-status.md`: o recálculo dos indicadores.
+- `04-worktree-status`: o recálculo dos indicadores.

@@ -71,5 +71,5 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Depende de
 
 - `01-stories-tree`: a linha `subtask`.
-- `worktree-status.md`: a sequência de indicadores onde `hooks missing` entra.
+- `04-worktree-status`: a sequência de indicadores onde `hooks missing` entra.
 - `start-subtask.md`: o momento em que a instalação começa.

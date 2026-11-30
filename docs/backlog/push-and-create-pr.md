@@ -74,6 +74,6 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Depende de
 
 - `01-stories-tree`: a linha `subtask`.
-- `worktree-status.md`: `↑{n}` e `local only`.
+- `04-worktree-status`: `↑{n}` e `local only`.
 - `pr-status.md`: a linha `pr` e o estado "sem PR".
 - `commit.md` não é obrigatória, mas é de onde vêm os commits no fluxo normal.

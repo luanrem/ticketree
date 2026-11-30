@@ -74,6 +74,6 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Depende de
 
 - `01-stories-tree`: a linha `subtask`.
-- `worktree-status.md`: saber o que está staged.
+- `04-worktree-status`: saber o que está staged.
 - `plan-progress.md`: a leitura das linhas de feito do plano.
 - `install-and-hooks.md`: a detecção de hooks ausentes e o botão `Install`.
