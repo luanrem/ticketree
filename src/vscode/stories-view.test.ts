@@ -316,7 +316,8 @@ describe('the Stories view, when a worktree has no branch to show', () => {
     expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons])).toEqual([
       ['error', 'Reading the branch failed in billing-api (101).', ['Show output']],
     ]);
-    expect(host.outputLines('Ticketree')).toEqual(['/workspace/z-tickets/ACME-100/ACME-101/billing-api: fatal: bad object HEAD']);
+    // The reading of the branch and the reading of the worktree both fail on it, and each writes its line.
+    expect(host.outputLines('Ticketree')).toEqual(Array(2).fill('/workspace/z-tickets/ACME-100/ACME-101/billing-api: fatal: bad object HEAD'));
   });
 
   it('opens the output channel when the user picks Show output', async () => {

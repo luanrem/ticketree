@@ -49,6 +49,11 @@ export interface StoriesModel {
   diagnostics: string[];
 }
 
+/** The folder of each worktree of the Stories, in the order of the Stories and their Sub-tasks. */
+export function worktreePaths(model: StoriesModel): string[] {
+  return model.stories.flatMap((story) => story.subtasks.flatMap((subtask) => (subtask.worktree ? [subtask.worktree.path] : [])));
+}
+
 /** A folder has its own plan when the plan folder is directly inside it and holds at least one plan ticket. */
 async function hasOwnPlan(disk: DiskPort, folder: string, planFolder: string): Promise<boolean> {
   const entries = await disk.list(`${folder}/${planFolder}`);

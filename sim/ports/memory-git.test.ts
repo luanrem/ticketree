@@ -78,6 +78,10 @@ describe('the in-memory git', () => {
       expect(await createMemoryGit({ '/ws/a/billing-api': { kind: 'detachedHead' } }).readWorktreeStatus('/ws/a/billing-api')).toMatchObject({ kind: 'read', branch: { kind: 'detachedHead' } });
     });
 
+    it('says it failed, with the same detail, for a worktree whose branch git cannot read', async () => {
+      expect(await createMemoryGit({ '/ws/a': { kind: 'failed', detail: 'fatal: bad object HEAD' } }).readWorktreeStatus('/ws/a')).toEqual({ kind: 'failed', detail: 'fatal: bad object HEAD' });
+    });
+
     it('says it failed for a folder that is no worktree', async () => {
       expect(await createMemoryGit({}).readWorktreeStatus('/ws/a')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
     });

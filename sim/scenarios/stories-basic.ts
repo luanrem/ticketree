@@ -1,4 +1,4 @@
-// The Stories view with the example data: three Stories with their Sub-tasks and branches and, at the end, Other folders, closed.
+// The Stories view with the example data: three Stories with their Sub-tasks, the indicators of their worktrees and their branches and, at the end, Other folders, closed.
 
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
@@ -9,8 +9,11 @@ import type { Scenario } from './types.ts';
 export const storiesBasic: Scenario = {
   id: 'stories-basic',
   title: 'Stories',
-  setup() {
+  async setup() {
     host.setWorkspaceFolders(['/workspace']);
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });
+    // The indicators of the worktrees come after the Stories folder is read; the page draws when setup is over.
+    await api.statusesRead();
+    await new Promise((resolve) => setTimeout(resolve, 0));
   },
 };

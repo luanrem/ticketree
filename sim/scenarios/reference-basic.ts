@@ -24,7 +24,7 @@ export const referenceBasic: Scenario = {
     host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts')), { active: false });
     // The tab labels and the locks come from the entries the extension writes after its first readings, and the status bar item from the
     // reading of the Reference: wait for them. The page draws when setup is over.
-    await api.storyKeys();
+    await api.statusesRead();
     await api.referencesWritten();
     await new Promise((resolve) => setTimeout(resolve, 0));
   },

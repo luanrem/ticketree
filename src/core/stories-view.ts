@@ -147,10 +147,14 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
   };
 }
 
-/**
- * The rows and the message of the Stories view, from what was read in the Stories folder, and the indicators of the worktrees from what
- * was read of each. With no status read, the rows show no indicators.
- */
+/** The rows of the Stories view, the Stories first and Other folders last. With no status read for a worktree, its row shows no indicators. */
+export function rowsOf(model: StoriesModel, colors: ReadonlyMap<string, StoryColor>, statuses: WorktreeStatuses = new Map()): Row[] {
+  const rows = model.stories.map((story) => storyRow(story, colors, statuses));
+  if (model.otherFolders.length > 0) rows.push(otherFoldersRow(model.otherFolders));
+  return rows;
+}
+
+/** The rows and the message of the Stories view, from what was read in the Stories folder, and the indicators of the worktrees from what was read of each. */
 export function buildStoriesView(
   model: StoriesModel,
   settings: StoriesSettings,
@@ -158,10 +162,8 @@ export function buildStoriesView(
   colorWarnings: Warning[],
   statuses: WorktreeStatuses = new Map(),
 ): StoriesView {
-  const rows = model.stories.map((story) => storyRow(story, colors, statuses));
-  if (model.otherFolders.length > 0) rows.push(otherFoldersRow(model.otherFolders));
   return {
-    rows,
+    rows: rowsOf(model, colors, statuses),
     message: model.stories.length === 0 ? `No Stories found in ${settings.storiesFolder}.` : undefined,
     warnings: [...warningsOf(model), ...colorWarnings],
     diagnostics: model.diagnostics,
@@ -178,7 +180,7 @@ export interface LoadedStoriesView {
 
 /**
  * Reads the Stories folder, gives the Stories their colors and builds the view. With no workspace folder open it is the same as a
- * Stories folder that is not there. `remembered` is what the last reading gave back.
+ * Stories folder that is not there. `remembered` is what the last reading gave back, and `statuses` what was last read of each worktree.
  */
 export async function loadStoriesView(
   disk: DiskPort,
@@ -186,6 +188,7 @@ export async function loadStoriesView(
   workspaceRoot: string | undefined,
   settings: StoriesSettings,
   remembered: ReadonlyMap<string, StoryColor>,
+  statuses: WorktreeStatuses = new Map(),
 ): Promise<LoadedStoriesView> {
   if (workspaceRoot === undefined) {
     const identity: StoriesIdentity = { model: { stories: [], otherFolders: [], diagnostics: [] }, colors: new Map() };
@@ -193,5 +196,5 @@ export async function loadStoriesView(
   }
   const model = await readStoriesFolder(disk, git, workspaceRoot, settings);
   const resolved = await resolveStoryColors(disk, `${workspaceRoot}/${settings.storiesFolder}`, model.stories.map((story) => story.key.key), remembered);
-  return { view: buildStoriesView(model, settings, resolved.colors, resolved.warnings), identity: { model, colors: resolved.colors }, remembered: resolved.remembered };
+  return { view: buildStoriesView(model, settings, resolved.colors, resolved.warnings, statuses), identity: { model, colors: resolved.colors }, remembered: resolved.remembered };
 }

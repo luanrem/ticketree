@@ -29,7 +29,9 @@ export function createMemoryGit(
       const given = told.get(normalize(path));
       if (given) return Promise.resolve(given);
       const branch = known.get(normalize(path));
-      if (branch === undefined || branch.kind === 'failed') return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO });
+      if (branch === undefined) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO });
+      // A worktree whose branch git cannot read is one that git cannot read at all.
+      if (branch.kind === 'failed') return Promise.resolve({ kind: 'failed', detail: branch.detail });
       return Promise.resolve({ kind: 'read', branch, defaultBranch: 'main', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: 0, shallow: false });
     },
   };
