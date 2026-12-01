@@ -1,4 +1,5 @@
 import type { ChangedFile } from './ports.ts';
+import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 /** The command of the button `Open diff` and of the click on a changed file; it takes the row. The title is the tooltip of the button (DESIGN.md C4). */
 export const OPEN_DIFF = { command: 'ticketree.openDiff', title: 'Open diff' } as const;
@@ -9,16 +10,22 @@ export const LEFT_SCHEME = 'ticketree-commit';
 /** The left side of a diff: what the last commit has of the file, or nothing, for a file the last commit does not have. */
 export type DiffLeft = { kind: 'empty' } | { kind: 'lastCommit'; path: string };
 
+/** The right side of a diff: the file as the disk has it, or nothing, for a file that is not on the disk any more. */
+export type DiffRight = { kind: 'disk'; path: string } | { kind: 'empty' };
+
 /** What the editor of a changed file compares. Facts only: the thin layer turns them into addresses and asks VS Code. */
 export interface FileDiff {
   /** The folder of the worktree, where git is asked for the last commit. */
   worktree: string;
   left: DiffLeft;
-  /** The path of the file the right side shows, relative to the repo. */
+  /** The path of the file the row has, relative to the repo: the new name of a renamed file. */
   path: string;
-  /** The absolute path of that file in the worktree, the right side, which the user may edit. */
-  right: string;
+  /** The file the right side shows, with its absolute path in the worktree, which the user may edit; or nothing, for a deleted file. */
+  right: DiffRight;
   title: string;
+  /** The name of the repo and the short key of the Sub-task, for the notice of a diff that could not be opened. */
+  repo: string;
+  shortKey: string;
 }
 
 // Codes of `status` with a file that two sides changed, which a conflict leaves for the person to solve.
@@ -26,19 +33,23 @@ const UNMERGED = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
 
 /**
  * What the diff of a changed file compares, from the code of `status` and nothing else: asking git whether the last commit has the file would
- * fail with exit 128, like any other failure. A file that is only changed, in the last commit and on the disk, has the last commit on the left; a
- * new file, staged or not, has nothing on the left. A deleted, renamed or conflicted file has no diff yet.
+ * fail with exit 128, like any other failure. The last commit is on the left, by the old path for a renamed file, except for a file that is new,
+ * staged or not, which has nothing on the left. The disk is on the right, except for a file that is deleted, which has nothing on the right.
+ * A conflicted file and a copied file have no diff yet: the spec does not say which side a copy has.
  */
-export function fileDiffOf(worktree: string, shortKey: string, file: ChangedFile): FileDiff | undefined {
-  const { code, path } = file;
-  if (UNMERGED.has(code) || /[DRC]/.test(code)) return undefined;
+export function fileDiffOf(worktree: string, shortKey: string, repo: string, file: ChangedFile): FileDiff | undefined {
+  const { code, path, oldPath } = file;
+  if (UNMERGED.has(code) || code.includes('C')) return undefined;
   const name = path.split('/').pop() ?? path;
+  const isNew = code === '??' || code.includes('A');
   return {
     worktree,
-    left: code === '??' || code.includes('A') ? { kind: 'empty' } : { kind: 'lastCommit', path },
+    left: isNew ? { kind: 'empty' } : { kind: 'lastCommit', path: code.includes('R') && oldPath !== undefined ? oldPath : path },
     path,
-    right: `${worktree}/${path}`,
+    right: code.includes('D') ? { kind: 'empty' } : { kind: 'disk', path: `${worktree}/${path}` },
     title: `${name} · ${shortKey} (last commit ↔ disk)`,
+    repo,
+    shortKey,
   };
 }
 
@@ -56,4 +67,22 @@ export function leftOf(address: { scheme: string; path: string; query: string })
   const path = address.path.replace(/^\//, '');
   if (address.scheme !== LEFT_SCHEME || path === '') return undefined;
   return address.query === '' ? { kind: 'empty' } : { kind: 'lastCommit', worktree: address.query, path };
+}
+
+/** What the right side of a diff is asked for: the file on the disk, or an address of the empty side, which the same file system answers. */
+export type RightAddress = { kind: 'disk'; path: string } | { kind: 'empty'; address: { scheme: string; path: string; query: string } };
+
+/** The address of the right side. The empty side ends with the path of the file too, so that the editor knows the language. */
+export function rightAddress(diff: FileDiff): RightAddress {
+  if (diff.right.kind === 'disk') return diff.right;
+  return { kind: 'empty', address: { scheme: LEFT_SCHEME, path: `/${diff.path}`, query: '' } };
+}
+
+/** The notice (DESIGN.md C11) for a diff whose left side could not be read; `detail` is the first line of the error of git. */
+export function unreadableDiff(diff: FileDiff, detail: string): Warning {
+  return {
+    text: `Could not open the diff of ${diff.path} in ${diff.repo} (${diff.shortKey}).`,
+    button: SHOW_OUTPUT,
+    outputLine: `${diff.worktree}: ${detail}`,
+  };
 }

@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
-import { leftAddress, leftOf, LEFT_SCHEME, OPEN_DIFF } from '../core/file-diff.ts';
+import { leftAddress, leftOf, LEFT_SCHEME, OPEN_DIFF, rightAddress, unreadableDiff } from '../core/file-diff.ts';
 import type { GitPort } from '../core/ports.ts';
 import type { Row } from '../core/row.ts';
+import { showWarning } from './warning.ts';
 
 /**
- * The file system of the left side of a diff. VS Code reads the left side by its address, and the address says what to read (`leftOf`): a file of
- * the last commit of a worktree, or nothing. The bytes come as git stores them, which a provider of text would scramble for a binary file.
+ * The file system of the left side of a diff, which also gives the right side of a deleted file. VS Code reads a side by its address, and the
+ * address says what to read (`leftOf`): a file of the last commit of a worktree, or nothing. The bytes come as git stores them, which a provider of text would scramble for a binary file.
  */
 function createLeftFileSystem(git: GitPort): vscode.FileSystemProvider {
   const read = async (uri: vscode.Uri): Promise<Uint8Array> => {
@@ -42,18 +43,21 @@ export function registerOpenDiff(context: vscode.ExtensionContext, git: GitPort,
   context.subscriptions.push(
     vscode.workspace.registerFileSystemProvider(LEFT_SCHEME, createLeftFileSystem(git), { isReadonly: true }),
     vscode.commands.registerCommand(OPEN_DIFF.command, async (row: Row) => {
-      // The button also shows on a row that has no diff yet (a deleted or renamed file, which has its own ticket): there is nothing to open.
+      // The button also shows on a row that has no diff yet (a file in conflict): there is nothing to open.
       const { diff } = row;
       if (diff === undefined) return;
       // The last commit is read before the diff is asked, so a failure is known here and not only inside the editor.
       if (diff.left.kind === 'lastCommit') {
         const reading = await git.readCommittedFile(diff.worktree, diff.left.path);
         if (reading.kind === 'failed') {
-          output.appendLine(`Could not read ${diff.left.path} of the last commit in ${diff.worktree}: ${reading.detail}`);
+          showWarning(unreadableDiff(diff, reading.detail), output);
           return;
         }
       }
-      await vscode.commands.executeCommand('vscode.diff', vscode.Uri.from(leftAddress(diff)), vscode.Uri.file(diff.right), diff.title, { preview: true });
+      const right = rightAddress(diff);
+      await vscode.commands.executeCommand('vscode.diff', vscode.Uri.from(leftAddress(diff)), right.kind === 'disk' ? vscode.Uri.file(right.path) : vscode.Uri.from(right.address), diff.title, {
+        preview: true,
+      });
     }),
   );
 }
