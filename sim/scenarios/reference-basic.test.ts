@@ -26,28 +26,28 @@ describe('the reference-basic scenario', () => {
     expect(scenarios.map((scenario) => scenario.id)).toContain('reference-basic');
   });
 
-  it('shows the Stories view and, below it, the Reference view', async () => {
+  it('shows the Where am I view, the Stories view below it and the Reference view below that', async () => {
     await referenceBasic.setup();
-    expect((await views()).map((view) => view.name)).toEqual(['Stories', 'Reference']);
+    expect((await views()).map((view) => view.name)).toEqual(['Where am I', 'Stories', 'Reference']);
   });
 
   it('shows the Stories view as the scenario of the Stories does', async () => {
     await storiesBasic.setup();
-    const expected = tree((await views())[0]?.rows ?? []);
+    const expected = tree((await views())[1]?.rows ?? []);
     host.reset();
     host.loadConfigurationDefaults(manifest);
     await referenceBasic.setup();
-    expect(tree((await views())[0]?.rows ?? [])).toEqual(expected);
+    expect(tree((await views())[1]?.rows ?? [])).toEqual(expected);
   });
 
   it('shows admin-tools at the top in alert and the group up to date, closed until the scenario opens it', async () => {
     await referenceBasic.setup();
-    expect(tree((await views())[1]?.rows ?? [])).toEqual(['admin-tools | on a Sub-task branch | none', 'up to date | (5) | collapsed']);
+    expect(tree((await views())[2]?.rows ?? [])).toEqual(['admin-tools | on a Sub-task branch | none', 'up to date | (5) | collapsed']);
   });
 
   it('opens the group up to date, which starts closed, as a user would, and shows the five Reference that are up to date inside it', async () => {
     await referenceBasic.setup();
-    expect(tree((await views({ opened: true }))[1]?.rows ?? [])).toEqual([
+    expect(tree((await views({ opened: true }))[2]?.rows ?? [])).toEqual([
       'admin-tools | on a Sub-task branch | none',
       'up to date | (5) | expanded',
       '  billing-api | main | none',

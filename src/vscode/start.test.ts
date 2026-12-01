@@ -8,10 +8,10 @@ import { start } from './start.ts';
 describe('start', () => {
   beforeEach(() => host.reset());
 
-  it('wires the extension without error and registers the Stories and Reference views and shows no item of the status bar', () => {
+  it('wires the extension without error and registers the Stories, Reference and Where am I views and shows no item of the status bar', () => {
     const context = host.createContext();
     expect(() => start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') })).not.toThrow();
-    expect(host.views.map((view) => view.viewId)).toEqual(['ticketree.stories', 'ticketree.reference']);
+    expect(host.views.map((view) => view.viewId)).toEqual(['ticketree.stories', 'ticketree.reference', 'ticketree.whereAmI']);
     expect(host.statusBarItems.filter((item) => item.visible)).toEqual([]);
   });
 
