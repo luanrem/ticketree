@@ -95,6 +95,65 @@ export class Uri {
   }
 }
 
+/** A place in a text: a line and a character in it, both counted from 0. */
+export class Position {
+  readonly line: number;
+  readonly character: number;
+
+  constructor(line: number, character: number) {
+    this.line = line;
+    this.character = character;
+  }
+
+  isBefore(other: Position): boolean {
+    return this.line < other.line || (this.line === other.line && this.character < other.character);
+  }
+}
+
+/** A stretch of a text between two positions. As in VS Code, an end before the start is put back in order. */
+export class Range {
+  readonly start: Position;
+  readonly end: Position;
+
+  constructor(start: Position, end: Position);
+  constructor(startLine: number, startCharacter: number, endLine: number, endCharacter: number);
+  constructor(first: Position | number, second: Position | number, endLine?: number, endCharacter?: number) {
+    const start = first instanceof Position ? first : new Position(first, second as number);
+    const end = second instanceof Position ? second : new Position(endLine as number, endCharacter as number);
+    const inOrder = !end.isBefore(start);
+    this.start = inOrder ? start : end;
+    this.end = inOrder ? end : start;
+  }
+
+  get isEmpty(): boolean {
+    return this.start.line === this.end.line && this.start.character === this.end.character;
+  }
+}
+
+/** A range that remembers which end the cursor is at: the active one is where the user is, and it is the end of the range unless `isReversed`. */
+export class Selection extends Range {
+  readonly anchor: Position;
+  readonly active: Position;
+
+  constructor(anchor: Position, active: Position);
+  constructor(anchorLine: number, anchorCharacter: number, activeLine: number, activeCharacter: number);
+  constructor(first: Position | number, second: Position | number, activeLine?: number, activeCharacter?: number) {
+    const anchor = first instanceof Position ? first : new Position(first, second as number);
+    const active = second instanceof Position ? second : new Position(activeLine as number, activeCharacter as number);
+    super(anchor, active);
+    this.anchor = anchor;
+    this.active = active;
+  }
+
+  get isReversed(): boolean {
+    return this.active.isBefore(this.anchor);
+  }
+}
+
+/** The column of the editor area. `Active` is the group the user is in. */
+export const ViewColumn = { Active: -1, Beside: -2, One: 1, Two: 2, Three: 3 } as const;
+export type ViewColumn = (typeof ViewColumn)[keyof typeof ViewColumn];
+
 /** A glob pattern that is matched on the paths below a base folder. */
 export class RelativePattern {
   baseUri: Uri;

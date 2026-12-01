@@ -13,11 +13,12 @@ import {
   configurationValue,
   state,
   type FakeTabGroup,
+  type FakeTextEditor,
   type ShownMessage,
   type TabGroupsChange,
   type TabsChange,
 } from './state.ts';
-import { ConfigurationTarget, FileSystemError, StatusBarAlignment, Uri, type RelativePattern } from './types.ts';
+import { ConfigurationTarget, FileSystemError, Range, StatusBarAlignment, Uri, type RelativePattern } from './types.ts';
 
 export { Disposable, EventEmitter } from './events.ts';
 export {
@@ -27,7 +28,10 @@ export {
   FileSystemError,
   FileType,
   MarkdownString,
+  Position,
+  Range,
   RelativePattern,
+  Selection,
   StatusBarAlignment,
   TabInputCustom,
   TabInputNotebook,
@@ -41,9 +45,16 @@ export {
   TreeItem,
   TreeItemCollapsibleState,
   Uri,
+  ViewColumn,
 } from './types.ts';
 
 export const version = '1.90.0';
+
+/** The options of an editor that open a file take the selection as a range; anything else VS Code does not take. */
+function checkSelection(command: string, options: unknown): void {
+  const selection = typeof options === 'object' && options !== null ? (options as { selection?: unknown }).selection : undefined;
+  if (selection !== undefined && !(selection instanceof Range)) throw new Error(`Invalid arguments to ${command}: the selection must be a range`);
+}
 
 export const commands = {
   registerCommand(command: string, callback: (...args: any[]) => unknown, thisArg?: unknown): Disposable {
@@ -62,6 +73,13 @@ export const commands = {
     // A command of VS Code itself: it is only recorded, as asked, and nothing opens. Its arguments are `(left: Uri, right: Uri, title?, options?)`.
     if (command === 'vscode.diff') {
       if (!(args[0] instanceof Uri) || !(args[1] instanceof Uri)) throw new Error('Invalid arguments to vscode.diff: the left and the right side must be addresses');
+      checkSelection('vscode.diff', args[3]);
+      return undefined as T;
+    }
+    // Likewise: `(target: Uri, options?)`, with the options of `showTextDocument` (`viewColumn`, `preview`, `selection`).
+    if (command === 'vscode.open') {
+      if (!(args[0] instanceof Uri)) throw new Error('Invalid arguments to vscode.open: the file must be an address');
+      checkSelection('vscode.open', args[1]);
       return undefined as T;
     }
     const handler = state.commands.get(command);
@@ -172,6 +190,10 @@ export const window = {
       state.tabsChanged.event(listener, thisArgs, disposables),
     onDidChangeTabGroups: (listener: (event: TabGroupsChange) => unknown, thisArgs?: unknown, disposables?: Disposable[]): Disposable =>
       state.tabGroupsChanged.event(listener, thisArgs, disposables),
+  },
+
+  get activeTextEditor(): FakeTextEditor | undefined {
+    return state.activeTextEditor;
   },
 
   get state(): { focused: boolean } {

@@ -1,6 +1,6 @@
 import type * as vs from 'vscode';
 import { EventEmitter } from './events.ts';
-import type { StatusBarAlignment, ThemeColor, Uri } from './types.ts';
+import type { Selection, StatusBarAlignment, ThemeColor, Uri } from './types.ts';
 
 // Everything the imitation knows. One object, reset between tests and between scenarios.
 
@@ -250,6 +250,12 @@ export interface TabGroupsChange {
   changed: readonly FakeTabGroup[];
 }
 
+/** The text editor the user is in: the file it shows and where the cursor is. The stage sets it; it does not follow the tabs. */
+export interface FakeTextEditor {
+  readonly document: { readonly uri: Uri };
+  readonly selection: Selection;
+}
+
 export interface HostState {
   commands: Map<string, (...args: any[]) => unknown>;
   executedCommands: { command: string; args: unknown[] }[];
@@ -276,6 +282,8 @@ export interface HostState {
   /** The groups of tabs; there is always at least one. */
   tabGroups: FakeTabGroup[];
   activeTabGroup: FakeTabGroup;
+  /** Undefined when the user is in no text editor: a terminal, an image, or nothing open. */
+  activeTextEditor: FakeTextEditor | undefined;
   openedExternal: string[];
   clipboard: string;
   /** Fires whenever something a screen would show has changed. */
@@ -308,6 +316,7 @@ function createState(): HostState {
     windowFocused: true,
     tabGroups: [firstGroup],
     activeTabGroup: firstGroup,
+    activeTextEditor: undefined,
     openedExternal: [],
     clipboard: '',
     changed: new EventEmitter(),

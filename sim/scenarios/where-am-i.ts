@@ -1,7 +1,7 @@
 // The Where am I view with the example data and src/late-fee.ts of the worktree of ACME-101 in the active tab, with the Reference of the sandbox:
 // the file as the first row, `src/late-fee.ts  in billing-api`, and inside it the copy of ACME-101 (`this tab · differs from REF`) and the Reference
 // (`main · up to date`). The row of the file has the badge 01 and the blue of its Story, as the page draws the decoration of a row that points to a file.
-// The buttons of the rows are not here yet.
+// The mouse is over the copy of 101, which shows its buttons, `[Open] [Compare]`, as the sketch of the sidebar draws them.
 
 import * as vscode from 'vscode';
 import { start } from '../../src/vscode/start.ts';
@@ -14,6 +14,7 @@ import type { Scenario } from './types.ts';
 export const whereAmI: Scenario = {
   id: 'where-am-i',
   title: 'Where am I',
+  hover: [{ view: 'ticketree.whereAmI', path: '0/0' }],
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': EXAMPLE_REFERENCES.map(({ name }) => name) });
