@@ -109,10 +109,10 @@ A sidebar é o contêiner `Ticketree` na activity bar (`AB`), com três views ne
 `▾` e `▸` são a seta de abrir e fechar. `[ ]` é botão que aparece na linha com o mouse em cima ou com a linha selecionada. Os números são ilustrativos.
 
 ```
-WHERE AM I
-    src/late-fee.ts  in billing-api
-      ● 101  this tab · differs from REF
-      🔒 REF  main · up to date                      [Open] [Compare]
+WHERE AM I  2 copies
+  ▾ src/late-fee.ts  in billing-api
+      ● 101  this tab · differs from REF             [Open] [Compare]
+      🔒 REF  main · up to date
 STORIES                                                  [Add] [Sync]
   ▾ ● 100 Late fees on invoices       1 needs permission
       ▾ ▣ Sessions (3)                                [New session]
@@ -197,7 +197,7 @@ Cada componente tem um nome, que os documentos de feature citam. "Peça" é a pa
 
 - **Peça:** `contributes.views`, `TreeView.description`, menu `view/title`.
 - **Normal:** o nome da view em maiúsculas (o VS Code faz).
-- **Resumo ao lado do nome:** em `Reference`, `{n} up to date, {m} need action` (com um só, `1 needs action`); com todas em dia, só `{n} up to date`; com nenhuma em dia, só `{m} need action` (ou `1 needs action`); com a lista vazia, sem texto. Em `Stories`, vazio; com o filtro de busca ligado, `search: {shortKey}`.
+- **Resumo ao lado do nome:** em `Reference`, `{n} up to date, {m} need action` (com um só, `1 needs action`); com todas em dia, só `{n} up to date`; com nenhuma em dia, só `{m} need action` (ou `1 needs action`); com a lista vazia, sem texto. Em `Stories`, vazio; com o filtro de busca ligado, `search: {shortKey}`. Em `Where am I`, o número de linhas de cópia, a `REF` inclusive: `{n} copies`, e com uma só, `1 copy`; com a view vazia, sem texto.
 - **Botões do título:** ícone com tooltip, sempre visíveis. Em `Stories`: `add` ("Add a Story…") e `sync` ("Sync all repos").
 - **Carregando:** a barra de progresso nativa da view, durante um Sync. **Erro, vazio, foco:** não tem.
 
@@ -236,15 +236,18 @@ Cada componente tem um nome, que os documentos de feature citam. "Peça" é a pa
 | `referenceAlert` | `warning`, cor Erro; o rótulo também na cor Erro | `{repo}` | o motivo: `on a Sub-task branch`, `not on {defaultBranch}`, `local changes`, `local commits`, `no access`, `default branch unknown`, `not a git repo` | pelo motivo: `arrow-swap` "Adopt", `diff` "View diff", `question` "Diagnose" |
 | `referenceGroup` | `lock` | `up to date` | `({n})` | nenhum |
 | `referenceRepo` | `lock` | `{repo}` | `{defaultBranch}`; raso, `{defaultBranch} · shallow` | raso: `cloud-download` "Unshallow" |
-| `activeFile` | o do arquivo | caminho relativo ao repo | `in {repo}` | nenhum |
+| `activeFile` | o do arquivo (tema de ícones) | caminho relativo ao repo | `in {repo}` | nenhum; o clique não faz nada |
 | `copySubtask` | `circle-filled`, cor da Story | `{shortKey}` | `this tab`, e depois `differs from REF`, `same as REF` ou `not in REF` | `go-to-file` "Open", `diff` "Compare with Reference" |
 | `copyReference` | `lock` | `REF` | `{defaultBranch} · up to date`; em alerta, `{defaultBranch} · ` e o motivo; na aba ativa, começa com `this tab · ` | `go-to-file` "Open" |
 
 Regras que valem para a tabela:
 
-- **Tooltip de `story` e `subtask`:** na primeira linha, `{chave inteira} {título}`; na segunda, `{status}, as of {data da busca}`, quando o issue file traz os dois. Na `subtask`, as linhas dos indicadores por extenso (C5) vêm depois da linha do status, uma por pedaço, na ordem dos pedaços. Tooltip de `pr`: o título do PR. Tooltip de `plan`: o título do próximo plan ticket; travado, a linha de bloqueio como está no arquivo. Tooltip de `changedFile` marcado: `Edited by 101 · implement and 101 · review`.
+- **Tooltip de `story` e `subtask`:** na primeira linha, `{chave inteira} {título}`; na segunda, `{status}, as of {data da busca}`, quando o issue file traz os dois. Na `subtask`, as linhas dos indicadores por extenso (C5) vêm depois da linha do status, uma por pedaço, na ordem dos pedaços. Tooltip de `pr`: o título do PR. Tooltip de `plan`: o título do próximo plan ticket; travado, a linha de bloqueio como está no arquivo. Tooltip de `changedFile` marcado: `Edited by 101 · implement and 101 · review`. Tooltip de `copySubtask`: `{chave inteira} {Summary}`, o mesmo da sigla (C7), como `ACME-101 [billing-api] Calculate late fees`; sem issue file, ou sem `Summary` nele, só a chave inteira. A `activeFile` e a `copyReference` em dia não têm tooltip.
 - **`changedFile`:** uma linha para cada arquivo que o `●{n}` conta, sem arrow e sem tooltip próprio. A linha aponta para o arquivo de verdade dentro do worktree (o apagado também, pelo caminho que tinha), e por isso herda as decorações daquele endereço: a letra do Git, posta pelo VS Code, e a sigla da Sub-task e a cor da Story que C7 dá a todo arquivo de worktree. As duas aparecem juntas (`M, 01`); só uma cor vence, e quem escolhe é o VS Code. O renomeado e posto no stage é uma linha só, com o nome novo; renomear sem stage são duas linhas, um apagado e um novo, como o `●` conta. Sem alteração, ou sem estado lido, ou com a leitura que falhou, a `subtask` não tem nenhuma linha `changedFile`, como não tem `●`.
-- **Abertura inicial:** `story` abre se alguma Sub-task dela tem worktree; `subtask` abre se tem worktree; `sessions` abre; `notes`, `otherFolders` e `referenceGroup` começam fechados.
+- **`activeFile`:** a linha do arquivo da aba ativa; numa aba de comparação, o do lado direito. Aponta para o arquivo de verdade, como a `changedFile`, e por isso tem o ícone do tema e herda as decorações daquele endereço: a sigla e a cor da Story num arquivo de Sub-task, e a letra do Git, que o VS Code põe. Fica sempre aberta, com as cópias dentro, mesmo que o usuário a feche: o VS Code guarda o "fechado" pelo id da linha, então o id muda a cada troca de arquivo ativo, e não muda numa nova leitura do mesmo arquivo. Sem clique.
+- **Cópias:** `copySubtask` e `copyReference` são os arquivos de mesmo caminho relativo ao repo, nos worktrees com o nome do repo do arquivo ativo e na Reference com esse nome, quando o git a confirmou como clone. A comparação com a Reference é byte a byte, pelo que está salvo no disco. Cópia em que o arquivo não existe não vira linha. Repo sem Reference (fora da lista, que não é repo, ou de leitura que falhou): só as `copySubtask`, com `this tab` na da aba ativa e nada depois, e nenhuma `copyReference`. Reference sem o arquivo: `not in REF`, e nenhuma `copyReference`.
+- **Ordem das cópias, dentro da `activeFile`:** as `copySubtask` pelo número da short key; com o mesmo número, pela chave inteira, em ordem alfabética (`ACME-101` antes de `OPS-101`); a `copyReference` por último.
+- **Abertura inicial:** `story` abre se alguma Sub-task dela tem worktree; `subtask` abre se tem worktree; `sessions` abre; `activeFile` abre; `notes`, `otherFolders` e `referenceGroup` começam fechados.
 - **Ordem dentro de uma `story`:** `sessions`, `issueLink`, `docLink`, `notes`, depois as `subtask` em ordem de número. Dentro de uma `subtask`: `branch`, `pr`, `plan`, depois os `changedFile` em ordem alfabética. Stories em ordem de número; `otherFolders` por último.
 - **Motivo de alerta da Reference:** `on a Sub-task branch` quando o nome da branch tem uma issue key; `not on {defaultBranch}` para qualquer outra branch ou HEAD solto. Sem default conhecida (`default branch unknown`), `not on {defaultBranch}` não existe, porque não há nome para pôr nele: `on a Sub-task branch` continua valendo, e uma branch sem issue key, ou HEAD solto, não traz motivo de branch. Com mais de um motivo, a descrição mostra o primeiro desta ordem (`not a git repo`, `default branch unknown`, branch, `local changes`, `local commits`, `no access`) e o tooltip traz todos, um por linha. Branch e `local changes` juntos são uma linha só, com a descrição da branch. `not a git repo` vale sozinho: é o que mostra o nome da lista que não é uma pasta do workspace root (nome com `/`, `\`, `.` ou `..` entra aqui sem o git ser consultado), a pasta que não existe, que não é repo ou que está dentro de um repo, e a leitura que falhou.
 - **Ordem da Reference:** em ordem alfabética, sem contar maiúsculas e minúsculas, no topo e dentro do grupo (a ordem do Explorer, como as Stories). No primeiro nível, as `referenceAlert` e depois o `referenceGroup`, que some quando nenhuma Reference está em dia.

@@ -53,6 +53,13 @@ export function createNodeDisk(): DiskPort {
         (error: unknown) => (isMissing(error) ? ({ kind: 'missing' } as const) : ({ kind: 'failed', detail: firstLine(error) } as const)),
       );
     },
+    async tryReadBytes(path) {
+      return readFile(path).then(
+        // A view of the same bytes: the Buffer of Node is a Uint8Array, and a plain one is what the core promises.
+        (buffer) => ({ kind: 'bytes', bytes: new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength) }) as const,
+        (error: unknown) => (isMissing(error) ? ({ kind: 'missing' } as const) : ({ kind: 'failed', detail: firstLine(error) } as const)),
+      );
+    },
     async writeText(path, text) {
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, text, 'utf8');

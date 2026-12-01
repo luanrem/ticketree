@@ -12,6 +12,14 @@ export type TextReading =
   /** The file is there but cannot be read; `detail` is the first line of the error. */
   | { kind: 'failed'; detail: string };
 
+/** What the disk says about a file read as bytes, telling a file that is not there from one that cannot be read. */
+export type BytesReading =
+  | { kind: 'missing' }
+  /** The file as the disk has it, byte for byte, with no conversion of any kind. */
+  | { kind: 'bytes'; bytes: Uint8Array }
+  /** The file is there but cannot be read; `detail` is the first line of the error. */
+  | { kind: 'failed'; detail: string };
+
 /** The disk, as the core sees it. */
 export interface DiskPort {
   /** The entries of a folder. A folder that does not exist, or a path that is not a folder, gives an empty list; any other failure is thrown. */
@@ -22,6 +30,8 @@ export interface DiskPort {
   readText(path: string): Promise<string | undefined>;
   /** The text of a file, with a file that is not there told apart from one that cannot be read. */
   tryReadText(path: string): Promise<TextReading>;
+  /** The bytes of a file, with a file that is not there told apart from one that cannot be read. Two files are the same when their bytes are, whatever the text they hold. */
+  tryReadBytes(path: string): Promise<BytesReading>;
   /** Writes the text to the file, replacing what was there and creating the folders that are missing. A failure is thrown. */
   writeText(path: string, text: string): Promise<void>;
 }
