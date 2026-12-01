@@ -124,15 +124,10 @@ export class Range {
     this.start = inOrder ? start : end;
     this.end = inOrder ? end : start;
   }
-
-  get isEmpty(): boolean {
-    return this.start.line === this.end.line && this.start.character === this.end.character;
-  }
 }
 
-/** A range that remembers which end the cursor is at: the active one is where the user is, and it is the end of the range unless `isReversed`. */
+/** A range that remembers where the cursor is: the active end is where the user is. */
 export class Selection extends Range {
-  readonly anchor: Position;
   readonly active: Position;
 
   constructor(anchor: Position, active: Position);
@@ -141,17 +136,12 @@ export class Selection extends Range {
     const anchor = first instanceof Position ? first : new Position(first, second as number);
     const active = second instanceof Position ? second : new Position(activeLine as number, activeCharacter as number);
     super(anchor, active);
-    this.anchor = anchor;
     this.active = active;
-  }
-
-  get isReversed(): boolean {
-    return this.active.isBefore(this.anchor);
   }
 }
 
-/** The column of the editor area. `Active` is the group the user is in. */
-export const ViewColumn = { Active: -1, Beside: -2, One: 1, Two: 2, Three: 3 } as const;
+/** The column of the editor area. `Active` is the group the user is in; the others are left out until something uses them. */
+export const ViewColumn = { Active: -1 } as const;
 export type ViewColumn = (typeof ViewColumn)[keyof typeof ViewColumn];
 
 /** A glob pattern that is matched on the paths below a base folder. */
