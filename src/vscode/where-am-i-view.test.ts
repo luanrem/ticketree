@@ -7,10 +7,11 @@ import manifest from '../../package.json';
 import { buildSandbox, REFERENCE_REPOS, type Sandbox } from '../../scripts/sandbox.ts';
 import { readView, type RowSnapshot, type ViewSnapshot } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
+import { EXAMPLE_FILES } from '../../sim/ports/example-files.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { Row } from '../core/row.ts';
-import type { DiskPort, GitPort } from '../core/ports.ts';
+import type { DiskPort, GitPort, ReferenceReading } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { start } from './start.ts';
@@ -329,7 +330,258 @@ describe('the Where am I view, with the example data', () => {
       await settle();
 
       expect(announced).toHaveBeenCalledTimes(1);
-      expect((await copies()).at(-1)).toEqual(['REF', 'master · up to date']);
+      expect((await copies()).at(-1)).toEqual(['REF', 'master · not on master']);
+    });
+  });
+
+  describe('when the Reference needs action', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const settle = async (): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    };
+
+    /** The example git, with what the Reference of billing-api says about itself changed by `change`. */
+    function referenceSaying(change: (reading: Extract<ReferenceReading, { kind: 'repo' }>) => Extract<ReferenceReading, { kind: 'repo' }>): GitPort {
+      const example = createExampleGit(ROOT);
+      return {
+        ...example,
+        readReference: async (path) => {
+          const reading = await example.readReference(path);
+          return reading.kind === 'repo' ? change(reading) : reading;
+        },
+      };
+    }
+
+    const referenceRow = async (): Promise<RowSnapshot | undefined> => (await whereAmI()).rows[0]?.children.at(-1);
+
+    it('gives the row of the Reference with local changes the reason after the default branch, the lock, the label in the color of an error and the reason as tooltip', async () => {
+      host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+      open(createExampleDisk(ROOT), referenceSaying((reading) => ({ ...reading, localChanges: true })));
+      expect(await referenceRow()).toMatchObject({
+        contextValue: 'copyReference',
+        label: 'REF',
+        description: 'main · local changes',
+        icon: 'lock',
+        iconColor: '',
+        labelColor: 'list.errorForeground',
+        tooltip: 'local changes',
+      });
+    });
+
+    it('gives the row of the Reference on a Sub-task branch with local changes the first reason as description and both as tooltip, one on each line', async () => {
+      host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+      open(createExampleDisk(ROOT), referenceSaying((reading) => ({ ...reading, branch: { kind: 'branch', name: 'ACME-104-audit-log' }, localChanges: true })));
+      expect(await referenceRow()).toMatchObject({ description: 'main · on a Sub-task branch', labelColor: 'list.errorForeground', tooltip: 'on a Sub-task branch\nlocal changes' });
+    });
+
+    it('says only default branch unknown for a Reference that does not say its default, and starts with this tab when it is the active tab', async () => {
+      host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+      open(createExampleDisk(ROOT), referenceSaying((reading) => ({ ...reading, defaultBranch: undefined })));
+      expect(await referenceRow()).toMatchObject({ description: 'default branch unknown', labelColor: 'list.errorForeground', tooltip: 'default branch unknown' });
+      host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
+      expect(await referenceRow()).toMatchObject({ description: 'this tab · default branch unknown' });
+    });
+
+    it('gives the row of a Reference that is up to date no color and no tooltip', async () => {
+      host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+      open();
+      expect(await referenceRow()).toMatchObject({ description: 'main · up to date', labelColor: '', tooltip: '' });
+    });
+
+    it('colors the label when a new reading of the Reference finds it in alert, and takes the color back when it is up to date again', async () => {
+      host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+      let localChanges = false;
+      open(createExampleDisk(ROOT), referenceSaying((reading) => ({ ...reading, localChanges })));
+      await settle();
+      expect(await referenceRow()).toMatchObject({ labelColor: '' });
+
+      localChanges = true;
+      host.fireWatchers('changed', `${ROOT}/billing-api/src/late-fee.ts`, 'billing-api');
+      await settle();
+      expect(await referenceRow()).toMatchObject({ description: 'main · local changes', labelColor: 'list.errorForeground' });
+
+      localChanges = false;
+      host.fireWatchers('changed', `${ROOT}/billing-api/src/late-fee.ts`, 'billing-api');
+      await settle();
+      expect(await referenceRow()).toMatchObject({ description: 'main · up to date', labelColor: '' });
+    });
+
+    it('announces the change of the color of the label to the decorations, so that VS Code asks for it again', async () => {
+      host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+      let localChanges = false;
+      open(createExampleDisk(ROOT), referenceSaying((reading) => ({ ...reading, localChanges })));
+      await settle();
+      await whereAmI();
+      const changed: unknown[] = [];
+      for (const provider of host.decorationProviders) provider.onDidChangeFileDecorations?.((change) => changed.push(change));
+
+      localChanges = true;
+      host.fireWatchers('changed', `${ROOT}/billing-api/src/late-fee.ts`, 'billing-api');
+      await settle();
+      const asked = changed.flat().map((uri) => String(uri));
+      expect(asked).toContain(vscode.Uri.from({ scheme: 'ticketree', path: '/copyReference' }).toString());
+    });
+  });
+
+  describe('a copy that exists and cannot be read', () => {
+    const REFERENCE_FILE = `${ROOT}/billing-api/src/late-fee.ts`;
+    const WORKTREE_FILE = `${ACME_101}/src/late-fee.ts`;
+
+    // The extension reads the copies more than once while it starts, and each reading writes its line: what counts is which lines there are.
+    const outputOf = (): Set<string> => new Set(host.outputLines('Ticketree'));
+
+    /** The example disk, with these files that exist and cannot be read. */
+    function unreadable(...paths: string[]): DiskPort {
+      const example = createExampleDisk(ROOT);
+      return { ...example, tryReadBytes: (path) => (paths.includes(path) ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : example.tryReadBytes(path)) };
+    }
+
+    it('stays a row of the view with no differs or same, and the Reference goes on, with no notice on the screen and the path with the error in the output channel', async () => {
+      host.openTab(text(REFERENCE_FILE));
+      open(unreadable(WORKTREE_FILE));
+      expect(await copies()).toEqual([
+        ['101', ''],
+        ['REF', 'this tab · main · up to date'],
+      ]);
+      expect(host.messages).toEqual([]);
+      expect(outputOf()).toEqual(new Set([`${WORKTREE_FILE}: EACCES: permission denied`]));
+    });
+
+    it('gives no copy of a Sub-task differs or same when it is the copy of the Reference that cannot be read, and keeps the row REF with the state of the Reference', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      open(unreadable(REFERENCE_FILE));
+      expect(await copies()).toEqual([
+        ['101', 'this tab'],
+        ['REF', 'main · up to date'],
+      ]);
+      expect(host.messages).toEqual([]);
+      expect(outputOf()).toEqual(new Set([`${REFERENCE_FILE}: EACCES: permission denied`]));
+    });
+
+    it('writes the line at each reading while the failure lasts, and no more once it ends', async () => {
+      vi.useFakeTimers();
+      try {
+        host.openTab(text(WORKTREE_FILE));
+        let failing = true;
+        const example = createExampleDisk(ROOT);
+        open({ ...example, tryReadBytes: (path) => (failing && path === REFERENCE_FILE ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : example.tryReadBytes(path)) });
+        await vi.advanceTimersByTimeAsync(10_000);
+        const first = host.outputLines('Ticketree').length;
+        expect(first).toBeGreaterThan(0);
+        host.fireWatchers('changed', REFERENCE_FILE, 'billing-api');
+        await vi.advanceTimersByTimeAsync(10_000);
+        const second = host.outputLines('Ticketree').length;
+        expect(second).toBeGreaterThan(first);
+        expect(outputOf()).toEqual(new Set([`${REFERENCE_FILE}: EACCES: permission denied`]));
+
+        failing = false;
+        host.fireWatchers('changed', REFERENCE_FILE, 'billing-api');
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(host.outputLines('Ticketree')).toHaveLength(second);
+        expect(await copies()).toEqual([
+          ['101', 'this tab · differs from REF'],
+          ['REF', 'main · up to date'],
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('when a file changes on the disk', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const settle = async (): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    };
+
+    const WORKTREE_FILE = `${ACME_101}/src/late-fee.ts`;
+    const REFERENCE_FILE = `${ROOT}/billing-api/src/late-fee.ts`;
+    const SAVED = 'export function lateFee(): number {\n  return 1;\n}\n';
+
+    /** The example disk where the file of ACME-101 starts the same as the one of the Reference. */
+    const sameAsReference = (): DiskPort => createExampleDisk(ROOT, { [WORKTREE_FILE]: EXAMPLE_FILES['billing-api/src/late-fee.ts'] ?? '' });
+
+    it('starts with the copy of ACME-101 the same as the Reference, for the tests below', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      open(sameAsReference());
+      expect((await copies())[0]).toEqual(['101', 'this tab · same as REF']);
+    });
+
+    it('takes the copy of ACME-101 to differs from REF after the file is saved with another content and the watcher says so, with no change of tab and no command', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      const disk = sameAsReference();
+      open(disk);
+      await settle();
+      await disk.writeText(WORKTREE_FILE, SAVED);
+      expect(host.fireWatchers('changed', WORKTREE_FILE)).toBeGreaterThan(0);
+      await settle();
+      expect((await copies())[0]).toEqual(['101', 'this tab · differs from REF']);
+    });
+
+    it('does it as well when the file was already changed, so that the number of changed files of the worktree stays what it was', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      const disk = createExampleDisk(ROOT);
+      open(disk);
+      await settle();
+      const [before] = await copies();
+      expect(before).toEqual(['101', 'this tab · differs from REF']);
+      // The saved file now has the content of the Reference: the worktree status the example git gives is the same, yet the copies are not.
+      await disk.writeText(WORKTREE_FILE, EXAMPLE_FILES['billing-api/src/late-fee.ts'] ?? '');
+      host.fireWatchers('changed', WORKTREE_FILE);
+      await settle();
+      expect((await copies())[0]).toEqual(['101', 'this tab · same as REF']);
+    });
+
+    it('reads after a second of silence of the worktree, not at each notice of a burst', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      const disk = sameAsReference();
+      open(disk);
+      await settle();
+      await disk.writeText(WORKTREE_FILE, SAVED);
+      host.fireWatchers('changed', WORKTREE_FILE);
+      await vi.advanceTimersByTimeAsync(900);
+      expect((await copies())[0]).toEqual(['101', 'this tab · same as REF']);
+      host.fireWatchers('changed', WORKTREE_FILE);
+      await vi.advanceTimersByTimeAsync(900);
+      expect((await copies())[0]).toEqual(['101', 'this tab · same as REF']);
+      await vi.advanceTimersByTimeAsync(200);
+      expect((await copies())[0]).toEqual(['101', 'this tab · differs from REF']);
+    });
+
+    it('takes the copies of the Sub-tasks to differs from REF when a change inside the folder of the Reference says so', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      const disk = sameAsReference();
+      open(disk);
+      await settle();
+      await disk.writeText(REFERENCE_FILE, SAVED);
+      expect(host.fireWatchers('changed', REFERENCE_FILE, 'billing-api')).toBe(1);
+      await settle();
+      expect((await copies())[0]).toEqual(['101', 'this tab · differs from REF']);
+    });
+
+    it('keeps the id of the row of the file when the disk is read again', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      const disk = sameAsReference();
+      open(disk);
+      await settle();
+      const [before] = await firstLevelIds();
+      await disk.writeText(WORKTREE_FILE, SAVED);
+      host.fireWatchers('changed', WORKTREE_FILE);
+      await settle();
+      expect((await copies())[0]).toEqual(['101', 'this tab · differs from REF']);
+      expect(await firstLevelIds()).toEqual([before]);
     });
   });
 

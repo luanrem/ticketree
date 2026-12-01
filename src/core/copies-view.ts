@@ -1,6 +1,7 @@
 import type { Comparison, FileCopies, SubtaskCopy } from './file-copies.ts';
 import { keyAndSummary } from './issue-file.ts';
 import { compareNames } from './issue-key.ts';
+import { ERROR_COLOR } from './reference-view.ts';
 import type { Row } from './row.ts';
 import { storyColorId, type StoryColor } from './story-colors.ts';
 
@@ -14,6 +15,8 @@ export interface CopiesView {
   header: string | undefined;
   /** Undefined when the view has rows. */
   message: string | undefined;
+  /** The lines for the output channel (DESIGN.md C11): one for each copy that could not be read. */
+  outputLines: string[];
 }
 
 const SEPARATOR = ' · ';
@@ -58,7 +61,11 @@ function copySubtaskRow(copy: SubtaskCopy, colors: ReadonlyMap<string, StoryColo
 
 function copyReferenceRow(reference: NonNullable<FileCopies['reference']>): Row {
   const { defaultBranch } = reference.reference;
-  const state = defaultBranch === undefined ? 'default branch unknown' : `${defaultBranch}${SEPARATOR}up to date`;
+  // A clone that does not say its default is in alert for that, whatever the reasons the reading gave.
+  const reasons = reference.reference.reasons.length === 0 && defaultBranch === undefined ? ['default branch unknown'] : reference.reference.reasons;
+  const alert = reasons.length > 0;
+  // Without a default there is no name to put before the reason: it says the reason alone.
+  const state = defaultBranch === undefined ? (reasons[0] ?? '') : `${defaultBranch}${SEPARATOR}${reasons[0] ?? 'up to date'}`;
   return {
     id: 'copyReference',
     kind: 'copyReference',
@@ -67,10 +74,11 @@ function copyReferenceRow(reference: NonNullable<FileCopies['reference']>): Row 
     description: reference.active ? `this tab${SEPARATOR}${state}` : state,
     icon: 'lock',
     iconColor: undefined,
-    labelColor: undefined,
+    labelColor: alert ? ERROR_COLOR : undefined,
     file: undefined,
     diff: undefined,
-    tooltip: undefined,
+    // Every reason, even when there is one only: the row says the first and the tooltip says them all.
+    tooltip: alert ? reasons.join('\n') : undefined,
     initialState: 'none',
     children: [],
   };
@@ -91,7 +99,7 @@ function header(count: number): string | undefined {
  * and the Reference last. `stretch` is the one of `nextStretch`. `undefined` is a file of nobody, or no file: no rows, and the text of an empty view.
  */
 export function buildCopiesView(copies: FileCopies | undefined, colors: ReadonlyMap<string, StoryColor>, stretch: number): CopiesView {
-  if (copies === undefined) return { rows: [], header: undefined, message: EMPTY_COPIES_MESSAGE };
+  if (copies === undefined) return { rows: [], header: undefined, message: EMPTY_COPIES_MESSAGE, outputLines: [] };
   const children = [...[...copies.subtasks].sort(byNumber).map((copy) => copySubtaskRow(copy, colors)), ...(copies.reference ? [copyReferenceRow(copies.reference)] : [])];
   const activeFile: Row = {
     // The id follows the stretch of the active file, so that a row the user closed opens again when another file becomes active, even one that was active before; VS Code keeps the closed rows by id.
@@ -109,5 +117,5 @@ export function buildCopiesView(copies: FileCopies | undefined, colors: Readonly
     initialState: children.length === 0 ? 'none' : 'expanded',
     children,
   };
-  return { rows: [activeFile], header: header(children.length), message: undefined };
+  return { rows: [activeFile], header: header(children.length), message: undefined, outputLines: copies.failures };
 }

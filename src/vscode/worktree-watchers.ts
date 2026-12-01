@@ -1,8 +1,17 @@
 import * as vscode from 'vscode';
-import { worktreesToRead, worktreeWatchTargets, type WorktreeFolders } from '../core/worktree-watch.ts';
+import { worktreesOfFile, worktreesToRead, worktreeWatchTargets, type WorktreeFolders } from '../core/worktree-watch.ts';
 import { quietlyEach, WORKTREE_QUIET_TIME_MS } from './quiet.ts';
 import type { Ports } from './start.ts';
 import type { WorktreeStates } from './worktree-states.ts';
+
+/** What `watchWorktrees` hands back. */
+export interface WorktreeWatch {
+  /**
+   * Fires with the folder of a worktree after a second of silence of its own, when a file of it was created, changed or deleted, whether
+   * the status of the worktree changed with it or not: saving again a file that was already changed leaves the `●` as it was.
+   */
+  onDidChangeFiles: vscode.Event<string>;
+}
 
 /**
  * Reads a worktree again when something in it changes: a file of it, or what git writes in its own folder or in the refs its clone
@@ -11,9 +20,11 @@ import type { WorktreeStates } from './worktree-states.ts';
  *
  * The watchers follow the list of worktrees: a worktree that came is heard, one that left is not. The clone of a worktree can be anywhere,
  * outside the workspace too, so the watchers are made with a `RelativePattern` on each folder. Everything it creates goes to
- * `context.subscriptions`.
+ * `context.subscriptions`. It also says when a file of a worktree changed, for whoever shows what is in the files.
  */
-export function watchWorktrees(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, states: WorktreeStates): void {
+export function watchWorktrees(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, states: WorktreeStates): WorktreeWatch {
+  const filesChanged = new vscode.EventEmitter<string>();
+  context.subscriptions.push(filesChanged);
   let known: WorktreeFolders[] = [];
   let watchers: vscode.Disposable[] = [];
   let disposed = false;
@@ -32,8 +43,12 @@ export function watchWorktrees(context: vscode.ExtensionContext, ports: Ports, o
     WORKTREE_QUIET_TIME_MS,
   );
 
+  // The same silence as the reading of the status, with a wait of its own for each worktree.
+  const tellFilesLater = quietlyEach(context, (path) => filesChanged.fire(path), WORKTREE_QUIET_TIME_MS);
+
   const heard = (uri: vscode.Uri): void => {
     for (const path of worktreesToRead(uri.fsPath, known)) readLater(path);
+    for (const path of worktreesOfFile(uri.fsPath, known)) tellFilesLater(path);
   };
 
   const foldersOf = async (path: string): Promise<WorktreeFolders> => {
@@ -77,4 +92,6 @@ export function watchWorktrees(context: vscode.ExtensionContext, ports: Ports, o
       },
     },
   );
+
+  return { onDidChangeFiles: filesChanged.event };
 }

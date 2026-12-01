@@ -37,20 +37,22 @@ function copy(name: string, { story = 'ACME-100', active = false, comparison, su
 interface ReferenceOptions {
   active?: boolean;
   defaultBranch?: string | undefined;
+  reasons?: string[];
 }
 
-function copies(subtasks: SubtaskCopy[], reference: ReferenceOptions | 'none' = {}): FileCopies {
+function copies(subtasks: SubtaskCopy[], reference: ReferenceOptions | 'none' = {}, failures: string[] = []): FileCopies {
   const active = subtasks.find((found) => found.active)?.path ?? `${ROOT}/billing-api/src/late-fee.ts`;
   return {
     repo: 'billing-api',
     path: 'src/late-fee.ts',
     file: active,
     subtasks,
+    failures,
     reference:
       reference === 'none'
         ? undefined
         : {
-            reference: { name: 'billing-api', path: `${ROOT}/billing-api`, branch: 'main', defaultBranch: 'defaultBranch' in reference ? reference.defaultBranch : 'main', reasons: [] },
+            reference: { name: 'billing-api', path: `${ROOT}/billing-api`, branch: 'main', defaultBranch: 'defaultBranch' in reference ? reference.defaultBranch : 'main', reasons: reference.reasons ?? [] },
             path: `${ROOT}/billing-api/src/late-fee.ts`,
             active: reference.active ?? false,
           },
@@ -158,6 +160,70 @@ describe('the description of the copy of the Reference', () => {
   });
 });
 
+describe('the copy of the Reference in alert', () => {
+  const reference = (options: ReferenceOptions) => view(copies([copy('ACME-101', { comparison: 'same' })], options)).rows[0]?.children.at(-1);
+
+  it('says the default branch and the reason, in the color of an error on the label, keeping the lock, with the reason as tooltip, for local changes', () => {
+    expect(reference({ reasons: ['local changes'] })).toMatchObject({
+      kind: 'copyReference',
+      label: 'REF',
+      description: 'main · local changes',
+      icon: 'lock',
+      iconColor: undefined,
+      labelColor: 'list.errorForeground',
+      tooltip: 'local changes',
+    });
+  });
+
+  it('says the first of the reasons, and has all of them as tooltip, one on each line, for a Reference on a Sub-task branch with local changes', () => {
+    expect(reference({ reasons: ['on a Sub-task branch', 'local changes'] })).toMatchObject({
+      description: 'main · on a Sub-task branch',
+      labelColor: 'list.errorForeground',
+      tooltip: 'on a Sub-task branch\nlocal changes',
+    });
+  });
+
+  it('says the reason without the default branch when the default branch is not known', () => {
+    expect(reference({ defaultBranch: undefined, reasons: ['default branch unknown'] })).toMatchObject({
+      description: 'default branch unknown',
+      labelColor: 'list.errorForeground',
+      tooltip: 'default branch unknown',
+    });
+  });
+
+  it('starts with this tab, as the copy that is up to date does, when the Reference is the active tab', () => {
+    expect(reference({ active: true, reasons: ['local changes'] })).toMatchObject({ description: 'this tab · main · local changes', labelColor: 'list.errorForeground' });
+    expect(reference({ active: true, defaultBranch: undefined, reasons: ['default branch unknown'] })).toMatchObject({ description: 'this tab · default branch unknown' });
+  });
+
+  it('gives a Reference up to date no color and no tooltip', () => {
+    expect(reference({ reasons: [] })).toMatchObject({ description: 'main · up to date', labelColor: undefined, tooltip: undefined });
+  });
+
+  it('gives the Reference in alert the same id as the one up to date, so that the decoration of its label follows it', () => {
+    expect(reference({ reasons: ['local changes'] })?.id).toBe(reference({ reasons: [] })?.id);
+  });
+});
+
+describe('a copy that cannot be read', () => {
+  it('stays a row, with nothing to compare, and the view says no more than it did before', () => {
+    const found = copies([copy('ACME-101', { active: true }), copy('ACME-102', { comparison: 'same' })], {}, ['/x/a.ts: EACCES: permission denied']);
+    expect(view(found).rows[0]?.children.map((row) => [row.label, row.description])).toEqual([
+      ['101', 'this tab'],
+      ['102', 'same as REF'],
+      ['REF', 'main · up to date'],
+    ]);
+  });
+
+  it('hands over the lines for the output channel, one for each copy, and none when every copy was read', () => {
+    expect(view(copies([copy('ACME-101')], {}, ['/x/a.ts: EACCES: permission denied', '/y/a.ts: EISDIR: illegal operation on a directory, read'])).outputLines).toEqual([
+      '/x/a.ts: EACCES: permission denied',
+      '/y/a.ts: EISDIR: illegal operation on a directory, read',
+    ]);
+    expect(view(copies([copy('ACME-101')])).outputLines).toEqual([]);
+  });
+});
+
 describe('the tooltip of a copy of a Sub-task', () => {
   it('is the whole key and the summary of its issue file', () => {
     const found = copies([copy('ACME-101', { summary: '[billing-api] Calculate late fees' })]);
@@ -242,7 +308,7 @@ describe('the file open from the Reference', () => {
 
 describe('no file of anyone', () => {
   it('gives no rows, no text beside the name of the view and the message of an empty view', () => {
-    expect(view(undefined)).toEqual({ rows: [], header: undefined, message: 'Open a file from a repo to see its copies.' });
+    expect(view(undefined)).toEqual({ rows: [], header: undefined, message: 'Open a file from a repo to see its copies.', outputLines: [] });
   });
 
   it('says the message of DESIGN.md C10 in the constant the thin layer reads', () => {

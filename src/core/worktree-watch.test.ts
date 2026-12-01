@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { globMatches } from '../../sim/vscode/glob.ts';
-import { worktreeWatchTargets, worktreesToRead, type WorktreeFolders } from './worktree-watch.ts';
+import { worktreeWatchTargets, worktreesOfFile, worktreesToRead, type WorktreeFolders } from './worktree-watch.ts';
 
 const BILLING = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
 const WEB_APP = '/workspace/z-tickets/ACME-200/ACME-201/web-app';
@@ -71,6 +71,27 @@ describe('which worktrees a notice of the watcher asks to read again', () => {
 
   it('reads nothing when no worktree is known', () => {
     expect(worktreesToRead(`${BILLING}/src/late-fee.ts`, [])).toEqual([]);
+  });
+});
+
+describe('which worktrees a notice of the watcher says had a file changed', () => {
+  it('gives the worktree that holds the path, for a file inside it, and only that one', () => {
+    expect(worktreesOfFile(`${BILLING}/src/late-fee.ts`, FOLDERS)).toEqual([BILLING]);
+  });
+
+  it('gives none for a notice in the git folders, shared or of a worktree, which are not files of a worktree', () => {
+    expect(worktreesOfFile('/workspace/web-app/.git/worktrees/web-app/HEAD', FOLDERS)).toEqual([]);
+    expect(worktreesOfFile('/workspace/web-app/.git/refs/heads/ACME-201-invoice-filters', FOLDERS)).toEqual([]);
+    expect(worktreesOfFile('/workspace/web-app/.git/packed-refs', FOLDERS)).toEqual([]);
+  });
+
+  it('gives none for a path outside every worktree, and for a folder whose name only starts like a worktree', () => {
+    expect(worktreesOfFile('/workspace/billing-api/src/late-fee.ts', FOLDERS)).toEqual([]);
+    expect(worktreesOfFile(`${BILLING}-old/src/index.ts`, FOLDERS)).toEqual([]);
+  });
+
+  it('gives the worktree for a notice on its own folder', () => {
+    expect(worktreesOfFile(BILLING, FOLDERS)).toEqual([BILLING]);
   });
 });
 
