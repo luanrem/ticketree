@@ -88,5 +88,5 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 02 Saber de quem é o arquivo aberto | `docs/validation/02-file-identity.md` | sim, em 2026-11-30 |
 | 03 A Reference de cada repo | `docs/validation/03-reference.md` | sim, em 2026-11-30 |
 | 04 Os indicadores de cada worktree | `docs/validation/04-worktree-status.md` | não |
-| 05 Os arquivos alterados sob a Sub-task | `docs/validation/05-changed-files.md` | não |
+| 05 Os arquivos alterados sob a Sub-task | `docs/validation/05-changed-files.md` | não: em 2026-12-01 a letra do Git não apareceu (passos 2 e 12), e a correção é a feature 08 |
 | 06 A view Where am I | `docs/validation/06-where-am-i.md` | não |
