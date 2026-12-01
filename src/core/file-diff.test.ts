@@ -39,8 +39,8 @@ describe('the diff of a changed file', () => {
     expect([diff?.right, diff?.title]).toEqual([{ kind: 'disk', path: `${WORKTREE}/docs/relatório final.md` }, 'relatório final.md · 101 (last commit ↔ disk)']);
   });
 
-  it.each(['UU', 'AA', 'DD', 'AU', 'UA', 'DU', 'UD'])('gives no diff yet for the code "%s": a conflicted file is not in this feature', (code) => {
-    expect(fileDiffOf(WORKTREE, '101', 'billing-api', file('src/late-fee.ts', code))).toBeUndefined();
+  it.each(['UU', 'AA', 'DD', 'AU', 'UA', 'DU', 'UD', 'C ', 'CM'])('gives no diff yet for the code "%s": a conflicted or copied file is not in this feature', (code) => {
+    expect(fileDiffOf(WORKTREE, '101', 'billing-api', file('src/late-fee.ts', code, code.includes('C') ? 'src/old.ts' : undefined))).toBeUndefined();
   });
 
   it.each([' D', 'D ', 'MD'])('puts the last commit on the left and an empty side on the right for the code "%s", a file that was deleted', (code) => {

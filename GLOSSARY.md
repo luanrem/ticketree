@@ -95,7 +95,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Indicators | `↓3 ●2` | `indicators` | A sequência de marcas de estado de um worktree, na ordem fixa do `DESIGN.md`, a mesma na linha da Sub-task e no item Arquivo. Worktree em dia não tem nenhuma. A gravidade mais alta entre elas pinta o rótulo da linha. |
 | Open diff | `Open diff` | `OPEN_DIFF`, `FileDiff` | O botão da linha `changedFile`, e o clique nela: abre o editor de diff do arquivo, com o último commit à esquerda e o arquivo do worktree à direita. Título da aba: `late-fee.ts · 101 (last commit ↔ disk)`. Arquivo novo abre com o lado esquerdo vazio, apagado com o direito vazio, e renomeado com o caminho antigo à esquerda. Se o último commit não pode ser lido, sai o aviso `Could not open the diff of {caminho} in {repo} ({shortKey}).` e nada abre. |
 | Last commit | `last commit` (no título do diff) | `lastCommit`, `readCommittedFile` | O commit em que a branch do worktree está (`HEAD`), sem o que ainda não foi comitado nem o que está no stage. É o lado esquerdo do diff. |
-| Left side | (o lado esquerdo do diff) | `DiffLeft`, `LEFT_SCHEME` | O que o diff mostra à esquerda: o arquivo como o último commit o guarda, ou nada (`empty`) para um arquivo novo. Chega ao VS Code por um sistema de arquivos somente leitura da extensão, no esquema `ticketree-commit`. |
+| Left side | (o lado esquerdo do diff) | `DiffLeft`, `LEFT_SCHEME` | O que o diff mostra à esquerda: o arquivo como o último commit o guarda, ou nada (`empty`) para um arquivo novo. Chega ao VS Code por um sistema de arquivos somente leitura da extensão, no esquema `ticketree-commit`. O mesmo esquema dá o lado direito vazio (`DiffRight`, endereço de `rightAddress`) de um arquivo apagado. |
 
 ## O projeto
 

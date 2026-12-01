@@ -35,16 +35,16 @@ const UNMERGED = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
  * What the diff of a changed file compares, from the code of `status` and nothing else: asking git whether the last commit has the file would
  * fail with exit 128, like any other failure. The last commit is on the left, by the old path for a renamed file, except for a file that is new,
  * staged or not, which has nothing on the left. The disk is on the right, except for a file that is deleted, which has nothing on the right.
- * A conflicted file has no diff yet.
+ * A conflicted file and a copied file have no diff yet: the spec does not say which side a copy has.
  */
 export function fileDiffOf(worktree: string, shortKey: string, repo: string, file: ChangedFile): FileDiff | undefined {
   const { code, path, oldPath } = file;
-  if (UNMERGED.has(code)) return undefined;
+  if (UNMERGED.has(code) || code.includes('C')) return undefined;
   const name = path.split('/').pop() ?? path;
   const isNew = code === '??' || code.includes('A');
   return {
     worktree,
-    left: isNew ? { kind: 'empty' } : { kind: 'lastCommit', path: /[RC]/.test(code) && oldPath !== undefined ? oldPath : path },
+    left: isNew ? { kind: 'empty' } : { kind: 'lastCommit', path: code.includes('R') && oldPath !== undefined ? oldPath : path },
     path,
     right: code.includes('D') ? { kind: 'empty' } : { kind: 'disk', path: `${worktree}/${path}` },
     title: `${name} · ${shortKey} (last commit ↔ disk)`,
