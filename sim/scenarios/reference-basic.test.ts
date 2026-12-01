@@ -61,7 +61,7 @@ describe('the reference-basic scenario', () => {
   it('shows the summary beside the name of the view, the label of admin-tools in the error color and the counter 1 on the icon', async () => {
     await referenceBasic.setup();
     const workbench = await collectWorkbench(manifest);
-    const reference = workbench.containers[0]?.views[1];
+    const reference = workbench.containers[0]?.views[2];
     expect(reference?.description).toBe('5 up to date, 1 needs action');
     expect(reference?.rows[0]).toMatchObject({ icon: 'warning', iconColor: 'list.errorForeground', labelColor: 'list.errorForeground' });
     expect(workbench.containers[0]?.badge).toBe(1);
