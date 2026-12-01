@@ -49,7 +49,8 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Behind remote | `⇣23 from remote` | `behindRemote` | Commits da própria branch no remoto que o worktree ainda não tem. |
 | Unpushed | `↑2` | `unpushed` | Commits locais que não estão em nenhuma branch do remoto. Vale também em HEAD solto. |
 | Local only | `local only` | `localOnly` | A branch não existe no remoto, pelo que o clone guardou na última busca. Aparece mesmo sem commit novo, no lugar do `↑`. |
-| Local changes | `●4` | `localChanges` | Arquivos com alteração não comitada (staged ou não), inclusive arquivo novo que o git não acompanha. Cada arquivo conta, mesmo dentro de uma pasta nova; arquivo ignorado não conta. |
+| Local changes | `●4` | `localChanges` | A lista dos changed files de um worktree: arquivos com alteração não comitada (staged ou não), inclusive arquivo novo que o git não acompanha. Cada arquivo conta, mesmo dentro de uma pasta nova; arquivo ignorado não conta. O número do `●` é o tamanho da lista, lida uma vez só. |
+| Changed file | a linha com o caminho, como `src/late-fee.ts` | `ChangedFile`; linha `changedFile` | Um arquivo com alteração não comitada num worktree, como o `status` lista: o caminho relativo ao repo (o novo, no renomeado), o caminho antigo no renomeado e o código de duas letras do `status`, que diz se ele existe no último commit e no disco. Renomeado e posto no stage é uma linha, com o nome novo; renomeado sem stage são duas, um apagado e um novo. Apagado fica com o caminho que tinha. A linha vem depois de `branch`, em ordem alfabética do caminho, sem tooltip próprio, e a letra do Git nela é do VS Code. |
 | Worktree status | (os indicadores) | `WorktreeStatus`: `read`, `failed` | O que a leitura de um worktree diz: atrás da default, atrás do próprio remoto, não enviados ou `local only`, alterações locais e raso; ou a falha da leitura. É de onde saem os indicadores. |
 | Conflict preview | `no conflicts`, `conflict in 2 files` | `ConflictPreview` | O que aconteceria num Update, calculado sem tocar nos arquivos. Só enxerga o que está comitado. |
 | Shallow | `shallow` | `shallow` | Clone raso. As contagens saem erradas e o merge falha; Update e Start em branch existente ficam desabilitados. Num worktree de repo raso, a linha só mostra `●` e `shallow`. |
@@ -86,7 +87,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Termo | Na interface | No código | O que é |
 |---|---|---|---|
 | Story color | (a cor) | `StoryColor`: `blue`, `purple`, `teal`, `pink` | A cor de uma Story. A família inteira usa a mesma. |
-| Badge | `01` | `badge` | A sigla de dois caracteres na aba e no Explorer: os dois últimos dígitos da short key da Sub-task. |
+| Badge | `01` | `badge` | A sigla de dois caracteres na aba e no Explorer: os dois últimos dígitos da short key da Sub-task. Aparece também nas linhas `changedFile`, porque elas apontam para o arquivo do worktree; ali o VS Code a junta à letra do Git (`M, 01`). |
 | Tab label | `late-fee.ts · 101` | `tabLabel` | O texto da aba: nome do arquivo, ponto médio, short key da Sub-task. Na Reference: `late-fee.ts · REF/billing-api`. |
 | Label entry | (não aparece) | uma entrada de `LABEL_PATTERNS_SETTING` | Uma entrada de `workbench.editor.customLabels.patterns`: um padrão de caminho e o rótulo de aba que ele dá. A extensão grava uma por worktree e uma por Reference, no nível do workspace. |
 | Lock entry | (não aparece) | uma entrada de `READONLY_INCLUDE_SETTING` | Uma entrada de `files.readonlyInclude`: um padrão de caminho relativo à pasta do workspace e `true`, que trava os arquivos dele. A extensão grava uma por Reference (`billing-api/**`), no nível do workspace. |

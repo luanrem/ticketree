@@ -20,18 +20,18 @@ Ao abrir uma Sub-task na árvore, você vê os arquivos que têm alteração naq
 
 Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada critério é verificado por teste, do núcleo ou da camada fina, com os dados de exemplo. A captura do simulador serve de apoio a quem revisa.
 
-- [ ] A Sub-task `ACME-101` tem exatamente duas linhas `changedFile`, depois da linha `branch`, com os rótulos `src/late-fee.test.ts` e `src/late-fee.ts`, nessa ordem. (teste da camada fina, com o sandbox)
-- [ ] Cada uma dessas linhas tem o tipo `changedFile`, a descrição vazia, aponta para o arquivo dentro do worktree e tem um botão só, de ícone `diff` e tooltip `Open diff`. (teste da camada fina)
-- [ ] A Sub-task `ACME-202`, sem alteração local, não tem nenhuma linha `changedFile`. (teste do adaptador, com o sandbox)
-- [ ] O número de linhas `changedFile` de um worktree é igual ao número do `●{n}` da mesma linha `subtask`. (teste do núcleo)
-- [ ] Um terceiro arquivo de `ACME-101` modificado sem ir para o stage aparece como terceira linha, igual às outras duas. (teste do adaptador, com o sandbox)
-- [ ] Um arquivo criado no worktree e coberto pelas regras de ignorar do repo não aparece. (teste do adaptador, com o sandbox)
-- [ ] Um arquivo rastreado que foi apagado aparece com o caminho antigo. (teste do adaptador, com o sandbox)
-- [ ] "Open diff" em `src/late-fee.ts` pede ao VS Code um editor de diff com a versão do último commit à esquerda e o arquivo do worktree à direita. (teste da camada fina)
-- [ ] "Open diff" em `src/late-fee.test.ts`, que é novo, pede um diff com o lado esquerdo vazio. (teste da camada fina)
-- [ ] Abrir o diff não altera nenhum arquivo nem o stage do worktree. (teste do adaptador, com o sandbox)
-- [ ] Depois que um arquivo novo é alterado e o vigia de arquivos avisa, a linha dele aparece sem comando do usuário. (teste da camada fina, com o vigia imitado)
-- [ ] O simulador tem o cenário `changed-files`, e `pnpm shot` grava as duas imagens dele, com as duas linhas de `ACME-101` visíveis. (captura do simulador)
+- [x] A Sub-task `ACME-101` tem exatamente duas linhas `changedFile`, depois da linha `branch`, com os rótulos `src/late-fee.test.ts` e `src/late-fee.ts`, nessa ordem. (teste da camada fina, com o sandbox)
+- [x] Cada uma dessas linhas tem o tipo `changedFile`, a descrição vazia, aponta para o arquivo dentro do worktree e tem um botão só, de ícone `diff` e tooltip `Open diff`. (teste da camada fina)
+- [x] A Sub-task `ACME-202`, sem alteração local, não tem nenhuma linha `changedFile`. (teste do adaptador, com o sandbox)
+- [x] O número de linhas `changedFile` de um worktree é igual ao número do `●{n}` da mesma linha `subtask`. (teste do núcleo)
+- [x] Um terceiro arquivo de `ACME-101` modificado sem ir para o stage aparece como terceira linha, igual às outras duas. (teste do adaptador, com o sandbox)
+- [x] Um arquivo criado no worktree e coberto pelas regras de ignorar do repo não aparece. (teste do adaptador, com o sandbox)
+- [x] Um arquivo rastreado que foi apagado aparece com o caminho antigo. (teste do adaptador, com o sandbox)
+- [x] "Open diff" em `src/late-fee.ts` pede ao VS Code um editor de diff com a versão do último commit à esquerda e o arquivo do worktree à direita. (teste da camada fina)
+- [x] "Open diff" em `src/late-fee.test.ts`, que é novo, pede um diff com o lado esquerdo vazio. (teste da camada fina)
+- [x] Abrir o diff não altera nenhum arquivo nem o stage do worktree. (teste do adaptador, com o sandbox)
+- [x] Depois que um arquivo novo é alterado e o vigia de arquivos avisa, a linha dele aparece sem comando do usuário. (teste da camada fina, com o vigia imitado)
+- [x] O simulador tem o cenário `changed-files`, e `pnpm shot` grava as duas imagens dele, com as duas linhas de `ACME-101` visíveis. (captura do simulador)
 
 ## Decisões já tomadas
 
@@ -49,12 +49,48 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - **Não se testa:** o editor de diff do VS Code, e a letra do Git, que é dele.
 - **Só o dono testa à mão:** conferir no VS Code de verdade se a letra do Git aparece nas linhas de um worktree que fica numa pasta funda.
 
+## Decisões do planejamento
+
+O planejamento (SOF-74) respondeu os quatro itens que estavam em aberto e propôs uma opção para cada escolha que o documento não fazia. O dono decidiu em dois cartões de perguntas em 2026-11-30 e seguiu a recomendação em todas as respostas, menos uma: o título da aba do diff (a 10).
+
+1. **Letra do Git em worktree numa pasta funda:** confiar que o VS Code a põe nas linhas. A conferência vai para o roteiro de validação; se a letra não aparecer, um ticket de correção pede ao Git do VS Code para abrir cada worktree.
+2. **O clique na linha** abre o diff, igual ao botão.
+3. **O diff compara com o último commit** da branch, não com o stage.
+4. **Arquivo novo que o git ainda não acompanha** entra na lista, com a mesma regra do `●` da feature 04.
+5. **Renomeado e posto no stage:** uma linha, com o nome novo; o diff põe o caminho antigo do último commit à esquerda e o arquivo novo à direita. Renomear sem stage: duas linhas, como o `●`.
+6. **Arquivo apagado:** o diff mostra o último commit à esquerda e o lado direito vazio.
+7. **O lado esquerdo é lido pela própria extensão**, com o git, e não pelo Git do VS Code.
+8. **A lista e o `●` saem da mesma leitura do git**, feita uma vez só.
+9. **Ordem:** alfabética do caminho inteiro, sem diferenciar maiúsculas, com a regra das outras listas.
+10. **Título da aba do diff:** `late-fee.ts · 101 (last commit ↔ disk)`. O dono escolheu este no lugar do recomendado, `late-fee.ts · 101 (Working Tree)`. O mesmo título vale para arquivo novo, apagado e renomeado.
+11. **A linha do arquivo não tem tooltip próprio.**
+12. **Se a extensão não conseguir ler o último commit:** aviso de erro `Could not open the diff of src/late-fee.ts in billing-api (101).` com `Show output`; o canal de saída `Ticketree` recebe o caminho do worktree e a primeira linha do erro; o diff não abre.
+13. **O lado do último commit vai ao VS Code byte a byte**, para binário e outras codificações aparecerem como em qualquer diff do VS Code.
+14. **"Open diff" fica fora da paleta de comandos**, porque rodado de lá ele não saberia qual arquivo abrir.
+15. **O diff abre numa aba de prévia**, que segue `workbench.editor.enablePreview`.
+16. **As linhas mostram também a sigla da Sub-task e a cor da Story**, como no Explorer. O dono confere no roteiro qual cor vence.
+17. **Onde cada critério é verificado:** a regra no núcleo; a leitura do git e o byte a byte contra o sandbox; as linhas, o pedido de diff, o aviso de erro, a prévia e a paleta com a imitação do VS Code; a sigla na captura e no roteiro. O editor de diff e a letra do Git só o dono.
+
+Consequências diretas das respostas:
+
+- O `localChanges` do `WorktreeStatus` deixou de ser um número e virou a lista de `ChangedFile`; o `●` conta a lista. Um worktree cuja leitura falhou fica sem `●` e sem linhas.
+- O `status` passou a usar `-z`, para os nomes chegarem como são. A contagem não mudou.
+- Byte a byte pediu um provedor de arquivos somente leitura (`registerFileSystemProvider`), no esquema `ticketree-commit`, e não um provedor de texto.
+- Para o aviso sair antes de qualquer aba, o comando lê o último commit antes de pedir o diff.
+- Se o lado esquerdo é vazio decide o código do `status`, não a saída do git, porque um caminho fora do último commit sai 128, como uma falha.
+- "Open diff" é o primeiro comando da extensão (`ticketree.openDiff`).
+
+Escolhas que o dono pode pedir para trocar:
+
+- Sem conversão: num repo com `core.autocrlf` ou Git LFS, o lado esquerdo é o que o commit guarda, e o diff pode marcar todas as linhas ou mostrar o ponteiro do LFS. Se o dono vir isso, é um ticket de correção.
+- Uma aba de diff restaurada depois de recarregar a janela pode abrir antes de a extensão ligar (`onStartupFinished`) e mostrar erro no lado esquerdo. Se aparecer na validação, é um ticket de correção.
+- Que a letra do Git apareça num worktree numa pasta funda, e qual cor vence na linha, só se confere no VS Code de verdade. Está em `docs/reference/manual-checks.md` e no roteiro `docs/validation/05-changed-files.md`.
+
 ## Em aberto (para o grill)
 
-1. **Fato a verificar: a letra do Git aparece em worktree dentro de pasta funda?** O Git do VS Code só abre sozinho os repositórios do primeiro nível, e a detecção de worktrees vem desligada nas versões novas. Se aparecer, nada muda. Se não aparecer, recomendação: a extensão pede ao Git do VS Code para abrir o repositório de cada worktree; se isso poluir o Source Control, a extensão passa a dar a própria letra por decoração.
-2. **O clique na linha abre o arquivo ou o diff?** O `DESIGN.md` só define o botão. Recomendação: o clique abre o diff, como na view de Source Control.
-3. **O diff compara com o último commit ou com o stage?** Recomendação: com o último commit, porque mostra tudo o que ainda não foi comitado de uma vez.
-4. **Arquivo novo não rastreado entra na lista?** É a mesma pergunta do `04-worktree-status`, e a resposta tem de ser a mesma. A feature 04 já decidiu (SOF-68, 2026-11-30): arquivo novo conta no `●`, cada arquivo de uma pasta nova conta, e arquivo ignorado não. Recomendação: entra, com a mesma regra; confirmar com o dono.
+Os quatro itens do grill foram respondidos (ver "Decisões do planejamento"). Sobrou uma dúvida, achada na implementação:
+
+1. **Arquivo copiado (`C` no `git status`): abre diff, e de que lado?** A tabela do diff tem quatro casos (alterado, novo, apagado, renomeado) e o planejamento não falou de cópia. Dá para ler de duas formas: como renomeado (esquerdo é o último commit pelo caminho de origem da cópia, direito é o arquivo novo no disco), ou como novo posto no stage (esquerdo vazio, direito é o arquivo no disco). Hoje `C` não tem diff, nem o arquivo em conflito (que é de `update.md`). Ninguém decidiu sobre a cópia; é o dono quem decide, e só vira ticket se ele pedir.
 
 ## Fora do escopo
 
