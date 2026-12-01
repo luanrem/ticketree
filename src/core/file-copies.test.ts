@@ -170,6 +170,20 @@ describe('readFileCopies', () => {
     ]);
   });
 
+  it('tells, as a line of the output channel, the path and the first line of the error of a copy of a Sub-task that cannot be read', async () => {
+    const model = modelOf(['ACME-100', [subtask('ACME-100', 'ACME-101'), subtask('ACME-100', 'ACME-102')]]);
+    const real = createMemoryDisk({ [`${REFERENCE}/src/a.ts`]: 'a', [`${ACME_101}/src/a.ts`]: 'a', [`${ACME_102}/src/a.ts`]: 'a' });
+    const disk: DiskPort = { ...real, tryReadBytes: (path) => (path === `${ACME_101}/src/a.ts` ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : real.tryReadBytes(path)) };
+    const copies = await readFileCopies(disk, model, [clone('billing-api')], file(`${ACME_102}/src/a.ts`));
+    expect(copies?.failures).toEqual([`${ACME_101}/src/a.ts: EACCES: permission denied`]);
+  });
+
+  it('tells no failure when every copy is read, and when a copy is missing', async () => {
+    const model = modelOf(['ACME-100', [subtask('ACME-100', 'ACME-101'), subtask('ACME-100', 'ACME-102')]]);
+    const disk = createMemoryDisk({ [`${REFERENCE}/src/a.ts`]: 'a', [`${ACME_101}/src/a.ts`]: 'a' });
+    expect((await readFileCopies(disk, model, [clone('billing-api')], file(`${ACME_101}/src/a.ts`)))?.failures).toEqual([]);
+  });
+
   it('gives no comparison to any Sub-task when the copy of the Reference cannot be read, and keeps the copy of the Reference', async () => {
     const model = modelOf(['ACME-100', [subtask('ACME-100', 'ACME-101')]]);
     const real = createMemoryDisk({ [`${REFERENCE}/src/a.ts`]: 'a', [`${ACME_101}/src/a.ts`]: 'a' });
@@ -177,6 +191,15 @@ describe('readFileCopies', () => {
     const copies = await readFileCopies(disk, model, [clone('billing-api')], file(`${ACME_101}/src/a.ts`));
     expect(copies?.subtasks.map((copy) => copy.comparison)).toEqual([undefined]);
     expect(copies?.reference?.path).toBe(`${REFERENCE}/src/a.ts`);
+  });
+
+  it('tells the failure of the copy of the Reference once, however many Sub-tasks have the file', async () => {
+    const model = modelOf(['ACME-100', [subtask('ACME-100', 'ACME-101'), subtask('ACME-100', 'ACME-102')]]);
+    const real = createMemoryDisk({ [`${REFERENCE}/src/a.ts`]: 'a', [`${ACME_101}/src/a.ts`]: 'a', [`${ACME_102}/src/a.ts`]: 'a' });
+    const disk: DiskPort = { ...real, tryReadBytes: (path) => (path === `${REFERENCE}/src/a.ts` ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : real.tryReadBytes(path)) };
+    const copies = await readFileCopies(disk, model, [clone('billing-api')], file(`${ACME_101}/src/a.ts`));
+    expect(copies?.subtasks.map((copy) => copy.comparison)).toEqual([undefined, undefined]);
+    expect(copies?.failures).toEqual([`${REFERENCE}/src/a.ts: EACCES: permission denied`]);
   });
 
   it('keeps the tab of a file that was just deleted without a row of its own, and the other copies', async () => {

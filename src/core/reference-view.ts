@@ -41,7 +41,8 @@ export interface LoadedReferenceView extends ReferenceView {
   clones: ReferenceClone[];
 }
 
-const ERROR_COLOR = 'list.errorForeground';
+/** The theme colour of what needs action: the label and the icon of a Reference in alert. */
+export const ERROR_COLOR = 'list.errorForeground';
 
 function reasonText(reason: ReferenceReason, defaultBranch: string | undefined): string {
   switch (reason) {

@@ -39,6 +39,8 @@ export interface FileCopies {
   subtasks: SubtaskCopy[];
   /** Undefined when the repo has no Reference that git confirmed, or the Reference does not have the file. */
   reference: ReferenceCopy | undefined;
+  /** One line for the output channel, `{path}: {first line of the error}`, for each copy that exists and could not be read (DESIGN.md C11). */
+  failures: string[];
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
@@ -68,6 +70,9 @@ export async function readFileCopies(disk: DiskPort, model: StoriesModel, refere
   const referencePath = reference && `${reference.path}/${path}`;
   const referenceReading: BytesReading | undefined = referencePath === undefined ? undefined : await disk.tryReadBytes(referencePath);
 
+  const failures: string[] = [];
+  if (referencePath !== undefined && referenceReading?.kind === 'failed') failures.push(`${referencePath}: ${referenceReading.detail}`);
+
   const subtasks: SubtaskCopy[] = [];
   for (const story of model.stories) {
     for (const subtask of story.subtasks) {
@@ -75,6 +80,7 @@ export async function readFileCopies(disk: DiskPort, model: StoriesModel, refere
       const copyPath = `${subtask.worktree.path}/${path}`;
       const reading = await disk.tryReadBytes(copyPath);
       if (reading.kind === 'missing') continue;
+      if (reading.kind === 'failed') failures.push(`${copyPath}: ${reading.detail}`);
       let comparison: Comparison | undefined;
       if (referenceReading?.kind === 'missing') comparison = 'notInReference';
       else if (referenceReading?.kind === 'bytes' && reading.kind === 'bytes') comparison = sameBytes(reading.bytes, referenceReading.bytes) ? 'same' : 'differs';
@@ -87,6 +93,7 @@ export async function readFileCopies(disk: DiskPort, model: StoriesModel, refere
     path,
     file: address.path,
     subtasks,
+    failures,
     reference: reference && referencePath !== undefined && referenceReading?.kind !== 'missing' ? { reference, path: referencePath, active: referencePath === address.path } : undefined,
   };
 }

@@ -35,6 +35,8 @@ export interface IdentityReader {
   onDidChangeLabelColors: vscode.Event<vscode.Uri[]>;
   /** Fires after a reading that changed what some file is decorated with. The first reading, at the start, is not a change. */
   onDidChangeDecorations: vscode.Event<undefined>;
+  /** Fires with the folder of a worktree after a second of silence of its own, when a file of it changed on the disk, whether its status changed with it or not. */
+  onDidChangeWorktreeFiles: vscode.Event<string>;
 }
 
 /**
@@ -77,7 +79,7 @@ export function createIdentityReader(context: vscode.ExtensionContext, ports: Po
   let disposed = false;
   context.subscriptions.push(read, decorationsChanged, labelColorsChanged, { dispose: () => (disposed = true) });
   const states = createWorktreeStates(context, ports, output);
-  watchWorktrees(context, ports, output, states);
+  const watch = watchWorktrees(context, ports, output, states);
   const fireLabelColors = (before: Reading, after: Reading): void => {
     const changed = changedLabelColors(before.view.rows, after.view.rows);
     if (changed.length > 0) labelColorsChanged.fire(changed.map((address) => vscode.Uri.from(address)));
@@ -152,5 +154,5 @@ export function createIdentityReader(context: vscode.ExtensionContext, ports: Po
     await latest;
   };
 
-  return { latest: () => latest, statuses: () => states.statuses(), statusesRead, onDidRead: read.event, onDidChangeLabelColors: labelColorsChanged.event, onDidChangeDecorations: decorationsChanged.event };
+  return { latest: () => latest, statuses: () => states.statuses(), statusesRead, onDidRead: read.event, onDidChangeLabelColors: labelColorsChanged.event, onDidChangeDecorations: decorationsChanged.event, onDidChangeWorktreeFiles: watch.onDidChangeFiles };
 }

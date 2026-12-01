@@ -38,6 +38,11 @@ function isInside(worktree: string, path: string): boolean {
   return entry !== undefined && (entry !== '.git' || path === `${worktree}/.git`);
 }
 
+/** The worktrees that hold the file or folder `changed`, in the order of `known`: a notice in the git folders is no file of a worktree. */
+export function worktreesOfFile(changed: string, known: readonly WorktreeFolders[]): string[] {
+  return known.filter(({ path }) => isInside(path, changed)).map(({ path }) => path);
+}
+
 /**
  * The worktrees to read again for a notice of the watcher on `changed`, in the order of `known`:
  *

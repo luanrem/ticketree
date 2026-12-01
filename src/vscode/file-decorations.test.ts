@@ -77,9 +77,9 @@ describe('the decoration of the files of a worktree', () => {
     host.loadConfigurationDefaults(manifest);
   });
 
-  it('registers three providers of decorations: one for the files of the worktrees, one for the labels of the Sub-task rows and one for the labels of the Reference rows', () => {
+  it('registers four providers of decorations: one for the files of the worktrees, one for the labels of the Sub-task rows, one for the labels of the Reference rows and one for the label of the Reference copy in the Where am I view', () => {
     open();
-    expect(host.decorationProviders).toHaveLength(3);
+    expect(host.decorationProviders).toHaveLength(4);
   });
 
   it('gives a file of the worktree of ACME-101 the badge 01 in the blue of its Story, with the tooltip, and does not carry it up to the folders', async () => {

@@ -1,26 +1,29 @@
 import * as vscode from 'vscode';
 import { buildCopiesView, nextStretch, type ActiveFileStretch, type CopiesView } from '../core/copies-view.ts';
 import { readFileCopies } from '../core/file-copies.ts';
+import { changedLabelColors, labelColorAt, ROW_SCHEME, type Row } from '../core/row.ts';
 import { activeFile } from './active-file.ts';
 import type { IdentityReader } from './identity.ts';
 import type { ReferenceReader } from './reference-view.ts';
 import type { Ports } from './start.ts';
 import { toTreeItem } from './tree-item.ts';
-import type { Row } from '../core/row.ts';
 
 const VIEW_ID = 'ticketree.whereAmI';
 
 // A view that could not be read shows no rows and no empty text, as the Stories view does: the detail goes to the output channel.
-const UNREAD: CopiesView = { rows: [], header: undefined, message: undefined };
+const UNREAD: CopiesView = { rows: [], header: undefined, message: undefined, outputLines: [] };
 
 /**
  * Registers the `Where am I` view (DESIGN.md C4): the file of the active tab and its copies. The core says what the rows, the summary beside
  * the name of the view and the text of an empty view are; this only moves that to the tree. It reads the copies again at each change of
- * tab and after each reading of the Stories folder and of the Reference, and asks for the rows again when what they show changed. Everything it creates goes to `context.subscriptions`.
+ * tab, after each reading of the Stories folder and of the Reference and after a file of a worktree changed on the disk, and asks for the rows again
+ * when what they show changed. The label of the Reference in alert is colored by the decoration of its address, because a native tree cannot color
+ * a label by itself. A copy that cannot be read is a line of the output channel at each reading, never a notice. Everything it creates goes to `context.subscriptions`.
  */
 export function registerWhereAmIView(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, references: ReferenceReader): void {
   const changed = new vscode.EventEmitter<void>();
-  context.subscriptions.push(changed);
+  const decorationsChanged = new vscode.EventEmitter<vscode.Uri[]>();
+  context.subscriptions.push(changed, decorationsChanged);
 
   // The readings come one after the other, so this is the stretch of the reading before the one under way.
   let stretch: ActiveFileStretch | undefined;
@@ -31,7 +34,9 @@ export function registerWhereAmIView(context: vscode.ExtensionContext, ports: Po
       // The tab is read after the readings, not before: the one that changed while the readers worked is the one that counts.
       const copies = await readFileCopies(ports.disk, identity.model, clones, activeFile());
       stretch = nextStretch(stretch, copies?.file);
-      return buildCopiesView(copies, identity.colors, stretch.stretch);
+      const view = buildCopiesView(copies, identity.colors, stretch.stretch);
+      for (const line of view.outputLines) output.appendLine(line);
+      return view;
     } catch (error: unknown) {
       output.appendLine(`Could not read the copies of the active file: ${error instanceof Error ? error.message : String(error)}`);
       return UNREAD;
@@ -51,7 +56,11 @@ export function registerWhereAmIView(context: vscode.ExtensionContext, ports: Po
       queued = false;
       const next = await readOnce();
       // A reading that shows nothing new is no change: the tree does not draw again for it.
-      if (!disposed && JSON.stringify(next) !== JSON.stringify(previous)) changed.fire();
+      if (!disposed && JSON.stringify(next) !== JSON.stringify(previous)) {
+        const colors = changedLabelColors(previous.rows, next.rows);
+        if (colors.length > 0) decorationsChanged.fire(colors.map((address) => vscode.Uri.from(address)));
+        changed.fire();
+      }
       return next;
     });
   };
@@ -76,6 +85,15 @@ export function registerWhereAmIView(context: vscode.ExtensionContext, ports: Po
     vscode.window.tabGroups.onDidChangeTabs(refresh),
     vscode.window.tabGroups.onDidChangeTabGroups(refresh),
     reader.onDidRead(refresh),
+    reader.onDidChangeWorktreeFiles(refresh),
     references.onDidRead(refresh),
+    vscode.window.registerFileDecorationProvider({
+      onDidChangeFileDecorations: decorationsChanged.event,
+      async provideFileDecoration(uri) {
+        if (uri.scheme !== ROW_SCHEME) return undefined;
+        const color = labelColorAt((await latest).rows, { scheme: uri.scheme, path: uri.path });
+        return color === undefined ? undefined : new vscode.FileDecoration(undefined, undefined, new vscode.ThemeColor(color));
+      },
+    }),
   );
 }
