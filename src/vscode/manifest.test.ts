@@ -11,9 +11,10 @@ describe('the manifest', () => {
     expect(manifest.contributes.viewsContainers.activitybar).toEqual([{ id: 'ticketree', title: 'Ticketree', icon: 'media/ticketree.svg' }]);
   });
 
-  it('declares the Stories view and, after it, the Reference view inside that container', () => {
+  it('declares the Where am I view, the Stories view and the Reference view inside that container, in that order', () => {
     expect(manifest.contributes.views).toEqual({
       ticketree: [
+        { id: 'ticketree.whereAmI', name: 'Where am I' },
         { id: 'ticketree.stories', name: 'Stories' },
         { id: 'ticketree.reference', name: 'Reference' },
       ],

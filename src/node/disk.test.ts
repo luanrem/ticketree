@@ -166,6 +166,37 @@ describe('the disk adapter, reading and writing text', () => {
     }
   });
 
+  it('reads the bytes of a file as they are, with no conversion of what is not UTF-8', async () => {
+    const everyByte = Uint8Array.from({ length: 256 }, (_, value) => value);
+    await writeFile(join(folder, 'binary.bin'), everyByte);
+    expect(await disk.tryReadBytes(join(folder, 'binary.bin'))).toEqual({ kind: 'bytes', bytes: everyByte });
+  });
+
+  it('tells a file that is not there, and a path below a file, from bytes that cannot be read', async () => {
+    await writeFile(join(folder, 'in-the-way.bin'), 'x');
+    expect(await disk.tryReadBytes(join(folder, 'nowhere.bin'))).toEqual({ kind: 'missing' });
+    expect(await disk.tryReadBytes(join(folder, 'in-the-way.bin', 'below.bin'))).toEqual({ kind: 'missing' });
+  });
+
+  it('says a folder cannot be read as bytes, with the first line of the error', async () => {
+    const reading = await disk.tryReadBytes(folder);
+    expect(reading).toMatchObject({ kind: 'failed' });
+    if (reading.kind === 'failed') expect(reading.detail).toMatch(/EISDIR/);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('says a file with no permission cannot be read as bytes, and does not call it missing', async () => {
+    const locked = join(folder, 'locked.bin');
+    await writeFile(locked, 'x');
+    await chmod(locked, 0o000);
+    try {
+      const reading = await disk.tryReadBytes(locked);
+      expect(reading.kind).toBe('failed');
+      if (reading.kind === 'failed') expect(reading.detail).toContain('EACCES');
+    } finally {
+      await chmod(locked, 0o644);
+    }
+  });
+
   it('writes a file, creating the folders that are missing, and replaces it on the next write', async () => {
     const path = join(folder, 'new', 'deeper', 'file.json');
     await disk.writeText(path, 'first');

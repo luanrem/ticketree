@@ -43,6 +43,7 @@ function liveDisk(files: Record<string, string>): DiskPort {
     isDirectory: (path) => now().isDirectory(path),
     readText: (path) => now().readText(path),
     tryReadText: (path) => now().tryReadText(path),
+    tryReadBytes: (path) => now().tryReadBytes(path),
     writeText: (path, text) => {
       files[path] = text;
       return Promise.resolve();
@@ -71,9 +72,9 @@ describe('the Stories view', () => {
     host.loadConfigurationDefaults(manifest);
   });
 
-  it('registers the view of the manifest, and the Reference view after it', () => {
+  it('registers the view of the manifest, and the Reference view and the Where am I view after it', () => {
     open();
-    expect(host.views.map((view) => view.viewId)).toEqual([VIEW, 'ticketree.reference']);
+    expect(host.views.map((view) => view.viewId)).toEqual([VIEW, 'ticketree.reference', 'ticketree.whereAmI']);
   });
 
   it('delivers the Story ACME-100 with its label, highlight, icon and kind', async () => {
@@ -104,7 +105,7 @@ describe('the Stories view', () => {
   it('delivers Other folders last, closed, with the count and the folder names in alphabetical order', async () => {
     open();
     const workbench = await collectWorkbench(manifest);
-    const rows = workbench.containers[0]?.views[0]?.rows ?? [];
+    const rows = workbench.containers[0]?.views[1]?.rows ?? [];
     const other = rows[rows.length - 1] as RowSnapshot;
     expect(other).toMatchObject({ label: 'Other folders', description: '(3)', icon: 'folder', collapsible: 'collapsed', contextValue: 'otherFolders' });
 
@@ -117,7 +118,7 @@ describe('the Stories view', () => {
   it('delivers a Story with no Sub-task with no arrow', async () => {
     open(createMemoryDisk({ '/workspace/z-tickets/ACME-400/': '' }));
     const workbench = await collectWorkbench(manifest);
-    expect(workbench.containers[0]?.views[0]?.rows[0]).toMatchObject({ collapsible: 'none', children: [] });
+    expect(workbench.containers[0]?.views[1]?.rows[0]).toMatchObject({ collapsible: 'none', children: [] });
   });
 
   it('shows the message and no rows when the Stories folder is empty', async () => {
@@ -260,7 +261,7 @@ describe('the Stories view, Sub-tasks and branches', () => {
 
   it('starts the Story 100, which has a worktree, open, and the Story 300, which has none, closed', async () => {
     open();
-    const rows = (await collectWorkbench(manifest)).containers[0]?.views[0]?.rows ?? [];
+    const rows = (await collectWorkbench(manifest)).containers[0]?.views[1]?.rows ?? [];
     expect(rows.map((row) => [row.label, row.collapsible])).toEqual([
       ['100 Late fees on invoices', 'expanded'],
       ['200 Invoice list filters', 'expanded'],

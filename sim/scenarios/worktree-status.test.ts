@@ -17,7 +17,7 @@ describe('the worktree-status scenario', () => {
 
   it('shows 101 billing-api ↓3 ●2, 201 web-app ↓5 ↑2 and 202 shared-types ⇣4 from remote on the Stories view', async () => {
     await worktreeStatus.setup();
-    const rows = (await collectWorkbench(manifest)).containers[0]?.views[0]?.rows ?? [];
+    const rows = (await collectWorkbench(manifest)).containers[0]?.views[1]?.rows ?? [];
     expect(['101 billing-api', '201 web-app', '202 shared-types'].map((label) => [label, findRow(rows, label)?.description])).toEqual([
       ['101 billing-api', '↓3 ●2'],
       ['201 web-app', '↓5 ↑2'],
@@ -27,7 +27,7 @@ describe('the worktree-status scenario', () => {
 
   it('puts the attention color on the three labels, which are behind, and none on 102 web-app, which has no worktree', async () => {
     await worktreeStatus.setup();
-    const rows = (await collectWorkbench(manifest)).containers[0]?.views[0]?.rows ?? [];
+    const rows = (await collectWorkbench(manifest)).containers[0]?.views[1]?.rows ?? [];
     expect(['101 billing-api', '201 web-app', '202 shared-types', '102 web-app'].map((label) => findRow(rows, label)?.labelColor)).toEqual([
       'list.warningForeground',
       'list.warningForeground',

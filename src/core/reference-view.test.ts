@@ -339,6 +339,17 @@ describe('loading the Reference view', () => {
       ]);
     });
 
+    it('gives each clone the default branch its reading says, and an undefined one when the clone does not say', async () => {
+      const unknown: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: undefined, localChanges: false, shallow: false };
+      const git = gitWith({ '/ws/web-app': repo('main', 'main'), '/ws/admin-tools': repo('master', 'master'), '/ws/docs-site': unknown });
+      const view = await loadReferenceView(git, '/ws', ['web-app', 'admin-tools', 'docs-site']);
+      expect(view.clones.map(({ name, defaultBranch }) => [name, defaultBranch])).toEqual([
+        ['web-app', 'main'],
+        ['admin-tools', 'master'],
+        ['docs-site', undefined],
+      ]);
+    });
+
     it('gives a Reference that is up to date no reason', async () => {
       const view = await loadReferenceView(gitWith({ '/ws/web-app': repo('main', 'main') }), '/ws', ['web-app']);
       expect(view.clones[0]?.reasons).toEqual([]);
@@ -352,7 +363,7 @@ describe('loading the Reference view', () => {
     it('gives a Reference on no branch an undefined branch', async () => {
       const detached: ReferenceReading = { kind: 'repo', branch: { kind: 'detachedHead' }, defaultBranch: 'main', localChanges: false, shallow: false };
       const view = await loadReferenceView(gitWith({ '/ws/web-app': detached }), '/ws', ['web-app']);
-      expect(view.clones).toEqual([{ name: 'web-app', path: '/ws/web-app', branch: undefined, reasons: ['not on main'] }]);
+      expect(view.clones).toEqual([{ name: 'web-app', path: '/ws/web-app', branch: undefined, defaultBranch: 'main', reasons: ['not on main'] }]);
     });
 
     it('leaves out a name that is no repo, a name that is not a folder of the workspace root and a Reference whose reading failed', async () => {

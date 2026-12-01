@@ -36,6 +36,10 @@
     "views": {
       "ticketree": [
         {
+          "id": "ticketree.whereAmI",
+          "name": "Where am I"
+        },
+        {
           "id": "ticketree.stories",
           "name": "Stories"
         },

@@ -49,9 +49,9 @@ describe('the Reference view', () => {
     host.loadConfigurationDefaults(manifest);
   });
 
-  it('registers the Reference view of the manifest next to the Stories view', () => {
+  it('registers the Reference view of the manifest next to the Stories view and the Where am I view', () => {
     open(SIX);
-    expect(host.views.map((view) => view.viewId)).toEqual(['ticketree.stories', VIEW]);
+    expect(host.views.map((view) => view.viewId)).toEqual(['ticketree.stories', VIEW, 'ticketree.whereAmI']);
   });
 
   it('delivers two rows at the first level with the six Reference of the sandbox: admin-tools and the group up to date', async () => {

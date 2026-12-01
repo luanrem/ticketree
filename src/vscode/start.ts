@@ -6,6 +6,7 @@ import { createIdentityReader } from './identity.ts';
 import { registerOpenDiff } from './open-diff.ts';
 import { registerReferenceView } from './reference-view.ts';
 import { registerStoriesView, type StoriesTestApi } from './stories-view.ts';
+import { registerWhereAmIView } from './where-am-i-view.ts';
 import { createWorkspaceSettings } from './workspace-settings.ts';
 
 /** What `activate` hands back, only for the test inside VS Code. It is not a command and not a screen. */
@@ -38,6 +39,7 @@ export function start(context: vscode.ExtensionContext, ports: Ports): TestApi {
   const api = registerStoriesView(context, reader);
   const references = registerReferenceView(context, ports, output, workspaceSettings);
   registerFileStatusBar(context, output, reader, references.reader);
+  registerWhereAmIView(context, ports, output, reader, references.reader);
   registerOpenDiff(context, ports.git, output);
   return { ...api, referencesWritten: references.written };
 }

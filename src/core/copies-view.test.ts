@@ -1,0 +1,312 @@
+import { describe, expect, it } from 'vitest';
+import { buildCopiesView, EMPTY_COPIES_MESSAGE, nextStretch } from './copies-view.ts';
+import type { Comparison, FileCopies, SubtaskCopy } from './file-copies.ts';
+import { readIssueFile } from './issue-file.ts';
+import { parseIssueKey } from './issue-key.ts';
+import type { StoryColor } from './story-colors.ts';
+
+const ROOT = '/workspace';
+const STORIES = `${ROOT}/z-tickets`;
+
+const key = (text: string): NonNullable<ReturnType<typeof parseIssueKey>> => {
+  const parsed = parseIssueKey(text);
+  if (!parsed) throw new Error(`not an issue key: ${text}`);
+  return parsed;
+};
+
+interface CopyOptions {
+  story?: string;
+  active?: boolean;
+  comparison?: Comparison;
+  summary?: string;
+  repo?: string;
+}
+
+/** The copy of a Sub-task of the repo `billing-api`, of the file `src/late-fee.ts`. */
+function copy(name: string, { story = 'ACME-100', active = false, comparison, summary, repo = 'billing-api' }: CopyOptions = {}): SubtaskCopy {
+  const worktree = { name: repo, path: `${STORIES}/${story}/${name}/${repo}`, branch: { kind: 'branch', name: `${name}-work` } } as const;
+  return {
+    story: { key: key(story), issue: undefined, subtasks: [] },
+    subtask: { key: key(name), issue: summary === undefined ? undefined : readIssueFile(`Summary: ${summary}\n`), repo, worktree },
+    path: `${worktree.path}/src/late-fee.ts`,
+    active,
+    comparison,
+  };
+}
+
+interface ReferenceOptions {
+  active?: boolean;
+  defaultBranch?: string | undefined;
+}
+
+function copies(subtasks: SubtaskCopy[], reference: ReferenceOptions | 'none' = {}): FileCopies {
+  const active = subtasks.find((found) => found.active)?.path ?? `${ROOT}/billing-api/src/late-fee.ts`;
+  return {
+    repo: 'billing-api',
+    path: 'src/late-fee.ts',
+    file: active,
+    subtasks,
+    reference:
+      reference === 'none'
+        ? undefined
+        : {
+            reference: { name: 'billing-api', path: `${ROOT}/billing-api`, branch: 'main', defaultBranch: 'defaultBranch' in reference ? reference.defaultBranch : 'main', reasons: [] },
+            path: `${ROOT}/billing-api/src/late-fee.ts`,
+            active: reference.active ?? false,
+          },
+  };
+}
+
+const COLORS: ReadonlyMap<string, StoryColor> = new Map([
+  ['ACME-100', 'blue'],
+  ['ACME-200', 'purple'],
+  ['OPS-100', 'teal'],
+]);
+
+const view = (found: FileCopies | undefined, stretch = 0) => buildCopiesView(found, COLORS, stretch);
+
+describe('buildCopiesView, for src/late-fee.ts of ACME-101 open, with the Reference', () => {
+  const found = copies([copy('ACME-101', { active: true, comparison: 'differs', summary: '[billing-api] Calculate late fees' })]);
+
+  it('gives the active file as the first and only row of the first level, pointing to the file, with the icon of a file, the repo in the description and no tooltip', () => {
+    const { rows } = view(found);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: 'activeFile',
+      label: 'src/late-fee.ts',
+      description: 'in billing-api',
+      icon: 'file',
+      file: `${STORIES}/ACME-100/ACME-101/billing-api/src/late-fee.ts`,
+      tooltip: undefined,
+      iconColor: undefined,
+      labelColor: undefined,
+      diff: undefined,
+      initialState: 'expanded',
+    });
+  });
+
+  it('gives it two rows, the Sub-task and then the Reference', () => {
+    expect(view(found).rows[0]?.children.map((row) => [row.kind, row.label])).toEqual([
+      ['copySubtask', '101'],
+      ['copyReference', 'REF'],
+    ]);
+  });
+
+  it('gives the row of the Sub-task the dot in the color of its Story, the short key, this tab and differs from REF, and the key and the summary as tooltip, with no arrow', () => {
+    expect(view(found).rows[0]?.children[0]).toMatchObject({
+      icon: 'circle-filled',
+      iconColor: 'ticketree.storyBlue',
+      label: '101',
+      description: 'this tab · differs from REF',
+      tooltip: 'ACME-101 [billing-api] Calculate late fees',
+      file: undefined,
+      labelColor: undefined,
+      initialState: 'none',
+      children: [],
+    });
+  });
+
+  it('gives the row of the Reference the lock, REF and the default branch up to date, with no color and no tooltip', () => {
+    expect(view(found).rows[0]?.children[1]).toMatchObject({
+      icon: 'lock',
+      iconColor: undefined,
+      label: 'REF',
+      description: 'main · up to date',
+      tooltip: undefined,
+      file: undefined,
+      labelColor: undefined,
+      initialState: 'none',
+      children: [],
+    });
+  });
+
+  it('gives no message to a view with rows', () => {
+    expect(view(found).message).toBeUndefined();
+  });
+
+  it('gives the header 2 copies, counting the Reference', () => {
+    expect(view(found).header).toBe('2 copies');
+  });
+});
+
+describe('the description of a copy of a Sub-task', () => {
+  it.each<[string, boolean, Comparison | undefined, string]>([
+    ['the active tab that differs', true, 'differs', 'this tab · differs from REF'],
+    ['the active tab that is the same', true, 'same', 'this tab · same as REF'],
+    ['the active tab that is not in the Reference', true, 'notInReference', 'this tab · not in REF'],
+    ['the active tab with nothing to compare', true, undefined, 'this tab'],
+    ['another copy that differs', false, 'differs', 'differs from REF'],
+    ['another copy that is the same', false, 'same', 'same as REF'],
+    ['another copy that is not in the Reference', false, 'notInReference', 'not in REF'],
+    ['another copy with nothing to compare', false, undefined, ''],
+  ])('is as follows for %s', (_what, active, comparison, description) => {
+    const found = copies([copy('ACME-101', { active, comparison })]);
+    expect(view(found).rows[0]?.children[0]?.description).toBe(description);
+  });
+});
+
+describe('the description of the copy of the Reference', () => {
+  it.each<[string, boolean, string | undefined, string]>([
+    ['the Reference in another tab', false, 'main', 'main · up to date'],
+    ['the Reference as the active tab', true, 'main', 'this tab · main · up to date'],
+    ['a Reference whose default branch is master', false, 'master', 'master · up to date'],
+    ['a Reference whose default branch is not known', false, undefined, 'default branch unknown'],
+    ['the active tab of a Reference whose default branch is not known', true, undefined, 'this tab · default branch unknown'],
+  ])('is as follows for %s', (_what, active, defaultBranch, description) => {
+    const found = copies([copy('ACME-101', { comparison: 'same' })], { active, defaultBranch });
+    expect(view(found).rows[0]?.children.at(-1)).toMatchObject({ kind: 'copyReference', description });
+  });
+});
+
+describe('the tooltip of a copy of a Sub-task', () => {
+  it('is the whole key and the summary of its issue file', () => {
+    const found = copies([copy('ACME-101', { summary: '[billing-api] Calculate late fees' })]);
+    expect(view(found).rows[0]?.children[0]?.tooltip).toBe('ACME-101 [billing-api] Calculate late fees');
+  });
+
+  it('is only the whole key for a Sub-task with no issue file', () => {
+    expect(view(copies([copy('ACME-101')])).rows[0]?.children[0]?.tooltip).toBe('ACME-101');
+  });
+});
+
+describe('the color of a copy of a Sub-task', () => {
+  it('is the color of the Story of the Sub-task, not of the Story of the active file', () => {
+    const found = copies([copy('ACME-101', { active: true }), copy('ACME-201', { story: 'ACME-200' }), copy('OPS-101', { story: 'OPS-100' })]);
+    expect(view(found).rows[0]?.children.map((row) => row.iconColor)).toEqual(['ticketree.storyBlue', 'ticketree.storyTeal', 'ticketree.storyPurple', undefined]);
+  });
+
+  it('is no color for a Story that has none', () => {
+    const found = copies([copy('ACME-301', { story: 'ACME-300' })]);
+    expect(view(found).rows[0]?.children[0]?.iconColor).toBeUndefined();
+  });
+});
+
+describe('the order of the copies', () => {
+  const labels = (found: FileCopies): string[] => (view(found).rows[0]?.children ?? []).map((row) => row.label);
+
+  it('puts the Sub-tasks in ascending order of number, and the Reference after them, whatever order they come in', () => {
+    expect(labels(copies([copy('ACME-102', { comparison: 'same' }), copy('ACME-101', { active: true, comparison: 'differs' })]))).toEqual(['101', '102', 'REF']);
+  });
+
+  it('sorts the numbers as numbers, not as text', () => {
+    expect(labels(copies([copy('ACME-1000'), copy('ACME-99'), copy('ACME-101')]))).toEqual(['99', '101', '1000', 'REF']);
+  });
+
+  it('puts ACME-101 before OPS-101, whichever comes first, as they have the same number', () => {
+    const acme = copy('ACME-101', { story: 'ACME-100' });
+    const ops = copy('OPS-101', { story: 'OPS-100' });
+    expect(labels(copies([ops, acme]))).toEqual(['101', '101', 'REF']);
+    expect(view(copies([ops, acme])).rows[0]?.children.map((row) => row.tooltip)).toEqual(['ACME-101', 'OPS-101', undefined]);
+    expect(view(copies([acme, ops])).rows[0]?.children.map((row) => row.tooltip)).toEqual(['ACME-101', 'OPS-101', undefined]);
+  });
+});
+
+describe('a repo with no Reference', () => {
+  const found = copies([copy('ACME-101', { active: true }), copy('ACME-102')], 'none');
+
+  it('shows only the copies of the worktrees, with this tab and nothing after it, and no row of the Reference', () => {
+    expect(view(found).rows[0]?.children.map((row) => [row.kind, row.label, row.description])).toEqual([
+      ['copySubtask', '101', 'this tab'],
+      ['copySubtask', '102', ''],
+    ]);
+  });
+
+  it('counts only those copies in the header', () => {
+    expect(view(found).header).toBe('2 copies');
+  });
+});
+
+describe('a file that the Reference does not have', () => {
+  it('gives one row, the copy of the Sub-task, which says this tab and not in REF, and no row of the Reference', () => {
+    const found = copies([copy('ACME-101', { active: true, comparison: 'notInReference' })], 'none');
+    expect(view(found).rows[0]?.children.map((row) => [row.kind, row.description])).toEqual([['copySubtask', 'this tab · not in REF']]);
+  });
+
+  it('gives the header 1 copy, in the singular', () => {
+    const found = copies([copy('ACME-101', { active: true, comparison: 'notInReference' })], 'none');
+    expect(view(found).header).toBe('1 copy');
+  });
+});
+
+describe('the file open from the Reference', () => {
+  const found = copies([copy('ACME-101', { comparison: 'differs' })], { active: true });
+
+  it('points the active file row to the file of the Reference, which has no badge or color of the extension', () => {
+    expect(view(found).rows[0]).toMatchObject({ kind: 'activeFile', label: 'src/late-fee.ts', description: 'in billing-api', file: `${ROOT}/billing-api/src/late-fee.ts` });
+  });
+
+  it('says this tab on the Reference and differs from REF on the Sub-task', () => {
+    expect(view(found).rows[0]?.children.map((row) => row.description)).toEqual(['differs from REF', 'this tab · main · up to date']);
+  });
+});
+
+describe('no file of anyone', () => {
+  it('gives no rows, no text beside the name of the view and the message of an empty view', () => {
+    expect(view(undefined)).toEqual({ rows: [], header: undefined, message: 'Open a file from a repo to see its copies.' });
+  });
+
+  it('says the message of DESIGN.md C10 in the constant the thin layer reads', () => {
+    expect(EMPTY_COPIES_MESSAGE).toBe('Open a file from a repo to see its copies.');
+  });
+});
+
+describe('a file with no copy at all, such as the tab of a file that was just deleted', () => {
+  const found = copies([], 'none');
+
+  it('keeps the row of the file, with no arrow and nothing inside, and no text beside the name of the view and no message', () => {
+    expect(view(found)).toMatchObject({ header: undefined, message: undefined });
+    expect(view(found).rows[0]).toMatchObject({ kind: 'activeFile', initialState: 'none', children: [] });
+  });
+});
+
+describe('the id of the rows', () => {
+  const first = copies([copy('ACME-101', { active: true })]);
+  const other = copies([copy('ACME-102', { active: true })]);
+
+  it('changes in the row of the active file when the active file changes, so that VS Code opens it again', () => {
+    expect(view(first).rows[0]?.id).not.toBe(view(other).rows[0]?.id);
+  });
+
+  it('does not change in the row of the active file for a new reading of the same file, whatever the copies say', () => {
+    const again = copies([copy('ACME-101', { active: true, comparison: 'same' }), copy('ACME-102')]);
+    expect(view(first).rows[0]?.id).toBe(view(again).rows[0]?.id);
+  });
+
+  it('changes in the row of the active file with the stretch, for the same file', () => {
+    expect(view(first, 0).rows[0]?.id).not.toBe(view(first, 1).rows[0]?.id);
+  });
+
+  it('is different for the file of a Sub-task and for the same path in the Reference', () => {
+    const reference = copies([copy('ACME-101')], { active: true });
+    expect(view(first).rows[0]?.id).not.toBe(view(reference).rows[0]?.id);
+  });
+
+  it('is different for each row of the view', () => {
+    const ids = [view(copies([copy('ACME-101', { active: true }), copy('ACME-102')])).rows[0]].flatMap((row) => [row?.id, ...(row?.children.map((child) => child.id) ?? [])]);
+    expect(new Set(ids).size).toBe(4);
+  });
+});
+
+describe('nextStretch', () => {
+  it('starts at the first stretch', () => {
+    expect(nextStretch(undefined, '/a')).toEqual({ file: '/a', stretch: 0 });
+  });
+
+  it('keeps the stretch for a new reading of the same file', () => {
+    const first = nextStretch(undefined, '/a');
+    expect(nextStretch(first, '/a')).toEqual(first);
+  });
+
+  it('counts up for another file, and again for a return to a file that was active before', () => {
+    const a = nextStretch(undefined, '/a');
+    const b = nextStretch(a, '/b');
+    const back = nextStretch(b, '/a');
+    expect([b.stretch, back.stretch]).toEqual([1, 2]);
+  });
+
+  it('counts up for the file of nobody, and for the file after it', () => {
+    const a = nextStretch(undefined, '/a');
+    const none = nextStretch(a, undefined);
+    expect([none.stretch, nextStretch(none, '/a').stretch]).toEqual([1, 2]);
+  });
+});

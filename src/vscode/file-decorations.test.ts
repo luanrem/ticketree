@@ -54,6 +54,7 @@ function changing(files: Record<string, string>, worktrees: Record<string, Branc
     isDirectory: (path) => now().isDirectory(path),
     readText: (path) => now().readText(path),
     tryReadText: (path) => now().tryReadText(path),
+    tryReadBytes: (path) => now().tryReadBytes(path),
     writeText: (path, text) => {
       files[path] = text;
       return Promise.resolve();

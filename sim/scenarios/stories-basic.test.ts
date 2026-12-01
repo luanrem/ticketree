@@ -15,13 +15,13 @@ describe('the stories-basic scenario', () => {
     expect(scenarios.map((scenario) => scenario.id)).toContain('stories-basic');
   });
 
-  it('shows the Ticketree container with the Stories view, the Reference view with no Reference repos configured, and the Stories with their Sub-tasks, indicators and branches', async () => {
+  it('shows the Ticketree container with the Where am I view, empty, the Stories view, the Reference view with no Reference repos configured, and the Stories with their Sub-tasks, indicators and branches', async () => {
     await storiesBasic.setup();
     const [container] = (await collectWorkbench(manifest)).containers;
-    expect(container).toMatchObject({ title: 'Ticketree', views: [{ name: 'Stories' }, { name: 'Reference', rows: [] }] });
+    expect(container).toMatchObject({ title: 'Ticketree', views: [{ name: 'Where am I', rows: [] }, { name: 'Stories' }, { name: 'Reference', rows: [] }] });
     const tree = (rows: RowSnapshot[], depth = 0): string[] =>
       rows.flatMap((row) => [`${'  '.repeat(depth)}${row.label} | ${row.description} | ${row.collapsible}`, ...tree(row.children, depth + 1)]);
-    expect(tree(container?.views[0]?.rows ?? [])).toEqual([
+    expect(tree(container?.views[1]?.rows ?? [])).toEqual([
       '100 Late fees on invoices |  | expanded',
       '  101 billing-api | ↓3 ●2 | expanded',
       '    ACME-101-late-fee |  | none',
@@ -40,7 +40,7 @@ describe('the stories-basic scenario', () => {
 
   it('shows the Stories 100, 200 and 300 in blue, purple and teal, their Sub-tasks with a worktree in the color of the Story and the one with none faded', async () => {
     await storiesBasic.setup();
-    const rows = (await collectWorkbench(manifest)).containers[0]?.views[0]?.rows ?? [];
+    const rows = (await collectWorkbench(manifest)).containers[0]?.views[1]?.rows ?? [];
     const colors = (list: RowSnapshot[]): string[][] => list.map((row) => [row.label, row.iconColor, ...row.children.map((child) => `${child.label}: ${child.iconColor}`)]);
     expect(colors(rows.slice(0, 3))).toEqual([
       ['100 Late fees on invoices', 'ticketree.storyBlue', '101 billing-api: ticketree.storyBlue', '102 web-app: disabledForeground'],

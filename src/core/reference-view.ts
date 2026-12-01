@@ -29,6 +29,8 @@ export interface ReferenceClone {
   path: string;
   /** The branch the clone is on; undefined for no branch at all (detached HEAD). */
   branch: string | undefined;
+  /** The default branch of the clone, as its reading says; undefined when the clone does not say (DESIGN.md C4, `default branch unknown`). */
+  defaultBranch: string | undefined;
   /** The reasons it needs action, in the text of the tooltip of its row; none when it is up to date. */
   reasons: string[];
 }
@@ -156,7 +158,7 @@ export async function loadReferenceView(git: GitPort, workspaceRoot: string | un
       const status = referenceStatus(reading);
       if (reading.kind === 'repo') {
         const reasons = status.kind === 'alert' ? status.reasons.map((reason) => reasonText(reason, status.defaultBranch)) : [];
-        clones.push({ name, path, branch: reading.branch.kind === 'branch' ? reading.branch.name : undefined, reasons });
+        clones.push({ name, path, branch: reading.branch.kind === 'branch' ? reading.branch.name : undefined, defaultBranch: reading.defaultBranch, reasons });
       }
       items.push({ name, status });
     }

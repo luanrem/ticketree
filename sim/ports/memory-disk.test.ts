@@ -32,6 +32,15 @@ describe('the in-memory disk', () => {
     expect(await disk.tryReadText('/ws/a')).toMatchObject({ kind: 'failed' });
   });
 
+  it('reads the bytes of a text file, those of a file given as bytes as they are, and tells a missing file from a folder', async () => {
+    const bytes = Uint8Array.from([0xff, 0xfe, 0x00, 0x80]);
+    const mixed = createMemoryDisk({ '/ws/a.txt': 'text', '/ws/b.bin': bytes });
+    expect(await mixed.tryReadBytes('/ws/a.txt')).toEqual({ kind: 'bytes', bytes: new TextEncoder().encode('text') });
+    expect(await mixed.tryReadBytes('/ws/b.bin')).toEqual({ kind: 'bytes', bytes });
+    expect(await mixed.tryReadBytes('/ws/missing.bin')).toEqual({ kind: 'missing' });
+    expect(await mixed.tryReadBytes('/ws')).toMatchObject({ kind: 'failed' });
+  });
+
   it('tells a folder from a file, and a path that is not there is no folder', async () => {
     expect(await disk.isDirectory('/ws/a')).toBe(true);
     expect(await disk.isDirectory('/ws/a/b')).toBe(true);
