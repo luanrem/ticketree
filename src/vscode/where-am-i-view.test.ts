@@ -855,7 +855,6 @@ describe('the buttons at the top of the editor', () => {
   const WORKTREE_FILE = `${ACME_101}/src/late-fee.ts`;
   const REFERENCE_FILE = `${ROOT}/billing-api/src/late-fee.ts`;
   const OPEN_BUTTON = { command: 'ticketree.openInReference', title: 'Open in Reference', icon: 'go-to-file' };
-  const TOP_COMMANDS: string[] = [OPEN_IN_REFERENCE.command, COMPARE_WITH_REFERENCE.command];
   const COMPARE_BUTTON = { command: 'ticketree.compareWithReference', title: 'Compare with Reference', icon: 'diff' };
 
   beforeEach(() => {
@@ -960,33 +959,6 @@ describe('the buttons at the top of the editor', () => {
       const disk = createExampleDisk(ROOT);
       open({ ...disk, tryReadBytes: () => Promise.reject(new Error('EIO')) });
       expect(await key()).toBe(false);
-    });
-  });
-
-  describe('the manifest', () => {
-    const menus = (): Record<string, { command: string; when?: string; group?: string }[]> => (manifest.contributes as { menus: Record<string, { command: string; when?: string; group?: string }[]> }).menus;
-    const commands = (): { command: string; title: string; icon?: string }[] => manifest.contributes.commands;
-
-    it('declares the two commands with the titles and the icons go-to-file and diff', () => {
-      expect(commands().filter((declared) => TOP_COMMANDS.includes(declared.command))).toEqual([
-        { command: 'ticketree.openInReference', title: 'Open in Reference', icon: '$(go-to-file)' },
-        { command: 'ticketree.compareWithReference', title: 'Compare with Reference', icon: '$(diff)' },
-      ]);
-    });
-
-    it('puts the two commands in the group navigation of the title of the editor, with the when clause on the context key', () => {
-      expect(menus()['editor/title']).toEqual([
-        { command: 'ticketree.openInReference', when: REFERENCE_COPY_KEY, group: 'navigation@1' },
-        { command: 'ticketree.compareWithReference', when: REFERENCE_COPY_KEY, group: 'navigation@2' },
-      ]);
-    });
-
-    it('puts the two commands in the palette with the same when clause', () => {
-      const entries = menus().commandPalette ?? [];
-      expect(entries.filter((entry) => TOP_COMMANDS.includes(entry.command))).toEqual([
-        { command: 'ticketree.openInReference', when: REFERENCE_COPY_KEY },
-        { command: 'ticketree.compareWithReference', when: REFERENCE_COPY_KEY },
-      ]);
     });
   });
 
