@@ -1,3 +1,4 @@
+import { compareTitle } from './copy-target.ts';
 import type { Comparison, FileCopies, SubtaskCopy } from './file-copies.ts';
 import { keyAndSummary } from './issue-file.ts';
 import { compareNames } from './issue-key.ts';
@@ -39,7 +40,7 @@ const COMPARISON_TEXT: Record<Comparison, string> = {
   notInReference: 'not in REF',
 };
 
-function copySubtaskRow(copy: SubtaskCopy, colors: ReadonlyMap<string, StoryColor>): Row {
+function copySubtaskRow(copy: SubtaskCopy, colors: ReadonlyMap<string, StoryColor>, reference: string | undefined): Row {
   const color = colors.get(copy.story.key.key);
   const pieces = [copy.active ? 'this tab' : undefined, copy.comparison === undefined ? undefined : COMPARISON_TEXT[copy.comparison]];
   return {
@@ -53,6 +54,7 @@ function copySubtaskRow(copy: SubtaskCopy, colors: ReadonlyMap<string, StoryColo
     labelColor: undefined,
     file: undefined,
     diff: undefined,
+    copy: { file: copy.path, lineCount: copy.lineCount, compare: reference === undefined ? undefined : { reference, title: compareTitle(copy.path, copy.subtask.key.shortKey) } },
     tooltip: keyAndSummary(copy.subtask.key.key, copy.subtask.issue),
     initialState: 'none',
     children: [],
@@ -77,6 +79,7 @@ function copyReferenceRow(reference: NonNullable<FileCopies['reference']>): Row 
     labelColor: alert ? ERROR_COLOR : undefined,
     file: undefined,
     diff: undefined,
+    copy: { file: reference.path, lineCount: reference.lineCount, compare: undefined },
     // Every reason, even when there is one only: the row says the first and the tooltip says them all.
     tooltip: alert ? reasons.join('\n') : undefined,
     initialState: 'none',
@@ -100,7 +103,7 @@ function header(count: number): string | undefined {
  */
 export function buildCopiesView(copies: FileCopies | undefined, colors: ReadonlyMap<string, StoryColor>, stretch: number): CopiesView {
   if (copies === undefined) return { rows: [], header: undefined, message: EMPTY_COPIES_MESSAGE, outputLines: [] };
-  const children = [...[...copies.subtasks].sort(byNumber).map((copy) => copySubtaskRow(copy, colors)), ...(copies.reference ? [copyReferenceRow(copies.reference)] : [])];
+  const children = [...[...copies.subtasks].sort(byNumber).map((copy) => copySubtaskRow(copy, colors, copies.reference?.path)), ...(copies.reference ? [copyReferenceRow(copies.reference)] : [])];
   const activeFile: Row = {
     // The id follows the stretch of the active file, so that a row the user closed opens again when another file becomes active, even one that was active before; VS Code keeps the closed rows by id.
     id: `activeFile:${stretch}:${copies.file}`,
@@ -113,6 +116,7 @@ export function buildCopiesView(copies: FileCopies | undefined, colors: Readonly
     labelColor: undefined,
     file: copies.file,
     diff: undefined,
+    copy: undefined,
     tooltip: undefined,
     initialState: children.length === 0 ? 'none' : 'expanded',
     children,

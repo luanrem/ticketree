@@ -3,6 +3,7 @@ import type { DiskPort, GitPort } from '../core/ports.ts';
 import { registerFileDecorations } from './file-decorations.ts';
 import { registerFileStatusBar } from './file-status-bar.ts';
 import { createIdentityReader } from './identity.ts';
+import { registerOpenCopy } from './open-copy.ts';
 import { registerOpenDiff } from './open-diff.ts';
 import { registerReferenceView } from './reference-view.ts';
 import { registerStoriesView, type StoriesTestApi } from './stories-view.ts';
@@ -41,5 +42,6 @@ export function start(context: vscode.ExtensionContext, ports: Ports): TestApi {
   registerFileStatusBar(context, output, reader, references.reader);
   registerWhereAmIView(context, ports, output, reader, references.reader);
   registerOpenDiff(context, ports.git, output);
+  registerOpenCopy(context);
   return { ...api, referencesWritten: references.written };
 }

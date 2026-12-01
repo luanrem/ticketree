@@ -6,7 +6,7 @@ import type { Disposable } from './events.ts';
 import { globMatches } from './glob.ts';
 import { resetState, state, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownMessage } from './state.ts';
 import { activateTab, closeTab, openTab, type OpenTabOptions } from './tabs.ts';
-import { ExtensionMode, Uri } from './types.ts';
+import { ExtensionMode, Selection, Uri } from './types.ts';
 
 function memento(): vs.Memento & { setKeysForSync(keys: readonly string[]): void } {
   const values = new Map<string, unknown>();
@@ -105,6 +105,15 @@ export const host = {
   /** Acts as the user closing the tab. The tab next to it becomes active; the group stays, empty, when it was the last one. */
   closeTab(tab: FakeTab): void {
     closeTab(tab);
+  },
+
+  /**
+   * Acts as the user being in a text editor with this file, the cursor at `cursor` (the start of the first line when it is not given); undefined leaves
+   * every text editor. It does not open a tab: the stage opens the tab, as the user does, and says where the cursor is.
+   */
+  setActiveTextEditor(path: string | undefined, cursor: { line: number; character?: number } = { line: 0 }): void {
+    const position = { line: cursor.line, character: cursor.character ?? 0 };
+    state.activeTextEditor = path === undefined ? undefined : { document: { uri: Uri.file(path) }, selection: new Selection(position.line, position.character, position.line, position.character) };
   },
 
   setWindowFocused(focused: boolean): void {

@@ -20,10 +20,12 @@ interface CopyOptions {
   comparison?: Comparison;
   summary?: string;
   repo?: string;
+  /** The lines of the copy; undefined is a copy that could not be read. */
+  lines?: number;
 }
 
 /** The copy of a Sub-task of the repo `billing-api`, of the file `src/late-fee.ts`. */
-function copy(name: string, { story = 'ACME-100', active = false, comparison, summary, repo = 'billing-api' }: CopyOptions = {}): SubtaskCopy {
+function copy(name: string, { story = 'ACME-100', active = false, comparison, summary, repo = 'billing-api', lines }: CopyOptions = {}): SubtaskCopy {
   const worktree = { name: repo, path: `${STORIES}/${story}/${name}/${repo}`, branch: { kind: 'branch', name: `${name}-work` } } as const;
   return {
     story: { key: key(story), issue: undefined, subtasks: [] },
@@ -31,6 +33,7 @@ function copy(name: string, { story = 'ACME-100', active = false, comparison, su
     path: `${worktree.path}/src/late-fee.ts`,
     active,
     comparison,
+    lineCount: lines,
   };
 }
 
@@ -38,6 +41,7 @@ interface ReferenceOptions {
   active?: boolean;
   defaultBranch?: string | undefined;
   reasons?: string[];
+  lines?: number;
 }
 
 function copies(subtasks: SubtaskCopy[], reference: ReferenceOptions | 'none' = {}, failures: string[] = []): FileCopies {
@@ -55,6 +59,7 @@ function copies(subtasks: SubtaskCopy[], reference: ReferenceOptions | 'none' = 
             reference: { name: 'billing-api', path: `${ROOT}/billing-api`, branch: 'main', defaultBranch: 'defaultBranch' in reference ? reference.defaultBranch : 'main', reasons: reference.reasons ?? [] },
             path: `${ROOT}/billing-api/src/late-fee.ts`,
             active: reference.active ?? false,
+            lineCount: reference.lines,
           },
   };
 }
@@ -83,6 +88,7 @@ describe('buildCopiesView, for src/late-fee.ts of ACME-101 open, with the Refere
       iconColor: undefined,
       labelColor: undefined,
       diff: undefined,
+      copy: undefined,
       initialState: 'expanded',
     });
   });
@@ -376,3 +382,57 @@ describe('nextStretch', () => {
     expect([none.stretch, nextStretch(none, '/a').stretch]).toEqual([1, 2]);
   });
 });
+
+describe('what a copy opens and compares', () => {
+  const reference = `${ROOT}/billing-api/src/late-fee.ts`;
+  const worktree = (name: string, story = 'ACME-100') => `${STORIES}/${story}/${name}/billing-api/src/late-fee.ts`;
+  const rowsOf = (found: FileCopies) => view(found).rows[0]?.children ?? [];
+
+  it('gives the row of the Sub-task its own file, the Reference to compare with and the title of the tab, with the lines it has', () => {
+    const [row] = rowsOf(copies([copy('ACME-101', { comparison: 'differs', lines: 12 })], { lines: 10 }));
+    expect(row?.copy).toEqual({ file: worktree('ACME-101'), lineCount: 12, compare: { reference, title: 'late-fee.ts (REF ↔ 101)' } });
+  });
+
+  it('gives the row of the Reference its own file and nothing to compare with, with the lines it has', () => {
+    const row = rowsOf(copies([copy('ACME-101', { comparison: 'differs', lines: 12 })], { lines: 10 })).at(-1);
+    expect(row?.copy).toEqual({ file: reference, lineCount: 10, compare: undefined });
+  });
+
+  it('gives the row of the active file nothing to open', () => {
+    expect(view(copies([copy('ACME-101', { active: true, comparison: 'differs', lines: 12 })])).rows[0]?.copy).toBeUndefined();
+  });
+
+  it('names the tab after the file without its folders and after the short key of each Sub-task', () => {
+    const rows = rowsOf(copies([copy('ACME-101', { comparison: 'same', lines: 1 }), copy('ACME-102', { comparison: 'same', lines: 1 })]));
+    expect(rows.map((row) => row.copy?.compare?.title)).toEqual(['late-fee.ts (REF ↔ 101)', 'late-fee.ts (REF ↔ 102)', undefined]);
+  });
+
+  it('has nothing to compare with in a repo with no Reference', () => {
+    const [row] = rowsOf(copies([copy('ACME-101', { active: true, lines: 12 })], 'none'));
+    expect(row?.copy).toEqual({ file: worktree('ACME-101'), lineCount: 12, compare: undefined });
+  });
+
+  it('has nothing to compare with when the Reference does not have the file, which leaves no row of the Reference', () => {
+    const found = copies([copy('ACME-101', { active: true, comparison: 'notInReference', lines: 12 })], 'none');
+    expect(rowsOf(found).map((row) => [row.kind, row.copy?.compare])).toEqual([['copySubtask', undefined]]);
+  });
+
+  it('keeps what to compare with in the copy of the active tab and in a copy that is the same as the Reference', () => {
+    const rows = rowsOf(copies([copy('ACME-101', { active: true, comparison: 'same', lines: 3 }), copy('ACME-102', { comparison: 'same', lines: 3 })]));
+    expect(rows.slice(0, 2).map((row) => row.copy?.compare?.reference)).toEqual([reference, reference]);
+  });
+
+  it('keeps what to compare with in a copy that could not be read, and gives it no line count', () => {
+    const [row] = rowsOf(copies([copy('ACME-101')]));
+    expect(row?.copy).toEqual({ file: worktree('ACME-101'), lineCount: undefined, compare: { reference, title: 'late-fee.ts (REF ↔ 101)' } });
+  });
+
+  it('keeps what to compare with when the Reference could not be read, and gives its row no line count', () => {
+    const rows = rowsOf(copies([copy('ACME-101', { lines: 12 })], {}));
+    expect(rows.map((row) => [row.kind, row.copy?.lineCount, row.copy?.compare?.reference])).toEqual([
+      ['copySubtask', 12, reference],
+      ['copyReference', undefined, undefined],
+    ]);
+  });
+});
+

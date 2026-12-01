@@ -157,9 +157,9 @@ describe('Open diff, the button and the click of a changed file row, with the sa
     }
   });
 
-  it('registers the command of the diff, and nothing else the palette could run', async () => {
+  it('registers the command of the diff next to the commands of the buttons of the copies, and no other', async () => {
     await started();
-    expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.'))).toEqual(['ticketree.openDiff']);
+    expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.')).sort()).toEqual(['ticketree.compareCopy', 'ticketree.openCopy', 'ticketree.openDiff']);
   });
 
   it('asks VS Code for a diff editor of src/late-fee.ts with the last commit on the left and the file of the worktree on the right', async () => {

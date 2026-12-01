@@ -54,6 +54,16 @@
         "command": "ticketree.openDiff",
         "title": "Open diff",
         "icon": "$(diff)"
+      },
+      {
+        "command": "ticketree.openCopy",
+        "title": "Open",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "ticketree.compareCopy",
+        "title": "Compare with Reference",
+        "icon": "$(diff)"
       }
     ],
     "menus": {
@@ -62,11 +72,29 @@
           "command": "ticketree.openDiff",
           "when": "view == ticketree.stories && viewItem == changedFile",
           "group": "inline"
+        },
+        {
+          "command": "ticketree.openCopy",
+          "when": "view == ticketree.whereAmI && viewItem =~ /^(copySubtask|copyReference)/",
+          "group": "inline@1"
+        },
+        {
+          "command": "ticketree.compareCopy",
+          "when": "view == ticketree.whereAmI && viewItem == copySubtask",
+          "group": "inline@2"
         }
       ],
       "commandPalette": [
         {
           "command": "ticketree.openDiff",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.openCopy",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.compareCopy",
           "when": "false"
         }
       ]

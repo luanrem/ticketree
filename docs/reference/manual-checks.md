@@ -51,6 +51,12 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - o diff de um arquivo novo (lado esquerdo vazio), de um apagado (lado direito vazio, staged ou não), de um renomeado com `git mv` (o caminho antigo à esquerda, o novo à direita) e de um binário comitado (sem texto embaralhado) (passos 9, 13, 14, 17 e 21);
   - o comando fora da paleta: `Ticketree: Open diff` não aparece em `Ctrl+Shift+P` (passo 11);
   - a lista se atualizando sozinha quando um arquivo é apagado, renomeado ou criado no terminal (passos 12, 16, 18 e 20).
+- Os botões das cópias da view `Where am I` num VS Code de verdade, com o arquivo de `ACME-101` aberto (`docs/features/06-where-am-i.md`):
+  - o mouse sobre a linha `101` mostra `go-to-file` "Open" e `diff` "Compare with Reference", nessa ordem, e sobre `REF` só "Open"; com `src/late-fee.test.ts` ativo, a `101` mostra só "Open";
+  - o clique na `101` e na `REF` abre a cópia, e o clique na linha do arquivo não faz nada;
+  - "Open" abre a cópia na coluna ativa, como prévia (aba em itálico), com o cursor na linha em que estava o cursor do editor, ou na última linha da cópia se ela for menor, ou na primeira sem editor de texto ativo;
+  - "Compare with Reference" abre o diff com a Reference à esquerda e a cópia do worktree à direita, com o título `late-fee.ts (REF ↔ 101)`, como prévia, com o cursor na mesma linha do lado direito (que `activeTextEditor` e a seleção do `vscode.diff` caiam no lado esperado não está confirmado);
+  - os dois comandos não aparecem na paleta (`Ctrl+Shift+P`).
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.
 
 ## Pendências conhecidas do git e do ambiente

@@ -1,3 +1,4 @@
+import type { CopyTarget } from './copy-target.ts';
 import type { FileDiff } from './file-diff.ts';
 
 /** The kinds of row (`contextValue`) of DESIGN.md C4 that the tree has so far. */
@@ -37,11 +38,21 @@ export interface Row {
   file: string | undefined;
   /** What a click on the row, and its button `Open diff`, compares, in a `changedFile` row that has a diff; undefined for any other. The thin layer then gives the row the command `OPEN_DIFF`. */
   diff: FileDiff | undefined;
+  /** What a click on the row, and its buttons `Open` and `Compare with Reference`, open and compare, in a `copySubtask` or `copyReference` row; undefined for any other. The thin layer then gives the row the command `OPEN_COPY`. */
+  copy: CopyTarget | undefined;
   /** Undefined for no tooltip. */
   tooltip: string | undefined;
   /** `none` is a row with no arrow. */
   initialState: 'none' | 'collapsed' | 'expanded';
   children: Row[];
+}
+
+/**
+ * The `contextValue` of the row, which is all the menus of VS Code can tell the rows apart by (DESIGN.md C4): its kind, and for the copy of a Sub-task that has
+ * no copy of the Reference to compare with, `copySubtask.noReference`, so that the button `Compare with Reference` can be left out of it.
+ */
+export function contextValueOf(row: Row): string {
+  return row.kind === 'copySubtask' && row.copy?.compare === undefined ? 'copySubtask.noReference' : row.kind;
 }
 
 /** The scheme of the addresses of the rows, which only the decoration of the label uses (docs/reference/settings.md). */

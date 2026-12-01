@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ReferenceItem } from './reference-view.ts';
 import { buildReferenceView } from './reference-view.ts';
-import { changedLabelColors, labelColorAt, rowAddress } from './row.ts';
+import { changedLabelColors, contextValueOf, labelColorAt, rowAddress, type Row } from './row.ts';
 
 const items: ReferenceItem[] = [
   { name: 'admin-tools', status: { kind: 'alert', reasons: ['onSubtaskBranch'], defaultBranch: 'master' } },
@@ -56,3 +56,36 @@ describe('the addresses whose label color changed between two readings', () => {
     expect(paths([alert('billing-api'), upToDate('web-app')], [alert('billing-api'), upToDate('web-app')])).toEqual([]);
   });
 });
+
+describe('the contextValue of a row', () => {
+  const row = (kind: Row['kind'], compare: { reference: string; title: string } | undefined): Row => ({
+    id: kind,
+    kind,
+    label: '',
+    highlights: [],
+    description: '',
+    icon: 'file',
+    iconColor: undefined,
+    labelColor: undefined,
+    file: undefined,
+    diff: undefined,
+    copy: { file: '/ws/a.ts', lineCount: 1, compare },
+    tooltip: undefined,
+    initialState: 'none',
+    children: [],
+  });
+
+  it('is the kind of the row', () => {
+    expect(contextValueOf(row('copyReference', undefined))).toBe('copyReference');
+    expect(contextValueOf(row('changedFile', undefined))).toBe('changedFile');
+  });
+
+  it('is the kind of a copy of a Sub-task that has the copy of the Reference to compare with', () => {
+    expect(contextValueOf(row('copySubtask', { reference: '/ref/a.ts', title: 'a.ts (REF ↔ 101)' }))).toBe('copySubtask');
+  });
+
+  it('says there is no Reference in a copy of a Sub-task that has none, so that the button that compares can be left out', () => {
+    expect(contextValueOf(row('copySubtask', undefined))).toBe('copySubtask.noReference');
+  });
+});
+

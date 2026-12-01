@@ -37,10 +37,17 @@ describe('the where-am-i scenario', () => {
     expect((await view()).rows[0]).toMatchObject({ icon: 'file', badge: '01', labelColor: 'ticketree.storyBlue' });
   });
 
-  it('has no buttons on the rows yet and no mouse over any of them', async () => {
+  it('has the mouse over the copy of 101, which has the buttons Open and Compare with Reference, as the sketch of the sidebar draws them', async () => {
     await whereAmI.setup();
-    expect(findRow((await view()).rows, '101')?.actions).toEqual([]);
-    expect(whereAmI.hover).toBeUndefined();
+    const rows = (await view()).rows;
+    expect(whereAmI.hover).toEqual([{ view: 'ticketree.whereAmI', path: '0/0' }]);
+    expect(findRow(rows, '101')).toMatchObject({ path: '0/0', actions: [{ title: 'Open', icon: 'go-to-file' }, { title: 'Compare with Reference', icon: 'diff' }] });
+  });
+
+  it('has the buttons of the other rows, which no mouse is over, as the manifest gives them: REF has Open and the row of the file none', async () => {
+    await whereAmI.setup();
+    const rows = (await view()).rows;
+    expect([findRow(rows, 'REF')?.actions.map((action) => action.title), findRow(rows, 'src/late-fee.ts')?.actions]).toEqual([['Open'], []]);
   });
 
   it('puts the view above the Stories view and the Reference view in the container', async () => {

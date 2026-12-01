@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
+import { COMPARE_COPY, OPEN_COPY } from '../core/copy-target.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
 import { STORY_COLORS, storyColorId } from '../core/story-colors.ts';
 
 const properties = manifest.contributes.configuration.properties as Record<string, { default?: unknown; type?: string; description?: string }>;
+
+/** The buttons of the rows. */
+const buttons = (): { command: string; when?: string; group?: string }[] =>
+  (manifest.contributes as { menus?: Record<string, { command: string; when?: string; group?: string }[]> }).menus?.['view/item/context'] ?? [];
 
 describe('the manifest', () => {
   it('declares a Ticketree container on the activity bar with the extension icon', () => {
@@ -84,23 +89,37 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the command Open diff with the icon diff, and no other command', () => {
-    expect((manifest.contributes as { commands?: unknown }).commands).toEqual([{ command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)' }]);
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff, and no other command', () => {
+    expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
+      { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)' },
+      { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)' },
+      { command: 'ticketree.compareCopy', title: 'Compare with Reference', icon: '$(diff)' },
+    ]);
   });
 
-  it('declares the command of the diff with the text and the id of the core, so that the row and the manifest name the same command', () => {
-    const [command] = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect([command?.command, command?.title]).toEqual([OPEN_DIFF.command, OPEN_DIFF.title]);
+  it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
+    const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY].map(({ command, title }) => [command, title]));
   });
 
-  it('puts Open diff as the one button of a changedFile row in the Stories view, and in no other row or view', () => {
-    const menus = (manifest.contributes as { menus?: Record<string, { command: string; when?: string; group?: string }[]> }).menus;
-    expect(menus?.['view/item/context']).toEqual([{ command: 'ticketree.openDiff', when: 'view == ticketree.stories && viewItem == changedFile', group: 'inline' }]);
+  it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.openDiff')).toEqual([{ command: 'ticketree.openDiff', when: 'view == ticketree.stories && viewItem == changedFile', group: 'inline' }]);
   });
 
-  it('keeps the command that needs a row out of the command palette', () => {
+  it('puts Open and then Compare with Reference as the buttons of the copies in the Where am I view: Open in both kinds of copy, and Compare only in the copy that has a Reference to compare with', () => {
+    expect(buttons().filter((item) => item.command !== 'ticketree.openDiff')).toEqual([
+      { command: 'ticketree.openCopy', when: 'view == ticketree.whereAmI && viewItem =~ /^(copySubtask|copyReference)/', group: 'inline@1' },
+      { command: 'ticketree.compareCopy', when: 'view == ticketree.whereAmI && viewItem == copySubtask', group: 'inline@2' },
+    ]);
+  });
+
+  it('keeps the commands that need a row out of the command palette', () => {
     const menus = (manifest.contributes as { menus?: Record<string, { command: string; when?: string }[]> }).menus;
-    expect(menus?.commandPalette).toEqual([{ command: 'ticketree.openDiff', when: 'false' }]);
+    expect(menus?.commandPalette).toEqual([
+      { command: 'ticketree.openDiff', when: 'false' },
+      { command: 'ticketree.openCopy', when: 'false' },
+      { command: 'ticketree.compareCopy', when: 'false' },
+    ]);
   });
 
   it('declares no menu other than the button of the row and the palette rule', () => {

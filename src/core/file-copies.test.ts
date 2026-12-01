@@ -220,3 +220,41 @@ describe('readFileCopies', () => {
     expect(copies).toMatchObject({ repo: 'billing-api', path: 'src/deep/a.ts' });
   });
 });
+
+describe('the line count of a copy', () => {
+  const lineCountsOf = async (content: string | Uint8Array, referenceContent: string | Uint8Array): Promise<[number | undefined, number | undefined]> => {
+    const model = modelOf(['ACME-100', [subtask('ACME-100', 'ACME-101')]]);
+    const disk = createMemoryDisk({ [`${REFERENCE}/src/a.ts`]: referenceContent, [`${ACME_101}/src/a.ts`]: content });
+    const copies = await readFileCopies(disk, model, [clone('billing-api')], file(`${ACME_101}/src/a.ts`));
+    return [copies?.subtasks[0]?.lineCount, copies?.reference?.lineCount];
+  };
+
+  it.each<[string, string, number]>([
+    ['one line with no line break', 'a', 1],
+    ['an empty file, which the editor shows as one empty line', '', 1],
+    ['a line break at the end, which the editor shows as one more empty line', 'a\n', 2],
+    ['three lines separated by line breaks', 'a\nb\nc', 3],
+    ['lines that end with CRLF, each break counted once', 'a\r\nb\r\n', 3],
+    ['lines separated by a lone CR, which the editor also takes as a break', 'a\rb', 2],
+    ['a blank line in the middle', 'a\n\nb', 3],
+  ])('counts %s', async (_name, content, expected) => {
+    expect(await lineCountsOf(content, content)).toEqual([expected, expected]);
+  });
+
+  it('counts each copy by its own content', async () => {
+    expect(await lineCountsOf('a\nb\nc\n', 'a\n')).toEqual([4, 2]);
+  });
+
+  it('counts the lines of a file that is not UTF-8 by its bytes', async () => {
+    expect(await lineCountsOf(bytes(0xff, 0x0a, 0xfe), bytes(0xff))).toEqual([2, 1]);
+  });
+
+  it('gives no count to a copy that could not be read, and still gives the one of the other', async () => {
+    const model = modelOf(['ACME-100', [subtask('ACME-100', 'ACME-101')]]);
+    const real = createMemoryDisk({ [`${REFERENCE}/src/a.ts`]: 'a\nb', [`${ACME_101}/src/a.ts`]: 'a' });
+    const unreadable: DiskPort = { ...real, tryReadBytes: (path) => (path === `${ACME_101}/src/a.ts` ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : real.tryReadBytes(path)) };
+    const copies = await readFileCopies(unreadable, model, [clone('billing-api')], file(`${ACME_101}/src/a.ts`));
+    expect([copies?.subtasks[0]?.lineCount, copies?.reference?.lineCount]).toEqual([undefined, 2]);
+  });
+});
+
