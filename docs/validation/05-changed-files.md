@@ -75,7 +75,7 @@ Se o git pedir quem é você, acrescente `-c user.name=Ana -c user.email=ana@exa
 
 O que o simulador e os testes não provam. Tirado de "Só o dono testa à mão" de `docs/features/05-changed-files.md`, da spec e de `docs/reference/manual-checks.md`:
 
-- **A letra do Git nas linhas de um worktree numa pasta funda** (passo 2): o VS Code só abre sozinho os repositórios do primeiro nível, e a pasta do worktree está em `z-tickets/ACME-100/ACME-101/billing-api`. Se a letra não aparecer, vira um ticket de correção que pede ao Git do VS Code para abrir cada worktree.
+- **A letra do Git nas linhas de um worktree numa pasta funda** (passo 2): o VS Code só abre sozinho os repositórios do primeiro nível, e a pasta do worktree está em `z-tickets/ACME-100/ACME-101/billing-api`. Se a letra não aparecer, vira um ticket de correção que pede ao Git do VS Code para abrir cada worktree. Em 2026-12-01 o dono viu só `01`, sem a letra, nos passos 2 e 12: a correção é a feature `08-git-letter-in-worktrees`.
 - **Qual cor vence na linha, e a sigla `M, 01`** (passos 2, 3 e 23): a da Story ou a do Git. Quem escolhe é o VS Code; a captura do simulador desenha só a sigla, nunca a letra do Git.
 - **O clique e o botão abrem o diff, com o título certo, como prévia** (passos 7, 9 e 10): `late-fee.ts · 101 (last commit ↔ disk)`, e não um rótulo de aba da feature 02; a prévia, que o próximo clique substitui, segue a configuração `workbench.editor.enablePreview` do VS Code.
 - **O diff de um arquivo novo, de um apagado, de um renomeado e de um binário** (passos 9, 13, 17 e 21): o editor de diff é do VS Code. Os testes provam o que a extensão pede a ele; como ele mostra um binário, não.
