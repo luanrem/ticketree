@@ -40,8 +40,8 @@ export function start(context: vscode.ExtensionContext, ports: Ports): TestApi {
   const api = registerStoriesView(context, reader);
   const references = registerReferenceView(context, ports, output, workspaceSettings);
   registerFileStatusBar(context, output, reader, references.reader);
-  registerWhereAmIView(context, ports, output, reader, references.reader);
+  const whereAmI = registerWhereAmIView(context, ports, output, reader, references.reader);
   registerOpenDiff(context, ports.git, output);
-  registerOpenCopy(context);
+  registerOpenCopy(context, whereAmI.editorCopies);
   return { ...api, referencesWritten: references.written };
 }

@@ -4,6 +4,18 @@ export const OPEN_COPY = { command: 'ticketree.openCopy', title: 'Open' } as con
 /** The command of the button `Compare with Reference` of a copy of a Sub-task; it takes the row. */
 export const COMPARE_COPY = { command: 'ticketree.compareCopy', title: 'Compare with Reference' } as const;
 
+/** The command of the button `Open in Reference` at the top of the editor: it acts on the active file and takes no row (DESIGN.md C7). */
+export const OPEN_IN_REFERENCE = { command: 'ticketree.openInReference', title: 'Open in Reference' } as const;
+
+/** The command of the button `Compare with Reference` at the top of the editor: it acts on the active file and takes no row (DESIGN.md C7). */
+export const COMPARE_WITH_REFERENCE = { command: 'ticketree.compareWithReference', title: 'Compare with Reference' } as const;
+
+/**
+ * The context key that says the active file is of a Sub-task and exists in the Reference, which is when the buttons at the top of the editor show and the
+ * two commands are in the palette (DESIGN.md C7). The value is `hasEditorCopies` of the view of the copies.
+ */
+export const REFERENCE_COPY_KEY = 'ticketree.activeFileHasReferenceCopy';
+
 /**
  * What the row of a copy opens and compares. Facts only: the thin layer turns them into addresses and asks VS Code, with the line that `targetLine` gives.
  */

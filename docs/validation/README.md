@@ -89,3 +89,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 03 A Reference de cada repo | `docs/validation/03-reference.md` | sim, em 2026-11-30 |
 | 04 Os indicadores de cada worktree | `docs/validation/04-worktree-status.md` | não |
 | 05 Os arquivos alterados sob a Sub-task | `docs/validation/05-changed-files.md` | não |
+| 06 A view Where am I | `docs/validation/06-where-am-i.md` | não |

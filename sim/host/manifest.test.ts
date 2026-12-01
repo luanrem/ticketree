@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colorVariable, contributedColors, rowActions, titleActions, welcomeLines, type Manifest } from './manifest.ts';
+import { colorVariable, contributedColors, editorTitleActions, paletteCommands, rowActions, titleActions, welcomeLines, type Manifest } from './manifest.ts';
 
 const manifest: Manifest = {
   contributes: {
@@ -8,6 +8,8 @@ const manifest: Manifest = {
       { command: 'demo.add', title: 'Add…', icon: '$(add)' },
       { command: 'demo.start', title: 'Start', icon: '$(play)' },
       { command: 'demo.plain', title: 'No icon' },
+      { command: 'demo.hidden', title: 'Only a button' },
+      { command: 'demo.jump', title: 'Jump', icon: '$(go-to-file)' },
     ],
     menus: {
       'view/title': [
@@ -19,6 +21,17 @@ const manifest: Manifest = {
         { command: 'demo.start', when: 'view == demo.rows && viewItem == subtask.noWorktree', group: 'inline' },
         { command: 'demo.sync', when: 'view == demo.rows && viewItem =~ /^subtask/', group: 'inline@2' },
         { command: 'demo.plain', when: 'view == demo.rows', group: 'navigation' },
+      ],
+      'editor/title': [
+        { command: 'demo.sync', when: 'demo.onFile', group: 'navigation@2' },
+        { command: 'demo.jump', when: 'demo.onFile', group: 'navigation@1' },
+        { command: 'demo.plain', when: 'demo.onFile', group: 'other' },
+        { command: 'demo.start', group: 'navigation' },
+      ],
+      commandPalette: [
+        { command: 'demo.hidden', when: 'false' },
+        { command: 'demo.jump', when: 'demo.onFile' },
+        { command: 'demo.add' },
       ],
     },
     viewsWelcome: [{ view: 'demo.empty', contents: 'Nothing here.\n[Open settings](command:demo.plain)' }],
@@ -36,6 +49,41 @@ describe('titleActions', () => {
 
   it('has nothing for another view', () => {
     expect(titleActions(manifest, 'demo.other', {})).toEqual([]);
+  });
+});
+
+describe('editorTitleActions', () => {
+  it('lists the navigation group of the title of the editor whose when clause matches the context keys, in the order of the group', () => {
+    expect(editorTitleActions(manifest, { 'demo.onFile': true })).toEqual([
+      { command: 'demo.start', title: 'Start', icon: 'play' },
+      { command: 'demo.jump', title: 'Jump', icon: 'go-to-file' },
+      { command: 'demo.sync', title: 'Sync', icon: 'sync' },
+    ]);
+  });
+
+  it('leaves out the buttons whose key is not set or is false', () => {
+    expect(editorTitleActions(manifest, {}).map((action) => action.command)).toEqual(['demo.start']);
+    expect(editorTitleActions(manifest, { 'demo.onFile': false }).map((action) => action.command)).toEqual(['demo.start']);
+  });
+
+  it('has nothing when the manifest has no menu of the title of the editor', () => {
+    expect(editorTitleActions({ contributes: {} }, {})).toEqual([]);
+  });
+});
+
+describe('paletteCommands', () => {
+  it('lists the commands the palette offers: those the menu does not hide and whose when clause matches', () => {
+    expect(paletteCommands(manifest, { 'demo.onFile': true }).map((action) => action.command)).toEqual(['demo.sync', 'demo.add', 'demo.start', 'demo.plain', 'demo.jump']);
+  });
+
+  it('leaves out a command whose when clause does not match, and one whose when clause is false', () => {
+    const offered = paletteCommands(manifest, {}).map((action) => action.command);
+    expect(offered).not.toContain('demo.jump');
+    expect(offered).not.toContain('demo.hidden');
+  });
+
+  it('offers every command a menu entry does not mention', () => {
+    expect(paletteCommands({ contributes: { commands: [{ command: 'demo.sync', title: 'Sync' }] } }, {})).toEqual([{ command: 'demo.sync', title: 'Sync', icon: '' }]);
   });
 });
 
