@@ -228,7 +228,7 @@ describe('the Where am I view, with the example data', () => {
   });
 
   describe('the id of the row of the file', () => {
-    it('changes when another file becomes active, so that the row the user closed opens again', async () => {
+    it('changes when another file becomes active, even one that was active before, so that the row the user closed opens again', async () => {
       const first = host.openTab(text(`${ACME_101}/src/late-fee.ts`));
       open();
       const [before] = await firstLevelIds();
@@ -238,7 +238,8 @@ describe('the Where am I view, with the example data', () => {
       const [back] = await firstLevelIds();
       expect(before).toBeDefined();
       expect(other).not.toBe(before);
-      expect(back).toBe(before);
+      expect(back).not.toBe(before);
+      expect(back).not.toBe(other);
     });
 
     it('does not change when a tab shows the same file again', async () => {
@@ -289,6 +290,19 @@ describe('the Where am I view, with the example data', () => {
       expect(host.fireWatchers('changed', `${ROOT}/billing-api/src/late-fee.ts`, 'billing-api')).toBe(1);
       await settle();
       expect(read).toContain(`${ROOT}/billing-api/src/late-fee.ts`);
+    });
+
+    it('keeps the id of the row of the file through a reading of the Stories folder and of the Reference, with no change of tab', async () => {
+      host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+      open();
+      await settle();
+      const [before] = await firstLevelIds();
+      host.setWindowFocused(true);
+      await settle();
+      expect(await firstLevelIds()).toEqual([before]);
+      expect(host.fireWatchers('changed', `${ROOT}/billing-api/src/late-fee.ts`, 'billing-api')).toBe(1);
+      await settle();
+      expect(await firstLevelIds()).toEqual([before]);
     });
 
     it('announces the change when the Reference gets a new reading that changes what its row says', async () => {

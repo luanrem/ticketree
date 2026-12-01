@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { buildCopiesView, type CopiesView } from '../core/copies-view.ts';
+import { buildCopiesView, nextStretch, type ActiveFileStretch, type CopiesView } from '../core/copies-view.ts';
 import { readFileCopies } from '../core/file-copies.ts';
 import { activeFile } from './active-file.ts';
 import type { IdentityReader } from './identity.ts';
@@ -22,12 +22,16 @@ export function registerWhereAmIView(context: vscode.ExtensionContext, ports: Po
   const changed = new vscode.EventEmitter<void>();
   context.subscriptions.push(changed);
 
+  // The readings come one after the other, so this is the stretch of the reading before the one under way.
+  let stretch: ActiveFileStretch | undefined;
+
   const readOnce = async (): Promise<CopiesView> => {
     try {
       const [{ identity }, clones] = await Promise.all([reader.latest(), references.latest()]);
       // The tab is read after the readings, not before: the one that changed while the readers worked is the one that counts.
       const copies = await readFileCopies(ports.disk, identity.model, clones, activeFile());
-      return buildCopiesView(copies, identity.colors);
+      stretch = nextStretch(stretch, copies?.file);
+      return buildCopiesView(copies, identity.colors, stretch.stretch);
     } catch (error: unknown) {
       output.appendLine(`Could not read the copies of the active file: ${error instanceof Error ? error.message : String(error)}`);
       return UNREAD;

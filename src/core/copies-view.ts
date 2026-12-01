@@ -18,6 +18,18 @@ export interface CopiesView {
 
 const SEPARATOR = ' · ';
 
+/** Which stretch of time the active file belongs to: it counts up each time the active file changes, even back to a file that was active before. */
+export interface ActiveFileStretch {
+  file: string | undefined;
+  stretch: number;
+}
+
+/** The stretch for the file of a new reading: the same as the one before for the same file, the next for any other. */
+export function nextStretch(previous: ActiveFileStretch | undefined, file: string | undefined): ActiveFileStretch {
+  if (previous === undefined) return { file, stretch: 0 };
+  return previous.file === file ? previous : { file, stretch: previous.stretch + 1 };
+}
+
 const COMPARISON_TEXT: Record<Comparison, string> = {
   same: 'same as REF',
   differs: 'differs from REF',
@@ -76,14 +88,14 @@ function header(count: number): string | undefined {
 
 /**
  * The view of the copies of the file of the active tab: the row of the file, always open, with a row for each copy inside, the Sub-tasks in order of number
- * and the Reference last. `undefined` is a file of nobody, or no file: no rows, and the text of an empty view.
+ * and the Reference last. `stretch` is the one of `nextStretch`. `undefined` is a file of nobody, or no file: no rows, and the text of an empty view.
  */
-export function buildCopiesView(copies: FileCopies | undefined, colors: ReadonlyMap<string, StoryColor>): CopiesView {
+export function buildCopiesView(copies: FileCopies | undefined, colors: ReadonlyMap<string, StoryColor>, stretch: number): CopiesView {
   if (copies === undefined) return { rows: [], header: undefined, message: EMPTY_COPIES_MESSAGE };
   const children = [...[...copies.subtasks].sort(byNumber).map((copy) => copySubtaskRow(copy, colors)), ...(copies.reference ? [copyReferenceRow(copies.reference)] : [])];
   const activeFile: Row = {
-    // The id follows the file, so that a row the user closed opens again when another file becomes active; VS Code keeps the closed rows by id.
-    id: `activeFile:${copies.file}`,
+    // The id follows the stretch of the active file, so that a row the user closed opens again when another file becomes active, even one that was active before; VS Code keeps the closed rows by id.
+    id: `activeFile:${stretch}:${copies.file}`,
     kind: 'activeFile',
     label: copies.path,
     highlights: [],

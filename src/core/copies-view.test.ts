@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCopiesView, EMPTY_COPIES_MESSAGE } from './copies-view.ts';
+import { buildCopiesView, EMPTY_COPIES_MESSAGE, nextStretch } from './copies-view.ts';
 import type { Comparison, FileCopies, SubtaskCopy } from './file-copies.ts';
 import { readIssueFile } from './issue-file.ts';
 import { parseIssueKey } from './issue-key.ts';
@@ -63,7 +63,7 @@ const COLORS: ReadonlyMap<string, StoryColor> = new Map([
   ['OPS-100', 'teal'],
 ]);
 
-const view = (found: FileCopies | undefined) => buildCopiesView(found, COLORS);
+const view = (found: FileCopies | undefined, stretch = 0) => buildCopiesView(found, COLORS, stretch);
 
 describe('buildCopiesView, for src/late-fee.ts of ACME-101 open, with the Reference', () => {
   const found = copies([copy('ACME-101', { active: true, comparison: 'differs', summary: '[billing-api] Calculate late fees' })]);
@@ -272,6 +272,10 @@ describe('the id of the rows', () => {
     expect(view(first).rows[0]?.id).toBe(view(again).rows[0]?.id);
   });
 
+  it('changes in the row of the active file with the stretch, for the same file', () => {
+    expect(view(first, 0).rows[0]?.id).not.toBe(view(first, 1).rows[0]?.id);
+  });
+
   it('is different for the file of a Sub-task and for the same path in the Reference', () => {
     const reference = copies([copy('ACME-101')], { active: true });
     expect(view(first).rows[0]?.id).not.toBe(view(reference).rows[0]?.id);
@@ -280,5 +284,29 @@ describe('the id of the rows', () => {
   it('is different for each row of the view', () => {
     const ids = [view(copies([copy('ACME-101', { active: true }), copy('ACME-102')])).rows[0]].flatMap((row) => [row?.id, ...(row?.children.map((child) => child.id) ?? [])]);
     expect(new Set(ids).size).toBe(4);
+  });
+});
+
+describe('nextStretch', () => {
+  it('starts at the first stretch', () => {
+    expect(nextStretch(undefined, '/a')).toEqual({ file: '/a', stretch: 0 });
+  });
+
+  it('keeps the stretch for a new reading of the same file', () => {
+    const first = nextStretch(undefined, '/a');
+    expect(nextStretch(first, '/a')).toEqual(first);
+  });
+
+  it('counts up for another file, and again for a return to a file that was active before', () => {
+    const a = nextStretch(undefined, '/a');
+    const b = nextStretch(a, '/b');
+    const back = nextStretch(b, '/a');
+    expect([b.stretch, back.stretch]).toEqual([1, 2]);
+  });
+
+  it('counts up for the file of nobody, and for the file after it', () => {
+    const a = nextStretch(undefined, '/a');
+    const none = nextStretch(a, undefined);
+    expect([none.stretch, nextStretch(none, '/a').stretch]).toEqual([1, 2]);
   });
 });
