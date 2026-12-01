@@ -1,0 +1,101 @@
+import type { Comparison, FileCopies, SubtaskCopy } from './file-copies.ts';
+import { keyAndSummary } from './issue-file.ts';
+import { compareNames } from './issue-key.ts';
+import type { Row } from './row.ts';
+import { storyColorId, type StoryColor } from './story-colors.ts';
+
+/** The text of an empty `Where am I` view (DESIGN.md C10). */
+export const EMPTY_COPIES_MESSAGE = 'Open a file from a repo to see its copies.';
+
+/** What the `Where am I` view shows: its rows, the summary beside the name of the view (DESIGN.md C2) and the text that stands in when there is no file (C10). */
+export interface CopiesView {
+  rows: Row[];
+  /** Undefined for no text. */
+  header: string | undefined;
+  /** Undefined when the view has rows. */
+  message: string | undefined;
+}
+
+const SEPARATOR = ' · ';
+
+const COMPARISON_TEXT: Record<Comparison, string> = {
+  same: 'same as REF',
+  differs: 'differs from REF',
+  notInReference: 'not in REF',
+};
+
+function copySubtaskRow(copy: SubtaskCopy, colors: ReadonlyMap<string, StoryColor>): Row {
+  const color = colors.get(copy.story.key.key);
+  const pieces = [copy.active ? 'this tab' : undefined, copy.comparison === undefined ? undefined : COMPARISON_TEXT[copy.comparison]];
+  return {
+    id: `copySubtask:${copy.subtask.key.key}`,
+    kind: 'copySubtask',
+    label: copy.subtask.key.shortKey,
+    highlights: [],
+    description: pieces.filter((piece) => piece !== undefined).join(SEPARATOR),
+    icon: 'circle-filled',
+    iconColor: color === undefined ? undefined : storyColorId(color),
+    labelColor: undefined,
+    file: undefined,
+    diff: undefined,
+    tooltip: keyAndSummary(copy.subtask.key.key, copy.subtask.issue),
+    initialState: 'none',
+    children: [],
+  };
+}
+
+function copyReferenceRow(reference: NonNullable<FileCopies['reference']>): Row {
+  const { defaultBranch } = reference.reference;
+  const state = defaultBranch === undefined ? 'default branch unknown' : `${defaultBranch}${SEPARATOR}up to date`;
+  return {
+    id: 'copyReference',
+    kind: 'copyReference',
+    label: 'REF',
+    highlights: [],
+    description: reference.active ? `this tab${SEPARATOR}${state}` : state,
+    icon: 'lock',
+    iconColor: undefined,
+    labelColor: undefined,
+    file: undefined,
+    diff: undefined,
+    tooltip: undefined,
+    initialState: 'none',
+    children: [],
+  };
+}
+
+/** The Sub-tasks by the number of the short key, and by the whole key when two have the same number: `ACME-101` before `OPS-101`. */
+function byNumber(a: SubtaskCopy, b: SubtaskCopy): number {
+  return a.subtask.key.number - b.subtask.key.number || compareNames(a.subtask.key.key, b.subtask.key.key);
+}
+
+function header(count: number): string | undefined {
+  if (count === 0) return undefined;
+  return count === 1 ? '1 copy' : `${count} copies`;
+}
+
+/**
+ * The view of the copies of the file of the active tab: the row of the file, always open, with a row for each copy inside, the Sub-tasks in order of number
+ * and the Reference last. `undefined` is a file of nobody, or no file: no rows, and the text of an empty view.
+ */
+export function buildCopiesView(copies: FileCopies | undefined, colors: ReadonlyMap<string, StoryColor>): CopiesView {
+  if (copies === undefined) return { rows: [], header: undefined, message: EMPTY_COPIES_MESSAGE };
+  const children = [...[...copies.subtasks].sort(byNumber).map((copy) => copySubtaskRow(copy, colors)), ...(copies.reference ? [copyReferenceRow(copies.reference)] : [])];
+  const activeFile: Row = {
+    // The id follows the file, so that a row the user closed opens again when another file becomes active; VS Code keeps the closed rows by id.
+    id: `activeFile:${copies.file}`,
+    kind: 'activeFile',
+    label: copies.path,
+    highlights: [],
+    description: `in ${copies.repo}`,
+    icon: 'file',
+    iconColor: undefined,
+    labelColor: undefined,
+    file: copies.file,
+    diff: undefined,
+    tooltip: undefined,
+    initialState: children.length === 0 ? 'none' : 'expanded',
+    children,
+  };
+  return { rows: [activeFile], header: header(children.length), message: undefined };
+}
