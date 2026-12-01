@@ -57,6 +57,15 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - "Open" abre a cópia na coluna ativa, como prévia (aba em itálico), com o cursor na linha em que estava o cursor do editor, ou na última linha da cópia se ela for menor, ou na primeira sem editor de texto ativo;
   - "Compare with Reference" abre o diff com a Reference à esquerda e a cópia do worktree à direita, com o título `late-fee.ts (REF ↔ 101)`, como prévia, com o cursor na mesma linha do lado direito (que `activeTextEditor` e a seleção do `vscode.diff` caiam no lado esperado não está confirmado);
   - os dois comandos não aparecem na paleta (`Ctrl+Shift+P`).
+- A view `Where am I` inteira num VS Code de verdade (`docs/validation/06-where-am-i.md`):
+  - a view acompanhando abas de diff, que vale o lado direito (passo 10);
+  - os botões `go-to-file` "Open in Reference" e `diff` "Compare with Reference" no topo do editor com um arquivo de `ACME-101`, e sumindo com `src/late-fee.test.ts`, com um arquivo da Reference e com um arquivo de ninguém (passos 18 a 24); a chave de contexto `ticketree.activeFileHasReferenceCopy` e o `when` do manifesto avaliados pelo VS Code de verdade;
+  - "Open", "Open in Reference" e "Compare with Reference" abrindo na mesma linha do cursor, como prévia, na mesma coluna (passos 12 a 16, 19 e 21);
+  - os dois comandos do topo do editor na paleta (`Ctrl+Shift+P`) só quando valem, e sem atalho de teclado (passos 25 a 27);
+  - o rótulo `REF` vermelho com a Reference em alerta (`main · local changes`), nos dois temas (passos 28 a 30);
+  - a linha do arquivo reabrindo a cada troca de aba depois de fechada (passo 9);
+  - o ícone do tipo do arquivo, a sigla e a letra do Git na linha do arquivo (passo 3);
+  - o `differs from REF` e o `same as REF` mudando sozinhos, em cerca de 1 segundo, ao salvar o arquivo (passos 31 e 32).
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.
 
 ## Pendências conhecidas do git e do ambiente

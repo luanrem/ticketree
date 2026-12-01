@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMPARE_COPY, OPEN_COPY, targetLine } from './copy-target.ts';
+import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY, targetLine } from './copy-target.ts';
 
 describe('targetLine', () => {
   it.each<[string, number | undefined, number | undefined, number]>([
@@ -20,5 +20,13 @@ describe('the commands of the buttons of a copy', () => {
   it('have the tooltips of DESIGN.md C4 and different ids', () => {
     expect([OPEN_COPY.title, COMPARE_COPY.title]).toEqual(['Open', 'Compare with Reference']);
     expect(OPEN_COPY.command).not.toBe(COMPARE_COPY.command);
+  });
+});
+
+describe('the commands at the top of the editor', () => {
+  it('have the titles of DESIGN.md C7, ids of their own and a key of the context of their own', () => {
+    expect([OPEN_IN_REFERENCE.title, COMPARE_WITH_REFERENCE.title]).toEqual(['Open in Reference', 'Compare with Reference']);
+    expect(new Set([OPEN_COPY.command, COMPARE_COPY.command, OPEN_IN_REFERENCE.command, COMPARE_WITH_REFERENCE.command]).size).toBe(4);
+    expect(REFERENCE_COPY_KEY).toMatch(/^ticketree\./);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
-import { COMPARE_COPY, OPEN_COPY } from '../core/copy-target.ts';
+import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY } from '../core/copy-target.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
 import { STORY_COLORS, storyColorId } from '../core/story-colors.ts';
@@ -89,17 +89,19 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff, and no other command', () => {
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, and no other command', () => {
     expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
       { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)' },
       { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)' },
       { command: 'ticketree.compareCopy', title: 'Compare with Reference', icon: '$(diff)' },
+      { command: 'ticketree.openInReference', title: 'Open in Reference', icon: '$(go-to-file)' },
+      { command: 'ticketree.compareWithReference', title: 'Compare with Reference', icon: '$(diff)' },
     ]);
   });
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -113,16 +115,30 @@ describe('the manifest', () => {
     ]);
   });
 
-  it('keeps the commands that need a row out of the command palette', () => {
+  it('keeps the commands that need a row out of the command palette, and offers the two of the top of the editor only when the context key says they apply', () => {
     const menus = (manifest.contributes as { menus?: Record<string, { command: string; when?: string }[]> }).menus;
     expect(menus?.commandPalette).toEqual([
       { command: 'ticketree.openDiff', when: 'false' },
       { command: 'ticketree.openCopy', when: 'false' },
       { command: 'ticketree.compareCopy', when: 'false' },
+      { command: 'ticketree.openInReference', when: REFERENCE_COPY_KEY },
+      { command: 'ticketree.compareWithReference', when: REFERENCE_COPY_KEY },
     ]);
   });
 
-  it('declares no menu other than the button of the row and the palette rule', () => {
-    expect(Object.keys((manifest.contributes as { menus?: object }).menus ?? {}).sort()).toEqual(['commandPalette', 'view/item/context']);
+  it('puts Open in Reference and then Compare with Reference at the top of the editor, in the group navigation, when the context key says the active file is in the Reference', () => {
+    const menus = (manifest.contributes as { menus?: Record<string, { command: string; when?: string; group?: string }[]> }).menus;
+    expect(menus?.['editor/title']).toEqual([
+      { command: 'ticketree.openInReference', when: REFERENCE_COPY_KEY, group: 'navigation@1' },
+      { command: 'ticketree.compareWithReference', when: REFERENCE_COPY_KEY, group: 'navigation@2' },
+    ]);
+  });
+
+  it('declares no menu other than the buttons of the rows, the buttons at the top of the editor and the palette rule', () => {
+    expect(Object.keys((manifest.contributes as { menus?: object }).menus ?? {}).sort()).toEqual(['commandPalette', 'editor/title', 'view/item/context']);
+  });
+
+  it('defines no keyboard shortcut', () => {
+    expect((manifest.contributes as { keybindings?: unknown }).keybindings).toBeUndefined();
   });
 });

@@ -64,6 +64,16 @@
         "command": "ticketree.compareCopy",
         "title": "Compare with Reference",
         "icon": "$(diff)"
+      },
+      {
+        "command": "ticketree.openInReference",
+        "title": "Open in Reference",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "ticketree.compareWithReference",
+        "title": "Compare with Reference",
+        "icon": "$(diff)"
       }
     ],
     "menus": {
@@ -96,6 +106,26 @@
         {
           "command": "ticketree.compareCopy",
           "when": "false"
+        },
+        {
+          "command": "ticketree.openInReference",
+          "when": "ticketree.activeFileHasReferenceCopy"
+        },
+        {
+          "command": "ticketree.compareWithReference",
+          "when": "ticketree.activeFileHasReferenceCopy"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "ticketree.openInReference",
+          "when": "ticketree.activeFileHasReferenceCopy",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ticketree.compareWithReference",
+          "when": "ticketree.activeFileHasReferenceCopy",
+          "group": "navigation@2"
         }
       ]
     },

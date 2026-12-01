@@ -70,6 +70,22 @@ export function titleActions(manifest: Manifest, view: string, keys: ContextKeys
   return menuActions(manifest, 'view/title', 'navigation', { ...keys, view });
 }
 
+/** The buttons at the top of the editor: the "navigation" group of editor/title, for the context keys given. */
+export function editorTitleActions(manifest: Manifest, keys: ContextKeys): Action[] {
+  return menuActions(manifest, 'editor/title', 'navigation', keys);
+}
+
+/**
+ * The commands the command palette offers: every command of the manifest, except those that an entry of `commandPalette` hides with a `when` that does not hold
+ * for the keys given (as `false` does). A command with no entry there is always offered.
+ */
+export function paletteCommands(manifest: Manifest, keys: ContextKeys): Action[] {
+  const entries = manifest.contributes?.menus?.commandPalette ?? [];
+  return (manifest.contributes?.commands ?? [])
+    .filter(({ command }) => entries.filter((entry) => entry.command === command).every((entry) => evaluateWhen(entry.when, keys)))
+    .map(({ command }) => toAction(manifest, command));
+}
+
 /** The welcome content of a view, one entry per line; undefined when none applies. */
 export function welcomeLines(manifest: Manifest, view: string, keys: ContextKeys): WelcomeLine[] | undefined {
   const entries = (manifest.contributes?.viewsWelcome ?? []).filter((entry) => entry.view === view && evaluateWhen(entry.when, { ...keys, view }));

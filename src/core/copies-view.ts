@@ -18,6 +18,16 @@ export interface CopiesView {
   message: string | undefined;
   /** The lines for the output channel (DESIGN.md C11): one for each copy that could not be read. */
   outputLines: string[];
+  /**
+   * The rows the buttons at the top of the editor act on (DESIGN.md C7): the copy of the active Sub-task, and the copy of the Reference. Undefined unless the active file is
+   * of a Sub-task and exists in the Reference. They are rows of `rows`, so that a button at the top of the editor does what the button of the row does.
+   */
+  editorCopies: { subtask: Row; reference: Row } | undefined;
+}
+
+/** The value of the context key `REFERENCE_COPY_KEY` (DESIGN.md C7): the buttons at the top of the editor show when the view has the copies they act on. */
+export function hasEditorCopies(view: CopiesView): boolean {
+  return view.editorCopies !== undefined;
 }
 
 const SEPARATOR = ' · ';
@@ -102,8 +112,14 @@ function header(count: number): string | undefined {
  * and the Reference last. `stretch` is the one of `nextStretch`. `undefined` is a file of nobody, or no file: no rows, and the text of an empty view.
  */
 export function buildCopiesView(copies: FileCopies | undefined, colors: ReadonlyMap<string, StoryColor>, stretch: number): CopiesView {
-  if (copies === undefined) return { rows: [], header: undefined, message: EMPTY_COPIES_MESSAGE, outputLines: [] };
-  const children = [...[...copies.subtasks].sort(byNumber).map((copy) => copySubtaskRow(copy, colors, copies.reference?.path)), ...(copies.reference ? [copyReferenceRow(copies.reference)] : [])];
+  if (copies === undefined) return { rows: [], header: undefined, message: EMPTY_COPIES_MESSAGE, outputLines: [], editorCopies: undefined };
+  const subtasks = [...copies.subtasks].sort(byNumber);
+  const subtaskRows = subtasks.map((copy) => copySubtaskRow(copy, colors, copies.reference?.path));
+  const referenceRow = copies.reference && copyReferenceRow(copies.reference);
+  const children = [...subtaskRows, ...(referenceRow ? [referenceRow] : [])];
+  // The active file is of a Sub-task when one of its copies is the active tab: with the Reference as the active tab, the buttons are out of scope.
+  const activeSubtask = subtaskRows[subtasks.findIndex((copy) => copy.active)];
+  const editorCopies = activeSubtask && referenceRow ? { subtask: activeSubtask, reference: referenceRow } : undefined;
   const activeFile: Row = {
     // The id follows the stretch of the active file, so that a row the user closed opens again when another file becomes active, even one that was active before; VS Code keeps the closed rows by id.
     id: `activeFile:${stretch}:${copies.file}`,
@@ -121,5 +137,5 @@ export function buildCopiesView(copies: FileCopies | undefined, colors: Readonly
     initialState: children.length === 0 ? 'none' : 'expanded',
     children,
   };
-  return { rows: [activeFile], header: header(children.length), message: undefined, outputLines: copies.failures };
+  return { rows: [activeFile], header: header(children.length), message: undefined, outputLines: copies.failures, editorCopies };
 }

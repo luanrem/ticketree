@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { buildCopiesView, nextStretch, type ActiveFileStretch, type CopiesView } from '../core/copies-view.ts';
+import { buildCopiesView, hasEditorCopies, nextStretch, type ActiveFileStretch, type CopiesView } from '../core/copies-view.ts';
+import { REFERENCE_COPY_KEY } from '../core/copy-target.ts';
 import { readFileCopies } from '../core/file-copies.ts';
 import { changedLabelColors, labelColorAt, ROW_SCHEME, type Row } from '../core/row.ts';
 import { activeFile } from './active-file.ts';
@@ -11,16 +12,24 @@ import { toTreeItem } from './tree-item.ts';
 const VIEW_ID = 'ticketree.whereAmI';
 
 // A view that could not be read shows no rows and no empty text, as the Stories view does: the detail goes to the output channel.
-const UNREAD: CopiesView = { rows: [], header: undefined, message: undefined, outputLines: [] };
+const UNREAD: CopiesView = { rows: [], header: undefined, message: undefined, outputLines: [], editorCopies: undefined };
 
 /**
  * Registers the `Where am I` view (DESIGN.md C4): the file of the active tab and its copies. The core says what the rows, the summary beside
  * the name of the view and the text of an empty view are; this only moves that to the tree. It reads the copies again at each change of
  * tab, after each reading of the Stories folder and of the Reference and after a file of a worktree changed on the disk, and asks for the rows again
  * when what they show changed. The label of the Reference in alert is colored by the decoration of its address, because a native tree cannot color
- * a label by itself. A copy that cannot be read is a line of the output channel at each reading, never a notice. Everything it creates goes to `context.subscriptions`.
+ * a label by itself. A copy that cannot be read is a line of the output channel at each reading, never a notice. At each reading it also sets the context key
+ * that says whether the buttons at the top of the editor show (DESIGN.md C7). Everything it creates goes to `context.subscriptions`.
+ * It gives the rows those buttons act on, from the newest reading.
  */
-export function registerWhereAmIView(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, references: ReferenceReader): void {
+export function registerWhereAmIView(
+  context: vscode.ExtensionContext,
+  ports: Ports,
+  output: vscode.OutputChannel,
+  reader: IdentityReader,
+  references: ReferenceReader,
+): { editorCopies: () => Promise<CopiesView['editorCopies']> } {
   const changed = new vscode.EventEmitter<void>();
   const decorationsChanged = new vscode.EventEmitter<vscode.Uri[]>();
   context.subscriptions.push(changed, decorationsChanged);
@@ -28,7 +37,27 @@ export function registerWhereAmIView(context: vscode.ExtensionContext, ports: Po
   // The readings come one after the other, so this is the stretch of the reading before the one under way.
   let stretch: ActiveFileStretch | undefined;
 
+  // What the context key is, so that it is set when it changes and not at each reading.
+  let keyValue: boolean | undefined;
+  const setKey = async (view: CopiesView): Promise<void> => {
+    const value = hasEditorCopies(view);
+    if (value === keyValue) return;
+    try {
+      await vscode.commands.executeCommand('setContext', REFERENCE_COPY_KEY, value);
+      keyValue = value;
+    } catch (error: unknown) {
+      // The next reading tries again, because the value was not kept.
+      output.appendLine(`Could not set the context of the buttons at the top of the editor: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
   const readOnce = async (): Promise<CopiesView> => {
+    const view = await readCopies();
+    await setKey(view);
+    return view;
+  };
+
+  const readCopies = async (): Promise<CopiesView> => {
     try {
       const [{ identity }, clones] = await Promise.all([reader.latest(), references.latest()]);
       // The tab is read after the readings, not before: the one that changed while the readers worked is the one that counts.
@@ -96,4 +125,6 @@ export function registerWhereAmIView(context: vscode.ExtensionContext, ports: Po
       },
     }),
   );
+
+  return { editorCopies: async () => (await latest).editorCopies };
 }

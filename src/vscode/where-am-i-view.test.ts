@@ -5,12 +5,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import * as vscode from 'vscode';
 import manifest from '../../package.json';
 import { buildSandbox, REFERENCE_REPOS, type Sandbox } from '../../scripts/sandbox.ts';
+import { editorTitleActions, paletteCommands } from '../../sim/host/manifest.ts';
 import { findRow, readView, type RowSnapshot, type ViewSnapshot } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { EXAMPLE_FILES } from '../../sim/ports/example-files.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { host } from '../../sim/vscode/host.ts';
-import { COMPARE_COPY, OPEN_COPY } from '../core/copy-target.ts';
+import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY } from '../core/copy-target.ts';
 import type { DiskPort, GitPort, ReferenceReading } from '../core/ports.ts';
 import type { Row } from '../core/row.ts';
 import { createNodeDisk } from '../node/disk.ts';
@@ -829,10 +830,16 @@ describe('the buttons and the click of the copies', () => {
     });
   });
 
-  it('registers the commands of the buttons, and nothing else the palette could run besides the diff of a changed file', async () => {
+  it('registers the commands of the buttons of the rows and of the top of the editor, and no other', async () => {
     host.openTab(text(WORKTREE_FILE));
     open();
-    expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.')).sort()).toEqual(['ticketree.compareCopy', 'ticketree.openCopy', 'ticketree.openDiff']);
+    expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.')).sort()).toEqual([
+      'ticketree.compareCopy',
+      'ticketree.compareWithReference',
+      'ticketree.openCopy',
+      'ticketree.openDiff',
+      'ticketree.openInReference',
+    ]);
   });
 
   it('does nothing for a row that has no copy to open', async () => {
@@ -841,6 +848,304 @@ describe('the buttons and the click of the copies', () => {
     await press(OPEN, 'src/late-fee.ts');
     await press(COMPARE, 'src/late-fee.ts');
     expect([opensAsked(), diffsAsked()]).toEqual([[], []]);
+  });
+});
+
+describe('the buttons at the top of the editor', () => {
+  const WORKTREE_FILE = `${ACME_101}/src/late-fee.ts`;
+  const REFERENCE_FILE = `${ROOT}/billing-api/src/late-fee.ts`;
+  const OPEN_BUTTON = { command: 'ticketree.openInReference', title: 'Open in Reference', icon: 'go-to-file' };
+  const TOP_COMMANDS: string[] = [OPEN_IN_REFERENCE.command, COMPARE_WITH_REFERENCE.command];
+  const COMPARE_BUTTON = { command: 'ticketree.compareWithReference', title: 'Compare with Reference', icon: 'diff' };
+
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  /** The value of the context key once the view has read the active tab. */
+  async function key(): Promise<unknown> {
+    await whereAmI();
+    return host.contextKeys[REFERENCE_COPY_KEY];
+  }
+
+  /** What the manifest shows at the top of the editor, and what the palette offers of the extension, with the context keys as they are. */
+  const atTheTop = (): unknown[] => editorTitleActions(manifest, host.contextKeys);
+  const inThePalette = (): string[] => paletteCommands(manifest, host.contextKeys).map((action) => action.command).filter((command) => command.startsWith('ticketree.')).sort();
+
+  const opensAsked = (): { target: vscode.Uri; options: { viewColumn?: number; preview?: boolean; selection?: vscode.Range } }[] =>
+    host.executedCommands.filter((asked) => asked.command === 'vscode.open').map(({ args }) => ({ target: args[0] as vscode.Uri, options: args[1] as never }));
+
+  const diffsAsked = (): { left: vscode.Uri; right: vscode.Uri; title: unknown; options: { preview?: boolean; selection?: vscode.Range } }[] =>
+    host.executedCommands.filter((asked) => asked.command === 'vscode.diff').map(({ args }) => ({ left: args[0] as vscode.Uri, right: args[1] as vscode.Uri, title: args[2], options: args[3] as never }));
+
+  const startOf = (line: number): { start: [number, number]; end: [number, number] } => ({ start: [line, 0], end: [line, 0] });
+  const asLine = (range: vscode.Range | undefined): { start: [number, number]; end: [number, number] } | undefined =>
+    range && { start: [range.start.line, range.start.character], end: [range.end.line, range.end.character] };
+
+  describe('the context key', () => {
+    it('is true with src/late-fee.ts of ACME-101 active, which the Reference has', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      open();
+      expect(await key()).toBe(true);
+    });
+
+    it('is false with src/late-fee.test.ts of ACME-101 active, which the Reference does not have', async () => {
+      host.openTab(text(`${ACME_101}/src/late-fee.test.ts`));
+      open();
+      expect(await key()).toBe(false);
+    });
+
+    it('is false with a file of a repo that has no Reference', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      open(createExampleDisk(ROOT), createExampleGit(ROOT), ['web-app']);
+      expect(await key()).toBe(false);
+    });
+
+    it('is false with a file of the Reference active', async () => {
+      host.openTab(text(REFERENCE_FILE));
+      open();
+      expect(await key()).toBe(false);
+    });
+
+    it('is false with the spec.md of the Story ACME-100, which is of nobody', async () => {
+      host.openTab(text(`${STORIES}/ACME-100/spec.md`));
+      open();
+      expect(await key()).toBe(false);
+    });
+
+    it('is false with no tab, and is set at the start, not left out', async () => {
+      open();
+      expect(await key()).toBe(false);
+    });
+
+    it('is true with the file of ACME-101 on the right side of a comparison, and false with the one of the Reference on the right side', async () => {
+      host.openTab(new vscode.TabInputTextDiff(file(REFERENCE_FILE), file(WORKTREE_FILE)));
+      open();
+      expect(await key()).toBe(true);
+      host.openTab(new vscode.TabInputTextDiff(file(WORKTREE_FILE), file(REFERENCE_FILE)));
+      await vi.waitFor(async () => expect(await key()).toBe(false));
+    });
+
+    it('follows the active tab: it changes with each change of tab and when the last tab closes', async () => {
+      const first = host.openTab(text(WORKTREE_FILE));
+      open();
+      expect(await key()).toBe(true);
+      const second = host.openTab(text(`${ACME_101}/src/late-fee.test.ts`));
+      await vi.waitFor(async () => expect(await key()).toBe(false));
+      host.activateTab(first);
+      await vi.waitFor(async () => expect(await key()).toBe(true));
+      host.closeTab(first);
+      host.closeTab(second);
+      await vi.waitFor(async () => expect(await key()).toBe(false));
+    });
+
+    it('writes a line of the output channel and keeps the rows when VS Code refuses the context key, and sets it at the next reading', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      const original = vscode.commands.executeCommand;
+      const refuse = vi.spyOn(vscode.commands, 'executeCommand').mockImplementation((command: string, ...args: unknown[]) =>
+        command === 'setContext' ? Promise.reject(new Error('no context')) : original(command, ...args),
+      );
+      open();
+      expect((await copies()).map(([label]) => label)).toEqual(['101', 'REF']);
+      expect(host.outputLines('Ticketree')).toContain('Could not set the context of the buttons at the top of the editor: no context');
+      refuse.mockRestore();
+      host.openTab(text(`${ACME_101}/src/late-fee.test.ts`));
+      host.openTab(text(WORKTREE_FILE));
+      await vi.waitFor(async () => expect(await key()).toBe(true));
+    });
+
+    it('is false when the copies could not be read at all', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      const disk = createExampleDisk(ROOT);
+      open({ ...disk, tryReadBytes: () => Promise.reject(new Error('EIO')) });
+      expect(await key()).toBe(false);
+    });
+  });
+
+  describe('the manifest', () => {
+    const menus = (): Record<string, { command: string; when?: string; group?: string }[]> => (manifest.contributes as { menus: Record<string, { command: string; when?: string; group?: string }[]> }).menus;
+    const commands = (): { command: string; title: string; icon?: string }[] => manifest.contributes.commands;
+
+    it('declares the two commands with the titles and the icons go-to-file and diff', () => {
+      expect(commands().filter((declared) => TOP_COMMANDS.includes(declared.command))).toEqual([
+        { command: 'ticketree.openInReference', title: 'Open in Reference', icon: '$(go-to-file)' },
+        { command: 'ticketree.compareWithReference', title: 'Compare with Reference', icon: '$(diff)' },
+      ]);
+    });
+
+    it('puts the two commands in the group navigation of the title of the editor, with the when clause on the context key', () => {
+      expect(menus()['editor/title']).toEqual([
+        { command: 'ticketree.openInReference', when: REFERENCE_COPY_KEY, group: 'navigation@1' },
+        { command: 'ticketree.compareWithReference', when: REFERENCE_COPY_KEY, group: 'navigation@2' },
+      ]);
+    });
+
+    it('puts the two commands in the palette with the same when clause', () => {
+      const entries = menus().commandPalette ?? [];
+      expect(entries.filter((entry) => TOP_COMMANDS.includes(entry.command))).toEqual([
+        { command: 'ticketree.openInReference', when: REFERENCE_COPY_KEY },
+        { command: 'ticketree.compareWithReference', when: REFERENCE_COPY_KEY },
+      ]);
+    });
+  });
+
+  describe('which buttons show and which commands the palette offers', () => {
+    const ROW_COMMANDS = ['ticketree.compareCopy', 'ticketree.openCopy', 'ticketree.openDiff'];
+
+    it('shows both buttons and offers both commands with src/late-fee.ts of ACME-101 active', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      open();
+      await key();
+      expect(atTheTop()).toEqual([OPEN_BUTTON, COMPARE_BUTTON]);
+      expect(inThePalette()).toEqual(['ticketree.compareWithReference', 'ticketree.openInReference']);
+      expect(inThePalette()).not.toEqual(expect.arrayContaining(ROW_COMMANDS));
+    });
+
+    it.each<[string, string]>([
+      ['src/late-fee.test.ts of ACME-101', `${ACME_101}/src/late-fee.test.ts`],
+      ['a file of the Reference', REFERENCE_FILE],
+      ['the spec.md of the Story', `${STORIES}/ACME-100/spec.md`],
+    ])('shows no button and offers neither command with %s active', async (_name, path) => {
+      host.openTab(text(path));
+      open();
+      await key();
+      expect(atTheTop()).toEqual([]);
+      expect(inThePalette()).toEqual([]);
+    });
+
+    it('shows no button and offers neither command with no tab', async () => {
+      open();
+      await key();
+      expect(atTheTop()).toEqual([]);
+      expect(inThePalette()).toEqual([]);
+    });
+
+    it('shows no button with a file of a repo that has no Reference', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      open(createExampleDisk(ROOT), createExampleGit(ROOT), ['web-app']);
+      await key();
+      expect(atTheTop()).toEqual([]);
+    });
+
+    it('offers no command of the buttons of the rows in the palette, and no other command of the extension', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      open();
+      await key();
+      expect(paletteCommands(manifest, host.contextKeys).map((action) => action.command).filter((command) => ROW_COMMANDS.includes(command))).toEqual([]);
+    });
+  });
+
+  describe('Open in Reference', () => {
+    it('asks VS Code to open the file of the Reference, in the active column, as a preview, at the start of line 2, with the cursor on line 2 of the file of ACME-101', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      host.setActiveTextEditor(WORKTREE_FILE, { line: 1, character: 7 });
+      open();
+      await key();
+      await vscode.commands.executeCommand(OPEN_IN_REFERENCE.command);
+      const [asked, ...more] = opensAsked();
+      expect(more).toEqual([]);
+      expect(asked?.target.toString()).toBe(`file://${REFERENCE_FILE}`);
+      expect([asked?.options.viewColumn, asked?.options.preview, asLine(asked?.options.selection)]).toEqual([vscode.ViewColumn.Active, true, startOf(1)]);
+    });
+
+    it('goes to the last line of the Reference, which has 4 lines, when the cursor is on a line after the end of it', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      host.setActiveTextEditor(WORKTREE_FILE, { line: 9 });
+      open();
+      await key();
+      await vscode.commands.executeCommand(OPEN_IN_REFERENCE.command);
+      expect(asLine(opensAsked()[0]?.options.selection)).toEqual(startOf(3));
+    });
+
+    it('goes to the first line when there is no text editor active', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      open();
+      await key();
+      await vscode.commands.executeCommand(OPEN_IN_REFERENCE.command);
+      expect(asLine(opensAsked()[0]?.options.selection)).toEqual(startOf(0));
+    });
+
+    it('does the same as the button Open of the row REF', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      host.setActiveTextEditor(WORKTREE_FILE, { line: 2 });
+      open();
+      await key();
+      const reference = ((await host.view(VIEW)?.provider.getChildren(undefined)) as Row[])[0]?.children.find((row) => row.label === 'REF');
+      await vscode.commands.executeCommand(OPEN_COPY.command, reference);
+      await vscode.commands.executeCommand(OPEN_IN_REFERENCE.command);
+      const [fromRow, fromEditor] = opensAsked();
+      expect([fromEditor?.target.toString(), fromEditor?.options.viewColumn, fromEditor?.options.preview, asLine(fromEditor?.options.selection)]).toEqual([
+        fromRow?.target.toString(),
+        fromRow?.options.viewColumn,
+        fromRow?.options.preview,
+        asLine(fromRow?.options.selection),
+      ]);
+    });
+
+    it('opens nothing when the active file has no copy in the Reference', async () => {
+      host.openTab(text(`${ACME_101}/src/late-fee.test.ts`));
+      open();
+      await key();
+      await vscode.commands.executeCommand(OPEN_IN_REFERENCE.command);
+      expect(opensAsked()).toEqual([]);
+    });
+
+    it('opens the Reference of the file on the right side of a comparison', async () => {
+      host.openTab(new vscode.TabInputTextDiff(file(REFERENCE_FILE), file(WORKTREE_FILE)));
+      open();
+      await key();
+      await vscode.commands.executeCommand(OPEN_IN_REFERENCE.command);
+      expect(opensAsked().map(({ target }) => target.toString())).toEqual([`file://${REFERENCE_FILE}`]);
+    });
+  });
+
+  describe('Compare with Reference', () => {
+    it('asks VS Code for a diff of the Reference on the left and the worktree on the right, titled late-fee.ts (REF ↔ 101), as a preview, with the selection on line 2', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      host.setActiveTextEditor(WORKTREE_FILE, { line: 1 });
+      open();
+      await key();
+      await vscode.commands.executeCommand(COMPARE_WITH_REFERENCE.command);
+      const [asked, ...more] = diffsAsked();
+      expect(more).toEqual([]);
+      expect([asked?.left.toString(), asked?.right.toString(), asked?.title]).toEqual([`file://${REFERENCE_FILE}`, `file://${WORKTREE_FILE}`, 'late-fee.ts (REF ↔ 101)']);
+      expect([asked?.options.preview, asLine(asked?.options.selection)]).toEqual([true, startOf(1)]);
+    });
+
+    it('goes to the last line of the copy of the worktree, which has 6 lines, when the cursor is on a line after the end of it', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      host.setActiveTextEditor(WORKTREE_FILE, { line: 30 });
+      open();
+      await key();
+      await vscode.commands.executeCommand(COMPARE_WITH_REFERENCE.command);
+      expect(asLine(diffsAsked()[0]?.options.selection)).toEqual(startOf(5));
+    });
+
+    it('compares the copy of the active tab, not another Sub-task', async () => {
+      host.openTab(text(`${ACME_201}/src/invoices/filters.tsx`));
+      host.openTab(text(WORKTREE_FILE));
+      open(createExampleDisk(ROOT), createExampleGit(ROOT));
+      await key();
+      await vscode.commands.executeCommand(COMPARE_WITH_REFERENCE.command);
+      expect(diffsAsked().map(({ right }) => right.toString())).toEqual([`file://${WORKTREE_FILE}`]);
+    });
+
+    it('opens nothing for a file of the Reference, which has nothing to compare with', async () => {
+      host.openTab(text(REFERENCE_FILE));
+      open();
+      await key();
+      await vscode.commands.executeCommand(COMPARE_WITH_REFERENCE.command);
+      expect(diffsAsked()).toEqual([]);
+    });
+
+    it('opens nothing with no tab, and does not fail', async () => {
+      open();
+      await key();
+      await vscode.commands.executeCommand(COMPARE_WITH_REFERENCE.command);
+      await vscode.commands.executeCommand(OPEN_IN_REFERENCE.command);
+      expect([diffsAsked(), opensAsked()]).toEqual([[], []]);
+    });
   });
 });
 
@@ -912,5 +1217,20 @@ describe('the Where am I view, read from the sandbox', () => {
     start(host.createContext(), { disk: createNodeDisk(), git });
     const view = await whereAmI();
     expect([view.rows, view.message]).toEqual([[], 'Open a file from a repo to see its copies.']);
+  });
+
+  it('has the context key of the buttons at the top of the editor true for src/late-fee.ts of ACME-101, which the Reference has', async () => {
+    await opened(`${acme101()}/src/late-fee.ts`);
+    expect(host.contextKeys[REFERENCE_COPY_KEY]).toBe(true);
+  });
+
+  it('has the context key false for src/late-fee.test.ts of ACME-101, which only the worktree has', async () => {
+    await opened(`${acme101()}/src/late-fee.test.ts`);
+    expect(host.contextKeys[REFERENCE_COPY_KEY]).toBe(false);
+  });
+
+  it('has the context key false for the file open from the Reference', async () => {
+    await opened(`${sandbox.reference('billing-api')}/src/late-fee.ts`);
+    expect(host.contextKeys[REFERENCE_COPY_KEY]).toBe(false);
   });
 });

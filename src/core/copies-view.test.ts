@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCopiesView, EMPTY_COPIES_MESSAGE, nextStretch } from './copies-view.ts';
+import { buildCopiesView, EMPTY_COPIES_MESSAGE, hasEditorCopies, nextStretch } from './copies-view.ts';
 import type { Comparison, FileCopies, SubtaskCopy } from './file-copies.ts';
 import { readIssueFile } from './issue-file.ts';
 import { parseIssueKey } from './issue-key.ts';
@@ -436,3 +436,45 @@ describe('what a copy opens and compares', () => {
   });
 });
 
+
+describe('the copies the buttons at the top of the editor act on', () => {
+  const buttons = (found: FileCopies | undefined) => view(found).editorCopies;
+
+  it('are the copy of the active Sub-task and the copy of the Reference, for a file of a Sub-task that exists in the Reference', () => {
+    const found = copies([copy('ACME-101', { active: true, comparison: 'differs', lines: 6 }), copy('ACME-102', { comparison: 'same', lines: 6 })], { lines: 4 });
+    const editor = buttons(found);
+    expect([editor?.subtask.label, editor?.subtask.copy?.file, editor?.subtask.copy?.compare?.title]).toEqual(['101', `${STORIES}/ACME-100/ACME-101/billing-api/src/late-fee.ts`, 'late-fee.ts (REF ↔ 101)']);
+    expect([editor?.reference.label, editor?.reference.copy?.file, editor?.reference.copy?.lineCount]).toEqual(['REF', `${ROOT}/billing-api/src/late-fee.ts`, 4]);
+  });
+
+  it('are the rows of the view, so that the buttons do what the buttons of the rows do', () => {
+    const found = copies([copy('ACME-101', { active: true, comparison: 'differs' })]);
+    const { rows, editorCopies } = view(found);
+    expect(rows[0]?.children).toEqual([editorCopies?.subtask, editorCopies?.reference]);
+  });
+
+  it('take the copy of the active tab, not the first of the Sub-tasks', () => {
+    const found = copies([copy('ACME-101', { comparison: 'differs' }), copy('ACME-102', { active: true, comparison: 'differs' })]);
+    expect(buttons(found)?.subtask.label).toBe('102');
+  });
+
+  it.each<[string, FileCopies | undefined]>([
+    ['a file that the Reference does not have', copies([copy('ACME-101', { active: true, comparison: 'notInReference' })], 'none')],
+    ['a repo with no Reference', copies([copy('ACME-101', { active: true })], 'none')],
+    ['a file of the Reference', copies([copy('ACME-101', { comparison: 'same' })], { active: true })],
+    ['a file of nobody', undefined],
+  ])('are none for %s', (_name, found) => {
+    expect(buttons(found)).toBeUndefined();
+  });
+
+  it('are there when the Reference could not be read, because the file is in it', () => {
+    expect(buttons(copies([copy('ACME-101', { active: true, lines: 6 })], {}))).toBeDefined();
+  });
+
+  it('say, for the context key, true with a file of a Sub-task that exists in the Reference and false with the rest', () => {
+    expect(hasEditorCopies(view(copies([copy('ACME-101', { active: true, comparison: 'differs' })])))).toBe(true);
+    expect(hasEditorCopies(view(copies([copy('ACME-101', { active: true, comparison: 'notInReference' })], 'none')))).toBe(false);
+    expect(hasEditorCopies(view(copies([copy('ACME-101')], { active: true })))).toBe(false);
+    expect(hasEditorCopies(view(undefined))).toBe(false);
+  });
+});
