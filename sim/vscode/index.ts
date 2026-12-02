@@ -5,7 +5,7 @@
 // Product code never imports this file: it imports 'vscode', and the build maps the name.
 
 import type * as vs from 'vscode';
-import { isSaveOrRevertCommand, saveAllByWorkspace, saveByWorkspace } from './documents.ts';
+import { isSaveOrRevertCommand, saveAllByWorkspace, saveByWorkspace, type FakeTextDocument } from './documents.ts';
 import { Disposable, EventEmitter } from './events.ts';
 import {
   FakeOutputChannel,
@@ -227,9 +227,9 @@ export const workspace = {
   },
 
   onDidSaveTextDocument: (listener: (document: vs.TextDocument) => unknown, thisArgs?: unknown, disposables?: Disposable[]): Disposable =>
-    state.documentSaved.event(listener as (document: unknown) => unknown, thisArgs, disposables),
+    state.documentSaved.event(listener as unknown as (document: FakeTextDocument) => unknown, thisArgs, disposables),
 
-  save: saveByWorkspace as unknown as (uri: vs.Uri) => Promise<vs.Uri | undefined>,
+  save: saveByWorkspace,
 
   saveAll: saveAllByWorkspace,
 
