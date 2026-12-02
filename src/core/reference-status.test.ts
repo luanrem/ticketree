@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { ReferenceReading } from './ports.ts';
 import { referenceStatus } from './reference-status.ts';
 
-function repo(branch: string | undefined, defaultBranch: string | undefined, options: { shallow?: boolean; localChanges?: boolean } = {}): ReferenceReading {
+function repo(branch: string | undefined, defaultBranch: string | undefined, options: { shallow?: boolean; localChanges?: boolean; localCommits?: number } = {}): ReferenceReading {
   return {
     kind: 'repo',
     branch: branch === undefined ? { kind: 'detachedHead' } : { kind: 'branch', name: branch },
     defaultBranch,
     localChanges: options.localChanges ?? false,
+    localCommits: options.localCommits ?? 0,
     shallow: options.shallow ?? false,
   };
 }
@@ -51,6 +52,30 @@ describe('the status of a Reference', () => {
 
   it('is an alert of local changes on the default branch with a file changed', () => {
     expect(referenceStatus(repo('main', 'main', { localChanges: true }))).toEqual({ kind: 'alert', reasons: ['localChanges'], defaultBranch: 'main' });
+  });
+
+  it('is an alert of local commits on the default branch with a commit that the remote does not have', () => {
+    expect(referenceStatus(repo('main', 'main', { localCommits: 1 }))).toEqual({ kind: 'alert', reasons: ['localCommits'], defaultBranch: 'main' });
+    expect(referenceStatus(repo('master', 'master', { shallow: true, localCommits: 3 }))).toEqual({ kind: 'alert', reasons: ['localCommits'], defaultBranch: 'master' });
+  });
+
+  it('gives local changes before local commits, the order of DESIGN.md C4, when the Reference has both', () => {
+    expect(referenceStatus(repo('main', 'main', { localChanges: true, localCommits: 2 }))).toEqual({
+      kind: 'alert',
+      reasons: ['localChanges', 'localCommits'],
+      defaultBranch: 'main',
+    });
+  });
+
+  it('has no local commits reason off the default branch or with no default known, whatever the count says', () => {
+    expect(referenceStatus(repo('develop', 'main', { localCommits: 2 }))).toEqual({ kind: 'alert', reasons: ['notOnDefault'], defaultBranch: 'main' });
+    expect(referenceStatus(repo('ACME-104-audit-log', 'master', { localCommits: 2 }))).toEqual({ kind: 'alert', reasons: ['onSubtaskBranch'], defaultBranch: 'master' });
+    expect(referenceStatus(repo(undefined, 'main', { localCommits: 2 }))).toEqual({ kind: 'alert', reasons: ['notOnDefault'], defaultBranch: 'main' });
+    expect(referenceStatus(repo('main', undefined, { localCommits: 2 }))).toEqual({ kind: 'alert', reasons: ['defaultBranchUnknown'], defaultBranch: undefined });
+  });
+
+  it('is up to date again once the commits are gone', () => {
+    expect(referenceStatus(repo('main', 'main', { localCommits: 0 }))).toEqual({ kind: 'upToDate', defaultBranch: 'main', shallow: false });
   });
 
   it('is an alert of local changes on a shallow clone, which is no reason in itself', () => {

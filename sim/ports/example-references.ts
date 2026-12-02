@@ -4,7 +4,7 @@
 import type { ReferenceReading } from '../../src/core/ports.ts';
 
 function clone(branch: string, defaultBranch: string, shallow = false): ReferenceReading {
-  return { kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch, localChanges: false, shallow };
+  return { kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch, localChanges: false, localCommits: 0, shallow };
 }
 
 /** The name of each Reference folder, in the workspace root, and what git says about it. */

@@ -139,6 +139,16 @@ describe('the Reference view', () => {
       expect(rows[0]).toMatchObject({ kind: 'referenceAlert', description: 'local changes', tooltip: 'local changes' });
     });
 
+    it('says local commits, with no button, for a Reference on its default branch with a commit that the remote does not have', () => {
+      const { rows } = buildReferenceView([alert('billing-api', ['localCommits'])]);
+      expect(rows[0]).toMatchObject({ kind: 'referenceAlert', label: 'billing-api', description: 'local commits', tooltip: 'local commits' });
+    });
+
+    it('shows local changes in the description and both reasons in the tooltip, one in each line, when a Reference has local changes and local commits', () => {
+      const { rows } = buildReferenceView([alert('billing-api', ['localChanges', 'localCommits'])]);
+      expect(rows[0]).toMatchObject({ description: 'local changes', tooltip: 'local changes\nlocal commits' });
+    });
+
     it('shows a Reference off the default with local changes once, with the description of the branch and the two reasons in the tooltip, one in each line', () => {
       const { rows } = buildReferenceView([alert('admin-tools', ['onSubtaskBranch', 'localChanges'], 'master'), alert('web-app', ['notOnDefault', 'localChanges'])]);
       expect(rows.map((row) => [row.label, row.description, row.tooltip])).toEqual([
@@ -207,6 +217,7 @@ describe('loading the Reference view', () => {
     branch: { kind: 'branch', name: branch },
     defaultBranch,
     localChanges,
+    localCommits: 0,
     shallow: false,
   });
   const empty = { rows: [], header: undefined, badge: undefined, warnings: [], findings: { repos: [], failed: [] }, clones: [] };
@@ -340,7 +351,7 @@ describe('loading the Reference view', () => {
     });
 
     it('gives each clone the default branch its reading says, and an undefined one when the clone does not say', async () => {
-      const unknown: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: undefined, localChanges: false, shallow: false };
+      const unknown: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: undefined, localChanges: false, localCommits: 0, shallow: false };
       const git = gitWith({ '/ws/web-app': repo('main', 'main'), '/ws/admin-tools': repo('master', 'master'), '/ws/docs-site': unknown });
       const view = await loadReferenceView(git, '/ws', ['web-app', 'admin-tools', 'docs-site']);
       expect(view.clones.map(({ name, defaultBranch }) => [name, defaultBranch])).toEqual([
@@ -361,7 +372,7 @@ describe('loading the Reference view', () => {
     });
 
     it('gives a Reference on no branch an undefined branch', async () => {
-      const detached: ReferenceReading = { kind: 'repo', branch: { kind: 'detachedHead' }, defaultBranch: 'main', localChanges: false, shallow: false };
+      const detached: ReferenceReading = { kind: 'repo', branch: { kind: 'detachedHead' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
       const view = await loadReferenceView(gitWith({ '/ws/web-app': detached }), '/ws', ['web-app']);
       expect(view.clones).toEqual([{ name: 'web-app', path: '/ws/web-app', branch: undefined, defaultBranch: 'main', reasons: ['not on main'] }]);
     });

@@ -143,12 +143,19 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPor
           git(path, 'rev-parse', '--is-shallow-repository'),
         ]);
         const name = branch.trim();
+        // Only on the default is a commit of the clone one that the Reference should not have; elsewhere it is already in alert. The second
+        // number of `--left-right` is what HEAD has and the `origin/<default>` that the last fetch left does not.
+        const localCommits =
+          defaultBranch !== undefined && name === defaultBranch
+            ? count((await git(path, 'rev-list', '--left-right', '--count', `origin/${defaultBranch}...HEAD`)).split(/\s+/)[1] ?? '0')
+            : 0;
         return {
           kind: 'repo',
           branch: name === '' ? { kind: 'detachedHead' } : { kind: 'branch', name },
           defaultBranch,
           // The porcelain lists what changed, staged or not, and what is new and not ignored; a clean tree prints nothing.
           localChanges: status.trim() !== '',
+          localCommits,
           shallow: shallow.trim() === 'true',
         };
       } catch (error) {

@@ -29,7 +29,7 @@ function open(list: unknown, git: GitPort = createExampleGit('/workspace'), disk
 }
 
 function clone(branch: string, defaultBranch: string, shallow = false, localChanges = false): ReferenceReading {
-  return { kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch, localChanges, shallow };
+  return { kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch, localChanges, localCommits: 0, shallow };
 }
 
 /** A git that says every Reference of the example is on its default branch, so that none needs action. */
@@ -210,6 +210,19 @@ describe('the Reference view', () => {
     expect(view.badge).toBe(2);
   });
 
+  it('delivers a Reference with a commit that the remote does not have at the top, with the description local commits and no button', async () => {
+    const readings = Object.fromEntries(EXAMPLE_REFERENCES.map(({ name, reading }) => [`/workspace/${name}`, name === 'billing-api' ? { ...reading, localCommits: 1 } : reading]));
+    open(SIX, createMemoryGit({}, readings));
+    const view = await readView(VIEW, manifest);
+    expect(view.rows.map((row) => [row.label, row.description])).toEqual([
+      ['admin-tools', 'on a Sub-task branch'],
+      ['billing-api', 'local commits'],
+      ['up to date', '(4)'],
+    ]);
+    expect(findRow(view.rows, 'billing-api')).toMatchObject({ icon: 'warning', labelColor: 'list.errorForeground', tooltip: 'local commits', actions: [] });
+    expect(view.description).toBe('4 up to date, 2 need action');
+  });
+
   it('delivers a Reference off the default with local changes once, with the description of the branch and the two reasons in the tooltip', async () => {
     open(['admin-tools'], createMemoryGit({}, { '/workspace/admin-tools': { ...clone('ACME-104-audit-log', 'master'), localChanges: true } as ReferenceReading }));
     const view = await readView(VIEW, manifest);
@@ -218,7 +231,7 @@ describe('the Reference view', () => {
   });
 
   it('delivers a clone with no default as default branch unknown, and as on a Sub-task branch too when the branch has an issue key', async () => {
-    const unknown = (branch: string): ReferenceReading => ({ kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch: undefined, localChanges: false, shallow: false });
+    const unknown = (branch: string): ReferenceReading => ({ kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch: undefined, localChanges: false, localCommits: 0, shallow: false });
     open(['admin-tools', 'web-app'], createMemoryGit({}, { '/workspace/admin-tools': unknown('ACME-104-audit-log'), '/workspace/web-app': unknown('main') }));
     const view = await readView(VIEW, manifest);
     expect(view.rows.map((row) => [row.label, row.description, row.tooltip])).toEqual([
@@ -319,7 +332,7 @@ describe('the Reference view', () => {
     });
 
     it('does not warn for a clone that does not say its default branch, which is no failure of git', async () => {
-      const git = createMemoryGit({}, { '/workspace/web-app': { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: undefined, localChanges: false, shallow: false } });
+      const git = createMemoryGit({}, { '/workspace/web-app': { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: undefined, localChanges: false, localCommits: 0, shallow: false } });
       open(['web-app'], git);
       await readView(VIEW, manifest);
       expect(host.openMessages).toEqual([]);
@@ -507,6 +520,29 @@ describe('the Reference view, keeping up with the Reference', () => {
     expect(findRow((await referenceView()).rows, 'billing-api')?.labelColor).toBe('list.errorForeground');
     const asked = askedAbout(changed);
     expect(asked).toContain(vscode.Uri.from({ scheme: 'ticketree', path: '/referenceAlert:billing-api' }).toString());
+  });
+
+  it('delivers a Reference that has a commit that the remote does not have as local commits, and up to date again once the commit is gone, after the watcher reports each', async () => {
+    const { git, readings: now } = movingGit();
+    open(SIX, git);
+    expect((await referenceView()).description).toBe('5 up to date, 1 needs action');
+    const example = EXAMPLE_REFERENCES.find(({ name }) => name === 'billing-api')?.reading as ReferenceReading;
+
+    now.set('/workspace/billing-api', { ...example, localCommits: 1 } as ReferenceReading);
+    host.fireWatchers('changed', '/workspace/billing-api/.git/refs/heads/main');
+    await settle();
+    const view = await referenceView();
+    expect(view.rows.map((row) => [row.label, row.description])).toEqual([
+      ['admin-tools', 'on a Sub-task branch'],
+      ['billing-api', 'local commits'],
+      ['up to date', '(4)'],
+    ]);
+    expect(view.description).toBe('4 up to date, 2 need action');
+
+    now.set('/workspace/billing-api', example);
+    host.fireWatchers('changed', '/workspace/billing-api/.git/refs/heads/main');
+    await settle();
+    expect((await referenceView()).description).toBe('5 up to date, 1 needs action');
   });
 
   it('asks VS Code to decorate again the address of a Reference that left the alert', async () => {

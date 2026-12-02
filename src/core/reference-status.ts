@@ -2,7 +2,7 @@ import { hasIssueKey } from './issue-key.ts';
 import type { ReferenceReading } from './ports.ts';
 
 /** Why a Reference needs action, in the order DESIGN.md C4 lists the reasons: the first one is what the row says. */
-export type ReferenceReason = 'notAGitRepo' | 'defaultBranchUnknown' | 'onSubtaskBranch' | 'notOnDefault' | 'localChanges';
+export type ReferenceReason = 'notAGitRepo' | 'defaultBranchUnknown' | 'onSubtaskBranch' | 'notOnDefault' | 'localChanges' | 'localCommits';
 
 /** A Reference is up to date, or it needs action for the reasons. A shallow clone is no reason: it only changes the description. */
 export type ReferenceStatus =
@@ -20,7 +20,7 @@ export type ReferenceStatus =
 export function referenceStatus(reading: ReferenceReading): ReferenceStatus {
   if (reading.kind === 'notARepo') return { kind: 'alert', reasons: ['notAGitRepo'], defaultBranch: undefined };
   if (reading.kind === 'failed') return { kind: 'alert', reasons: ['notAGitRepo'], defaultBranch: undefined, detail: reading.detail };
-  const { branch, defaultBranch, localChanges, shallow } = reading;
+  const { branch, defaultBranch, localChanges, localCommits, shallow } = reading;
   const reasons: ReferenceReason[] = [];
   if (defaultBranch === undefined) reasons.push('defaultBranchUnknown');
   if (!(branch.kind === 'branch' && branch.name === defaultBranch)) {
@@ -30,6 +30,8 @@ export function referenceStatus(reading: ReferenceReading): ReferenceStatus {
     else if (defaultBranch !== undefined) reasons.push('notOnDefault');
   }
   if (localChanges) reasons.push('localChanges');
+  // The reading counts them on the default only; a clone anywhere else is already in alert, and the commits there are nobody's to count.
+  if (localCommits > 0 && branch.kind === 'branch' && branch.name === defaultBranch) reasons.push('localCommits');
   if (reasons.length === 0 && defaultBranch !== undefined) return { kind: 'upToDate', defaultBranch, shallow };
   return { kind: 'alert', reasons, defaultBranch };
 }
