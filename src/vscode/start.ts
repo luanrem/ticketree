@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { DiskPort, GitPort } from '../core/ports.ts';
 import { registerFileDecorations } from './file-decorations.ts';
 import { registerFileStatusBar } from './file-status-bar.ts';
+import { createGitOpenRequests } from './git-open-requests.ts';
 import { createIdentityReader } from './identity.ts';
 import { registerOpenCopy } from './open-copy.ts';
 import { registerOpenDiff } from './open-diff.ts';
@@ -54,8 +55,8 @@ function wire(context: vscode.ExtensionContext, ports: Ports): TestApi {
   context.subscriptions.push(output);
   // The readings of the Stories folder and of the Reference both feed the entries of the two settings of the workspace.
   const workspaceSettings = createWorkspaceSettings(context, ports, output);
-  // One reading of the Stories folder feeds the tree and the decorations of the files.
-  const reader = createIdentityReader(context, ports, output, workspaceSettings);
+  // One reading of the Stories folder feeds the tree and the decorations of the files, and the worktrees it lists are asked of the VS Code Git.
+  const reader = createIdentityReader(context, ports, output, workspaceSettings, createGitOpenRequests());
   registerFileDecorations(context, ports, output, reader);
   const api = registerStoriesView(context, reader);
   const references = registerReferenceView(context, ports, output, workspaceSettings);

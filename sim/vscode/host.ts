@@ -158,6 +158,16 @@ export const host = {
     return state.documentRequests;
   },
 
+  /** Sets the stage: the window has no extension `vscode.git`, as when the user turned it off. It stays out until the next reset. */
+  removeGitExtension(): void {
+    state.gitExtensionPresent = false;
+  },
+
+  /** The folders the extension asked the VS Code Git to open as repositories, in order. Empty when it never asked. */
+  get openRepositoryRequests(): string[] {
+    return state.openRepositoryRequests;
+  },
+
   setWindowFocused(focused: boolean): void {
     state.windowFocused = focused;
     state.windowStateChanged.fire({ focused });

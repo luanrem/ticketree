@@ -293,6 +293,10 @@ export interface HostState {
   documents: FakeTextDocument[];
   /** What the extension asked for to save or to revert a document, in order: `TextDocument.save`, `workspace.save`, `workspace.saveAll` and the commands that do. */
   documentRequests: string[];
+  /** Whether the extension `vscode.git` is there. It is, as in a VS Code that has it on; the stage can take it out. */
+  gitExtensionPresent: boolean;
+  /** The folders that were asked of the VS Code Git to open as repositories, in order, whatever it answered. */
+  openRepositoryRequests: string[];
   /** Fires whenever something a screen would show has changed. */
   changed: EventEmitter<void>;
   windowStateChanged: EventEmitter<{ focused: boolean }>;
@@ -331,6 +335,8 @@ function createState(): HostState {
     clipboard: '',
     documents: [],
     documentRequests: [],
+    gitExtensionPresent: true,
+    openRepositoryRequests: [],
     changed: new EventEmitter(),
     windowStateChanged: new EventEmitter(),
     tabsChanged: new EventEmitter(),
