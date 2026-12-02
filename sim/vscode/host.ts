@@ -163,6 +163,51 @@ export const host = {
     state.gitExtensionPresent = false;
   },
 
+  /** Sets the stage: the extension `vscode.git` is there but off, as with `git.enabled` off. Its exports say `enabled` false and it gives no API. */
+  disableGitExtension(): void {
+    state.gitExtensionEnabled = false;
+  },
+
+  /** Acts as the user turning `git.enabled` back on: the exports of the extension `vscode.git` say `enabled` again, and it gives its API. */
+  enableGitExtension(): void {
+    state.gitExtensionEnabled = true;
+  },
+
+  /** Sets the stage: the extension `vscode.git` is not active yet, as when it is still starting. `finishGitExtensionActivation` ends it. */
+  holdGitExtensionActivation(): void {
+    state.gitExtensionActive = false;
+  },
+
+  /** Acts as the extension `vscode.git` finishing its activation: it is active, and each `activate()` that waited gets its answer. */
+  finishGitExtensionActivation(): void {
+    state.gitExtensionActive = true;
+    const waiting = state.gitActivationWaiting;
+    state.gitActivationWaiting = [];
+    for (const resolve of waiting) resolve();
+  },
+
+  /** Sets the stage: the API of the VS Code Git says `uninitialized`, as while it scans the folders. `finishGitInitialization` ends it. */
+  holdGitInitialization(): void {
+    state.gitApiState = 'uninitialized';
+  },
+
+  /** Acts as the VS Code Git finishing its start: the API says `initialized` and tells the listeners of its state. */
+  finishGitInitialization(): void {
+    if (state.gitApiState === 'initialized') return;
+    state.gitApiState = 'initialized';
+    state.gitApiStateChanged.fire('initialized');
+  },
+
+  /** Sets the stage: the VS Code Git answers `null` when asked to open this folder, as when it refuses without saying why. */
+  refuseToOpenRepository(path: string): void {
+    state.openRepositoryAnswers.set(path, { kind: 'null' });
+  },
+
+  /** Sets the stage: the VS Code Git rejects with this error when asked to open this folder. */
+  failToOpenRepository(path: string, message: string): void {
+    state.openRepositoryAnswers.set(path, { kind: 'error', message });
+  },
+
   /** The folders the extension asked the VS Code Git to open as repositories, in order. Empty when it never asked. */
   get openRepositoryRequests(): string[] {
     return state.openRepositoryRequests;

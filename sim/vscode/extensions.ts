@@ -11,33 +11,73 @@ export interface FakeGitRepository {
 }
 
 export interface FakeGitApi {
-  readonly state: 'initialized';
-  /** Answers every request with a repository, as an extension that is on does for a folder it can open. */
+  readonly state: 'uninitialized' | 'initialized';
+  onDidChangeState(listener: (state: 'uninitialized' | 'initialized') => unknown): { dispose(): void };
+  /** Answers with the repository of the folder, as an extension that is on does for a folder it can open, unless the stage says otherwise. */
   openRepository(root: Uri): Promise<FakeGitRepository | null>;
 }
 
+/** What the extension exports. `enabled` is false when `git.enabled` is off, and then there is no API. */
+export interface FakeGitExports {
+  readonly enabled: boolean;
+  getAPI(version: number): FakeGitApi;
+}
+
 const api: FakeGitApi = {
-  state: 'initialized',
+  get state() {
+    return state.gitApiState;
+  },
+  onDidChangeState(listener) {
+    return state.gitApiStateChanged.event(listener);
+  },
   openRepository(root) {
     state.openRepositoryRequests.push(root.fsPath);
+    const answer = state.openRepositoryAnswers.get(root.fsPath);
+    if (answer?.kind === 'null') return Promise.resolve(null);
+    if (answer?.kind === 'error') return Promise.reject(new Error(answer.message));
     return Promise.resolve({ rootUri: root });
+  },
+};
+
+const exports: FakeGitExports = {
+  get enabled() {
+    return state.gitExtensionEnabled;
+  },
+  getAPI(version) {
+    // The extension has no model while it is off, and says so with this message.
+    if (!state.gitExtensionEnabled) throw new Error('Git model not found');
+    if (version !== 1) throw new Error(`No API version ${version} found.`);
+    return api;
   },
 };
 
 const gitExtension = {
   id: GIT_ID,
-  isActive: true,
-  exports: {
-    getAPI(version: number): FakeGitApi {
-      if (version !== 1) throw new Error(`No API version ${version} found.`);
-      return api;
-    },
+  get isActive() {
+    return state.gitExtensionActive;
+  },
+  /** As in VS Code, an extension that is not active has no exports yet. */
+  get exports() {
+    return state.gitExtensionActive ? exports : undefined;
+  },
+  /** Answers with the exports once the extension is active: at once if it is, when the stage finishes the activation if it is not. */
+  activate(): Promise<FakeGitExports> {
+    if (state.gitExtensionActive) return Promise.resolve(exports);
+    return new Promise((resolve) => state.gitActivationWaiting.push(() => resolve(exports)));
   },
 };
 
+/** An extension as VS Code gives it; `T` is what the caller says its exports are. */
+export interface FakeExtension<T> {
+  readonly id: string;
+  readonly isActive: boolean;
+  readonly exports: T;
+  activate(): Promise<T>;
+}
+
 export const extensions = {
   /** Only the Git of VS Code; any other extension is not there. `T` is what the caller says its exports are, as in VS Code. */
-  getExtension<T = unknown>(id: string): { readonly id: string; readonly isActive: boolean; readonly exports: T } | undefined {
-    return id === GIT_ID && state.gitExtensionPresent ? (gitExtension as { id: string; isActive: boolean; exports: T }) : undefined;
+  getExtension<T = unknown>(id: string): FakeExtension<T> | undefined {
+    return id === GIT_ID && state.gitExtensionPresent ? (gitExtension as unknown as FakeExtension<T>) : undefined;
   },
 };

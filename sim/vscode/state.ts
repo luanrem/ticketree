@@ -295,8 +295,19 @@ export interface HostState {
   documentRequests: string[];
   /** Whether the extension `vscode.git` is there. It is, as in a VS Code that has it on; the stage can take it out. */
   gitExtensionPresent: boolean;
+  /** Whether the extension `vscode.git` is on: its exports say `enabled`. It is, as with `git.enabled` on; the stage can turn it off. */
+  gitExtensionEnabled: boolean;
+  /** Whether the extension `vscode.git` is active. It is; the stage can hold the activation back until it finishes it. */
+  gitExtensionActive: boolean;
+  /** The calls of `activate()` that are waiting for the stage to finish the activation. */
+  gitActivationWaiting: (() => void)[];
+  /** The state of the API of the extension `vscode.git`. It is initialized; the stage can hold it back until it finishes the initialization. */
+  gitApiState: 'uninitialized' | 'initialized';
+  gitApiStateChanged: EventEmitter<'uninitialized' | 'initialized'>;
   /** The folders that were asked of the VS Code Git to open as repositories, in order, whatever it answered. */
   openRepositoryRequests: string[];
+  /** What the stage made the VS Code Git answer for a folder: nothing (`null`) or an error. A folder that is not here gets its repository. */
+  openRepositoryAnswers: Map<string, { kind: 'null' } | { kind: 'error'; message: string }>;
   /** Fires whenever something a screen would show has changed. */
   changed: EventEmitter<void>;
   windowStateChanged: EventEmitter<{ focused: boolean }>;
@@ -336,7 +347,13 @@ function createState(): HostState {
     documents: [],
     documentRequests: [],
     gitExtensionPresent: true,
+    gitExtensionEnabled: true,
+    gitExtensionActive: true,
+    gitActivationWaiting: [],
+    gitApiState: 'initialized',
+    gitApiStateChanged: new EventEmitter(),
     openRepositoryRequests: [],
+    openRepositoryAnswers: new Map(),
     changed: new EventEmitter(),
     windowStateChanged: new EventEmitter(),
     tabsChanged: new EventEmitter(),

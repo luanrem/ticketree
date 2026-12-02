@@ -56,7 +56,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): TestApi {
   // The readings of the Stories folder and of the Reference both feed the entries of the two settings of the workspace.
   const workspaceSettings = createWorkspaceSettings(context, ports, output);
   // One reading of the Stories folder feeds the tree and the decorations of the files, and the worktrees it lists are asked of the VS Code Git.
-  const reader = createIdentityReader(context, ports, output, workspaceSettings, createGitOpenRequests());
+  const reader = createIdentityReader(context, ports, output, workspaceSettings, createGitOpenRequests(context, output));
   registerFileDecorations(context, ports, output, reader);
   const api = registerStoriesView(context, reader);
   const references = registerReferenceView(context, ports, output, workspaceSettings);

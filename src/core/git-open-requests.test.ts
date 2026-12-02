@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_OPEN_REQUESTS, planOpenRequests, openRequestFailed, type OpenRequests } from './git-open-requests.ts';
+import { NO_OPEN_REQUESTS, openFailureLine, planOpenRequests, openRequestFailed, type OpenRequests } from './git-open-requests.ts';
 
 const A = '/workspace/z-tickets/ACME-1/ACME-2/web-app';
 const B = '/workspace/z-tickets/ACME-1/ACME-3/billing-api';
@@ -74,5 +74,29 @@ describe('the worktrees to ask the VS Code Git to open', () => {
     const failed = openRequestFailed(first.state, A);
     const left = planOpenRequests([A], failed).state;
     expect(planOpenRequests([A, B], left).paths).toEqual([B]);
+  });
+});
+
+describe('the line of the output channel for a request that failed', () => {
+  it('says the Git extension is off when the extension is not there or is not enabled', () => {
+    expect(openFailureLine(A, { kind: 'off' })).toBe(`Could not open ${A} in the Git of VS Code: the Git extension is off`);
+  });
+
+  it('says it did not open the repository when it answered with no repository', () => {
+    expect(openFailureLine(B, { kind: 'not-opened' })).toBe(`Could not open ${B} in the Git of VS Code: it did not open the repository`);
+  });
+
+  it('gives the first line of the error when something threw', () => {
+    expect(openFailureLine(C, { kind: 'error', error: new Error('Cannot open it.\n    at somewhere\nsecond line') })).toBe(
+      `Could not open ${C} in the Git of VS Code: Cannot open it.`,
+    );
+  });
+
+  it('gives the text of an error that is not an Error, and its first line', () => {
+    expect(openFailureLine(A, { kind: 'error', error: 'plain text\nmore' })).toBe(`Could not open ${A} in the Git of VS Code: plain text`);
+  });
+
+  it('does not end the line with a period of its own', () => {
+    for (const failure of [{ kind: 'off' }, { kind: 'not-opened' }] as const) expect(openFailureLine(A, failure).endsWith('.')).toBe(false);
   });
 });
