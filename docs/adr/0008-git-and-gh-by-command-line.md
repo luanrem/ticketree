@@ -6,7 +6,7 @@ O VS Code tem uma API do Git embutido. Ela só enxerga os repositórios que o Gi
 
 ## Decisão
 
-1. A extensão roda `git` e `gh` como processos, por um port do núcleo. Não usa a API do Git embutido, a não ser para pedir a abertura do repositório de cada worktree (feature 08): ela chama `openRepository` e mais nada. Leitura de estado e comandos continuam pela linha de comando.
+1. A extensão roda `git` e `gh` como processos, por um port do núcleo. Não usa a API do Git embutido, a não ser para pedir a abertura do repositório de cada worktree (feature 08): ela chama `openRepository` e lê só o que é preciso para saber se o Git está pronto para o pedido (a extensão ativa, `enabled`, o estado da API). Leitura de estado e comandos continuam pela linha de comando.
 2. As leituras de estado não disputam o índice com quem está trabalhando.
 3. Há no máximo uma busca por repo ao mesmo tempo, em fila.
 4. A extensão e as sessões usam o token do GitHub que o ambiente entrega. Onde ele não alcança, a linha mostra `no access` e o resto segue.

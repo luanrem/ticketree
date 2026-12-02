@@ -25,9 +25,34 @@ export function planOpenRequests(listed: readonly string[], before: OpenRequests
   return { paths, state: { requested, failed: before.failed } };
 }
 
-/** The state after the request for this worktree failed, whether it is still in the list or not. */
-export function openRequestFailed(before: OpenRequests, path: string): OpenRequests {
+/**
+ * The state after the request for this worktree failed, whether it is still in the list or not, and whether this failure is new. A
+ * worktree can have more than one request out (it left the list and came back while the first waited), and each one can fail: only the
+ * first failure is new, so that the output channel gets one line per worktree.
+ */
+export function openRequestFailed(before: OpenRequests, path: string): { state: OpenRequests; isNew: boolean } {
   const requested = new Set(before.requested);
   requested.delete(path);
-  return { requested, failed: new Set([...before.failed, path]) };
+  return { state: { requested, failed: new Set([...before.failed, path]) }, isNew: !before.failed.has(path) };
+}
+
+/** Why a request to the VS Code Git did not end with an open repository. */
+export type OpenFailure =
+  /** The extension of the Git is not there, or its exports say it is not enabled. */
+  | { kind: 'off' }
+  /** The VS Code Git answered with no repository, without saying why. */
+  | { kind: 'not-opened' }
+  /** Some step of the request threw. */
+  | { kind: 'error'; error: unknown };
+
+/** The line of the output channel for a worktree whose request failed: the folder, and the reason in a few words (DESIGN.md C11). */
+export function openFailureLine(path: string, failure: OpenFailure): string {
+  return `Could not open ${path} in the Git of VS Code: ${reason(failure)}`;
+}
+
+function reason(failure: OpenFailure): string {
+  if (failure.kind === 'off') return 'the Git extension is off';
+  if (failure.kind === 'not-opened') return 'it did not open the repository';
+  const text = failure.error instanceof Error ? failure.error.message : String(failure.error);
+  return text.split('\n')[0]?.trim() ?? '';
 }

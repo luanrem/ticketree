@@ -3,14 +3,32 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { host } from './host.ts';
 import * as vscode from './index.ts';
 
-interface GitExports {
-  getAPI(version: number): { state: string; openRepository(root: vs.Uri): Promise<{ rootUri: vs.Uri } | null> };
+interface GitApi {
+  state: string;
+  onDidChangeState(listener: (state: string) => unknown): { dispose(): void };
+  openRepository(root: vs.Uri): Promise<{ rootUri: vs.Uri } | null>;
 }
 
-function gitApi(): ReturnType<GitExports['getAPI']> {
+interface GitExports {
+  enabled: boolean;
+  getAPI(version: number): GitApi;
+}
+
+type GitExtension = NonNullable<ReturnType<typeof vscode.extensions.getExtension<GitExports>>>;
+
+function gitExtension(): GitExtension {
   const extension = vscode.extensions.getExtension<GitExports>('vscode.git');
   if (!extension) throw new Error('no git extension');
-  return extension.exports.getAPI(1);
+  return extension;
+}
+
+/** What the promise settled with, or `'pending'` if it had not settled by the time the queued work ran. */
+async function settled<T>(promise: Promise<T>): Promise<T | 'pending'> {
+  return Promise.race([promise, new Promise<'pending'>((resolve) => setTimeout(() => resolve('pending'), 0))]);
+}
+
+function gitApi(): GitApi {
+  return gitExtension().exports.getAPI(1);
 }
 
 describe('the VS Code Git extension of the imitation', () => {
@@ -56,5 +74,142 @@ describe('the VS Code Git extension of the imitation', () => {
     expect(vscode.extensions.getExtension('vscode.git')).toBeUndefined();
     host.reset();
     expect(vscode.extensions.getExtension('vscode.git')).toBeDefined();
+  });
+
+  it('is on by default: its exports say it is enabled', () => {
+    expect(gitExtension().exports.enabled).toBe(true);
+  });
+
+  describe('when the stage turns it off', () => {
+    beforeEach(() => host.disableGitExtension());
+
+    it('is still there and active, and its exports say it is not enabled', () => {
+      const extension = gitExtension();
+      expect(extension.isActive).toBe(true);
+      expect(extension.exports.enabled).toBe(false);
+    });
+
+    it('gives no API, as the extension does without its model', () => {
+      expect(() => gitExtension().exports.getAPI(1)).toThrow('Git model not found');
+    });
+
+    it('is on again when the stage enables it, with its API', () => {
+      host.enableGitExtension();
+      expect(gitExtension().exports.enabled).toBe(true);
+      expect(gitApi().state).toBe('initialized');
+    });
+
+    it('is back on after a reset', () => {
+      host.reset();
+      expect(gitExtension().exports.enabled).toBe(true);
+    });
+  });
+
+  describe('when it is not active yet', () => {
+    beforeEach(() => host.holdGitExtensionActivation());
+
+    it('says it is not active and has no exports', () => {
+      const extension = gitExtension();
+      expect(extension.isActive).toBe(false);
+      expect(extension.exports).toBeUndefined();
+    });
+
+    it('does not answer activate until the stage finishes the activation, and then answers with the exports', async () => {
+      const activation = gitExtension().activate();
+      expect(await settled(activation)).toBe('pending');
+      host.finishGitExtensionActivation();
+      const exports = await activation;
+      expect(exports.enabled).toBe(true);
+      expect(exports.getAPI(1).state).toBe('initialized');
+    });
+
+    it('answers every activate that waited, and answers at once the ones that come after the activation', async () => {
+      const first = gitExtension().activate();
+      const second = gitExtension().activate();
+      host.finishGitExtensionActivation();
+      expect((await first).enabled).toBe(true);
+      expect((await second).enabled).toBe(true);
+      expect((await gitExtension().activate()).enabled).toBe(true);
+    });
+
+    it('is active, with its exports, once the stage finishes the activation', () => {
+      host.finishGitExtensionActivation();
+      const extension = gitExtension();
+      expect(extension.isActive).toBe(true);
+      expect(extension.exports.enabled).toBe(true);
+    });
+
+    it('is active again, and answers activate at once, when it was already active', async () => {
+      host.reset();
+      expect((await gitExtension().activate()).enabled).toBe(true);
+    });
+
+    it('is active again after a reset, which forgets the hold and the activations that waited', () => {
+      void gitExtension().activate();
+      host.reset();
+      expect(gitExtension().isActive).toBe(true);
+    });
+  });
+
+  describe('when its API is not initialized yet', () => {
+    beforeEach(() => host.holdGitInitialization());
+
+    it('says the state of the API is uninitialized', () => {
+      expect(gitApi().state).toBe('uninitialized');
+    });
+
+    it('tells the listeners of the state when the stage finishes the initialization, and says initialized after it', () => {
+      const states: string[] = [];
+      gitApi().onDidChangeState((state) => states.push(state));
+      host.finishGitInitialization();
+      expect(states).toEqual(['initialized']);
+      expect(gitApi().state).toBe('initialized');
+    });
+
+    it('stops telling a listener that was disposed', () => {
+      const states: string[] = [];
+      gitApi().onDidChangeState((state) => states.push(state)).dispose();
+      host.finishGitInitialization();
+      expect(states).toEqual([]);
+    });
+
+    it('tells nobody when there is nothing new, and forgets the hold on reset', () => {
+      host.reset();
+      const states: string[] = [];
+      gitApi().onDidChangeState((state) => states.push(state));
+      host.finishGitInitialization();
+      expect(states).toEqual([]);
+      expect(gitApi().state).toBe('initialized');
+    });
+  });
+
+  describe('when the stage makes a folder fail', () => {
+    it('answers null for a folder it was told to refuse, and with the repository for the others', async () => {
+      host.refuseToOpenRepository('/workspace/refused');
+      expect(await gitApi().openRepository(vscode.Uri.file('/workspace/refused'))).toBeNull();
+      expect((await gitApi().openRepository(vscode.Uri.file('/workspace/other')))?.rootUri.fsPath).toBe('/workspace/other');
+    });
+
+    it('rejects with the error it was told to give for a folder, and with the repository for the others', async () => {
+      host.failToOpenRepository('/workspace/broken', 'Cannot open the repository.\nSecond line');
+      await expect(gitApi().openRepository(vscode.Uri.file('/workspace/broken'))).rejects.toThrow('Cannot open the repository.\nSecond line');
+      expect((await gitApi().openRepository(vscode.Uri.file('/workspace/other')))?.rootUri.fsPath).toBe('/workspace/other');
+    });
+
+    it('keeps the request it refused or failed, as it keeps the others', async () => {
+      host.refuseToOpenRepository('/workspace/refused');
+      host.failToOpenRepository('/workspace/broken', 'no');
+      await gitApi().openRepository(vscode.Uri.file('/workspace/refused'));
+      await gitApi().openRepository(vscode.Uri.file('/workspace/broken')).catch(() => undefined);
+      expect(host.openRepositoryRequests).toEqual(['/workspace/refused', '/workspace/broken']);
+    });
+
+    it('answers every folder with the repository again after a reset', async () => {
+      host.refuseToOpenRepository('/workspace/refused');
+      host.failToOpenRepository('/workspace/broken', 'no');
+      host.reset();
+      expect(await gitApi().openRepository(vscode.Uri.file('/workspace/refused'))).not.toBeNull();
+      expect(await gitApi().openRepository(vscode.Uri.file('/workspace/broken'))).not.toBeNull();
+    });
   });
 });

@@ -15,6 +15,11 @@ const viewsWelcome = (): { view: string; contents: string; when?: string }[] => 
 const welcomeOf = (view: string, when: string) => viewsWelcome().filter((entry) => entry.view === view && entry.when === when);
 
 describe('the manifest', () => {
+  it('does not declare the Git of VS Code, or any other extension, as a dependency or as part of a pack, so that it turns on without it', () => {
+    expect(manifest).not.toHaveProperty('extensionDependencies');
+    expect(manifest).not.toHaveProperty('extensionPack');
+  });
+
   it('declares a Ticketree container on the activity bar with the extension icon', () => {
     expect(manifest.contributes.viewsContainers.activitybar).toEqual([{ id: 'ticketree', title: 'Ticketree', icon: 'media/ticketree.svg' }]);
   });

@@ -28,6 +28,57 @@ async function readAgain(): Promise<void> {
   await vi.advanceTimersByTimeAsync(10_000);
 }
 
+const FIRST = '/workspace/z-tickets/ACME-1/ACME-2/web-app';
+const SECOND = '/workspace/z-tickets/ACME-1/ACME-3/web-app';
+const files: Record<string, string> = {};
+const worktrees: Record<string, BranchReading> = {};
+
+/** A workspace whose worktrees come and go under the extension, as they do when a session or the user works. */
+async function openChanging(): Promise<void> {
+  const live = (): DiskPort => createMemoryDisk(files);
+  const disk: DiskPort = {
+    list: (path) => live().list(path),
+    isDirectory: (path) => live().isDirectory(path),
+    readText: (path) => live().readText(path),
+    tryReadText: (path) => live().tryReadText(path),
+    tryReadBytes: (path) => live().tryReadBytes(path),
+    writeText: (path, text) => {
+      files[path] = text;
+      return Promise.resolve();
+    },
+  };
+  const now = (): GitPort => createMemoryGit(worktrees);
+  const git: GitPort = {
+    isWorktreeRoot: (path) => now().isWorktreeRoot(path),
+    currentBranch: (path) => now().currentBranch(path),
+    readReference: (path) => now().readReference(path),
+    readWorktreeStatus: (path) => now().readWorktreeStatus(path),
+    worktreeGitFolders: (path) => now().worktreeGitFolders(path),
+    readCommittedFile: (worktree, path) => now().readCommittedFile(worktree, path),
+  };
+  host.setWorkspaceFolders(['/workspace']);
+  await start(host.createContext(), { disk, git }).statusesRead();
+}
+
+function createWorktree(path: string): void {
+  const subtask = path.replace(/\/web-app$/, '');
+  files[`${subtask}/tickets/01-first.md`] = '**Repo:** `web-app`\n';
+  files[`${path}/.git`] = 'gitdir: /somewhere/.git/worktrees/web-app';
+  worktrees[path] = { kind: 'branch', name: 'a-branch' };
+}
+
+function removeWorktree(path: string): void {
+  delete files[`${path}/.git`];
+  delete worktrees[path];
+}
+
+/** Starts from a workspace with one worktree, `FIRST`. */
+function resetChanging(): void {
+  for (const key of Object.keys(files)) delete files[key];
+  for (const key of Object.keys(worktrees)) delete worktrees[key];
+  createWorktree(FIRST);
+}
+
 describe('the requests to the VS Code Git to open the repository of each worktree', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -62,55 +113,7 @@ describe('the requests to the VS Code Git to open the repository of each worktre
   });
 
   describe('as the worktrees change', () => {
-    const FIRST = '/workspace/z-tickets/ACME-1/ACME-2/web-app';
-    const SECOND = '/workspace/z-tickets/ACME-1/ACME-3/web-app';
-    const files: Record<string, string> = {};
-    const worktrees: Record<string, BranchReading> = {};
-
-    /** A workspace whose worktrees come and go under the extension, as they do when a session or the user works. */
-    async function openChanging(): Promise<void> {
-      const live = (): DiskPort => createMemoryDisk(files);
-      const disk: DiskPort = {
-        list: (path) => live().list(path),
-        isDirectory: (path) => live().isDirectory(path),
-        readText: (path) => live().readText(path),
-        tryReadText: (path) => live().tryReadText(path),
-        tryReadBytes: (path) => live().tryReadBytes(path),
-        writeText: (path, text) => {
-          files[path] = text;
-          return Promise.resolve();
-        },
-      };
-      const now = (): GitPort => createMemoryGit(worktrees);
-      const git: GitPort = {
-        isWorktreeRoot: (path) => now().isWorktreeRoot(path),
-        currentBranch: (path) => now().currentBranch(path),
-        readReference: (path) => now().readReference(path),
-        readWorktreeStatus: (path) => now().readWorktreeStatus(path),
-        worktreeGitFolders: (path) => now().worktreeGitFolders(path),
-        readCommittedFile: (worktree, path) => now().readCommittedFile(worktree, path),
-      };
-      host.setWorkspaceFolders(['/workspace']);
-      await start(host.createContext(), { disk, git }).statusesRead();
-    }
-
-    function createWorktree(path: string): void {
-      const subtask = path.replace(/\/web-app$/, '');
-      files[`${subtask}/tickets/01-first.md`] = '**Repo:** `web-app`\n';
-      files[`${path}/.git`] = 'gitdir: /somewhere/.git/worktrees/web-app';
-      worktrees[path] = { kind: 'branch', name: 'a-branch' };
-    }
-
-    function removeWorktree(path: string): void {
-      delete files[`${path}/.git`];
-      delete worktrees[path];
-    }
-
-    beforeEach(() => {
-      for (const key of Object.keys(files)) delete files[key];
-      for (const key of Object.keys(worktrees)) delete worktrees[key];
-      createWorktree(FIRST);
-    });
+    beforeEach(resetChanging);
 
     it('asks for a worktree that shows up after the first reading at the next reading, and not again for the one it already asked for', async () => {
       await openChanging();
@@ -134,22 +137,243 @@ describe('the requests to the VS Code Git to open the repository of each worktre
   });
 });
 
-describe('the extension without the VS Code Git', () => {
+const GIT_OUTPUT = (): string[] => host.outputLines('Ticketree').filter((line) => line.includes('in the Git of VS Code'));
+const FAILED_LINES = (reason: string): string[] => EXAMPLE_REQUESTS.map((path) => `Could not open ${path} in the Git of VS Code: ${reason}`);
+
+/** Starts the extension on the example workspace without waiting for anything, and gives what the test inside VS Code waits on. */
+function startExample(): ReturnType<typeof start> {
+  host.setWorkspaceFolders(['/workspace']);
+  return start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });
+}
+
+/** Lets what is queued run, as far as the fake timers go, including the answers of the VS Code Git. */
+async function settle(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+/** What the Stories view has, row by row, with no worktree left out. */
+async function storiesRows(): Promise<unknown> {
+  return (await readView('ticketree.stories', manifest)).rows;
+}
+
+describe('the requests that fail', () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     host.reset();
     host.loadConfigurationDefaults(manifest);
   });
 
-  it('turns on, shows the same rows and shows no warning when the window has no VS Code Git', async () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The rows of the example with the VS Code Git working, which is what a window that fails has to show too. */
+  async function rowsWithTheGit(): Promise<unknown> {
     await openExample();
-    const withGit = (await readView('ticketree.stories', manifest)).rows;
+    const rows = await storiesRows();
     host.reset();
     host.loadConfigurationDefaults(manifest);
+    return rows;
+  }
+
+  it('turns on, shows the same rows and shows no warning when the window has no VS Code Git, with one line for each worktree in the output channel', async () => {
+    const withGit = await rowsWithTheGit();
     host.removeGitExtension();
     await openExample();
-    expect((await readView('ticketree.stories', manifest)).rows).toEqual(withGit);
+    expect(await storiesRows()).toEqual(withGit);
     expect(host.openRepositoryRequests).toEqual([]);
     expect(host.messages).toEqual([]);
+    expect(GIT_OUTPUT()).toEqual(FAILED_LINES('the Git extension is off'));
+  });
+
+  it('writes the line of the Git extension being off when its exports say it is not enabled, and asks for no repository', async () => {
+    const withGit = await rowsWithTheGit();
+    host.disableGitExtension();
+    await openExample();
+    expect(await storiesRows()).toEqual(withGit);
+    expect(host.openRepositoryRequests).toEqual([]);
+    expect(host.messages).toEqual([]);
+    expect(GIT_OUTPUT()).toEqual(FAILED_LINES('the Git extension is off'));
+  });
+
+  it('writes the line of the repository not opening when the VS Code Git answers null, with the same rows and no warning', async () => {
+    const withGit = await rowsWithTheGit();
+    for (const path of EXAMPLE_REQUESTS) host.refuseToOpenRepository(path);
+    await openExample();
+    expect(await storiesRows()).toEqual(withGit);
+    expect(host.openRepositoryRequests).toEqual(EXAMPLE_REQUESTS);
+    expect(host.messages).toEqual([]);
+    expect(GIT_OUTPUT()).toEqual(FAILED_LINES('it did not open the repository'));
+  });
+
+  it('writes the first line of the error when the VS Code Git throws, with the same rows and no warning', async () => {
+    const withGit = await rowsWithTheGit();
+    for (const path of EXAMPLE_REQUESTS) host.failToOpenRepository(path, 'Cannot open the repository.\nSomething else happened.');
+    await openExample();
+    expect(await storiesRows()).toEqual(withGit);
+    expect(host.messages).toEqual([]);
+    expect(GIT_OUTPUT()).toEqual(FAILED_LINES('Cannot open the repository.'));
+  });
+
+  it('writes the line only for the worktree that failed and asks for the others as usual', async () => {
+    host.refuseToOpenRepository(ACME_201);
+    await openExample();
+    expect(host.openRepositoryRequests).toEqual(EXAMPLE_REQUESTS);
+    expect(GIT_OUTPUT()).toEqual([`Could not open ${ACME_201} in the Git of VS Code: it did not open the repository`]);
+  });
+
+  it('writes the line once, and asks again for no worktree that failed, in the readings that come after', async () => {
+    host.removeGitExtension();
+    await openExample();
+    await readAgain();
+    await readAgain();
+    expect(GIT_OUTPUT()).toEqual(FAILED_LINES('the Git extension is off'));
+    expect(host.openRepositoryRequests).toEqual([]);
+  });
+
+  it('does not ask again for a worktree whose request failed, even when it leaves the tree and comes back, and writes no second line', async () => {
+    resetChanging();
+    host.refuseToOpenRepository(FIRST);
+    await openChanging();
+    const line = `Could not open ${FIRST} in the Git of VS Code: it did not open the repository`;
+    expect(GIT_OUTPUT()).toEqual([line]);
+
+    removeWorktree(FIRST);
+    await readAgain();
+    createWorktree(FIRST);
+    await readAgain();
+
+    expect(host.openRepositoryRequests).toEqual([FIRST]);
+    expect(GIT_OUTPUT()).toEqual([line]);
+  });
+
+  it('asks for a worktree that shows up after the Git came back on, and not again for the one that failed while it was off', async () => {
+    resetChanging();
+    host.disableGitExtension();
+    await openChanging();
+    const line = `Could not open ${FIRST} in the Git of VS Code: the Git extension is off`;
+    expect(GIT_OUTPUT()).toEqual([line]);
+
+    host.enableGitExtension();
+    createWorktree(SECOND);
+    await readAgain();
+
+    expect(host.openRepositoryRequests).toEqual([SECOND]);
+    expect(GIT_OUTPUT()).toEqual([line]);
+  });
+});
+
+describe('the wait for the VS Code Git', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('asks for nothing while the extension is not active, shows the rows of the tree anyway, and asks when it is active, with no other reading', async () => {
+    host.holdGitExtensionActivation();
+    const api = startExample();
+    await api.statusesRead();
+    await settle();
+    expect(host.openRepositoryRequests).toEqual([]);
+    expect((await storiesRows()) as unknown[]).not.toHaveLength(0);
+    expect(GIT_OUTPUT()).toEqual([]);
+
+    host.finishGitExtensionActivation();
+    await settle();
+    expect(host.openRepositoryRequests).toEqual(EXAMPLE_REQUESTS);
+    expect(GIT_OUTPUT()).toEqual([]);
+  });
+
+  it('asks for nothing while the API is uninitialized, shows the rows of the tree anyway, and asks when it is initialized, with no other reading', async () => {
+    host.holdGitInitialization();
+    const api = startExample();
+    await api.statusesRead();
+    await settle();
+    expect(host.openRepositoryRequests).toEqual([]);
+    expect((await storiesRows()) as unknown[]).not.toHaveLength(0);
+
+    host.finishGitInitialization();
+    await settle();
+    expect(host.openRepositoryRequests).toEqual(EXAMPLE_REQUESTS);
+  });
+
+  it('waits as long as it takes, with no time limit', async () => {
+    host.holdGitExtensionActivation();
+    host.holdGitInitialization();
+    await startExample().statusesRead();
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(host.openRepositoryRequests).toEqual([]);
+    expect(GIT_OUTPUT()).toEqual([]);
+    host.finishGitExtensionActivation();
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(host.openRepositoryRequests).toEqual([]);
+    host.finishGitInitialization();
+    await settle();
+    expect(host.openRepositoryRequests).toEqual(EXAMPLE_REQUESTS);
+  });
+
+  it('asks once for each worktree when the tree is read again while it waits', async () => {
+    host.holdGitExtensionActivation();
+    await startExample().statusesRead();
+    await readAgain();
+    await readAgain();
+    host.finishGitExtensionActivation();
+    await settle();
+    expect(host.openRepositoryRequests).toEqual(EXAMPLE_REQUESTS);
+  });
+
+  it('writes the line of the Git extension being off, once for each worktree, when it finishes starting with its exports not enabled', async () => {
+    host.holdGitExtensionActivation();
+    host.disableGitExtension();
+    await startExample().statusesRead();
+    host.finishGitExtensionActivation();
+    await settle();
+    expect(host.openRepositoryRequests).toEqual([]);
+    expect(GIT_OUTPUT()).toEqual(FAILED_LINES('the Git extension is off'));
+  });
+
+  it('writes one line for a worktree that left the tree and came back while its request waited, when both requests fail', async () => {
+    resetChanging();
+    host.holdGitExtensionActivation();
+    host.disableGitExtension();
+    await openChanging();
+
+    removeWorktree(FIRST);
+    await readAgain();
+    createWorktree(FIRST);
+    await readAgain();
+    expect(GIT_OUTPUT()).toEqual([]);
+
+    host.finishGitExtensionActivation();
+    await settle();
+    expect(GIT_OUTPUT()).toEqual([`Could not open ${FIRST} in the Git of VS Code: the Git extension is off`]);
+  });
+
+  it('asks for nothing, and writes nothing, when the extension is turned off before the wait ends', async () => {
+    host.holdGitExtensionActivation();
+    const context = host.createContext();
+    host.setWorkspaceFolders(['/workspace']);
+    await start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') }).statusesRead();
+    for (const subscription of context.subscriptions) subscription.dispose();
+    host.finishGitExtensionActivation();
+    await settle();
+    expect(host.openRepositoryRequests).toEqual([]);
+  });
+
+  it('asks for nothing when the extension is turned off before the API is initialized', async () => {
+    host.holdGitInitialization();
+    const context = host.createContext();
+    host.setWorkspaceFolders(['/workspace']);
+    await start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') }).statusesRead();
+    for (const subscription of context.subscriptions) subscription.dispose();
+    host.finishGitInitialization();
+    await settle();
+    expect(host.openRepositoryRequests).toEqual([]);
   });
 });
 
