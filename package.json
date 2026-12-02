@@ -23,6 +23,12 @@
   "activationEvents": [
     "onStartupFinished"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Ticketree runs git in the repos of this workspace and writes workspace settings."
+    }
+  },
   "contributes": {
     "viewsContainers": {
       "activitybar": [
@@ -131,8 +137,24 @@
     },
     "viewsWelcome": [
       {
+        "view": "ticketree.whereAmI",
+        "contents": "Ticketree is off in Restricted Mode.\n[Manage Workspace Trust](command:workbench.trust.manage)",
+        "when": "!isWorkspaceTrusted"
+      },
+      {
+        "view": "ticketree.stories",
+        "contents": "Ticketree is off in Restricted Mode.\n[Manage Workspace Trust](command:workbench.trust.manage)",
+        "when": "!isWorkspaceTrusted"
+      },
+      {
         "view": "ticketree.reference",
-        "contents": "No Reference repos configured.\n[Open settings](command:workbench.action.openSettings?%5B%22ticketree.referenceRepos%22%5D)"
+        "contents": "Ticketree is off in Restricted Mode.\n[Manage Workspace Trust](command:workbench.trust.manage)",
+        "when": "!isWorkspaceTrusted"
+      },
+      {
+        "view": "ticketree.reference",
+        "contents": "No Reference repos configured.\n[Open settings](command:workbench.action.openSettings?%5B%22ticketree.referenceRepos%22%5D)",
+        "when": "isWorkspaceTrusted"
       }
     ],
     "configuration": {

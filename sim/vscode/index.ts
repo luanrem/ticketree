@@ -209,6 +209,13 @@ function configurationKey(section: string | undefined, key: string): string {
 }
 
 export const workspace = {
+  get isTrusted(): boolean {
+    return state.trusted;
+  },
+
+  onDidGrantWorkspaceTrust: (listener: () => unknown, thisArgs?: unknown, disposables?: Disposable[]): Disposable =>
+    state.trustGranted.event(listener, thisArgs, disposables),
+
   get workspaceFolders(): { uri: Uri; name: string; index: number }[] | undefined {
     if (state.workspaceFolders.length === 0) return undefined;
     return state.workspaceFolders.map((path, index) => ({ uri: Uri.file(path), name: path.split('/').pop() ?? path, index }));

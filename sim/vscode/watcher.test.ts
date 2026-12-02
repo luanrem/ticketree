@@ -127,3 +127,16 @@ describe('a file watcher made with a string pattern', () => {
     expect(seen).toEqual(['/ws/z-tickets/ACME-100/ACME-103']);
   });
 });
+
+describe('the watchers the host lists', () => {
+  beforeEach(() => host.reset());
+
+  it('lists the pattern of each watcher that was made and not disposed, so that a test can say there are none', () => {
+    expect(host.watcherPatterns).toEqual([]);
+    const watcher = vscode.workspace.createFileSystemWatcher('**/z-tickets/**');
+    vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern('/c/.git', 'packed-refs'));
+    expect(host.watcherPatterns).toEqual(['**/z-tickets/**', 'packed-refs']);
+    watcher.dispose();
+    expect(host.watcherPatterns).toEqual(['packed-refs']);
+  });
+});

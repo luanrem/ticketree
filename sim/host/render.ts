@@ -102,7 +102,8 @@ function renderRows(view: ViewSnapshot, rows: RowSnapshot[], depth: number, hand
 
 function renderView(view: ViewSnapshot, handlers: RenderHandlers, options: RenderOptions): HTMLElement {
   const body = el('div', { class: 'view-body', role: 'tree' });
-  if (!view.registered) {
+  // A view with no provider shows its welcome content when the manifest has some that applies (`shouldShowWelcome` of the TreeViewPane).
+  if (!view.registered && view.welcome.length === 0) {
     body.append(el('p', { class: 'view-note is-missing' }, 'There is no data provider registered that can provide view data.'));
   } else if (view.rows.length > 0) {
     body.append(...renderRows(view, view.rows, 0, handlers, options));

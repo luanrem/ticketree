@@ -23,12 +23,32 @@ export interface Ports {
 }
 
 /**
- * Wires the extension to VS Code. Features register their views, commands and items here.
+ * Turns the extension on. In Restricted Mode it does nothing but wait for the trust: no view gets a provider, so VS Code shows the
+ * welcome content of the manifest, and nothing reads, runs or writes until `workspace.onDidGrantWorkspaceTrust` fires. Then it wires
+ * everything, once, in the same window. It is a gate and not a rule: it decides nothing but waiting.
  *
  * It takes everything it needs as arguments, so the simulator can call it with example data
- * and the imitation of vscode. It returns what only the test inside VS Code uses.
+ * and the imitation of vscode. It returns what only the test inside VS Code uses, at once, even when it has to wait for the trust.
  */
 export function start(context: vscode.ExtensionContext, ports: Ports): TestApi {
+  if (vscode.workspace.isTrusted) return wire(context, ports);
+  const wired = new Promise<TestApi>((resolve) => {
+    const waiting = vscode.workspace.onDidGrantWorkspaceTrust(() => {
+      // The event can only fire once for a workspace; dropping the listener makes sure the wiring happens once.
+      waiting.dispose();
+      resolve(wire(context, ports));
+    });
+    context.subscriptions.push(waiting);
+  });
+  return {
+    storyKeys: async () => (await wired).storyKeys(),
+    statusesRead: async () => (await wired).statusesRead(),
+    referencesWritten: async () => (await wired).referencesWritten(),
+  };
+}
+
+/** Wires the extension to VS Code. Features register their views, commands and items here. */
+function wire(context: vscode.ExtensionContext, ports: Ports): TestApi {
   // The detail of what fails goes here; the screen only gets a sentence (DESIGN.md C11).
   const output = vscode.window.createOutputChannel('Ticketree');
   context.subscriptions.push(output);

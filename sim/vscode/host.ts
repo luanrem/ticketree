@@ -4,7 +4,7 @@
 import type * as vs from 'vscode';
 import type { Disposable } from './events.ts';
 import { globMatches } from './glob.ts';
-import { resetState, state, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownMessage } from './state.ts';
+import { contextKeyValues, resetState, state, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownMessage } from './state.ts';
 import { activateTab, closeTab, openTab, type OpenTabOptions } from './tabs.ts';
 import { ExtensionMode, Selection, Uri } from './types.ts';
 
@@ -116,6 +116,19 @@ export const host = {
     state.activeTextEditor = path === undefined ? undefined : { document: { uri: Uri.file(path) }, selection: new Selection(position.line, position.character, position.line, position.character) };
   },
 
+  /** Sets the stage: the workspace opens trusted or not. It tells nobody; `grantWorkspaceTrust` is what the user does on the trust screen. */
+  setWorkspaceTrusted(trusted: boolean): void {
+    state.trusted = trusted;
+    state.changed.fire();
+  },
+
+  /** Acts as the user trusting the workspace: `workspace.isTrusted` turns true and `onDidGrantWorkspaceTrust` fires. */
+  grantWorkspaceTrust(): void {
+    state.trusted = true;
+    state.trustGranted.fire();
+    state.changed.fire();
+  },
+
   setWindowFocused(focused: boolean): void {
     state.windowFocused = focused;
     state.windowStateChanged.fire({ focused });
@@ -159,6 +172,16 @@ export const host = {
     return state.outputChannels.find((channel) => channel.name === name)?.lines ?? [];
   },
 
+  /** The names of the output channels that exist. */
+  get outputChannelNames(): string[] {
+    return state.outputChannels.map((channel) => channel.name);
+  },
+
+  /** The pattern of each file watcher that exists. */
+  get watcherPatterns(): string[] {
+    return state.watchers.map((watcher) => watcher.pattern);
+  },
+
   /** Whether the channel with this name was brought to the user's eyes with `show`. False when there is no such channel. */
   outputShown(name: string): boolean {
     return state.outputChannels.find((channel) => channel.name === name)?.shown ?? false;
@@ -176,9 +199,13 @@ export const host = {
     return state.executedCommands;
   },
 
+  /** The keys the extension set with `setContext`. */
   get contextKeys(): Record<string, unknown> {
     return Object.fromEntries(state.contextKeys);
   },
+
+  /** Every key a `when` clause can read: the ones of `contextKeys` and the ones VS Code keeps itself (`isWorkspaceTrusted`). */
+  contextKeyValues,
 
   get openedExternal(): string[] {
     return state.openedExternal;
