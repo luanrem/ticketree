@@ -41,6 +41,21 @@ Toda execução da verificação do GitHub gera um pacote de teste.
 
 Para tirar: "Extensions", Ticketree, "Uninstall". O pacote de teste não é uma versão publicada.
 
+### Exemplo fora do repositório
+
+Só o roteiro `docs/validation/08-git-letter-in-worktrees.md` usa este jeito de preparar. Os outros ficam como estão, em `.sandbox/`, e o F5 e o `pnpm sandbox` não mudam.
+
+O `.sandbox/workspace` fica dentro do repositório `ticketree`, e o Git do VS Code trata o repositório pai como dono de todo arquivo do exemplo. Num Codespace a pasta do workspace não está dentro de outro repositório. Para ver o que se vê lá, monte o exemplo numa pasta fora do repositório:
+
+1. Na raiz do repositório, rode o comando com a pasta de destino. O comando só monta a pasta; não toca nos seus repos:
+
+   ```bash
+   node scripts/sandbox.ts ~/ticketree-sandbox
+   ```
+
+2. Instale o pacote de teste, como no jeito B.
+3. Abra a pasta `workspace` dali (`~/ticketree-sandbox/workspace`), numa janela nova.
+
 ## O roteiro de cada feature
 
 Cada feature entregue traz um roteiro em `docs/validation/NN-nome.md`. Quem implementa o último ticket da feature escreve o roteiro, no mesmo pull request.
@@ -91,3 +106,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 05 Os arquivos alterados sob a Sub-task | `docs/validation/05-changed-files.md` | não: em 2026-12-01 a letra do Git não apareceu (passos 2 e 12), e a correção é a feature 08 |
 | 06 A view Where am I | `docs/validation/06-where-am-i.md` | não |
 | 07 Restricted Mode e gravação das configurações | `docs/validation/07-restricted-mode-and-settings-save.md` | não |
+| 08 A letra do Git nos worktrees | `docs/validation/08-git-letter-in-worktrees.md` | não |

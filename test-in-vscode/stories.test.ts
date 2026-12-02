@@ -1,12 +1,18 @@
 /// <reference types="mocha" />
 import * as assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import type { TestApi } from '../src/vscode/start.ts';
 
 // Runs inside a real VS Code, opened on the example workspace (scripts/test-in-vscode.ts). Mocha, because that is what
 // @vscode/test-cli runs. It is not part of `pnpm test`: it downloads VS Code.
+
+/** What the extension `vscode.git` exports, in the parts this test reads. */
+interface GitExtensionExports {
+  readonly enabled: boolean;
+  getAPI(version: 1): { readonly repositories: readonly { readonly rootUri: vscode.Uri }[] };
+}
 
 suite('Ticketree inside VS Code', () => {
   test('activates without error and reports the three Stories of the example workspace', async () => {
@@ -64,5 +70,29 @@ suite('Ticketree inside VS Code', () => {
     assert.deepEqual(unsaved(), [], 'a document has unsaved changes right after the activation');
     await new Promise((resolve) => setTimeout(resolve, 2000));
     assert.deepEqual(unsaved(), [], 'a document has unsaved changes a moment after the activation');
+  });
+
+  // The sandbox of this window is in a temporary folder, outside any repository, as a workspace in a Codespace is. The VS Code Git
+  // finds no worktree there by itself (it scans one level down), so each repository it has at the end was opened by a request.
+  test('has the VS Code Git open a repository in the folder of each of the three worktrees', async () => {
+    const extension = vscode.extensions.getExtension<TestApi>('luanrem.ticketree');
+    assert.ok(extension, 'VS Code did not find the extension luanrem.ticketree');
+    const api = await extension.activate();
+    // The first reading of the tree is what asks, and the requests are waited for after it.
+    await api.storyKeys();
+    await api.gitRequestsAnswered();
+
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(folder, 'the test opens VS Code on the example workspace');
+    const git = vscode.extensions.getExtension<GitExtensionExports>('vscode.git');
+    assert.ok(git, 'the VS Code Git is not in this window: the extension vscode.git is missing');
+    const exports = await git.activate();
+    assert.equal(exports.enabled, true, 'the VS Code Git is off in this window: git.enabled is false');
+    // Only here, in the test: the extension reads nothing from the repositories of the VS Code Git.
+    const opened = await Promise.all(exports.getAPI(1).repositories.map((repository) => realpath(repository.rootUri.fsPath)));
+    const worktrees = await Promise.all(
+      ['ACME-100/ACME-101/billing-api', 'ACME-200/ACME-201/web-app', 'ACME-200/ACME-202/shared-types'].map((path) => realpath(join(folder.uri.fsPath, 'z-tickets', path))),
+    );
+    for (const worktree of worktrees) assert.ok(opened.includes(worktree), `no repository open in ${worktree}; open: ${opened.join(', ')}`);
   });
 });

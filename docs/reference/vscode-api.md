@@ -30,7 +30,7 @@ Marcas: **doc** = está na documentação oficial; **código** = lido no fonte d
 | Filtro da busca | Não há API. Só gravando `files.exclude` ou `search.exclude`. | Fica gravado mesmo se a extensão parar. O efeito na busca e na abertura rápida não foi confirmado. | não confirmado |
 | Rodar em Codespace | `"extensionKind": ["workspace"]`. | Roda no desktop e no navegador. A instalação documentada é "Install from VSIX…", à mão. | doc |
 | Teste dentro do VS Code | `@vscode/test-cli` sobre `@vscode/test-electron`. | Só Mocha. Em Linux sem tela, `xvfb-run -a`. Baixa o VS Code: só roda na verificação do GitHub. | doc |
-| Worktree no Source Control nativo | Existe desde a 1.103. A detecção automática (`git.detectWorktrees`) vem desligada na 1.146. | Como os worktrees do Ticketree aparecem ali: não confirmado. | doc; o padrão da configuração, código da 1.146; o efeito, não confirmado |
+| Worktree no Source Control nativo | Existe desde a 1.103. A detecção automática (`git.detectWorktrees`) vem desligada na 1.146. | Como os worktrees do Ticketree aparecem ali: não confirmado. Só o dono confere, no passo 11 de `docs/validation/08-git-letter-in-worktrees.md`. | doc; o padrão da configuração, código da 1.146; o efeito, não confirmado |
 | Título de uma view | O nome vem de `contributes.views`. | A 1.146 desenha o título do painel com maiúscula em cada palavra (`text-transform: capitalize`): `Where am I` aparece como `Where Am I`. O nome no manifesto não muda. | código da 1.146; visto em 2026-12-01 |
 
 ## A regra do rótulo de aba

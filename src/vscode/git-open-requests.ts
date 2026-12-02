@@ -24,6 +24,11 @@ export interface GitOpenRequests {
    * for the answers: nothing that reads waits for them, not even for the VS Code Git to be ready.
    */
   list(paths: readonly string[]): void;
+  /**
+   * Only for the test inside VS Code. Resolves when every request made until this call has its answer, granted or failed, and
+   * never rejects. A request made after the call is not waited for.
+   */
+  answered(): Promise<void>;
 }
 
 /**
@@ -39,6 +44,8 @@ export function createGitOpenRequests(context: vscode.ExtensionContext, output: 
   // What an answer that comes after the extension was turned off must not touch, and the waits that no answer will end.
   let off = false;
   const waits = new Set<vscode.Disposable>();
+  // The requests that have no answer yet.
+  const pending = new Set<Promise<void>>();
   context.subscriptions.push({
     dispose() {
       off = true;
@@ -94,7 +101,13 @@ export function createGitOpenRequests(context: vscode.ExtensionContext, output: 
       const plan = planOpenRequests(paths, requests);
       requests = plan.state;
       // `request` never rejects: whatever goes wrong with a step is a failure it writes down.
-      for (const path of plan.paths) void request(path);
+      for (const path of plan.paths) {
+        const asking = request(path).finally(() => pending.delete(asking));
+        pending.add(asking);
+      }
+    },
+    answered: async () => {
+      await Promise.all([...pending]);
     },
   };
 }

@@ -34,7 +34,7 @@ const files: Record<string, string> = {};
 const worktrees: Record<string, BranchReading> = {};
 
 /** A workspace whose worktrees come and go under the extension, as they do when a session or the user works. */
-async function openChanging(): Promise<void> {
+async function openChanging(): Promise<ReturnType<typeof start>> {
   const live = (): DiskPort => createMemoryDisk(files);
   const disk: DiskPort = {
     list: (path) => live().list(path),
@@ -57,7 +57,9 @@ async function openChanging(): Promise<void> {
     readCommittedFile: (worktree, path) => now().readCommittedFile(worktree, path),
   };
   host.setWorkspaceFolders(['/workspace']);
-  await start(host.createContext(), { disk, git }).statusesRead();
+  const api = start(host.createContext(), { disk, git });
+  await api.statusesRead();
+  return api;
 }
 
 function createWorktree(path: string): void {
@@ -374,6 +376,101 @@ describe('the wait for the VS Code Git', () => {
     host.finishGitInitialization();
     await settle();
     expect(host.openRepositoryRequests).toEqual([]);
+  });
+});
+
+describe('the wait for the requests to be answered, for the test inside VS Code', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Whether the promise has resolved by now, after letting what is queued run. */
+  async function resolvedAfterSettling(promise: Promise<void>): Promise<boolean> {
+    let resolved = false;
+    void promise.then(() => (resolved = true));
+    await settle();
+    return resolved;
+  }
+
+  it('resolves with the repositories of the example open, after the first reading of the tree', async () => {
+    const api = startExample();
+    await api.storyKeys();
+    await api.gitRequestsAnswered();
+    expect(host.openRepositoryRequests).toEqual(EXAMPLE_REQUESTS);
+  });
+
+  it('resolves at once when no request was made', async () => {
+    host.setWorkspaceFolders(['/empty']);
+    const api = start(host.createContext(), { disk: createMemoryDisk({}), git: createMemoryGit({}) });
+    await api.storyKeys();
+    await expect(api.gitRequestsAnswered()).resolves.toBeUndefined();
+  });
+
+  it('does not resolve while the VS Code Git has not answered the requests, and resolves when it has', async () => {
+    host.holdGitInitialization();
+    const api = startExample();
+    await api.storyKeys();
+    const answered = api.gitRequestsAnswered();
+    expect(await resolvedAfterSettling(answered)).toBe(false);
+    host.finishGitInitialization();
+    expect(await resolvedAfterSettling(answered)).toBe(true);
+    expect(host.openRepositoryRequests).toEqual(EXAMPLE_REQUESTS);
+  });
+
+  it('does not resolve while the Git extension is still starting, and resolves when it has answered', async () => {
+    host.holdGitExtensionActivation();
+    const api = startExample();
+    await api.storyKeys();
+    const answered = api.gitRequestsAnswered();
+    expect(await resolvedAfterSettling(answered)).toBe(false);
+    host.finishGitExtensionActivation();
+    expect(await resolvedAfterSettling(answered)).toBe(true);
+  });
+
+  it('resolves, and does not reject, when the requests failed', async () => {
+    host.refuseToOpenRepository(ACME_101);
+    host.failToOpenRepository(ACME_201, 'Cannot open the repository.');
+    host.disableGitExtension();
+    const api = startExample();
+    await api.storyKeys();
+    await expect(api.gitRequestsAnswered()).resolves.toBeUndefined();
+  });
+
+  it('resolves, and does not reject, when a request is refused or throws and the Git is on', async () => {
+    host.refuseToOpenRepository(ACME_101);
+    host.failToOpenRepository(ACME_201, 'Cannot open the repository.');
+    const api = startExample();
+    await api.storyKeys();
+    await expect(api.gitRequestsAnswered()).resolves.toBeUndefined();
+    expect(host.openRepositoryRequests).toEqual(EXAMPLE_REQUESTS);
+  });
+
+  it('resolves when the Git extension is not there at all', async () => {
+    host.removeGitExtension();
+    const api = startExample();
+    await api.storyKeys();
+    await expect(api.gitRequestsAnswered()).resolves.toBeUndefined();
+    expect(GIT_OUTPUT()).toEqual(FAILED_LINES('the Git extension is off'));
+  });
+
+  it('waits for the requests made until the call, one request per worktree, and for those of a later reading in a later call', async () => {
+    resetChanging();
+    host.holdGitInitialization();
+    const api = await openChanging();
+    const first = api.gitRequestsAnswered();
+    createWorktree(SECOND);
+    await readAgain();
+    const second = api.gitRequestsAnswered();
+    host.finishGitInitialization();
+    await settle();
+    await Promise.all([first, second]);
+    expect(host.openRepositoryRequests).toEqual([FIRST, SECOND]);
   });
 });
 

@@ -26,9 +26,12 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
 - O rótulo de aba de um arquivo sem extensão.
 - Que o item Arquivo da status bar fique depois dos itens do próprio VS Code, e com o item Sessões logo à direita dele quando existir.
 - O item Arquivo numa aba de comparação (vale o lado direito) e numa imagem.
-- A letra do Git e a sigla juntas na linha do Explorer e na aba de um arquivo alterado (`late-fee.ts` do sandbox), e se o Git acha o repo de um worktree que está fundo na pasta do workspace. Visto em 2026-12-01, na 1.146: o Git do VS Code não abriu nenhum worktree do sandbox, e a aba `late-fee.ts · 101` mostrou só a sigla. A correção é a feature `08-git-letter-in-worktrees`.
+- A letra do Git e a sigla juntas na linha do Explorer, na aba e na linha de um arquivo alterado (`late-fee.ts` do sandbox), com o Git do VS Code abrindo o repositório de cada worktree a pedido da extensão (feature 08). Visto em 2026-12-01, na 1.146, antes do pedido: o Git do VS Code não abriu nenhum worktree do sandbox, e a aba `late-fee.ts · 101` mostrou só a sigla. O roteiro é `docs/validation/08-git-letter-in-worktrees.md`, passos 1 a 7, 18 e 19.
 - Abas reabertas ao abrir a janela: o rótulo já aparece (vem da configuração), e a sigla e o item Arquivo aparecem logo que a extensão liga, que é ao terminar de abrir o VS Code (`onStartupFinished`), sem abrir a barra lateral.
-- Como os worktrees aparecem no Source Control nativo.
+- Como os worktrees aparecem no Source Control nativo, e quantas linhas a lista de repositórios ganha com os três worktrees do exemplo (`docs/validation/08-git-letter-in-worktrees.md`, passo 11).
+- Qual cor vence na linha de arquivo alterado, a azul da Story ou a do Git, nos dois temas, agora que a letra aparece (`docs/validation/08-git-letter-in-worktrees.md`, passos 8 e 9).
+- A busca automática do Git do VS Code nos worktrees, com `git.autofetch` ligado: se ele busca em cada um (`docs/validation/08-git-letter-in-worktrees.md`, passo 12).
+- Sem o Git do VS Code (`git.enabled` desligado e a janela recarregada): nenhum aviso, as mesmas linhas sem a letra, e uma linha `Could not open … in the Git of VS Code: the Git extension is off` por worktree no canal `Ticketree` (`docs/validation/08-git-letter-in-worktrees.md`, passos 14 a 16).
 - O efeito do filtro de busca na busca de texto e na abertura rápida.
 - O cadeado de `files.readonlyInclude`: que o VS Code case `billing-api/**`, relativo à pasta do workspace (sem o nome da pasta na frente), com todos os arquivos da Reference, desenhe o cadeado na aba e no Explorer, e não deixe digitar. O roteiro é `docs/validation/03-reference.md`, passos 1 a 5.
 - O rótulo de aba `REF/{repo}` e o item Arquivo `REF · {repo} · {branch} · read-only` de um arquivo de Reference (`docs/validation/03-reference.md`, passos 1 a 8, 19 e 34).
