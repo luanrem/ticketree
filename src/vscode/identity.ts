@@ -5,6 +5,7 @@ import { loadStoriesView, rowsOf, type StoriesView, type WorktreeStatuses } from
 import { worktreePaths } from '../core/stories.ts';
 import type { StoryColor } from '../core/story-colors.ts';
 import { storiesWatchPattern } from '../core/stories-watch.ts';
+import type { GitOpenRequests } from './git-open-requests.ts';
 import { QUIET_TIME_MS } from './quiet.ts';
 import type { Ports } from './start.ts';
 import { currentSettings } from './stories-settings.ts';
@@ -69,10 +70,10 @@ function announceChanges(context: vscode.ExtensionContext, onChange: () => void)
 }
 
 /**
- * Starts reading the Stories folder, hands each reading to `workspaceSettings`, and reads it again at each change the watcher reports and each return of the focus, whether
+ * Starts reading the Stories folder, hands each reading to `workspaceSettings` and the worktrees of each to `gitOpenRequests`, and reads it again at each change the watcher reports and each return of the focus, whether
  * the Stories view is open or not. Everything it creates goes to `context.subscriptions`.
  */
-export function createIdentityReader(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, workspaceSettings: WorkspaceSettings): IdentityReader {
+export function createIdentityReader(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, workspaceSettings: WorkspaceSettings, gitOpenRequests: GitOpenRequests): IdentityReader {
   const read = new vscode.EventEmitter<void>();
   const decorationsChanged = new vscode.EventEmitter<undefined>();
   const labelColorsChanged = new vscode.EventEmitter<vscode.Uri[]>();
@@ -94,7 +95,9 @@ export function createIdentityReader(context: vscode.ExtensionContext, ports: Po
       (result) => {
         colorMemory = result.remembered;
         // The worktrees are read without the view waiting for them: the rows show what was last read of each, and again when a reading arrives.
-        states.readAll(worktreePaths(result.identity.model)).catch((error: unknown) => {
+        const worktrees = worktreePaths(result.identity.model);
+        gitOpenRequests.list(worktrees);
+        states.readAll(worktrees).catch((error: unknown) => {
           output.appendLine(`Could not read the worktrees: ${error instanceof Error ? error.message : String(error)}`);
         });
         return result;

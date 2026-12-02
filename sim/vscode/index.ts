@@ -22,6 +22,7 @@ import {
 import { ConfigurationTarget, FileSystemError, Range, StatusBarAlignment, Uri, type RelativePattern } from './types.ts';
 
 export { Disposable, EventEmitter } from './events.ts';
+export { extensions } from './extensions.ts';
 export {
   ConfigurationTarget,
   ExtensionMode,
