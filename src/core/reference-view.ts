@@ -56,6 +56,8 @@ function reasonText(reason: ReferenceReason, defaultBranch: string | undefined):
       return `not on ${defaultBranch ?? ''}`;
     case 'localChanges':
       return 'local changes';
+    case 'localCommits':
+      return 'local commits';
   }
 }
 

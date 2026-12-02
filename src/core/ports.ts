@@ -68,6 +68,11 @@ export type ReferenceReading =
       defaultBranch: string | undefined;
       /** A file of the work tree is changed, or is new and not ignored. */
       localChanges: boolean;
+      /**
+       * How many commits of the default branch the clone has that its `origin/<default>`, as the last fetch left it, does not. Counted only when
+       * the clone is on the default and the default is known: 0 anywhere else. Nothing here asks the remote.
+       */
+      localCommits: number;
       shallow: boolean;
     };
 

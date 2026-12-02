@@ -376,6 +376,12 @@ describe('the Where am I view, with the example data', () => {
       });
     });
 
+    it('gives the row of the Reference with local commits the reason after the default branch, as the tooltip, with the label in the color of an error', async () => {
+      host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+      open(createExampleDisk(ROOT), referenceSaying((reading) => ({ ...reading, localCommits: 2 })));
+      expect(await referenceRow()).toMatchObject({ contextValue: 'copyReference', description: 'main · local commits', labelColor: 'list.errorForeground', tooltip: 'local commits' });
+    });
+
     it('gives the row of the Reference on a Sub-task branch with local changes the first reason as description and both as tooltip, one on each line', async () => {
       host.openTab(text(`${ACME_101}/src/late-fee.ts`));
       open(createExampleDisk(ROOT), referenceSaying((reading) => ({ ...reading, branch: { kind: 'branch', name: 'ACME-104-audit-log' }, localChanges: true })));

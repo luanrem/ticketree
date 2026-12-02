@@ -127,7 +127,7 @@ describe('the git adapter', () => {
       const reference = sandbox.reference('web-app');
       await sandbox.git(reference, 'checkout', '--quiet', '--detach');
       try {
-        expect(await git.readReference(reference)).toEqual({ kind: 'repo', branch: { kind: 'detachedHead' }, defaultBranch: 'main', localChanges: false, shallow: false });
+        expect(await git.readReference(reference)).toEqual({ kind: 'repo', branch: { kind: 'detachedHead' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false });
       } finally {
         await sandbox.git(reference, 'checkout', '--quiet', 'main');
       }
@@ -224,6 +224,64 @@ describe('the git adapter', () => {
       });
     });
 
+    describe('local commits', () => {
+      const reference = (): string => sandbox.reference('billing-api');
+
+      it('says the six Reference of the sandbox have no local commits', async () => {
+        for (const { name } of EXAMPLE_REFERENCES) {
+          expect(await git.readReference(sandbox.reference(name)), name).toMatchObject({ kind: 'repo', localCommits: 0 });
+        }
+      });
+
+      it('counts the commits of the default branch that the origin/main it kept does not have, and none once the commits are gone', async () => {
+        await writeFile(join(reference(), 'notes.txt'), 'first\n');
+        await sandbox.git(reference(), 'add', 'notes.txt');
+        await sandbox.git(reference(), 'commit', '--quiet', '-m', 'Add the notes');
+        try {
+          expect(await git.readReference(reference())).toMatchObject({ kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 1 });
+          await writeFile(join(reference(), 'notes.txt'), 'second\n');
+          await sandbox.git(reference(), 'commit', '--quiet', '-a', '-m', 'Edit the notes');
+          expect(await git.readReference(reference())).toMatchObject({ localCommits: 2 });
+        } finally {
+          await sandbox.git(reference(), 'reset', '--quiet', '--hard', 'origin/main');
+        }
+        expect(await git.readReference(reference())).toMatchObject({ localChanges: false, localCommits: 0 });
+      });
+
+      it('counts no commit for a Reference off the default, which is in alert already, even with a commit that the remote does not have', async () => {
+        const tools = sandbox.reference('admin-tools');
+        await writeFile(join(tools, 'notes.txt'), 'first\n');
+        await sandbox.git(tools, 'add', 'notes.txt');
+        await sandbox.git(tools, 'commit', '--quiet', '-m', 'Add the notes');
+        try {
+          expect(await git.readReference(tools)).toMatchObject({ kind: 'repo', branch: { kind: 'branch', name: 'ACME-104-audit-log' }, defaultBranch: 'master', localCommits: 0 });
+        } finally {
+          await sandbox.git(tools, 'reset', '--quiet', '--hard', 'HEAD~1');
+        }
+      });
+
+      it('counts no commit for a Reference on no branch', async () => {
+        const detached = join(folder, 'detached-commits');
+        await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'web-app.git'), detached);
+        await sandbox.git(detached, 'switch', '--quiet', '--detach');
+        await writeFile(join(detached, 'notes.txt'), 'first\n');
+        await sandbox.git(detached, 'add', 'notes.txt');
+        await sandbox.git(detached, 'commit', '--quiet', '-m', 'Add the notes');
+        expect(await git.readReference(detached)).toMatchObject({ kind: 'repo', branch: { kind: 'detachedHead' }, localCommits: 0 });
+      });
+
+      it('counts no commit for a clone that does not know its default branch', async () => {
+        const target = join(folder, 'unknown-default-commits');
+        await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'web-app.git'), target);
+        await writeFile(join(target, 'notes.txt'), 'first\n');
+        await sandbox.git(target, 'add', 'notes.txt');
+        await sandbox.git(target, 'commit', '--quiet', '-m', 'Add the notes');
+        await sandbox.git(target, 'remote', 'set-head', 'origin', '--delete');
+        await sandbox.git(target, 'update-ref', '-d', 'refs/remotes/origin/main');
+        expect(await git.readReference(target)).toMatchObject({ kind: 'repo', defaultBranch: undefined, localCommits: 0 });
+      });
+    });
+
     describe('a clone that does not say the default branch of its remote', () => {
       /** A clone of a repo of the sandbox in its own folder, with the remote that it came from gone: only what the clone kept is left. */
       async function lonelyClone(repo: string, name: string): Promise<string> {
@@ -238,7 +296,7 @@ describe('the git adapter', () => {
       it('says main when the clone kept origin/main, with the remote gone', async () => {
         const target = await lonelyClone('web-app', 'no-head-main');
         await sandbox.git(target, 'remote', 'set-head', 'origin', '--delete');
-        expect(await git.readReference(target)).toEqual({ kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, shallow: false });
+        expect(await git.readReference(target)).toEqual({ kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false });
       });
 
       it('says master when the clone kept origin/master and not origin/main', async () => {
@@ -258,7 +316,7 @@ describe('the git adapter', () => {
         const target = await lonelyClone('web-app', 'no-head-none');
         await sandbox.git(target, 'remote', 'set-head', 'origin', '--delete');
         await sandbox.git(target, 'update-ref', '-d', 'refs/remotes/origin/main');
-        expect(await git.readReference(target)).toEqual({ kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: undefined, localChanges: false, shallow: false });
+        expect(await git.readReference(target)).toEqual({ kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: undefined, localChanges: false, localCommits: 0, shallow: false });
       });
 
       it('prefers what the clone says over main and master', async () => {

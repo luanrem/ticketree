@@ -59,7 +59,7 @@ async function readAgain(): Promise<void> {
 const registry = async (disk: DiskPort): Promise<unknown> => JSON.parse((await disk.readText(REGISTRY)) ?? 'null');
 
 function clone(branch: string, defaultBranch: string): ReferenceReading {
-  return { kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch, localChanges: false, shallow: false };
+  return { kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch, localChanges: false, localCommits: 0, shallow: false };
 }
 
 /** A git that says what `reading` says for the Reference it holds, and what the example says for the rest. */

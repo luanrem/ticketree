@@ -23,7 +23,7 @@ describe('the in-memory git', () => {
   });
 
   describe('the Reference', () => {
-    const billing: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, shallow: false };
+    const billing: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
     const reading = createMemoryGit({}, { '/ws/billing-api/': billing });
 
     it('gives what it was given for a folder, with or without a slash at the end', async () => {

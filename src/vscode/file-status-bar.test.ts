@@ -259,7 +259,7 @@ describe('the Arquivo item of the status bar, for the Reference', () => {
   });
 
   it('shows detached HEAD in the place of the branch for a Reference on no branch', async () => {
-    const detached: ReferenceReading = { kind: 'repo', branch: { kind: 'detachedHead' }, defaultBranch: 'main', localChanges: false, shallow: false };
+    const detached: ReferenceReading = { kind: 'repo', branch: { kind: 'detachedHead' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
     openWithList(SIX, { ...createExampleGit(ROOT), readReference: () => Promise.resolve(detached) });
     host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
     expect(await fileItem()).toMatchObject({ text: '$(lock) REF · billing-api · detached HEAD · read-only', tooltip: 'not on main' });
@@ -340,7 +340,7 @@ describe('the Arquivo item of the status bar, for the Reference', () => {
       await readAgain();
       expect(shownOnTheLeft().map((item) => [item.text, item.tooltip])).toEqual([['$(lock) REF · billing-api · main · read-only', undefined]]);
 
-      readings[`${ROOT}/billing-api`] = { kind: 'repo', branch: { kind: 'branch', name: 'ACME-101-late-fee' }, defaultBranch: 'main', localChanges: false, shallow: false };
+      readings[`${ROOT}/billing-api`] = { kind: 'repo', branch: { kind: 'branch', name: 'ACME-101-late-fee' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
       host.fireWatchers('changed', `${ROOT}/billing-api/.git/HEAD`);
       await readAgain();
       expect(shownOnTheLeft().map((item) => [item.text, item.tooltip])).toEqual([['$(lock) REF · billing-api · ACME-101-late-fee · read-only', 'on a Sub-task branch']]);
