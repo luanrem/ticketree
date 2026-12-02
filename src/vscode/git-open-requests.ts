@@ -29,8 +29,10 @@ export interface GitOpenRequests {
 /**
  * Asks the VS Code Git, through its API (`openRepository`), to open the repository of each worktree that the tree shows, so that VS Code
  * puts the letter of the Git on its files. It decides nothing: the core says which worktrees to ask for and the line to write when a
- * request fails. It reads nothing from the VS Code Git, closes no repository and writes no setting. A request fails quietly: one line
- * in the output channel, and the screen does not change.
+ * request fails. From the VS Code Git it reads only what tells whether it is ready to take the request: whether its extension is active
+ * (`activate()` starts it), whether its exports say `enabled`, and the `state` of its API, with `onDidChangeState` to wait for
+ * `initialized`. It reads no repository, closes none and writes no setting. A request fails quietly: one line in the output channel,
+ * and the screen does not change.
  */
 export function createGitOpenRequests(context: vscode.ExtensionContext, output: vscode.OutputChannel): GitOpenRequests {
   let requests = NO_OPEN_REQUESTS;
@@ -81,8 +83,10 @@ export function createGitOpenRequests(context: vscode.ExtensionContext, output: 
       failure = { kind: 'error', error };
     }
     if (!failure || off) return;
-    requests = openRequestFailed(requests, path);
-    output.appendLine(openFailureLine(path, failure));
+    const failed = openRequestFailed(requests, path);
+    requests = failed.state;
+    // A worktree that left the tree and came back can have two requests out: the line is written for the first failure only.
+    if (failed.isNew) output.appendLine(openFailureLine(path, failure));
   };
 
   return {

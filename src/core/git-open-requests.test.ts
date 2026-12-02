@@ -51,13 +51,13 @@ describe('the worktrees to ask the VS Code Git to open', () => {
 
   it('does not ask for a worktree whose request failed, in the same list or in a later one', () => {
     const first = planOpenRequests([A, B], NO_OPEN_REQUESTS);
-    const failed = openRequestFailed(first.state, A);
+    const failed = openRequestFailed(first.state, A).state;
     expect(planOpenRequests([A, B, C], failed).paths).toEqual([C]);
   });
 
   it('does not ask again for a worktree whose request failed, even after it left the list and came back', () => {
     const first = planOpenRequests([A, B], NO_OPEN_REQUESTS);
-    let state = openRequestFailed(first.state, A);
+    let state = openRequestFailed(first.state, A).state;
     state = planOpenRequests([B], state).state;
     expect(planOpenRequests([A, B], state).paths).toEqual([]);
   });
@@ -65,15 +65,34 @@ describe('the worktrees to ask the VS Code Git to open', () => {
   it('remembers a failure that comes after the worktree left the list', () => {
     const first = planOpenRequests([A, B], NO_OPEN_REQUESTS);
     const left = planOpenRequests([B], first.state).state;
-    const failed = openRequestFailed(left, A);
+    const failed = openRequestFailed(left, A).state;
     expect(planOpenRequests([A, B], failed).paths).toEqual([]);
   });
 
   it('keeps asking for the worktrees whose request did not fail', () => {
     const first = planOpenRequests([A, B], NO_OPEN_REQUESTS);
-    const failed = openRequestFailed(first.state, A);
+    const failed = openRequestFailed(first.state, A).state;
     const left = planOpenRequests([A], failed).state;
     expect(planOpenRequests([A, B], left).paths).toEqual([B]);
+  });
+});
+
+describe('a request that failed', () => {
+  it('is new the first time a worktree fails', () => {
+    const first = planOpenRequests([A], NO_OPEN_REQUESTS);
+    expect(openRequestFailed(first.state, A).isNew).toBe(true);
+  });
+
+  it('is not new when the worktree had already failed, so that the line is written once', () => {
+    const first = planOpenRequests([A], NO_OPEN_REQUESTS);
+    const once = openRequestFailed(first.state, A);
+    expect(openRequestFailed(once.state, A).isNew).toBe(false);
+  });
+
+  it('keeps the worktree among the failures when it fails again', () => {
+    const first = planOpenRequests([A], NO_OPEN_REQUESTS);
+    const again = openRequestFailed(openRequestFailed(first.state, A).state, A).state;
+    expect(planOpenRequests([A], again).paths).toEqual([]);
   });
 });
 

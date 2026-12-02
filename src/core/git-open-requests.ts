@@ -25,11 +25,15 @@ export function planOpenRequests(listed: readonly string[], before: OpenRequests
   return { paths, state: { requested, failed: before.failed } };
 }
 
-/** The state after the request for this worktree failed, whether it is still in the list or not. */
-export function openRequestFailed(before: OpenRequests, path: string): OpenRequests {
+/**
+ * The state after the request for this worktree failed, whether it is still in the list or not, and whether this failure is new. A
+ * worktree can have more than one request out (it left the list and came back while the first waited), and each one can fail: only the
+ * first failure is new, so that the output channel gets one line per worktree.
+ */
+export function openRequestFailed(before: OpenRequests, path: string): { state: OpenRequests; isNew: boolean } {
   const requested = new Set(before.requested);
   requested.delete(path);
-  return { requested, failed: new Set([...before.failed, path]) };
+  return { state: { requested, failed: new Set([...before.failed, path]) }, isNew: !before.failed.has(path) };
 }
 
 /** Why a request to the VS Code Git did not end with an open repository. */

@@ -337,6 +337,23 @@ describe('the wait for the VS Code Git', () => {
     expect(GIT_OUTPUT()).toEqual(FAILED_LINES('the Git extension is off'));
   });
 
+  it('writes one line for a worktree that left the tree and came back while its request waited, when both requests fail', async () => {
+    resetChanging();
+    host.holdGitExtensionActivation();
+    host.disableGitExtension();
+    await openChanging();
+
+    removeWorktree(FIRST);
+    await readAgain();
+    createWorktree(FIRST);
+    await readAgain();
+    expect(GIT_OUTPUT()).toEqual([]);
+
+    host.finishGitExtensionActivation();
+    await settle();
+    expect(GIT_OUTPUT()).toEqual([`Could not open ${FIRST} in the Git of VS Code: the Git extension is off`]);
+  });
+
   it('asks for nothing, and writes nothing, when the extension is turned off before the wait ends', async () => {
     host.holdGitExtensionActivation();
     const context = host.createContext();
