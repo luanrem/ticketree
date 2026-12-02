@@ -15,6 +15,8 @@ import { createWorkspaceSettings } from './workspace-settings.ts';
 export interface TestApi extends StoriesTestApi {
   /** Resolves when the newest reading of the Reference has its lock and tab label entries written to the workspace. */
   referencesWritten(): Promise<void>;
+  /** Resolves when every request to the VS Code Git, to open the repository of a worktree, made until now has its answer, granted or failed. */
+  gitRequestsAnswered(): Promise<void>;
 }
 
 /** What the thin layer asks the outside world for. `src/extension.ts` builds the real ones, the simulator builds examples. */
@@ -45,6 +47,7 @@ export function start(context: vscode.ExtensionContext, ports: Ports): TestApi {
     storyKeys: async () => (await wired).storyKeys(),
     statusesRead: async () => (await wired).statusesRead(),
     referencesWritten: async () => (await wired).referencesWritten(),
+    gitRequestsAnswered: async () => (await wired).gitRequestsAnswered(),
   };
 }
 
@@ -56,7 +59,8 @@ function wire(context: vscode.ExtensionContext, ports: Ports): TestApi {
   // The readings of the Stories folder and of the Reference both feed the entries of the two settings of the workspace.
   const workspaceSettings = createWorkspaceSettings(context, ports, output);
   // One reading of the Stories folder feeds the tree and the decorations of the files, and the worktrees it lists are asked of the VS Code Git.
-  const reader = createIdentityReader(context, ports, output, workspaceSettings, createGitOpenRequests(context, output));
+  const gitOpenRequests = createGitOpenRequests(context, output);
+  const reader = createIdentityReader(context, ports, output, workspaceSettings, gitOpenRequests);
   registerFileDecorations(context, ports, output, reader);
   const api = registerStoriesView(context, reader);
   const references = registerReferenceView(context, ports, output, workspaceSettings);
@@ -64,5 +68,5 @@ function wire(context: vscode.ExtensionContext, ports: Ports): TestApi {
   const whereAmI = registerWhereAmIView(context, ports, output, reader, references.reader);
   registerOpenDiff(context, ports.git, output);
   registerOpenCopy(context, whereAmI.editorCopies);
-  return { ...api, referencesWritten: references.written };
+  return { ...api, referencesWritten: references.written, gitRequestsAnswered: () => gitOpenRequests.answered() };
 }

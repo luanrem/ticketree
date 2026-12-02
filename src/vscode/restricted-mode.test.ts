@@ -126,6 +126,7 @@ describe('the extension in Restricted Mode', () => {
     expect(await keys).toEqual(['ACME-100', 'ACME-200', 'ACME-300']);
     await expect(api.statusesRead()).resolves.toBeUndefined();
     await expect(api.referencesWritten()).resolves.toBeUndefined();
+    await expect(api.gitRequestsAnswered()).resolves.toBeUndefined();
   });
 
   it('turns on with no listener left when the extension is deactivated before the trust is granted', () => {
