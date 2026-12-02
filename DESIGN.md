@@ -341,7 +341,12 @@ O resumo da Story mostra só o estado mais urgente, nesta ordem: `needs permissi
 |---|---|---|
 | `Stories` | `TreeView.message` | `No Stories found in {pasta}.`, com o valor de `ticketree.storiesFolder` |
 | `Where am I` | `TreeView.message` | `Open a file from a repo to see its copies.` |
-| `Reference` | `viewsWelcome` | `No Reference repos configured.` e, na linha de baixo, o botão `Open settings` |
+| `Reference` | `viewsWelcome`, só com o workspace confiável (`isWorkspaceTrusted`) | `No Reference repos configured.` e, na linha de baixo, o botão `Open settings` |
+| `Where am I` | `viewsWelcome`, só com o workspace não confiável (`!isWorkspaceTrusted`) | `Ticketree is off in Restricted Mode.` e, na linha de baixo, o botão `Manage Workspace Trust`, que abre a tela de confiança do VS Code |
+| `Stories` | `viewsWelcome`, só com o workspace não confiável (`!isWorkspaceTrusted`) | `Ticketree is off in Restricted Mode.` e, na linha de baixo, o botão `Manage Workspace Trust`, que abre a tela de confiança do VS Code |
+| `Reference` | `viewsWelcome`, só com o workspace não confiável (`!isWorkspaceTrusted`) | `Ticketree is off in Restricted Mode.` e, na linha de baixo, o botão `Manage Workspace Trust`, que abre a tela de confiança do VS Code |
+
+- **Restricted Mode:** o ícone do Ticketree aparece na activity bar e as três views mostram o texto e o botão da tabela, sem linhas e sem `TreeView.message`. Enquanto o workspace não é confiável, a extensão não mostra mais nada: nem linha, nem descrição ou contador numa view, nem item de status bar, nem aviso. Quando o workspace passa a ser confiável, o texto some e as views ganham as linhas.
 
 ### C11. Aviso
 

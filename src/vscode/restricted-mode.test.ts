@@ -1,0 +1,144 @@
+import * as vscode from 'vscode';
+import { beforeEach, describe, expect, it } from 'vitest';
+import manifest from '../../package.json';
+import { findRow, readView } from '../../sim/host/snapshot.ts';
+import { createExampleDisk } from '../../sim/ports/example-disk.ts';
+import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { EXAMPLE_REFERENCES } from '../../sim/ports/example-references.ts';
+import { host } from '../../sim/vscode/host.ts';
+import type { DiskPort, GitPort } from '../core/ports.ts';
+import { start, type TestApi } from './start.ts';
+
+const VIEWS = ['ticketree.whereAmI', 'ticketree.stories', 'ticketree.reference'];
+
+/** The calls a port received, by name, so that a test can say nothing reached the disk or `git`. */
+function recorded<T extends object>(port: T, calls: string[]): T {
+  return new Proxy(port, {
+    get(target, name, receiver) {
+      const value: unknown = Reflect.get(target, name, receiver);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => {
+        calls.push(String(name));
+        return (value as (...a: unknown[]) => unknown).apply(target, args);
+      };
+    },
+  });
+}
+
+/** Opens the workspace of the sandbox, not trusted unless said otherwise, with the six Reference of the example configured. */
+function open(trusted: boolean): { api: TestApi; context: vscode.ExtensionContext; calls: string[] } {
+  host.setWorkspaceFolders(['/workspace']);
+  host.setConfiguration({ 'ticketree.referenceRepos': EXAMPLE_REFERENCES.map(({ name }) => name) });
+  host.setWorkspaceTrusted(trusted);
+  const calls: string[] = [];
+  const context = host.createContext();
+  const api = start(context, { disk: recorded<DiskPort>(createExampleDisk('/workspace'), calls), git: recorded<GitPort>(createExampleGit('/workspace'), calls) });
+  return { api, context, calls };
+}
+
+describe('the extension in Restricted Mode', () => {
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  it('calls no port of the disk and no port of git while the workspace is not trusted', async () => {
+    const { calls } = open(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toEqual([]);
+  });
+
+  it('creates no output channel, no watcher, no decoration, no item of the status bar and no command while the workspace is not trusted', async () => {
+    open(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(host.outputChannelNames).toEqual([]);
+    expect(host.watcherPatterns).toEqual([]);
+    expect(host.decorationProviders).toEqual([]);
+    expect(host.statusBarItems).toEqual([]);
+    expect(await vscode.commands.getCommands()).toEqual([]);
+  });
+
+  it('sets no context key, shows no warning and writes no setting while the workspace is not trusted', async () => {
+    open(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(host.contextKeys).toEqual({});
+    expect(host.messages).toEqual([]);
+    expect(vscode.workspace.getConfiguration('workbench.editor.customLabels').inspect('patterns')?.workspaceValue).toBeUndefined();
+    expect(vscode.workspace.getConfiguration('files').inspect('readonlyInclude')?.workspaceValue).toBeUndefined();
+  });
+
+  it('registers no provider for the Where am I, Stories and Reference views, so that VS Code shows their welcome content', () => {
+    open(false);
+    expect(host.views).toEqual([]);
+  });
+
+  it('shows in each of the three views the text of Restricted Mode and the button of the trust screen, with no rows, no message, no description and no counter', async () => {
+    open(false);
+    for (const id of VIEWS) {
+      const view = await readView(id, manifest);
+      expect(view, id).toMatchObject({
+        rows: [],
+        message: '',
+        description: '',
+        badge: 0,
+        welcome: [{ text: 'Ticketree is off in Restricted Mode.' }, { text: 'Manage Workspace Trust', command: 'workbench.trust.manage' }],
+      });
+    }
+  });
+
+  it('does not show the text of the Reference with no repos, only the one of Restricted Mode, while the workspace is not trusted', async () => {
+    host.setConfiguration({ 'ticketree.referenceRepos': [] });
+    host.setWorkspaceFolders(['/workspace']);
+    host.setWorkspaceTrusted(false);
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });
+    expect((await readView('ticketree.reference', manifest)).welcome.map((line) => line.text)).toEqual(['Ticketree is off in Restricted Mode.', 'Manage Workspace Trust']);
+  });
+
+  it('turns the extension on in the same window when the trust is granted: the three views get a provider and the first reading fills the Stories', async () => {
+    const { calls } = open(false);
+    host.grantWorkspaceTrust();
+    expect(host.views.map((view) => view.viewId).sort()).toEqual([...VIEWS].sort());
+    const stories = await readView('ticketree.stories', manifest);
+    expect(findRow(stories.rows, '100 Late fees on invoices')).toBeDefined();
+    expect(stories.welcome).toEqual([]);
+    expect(calls.length).toBeGreaterThan(0);
+  });
+
+  it('fills the Reference view with the repos of the sandbox, and takes the text of Restricted Mode away, when the trust is granted', async () => {
+    open(false);
+    host.grantWorkspaceTrust();
+    const reference = await readView('ticketree.reference', manifest);
+    expect(reference.rows.length).toBeGreaterThan(0);
+    expect(reference.welcome).toEqual([]);
+  });
+
+  it('turns on once, with one output channel, however many times the trust is granted', () => {
+    open(false);
+    host.grantWorkspaceTrust();
+    host.grantWorkspaceTrust();
+    expect(host.outputChannelNames).toEqual(['Ticketree']);
+  });
+
+  it('hands the test inside VS Code an api at once, and the api answers after the trust is granted', async () => {
+    const { api } = open(false);
+    const keys = api.storyKeys();
+    host.grantWorkspaceTrust();
+    expect(await keys).toEqual(['ACME-100', 'ACME-200', 'ACME-300']);
+    await expect(api.statusesRead()).resolves.toBeUndefined();
+    await expect(api.referencesWritten()).resolves.toBeUndefined();
+  });
+
+  it('turns on with no listener left when the extension is deactivated before the trust is granted', () => {
+    const { context } = open(false);
+    for (const subscription of context.subscriptions) subscription.dispose();
+    host.grantWorkspaceTrust();
+    expect(host.views).toEqual([]);
+    expect(host.outputChannelNames).toEqual([]);
+  });
+
+  it('turns on at once when the workspace is trusted from the start, with no wait for the event', () => {
+    open(true);
+    expect(host.views.map((view) => view.viewId).sort()).toEqual([...VIEWS].sort());
+    expect(host.outputChannelNames).toEqual(['Ticketree']);
+  });
+});

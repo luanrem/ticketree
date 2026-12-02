@@ -279,6 +279,8 @@ export interface HostState {
   workspaceFolders: string[];
   watchers: FakeWatcher[];
   windowFocused: boolean;
+  /** `workspace.isTrusted`. The host turns it off to start in Restricted Mode and on when it grants the trust. */
+  trusted: boolean;
   /** The groups of tabs; there is always at least one. */
   tabGroups: FakeTabGroup[];
   activeTabGroup: FakeTabGroup;
@@ -292,6 +294,7 @@ export interface HostState {
   tabsChanged: EventEmitter<TabsChange>;
   tabGroupsChanged: EventEmitter<TabGroupsChange>;
   configurationChanged: EventEmitter<{ affectsConfiguration(section: string): boolean }>;
+  trustGranted: EventEmitter<void>;
 }
 
 function createState(): HostState {
@@ -314,6 +317,7 @@ function createState(): HostState {
     workspaceFolders: [],
     watchers: [],
     windowFocused: true,
+    trusted: true,
     tabGroups: [firstGroup],
     activeTabGroup: firstGroup,
     activeTextEditor: undefined,
@@ -324,6 +328,7 @@ function createState(): HostState {
     tabsChanged: new EventEmitter(),
     tabGroupsChanged: new EventEmitter(),
     configurationChanged: new EventEmitter(),
+    trustGranted: new EventEmitter(),
   };
 }
 
@@ -334,6 +339,11 @@ export function resetState(): void {
   const changed = state.changed;
   Object.assign(state, createState(), { changed });
   changed.fire();
+}
+
+/** The context keys a `when` clause reads: the ones VS Code keeps itself, which here is `isWorkspaceTrusted`, equal to `workspace.isTrusted`, and the ones set with `setContext`. */
+export function contextKeyValues(): Record<string, unknown> {
+  return { isWorkspaceTrusted: state.trusted, ...Object.fromEntries(state.contextKeys) };
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

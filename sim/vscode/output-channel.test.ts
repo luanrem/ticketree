@@ -43,3 +43,15 @@ describe('the output channel of the imitation', () => {
     expect(host.outputShown('Ticketree')).toBe(false);
   });
 });
+
+describe('the output channels the host lists', () => {
+  beforeEach(() => host.reset());
+
+  it('lists the name of each channel that was created and not disposed, so that a test can say there is none', () => {
+    expect(host.outputChannelNames).toEqual([]);
+    const channel = vscode.window.createOutputChannel('Ticketree');
+    expect(host.outputChannelNames).toEqual(['Ticketree']);
+    channel.dispose();
+    expect(host.outputChannelNames).toEqual([]);
+  });
+});

@@ -3,7 +3,7 @@
 
 import type * as vs from 'vscode';
 import { isReadonlyPath } from '../vscode/readonly.ts';
-import { state, type FakeTreeView } from '../vscode/state.ts';
+import { contextKeyValues, state, type FakeTreeView } from '../vscode/state.ts';
 import {
   StatusBarAlignment,
   TabInputCustom,
@@ -48,7 +48,7 @@ export interface ViewSnapshot {
   id: string;
   name: string;
   description: string;
-  /** False when the manifest declares the view and nothing registered a provider for it. */
+  /** False when the manifest declares the view and nothing registered a provider for it. VS Code then shows its welcome content, or a note when it has none. */
   registered: boolean;
   message: string;
   welcome: WelcomeLine[];
@@ -246,7 +246,7 @@ function collectStatus(alignment: StatusBarAlignment): StatusItemSnapshot[] {
 
 /** Everything the workbench would show right now. */
 export async function collectWorkbench(manifest: Manifest, options: SnapshotOptions = {}): Promise<WorkbenchSnapshot> {
-  const keys = Object.fromEntries(state.contextKeys);
+  const keys = contextKeyValues();
   const containers: ContainerSnapshot[] = [];
   for (const container of manifest.contributes?.viewsContainers?.activitybar ?? []) {
     const views: ViewSnapshot[] = [];
@@ -280,7 +280,7 @@ export async function collectWorkbench(manifest: Manifest, options: SnapshotOpti
 
 /** One view, with every row open. This is what a test of the thin layer reads. */
 export async function readView(viewId: string, manifest: Manifest = {}): Promise<ViewSnapshot> {
-  const keys = Object.fromEntries(state.contextKeys);
+  const keys = contextKeyValues();
   const declared = Object.values(manifest.contributes?.views ?? {})
     .flat()
     .find((view) => view.id === viewId);

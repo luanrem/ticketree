@@ -12,7 +12,7 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/04-worktree-status.md`: os indicadores de cada worktree (`↓`, `⇣`, `↑`, `●`, `local only`, `shallow`) na linha e na status bar, sem usar a rede. Estado: entregue.
 - `docs/features/05-changed-files.md`: os arquivos alterados sob a Sub-task, com o diff a um clique. Estado: entregue.
 - `docs/features/06-where-am-i.md`: a view que lista todas as cópias do arquivo ativo e deixa abrir ou comparar com a Reference. Estado: entregue.
-- `docs/features/07-restricted-mode-and-settings-save.md`: corrigir dois defeitos que o dono achou ao validar: a extensão some sem explicar em Restricted Mode, e o aviso de gravação que se repete quando o arquivo de configurações do workspace tem alteração não salva. Estado: rascunho.
+- `docs/features/07-restricted-mode-and-settings-save.md`: corrigir dois defeitos que o dono achou ao validar: a extensão some sem explicar em Restricted Mode, e o aviso de gravação que se repete quando o arquivo de configurações do workspace tem alteração não salva. Estado: em implementação.
 - `docs/features/08-git-letter-in-worktrees.md`: corrigir um defeito que o dono achou ao validar: a letra do Git (`M`, `A`, `D`) não aparece nos arquivos de um worktree, porque o Git do VS Code não abre o repositório dele. Estado: rascunho.
 
 ## Backlog

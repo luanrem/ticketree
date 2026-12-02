@@ -11,6 +11,9 @@ const properties = manifest.contributes.configuration.properties as Record<strin
 const buttons = (): { command: string; when?: string; group?: string }[] =>
   (manifest.contributes as { menus?: Record<string, { command: string; when?: string; group?: string }[]> }).menus?.['view/item/context'] ?? [];
 
+const viewsWelcome = (): { view: string; contents: string; when?: string }[] => manifest.contributes.viewsWelcome;
+const welcomeOf = (view: string, when: string) => viewsWelcome().filter((entry) => entry.view === view && entry.when === when);
+
 describe('the manifest', () => {
   it('declares a Ticketree container on the activity bar with the extension icon', () => {
     expect(manifest.contributes.viewsContainers.activitybar).toEqual([{ id: 'ticketree', title: 'Ticketree', icon: 'media/ticketree.svg' }]);
@@ -35,17 +38,39 @@ describe('the manifest', () => {
     });
   });
 
-  it('declares for the Reference view the text of an empty view and the button that opens the setting of the list, with no command of the extension', () => {
-    expect(manifest.contributes.viewsWelcome).toEqual([
+  it('declares for the Reference view the text of an empty view and the button that opens the setting of the list, with no command of the extension, only with the workspace trusted', () => {
+    expect(welcomeOf('ticketree.reference', 'isWorkspaceTrusted')).toEqual([
       {
         view: 'ticketree.reference',
         contents: 'No Reference repos configured.\n[Open settings](command:workbench.action.openSettings?%5B%22ticketree.referenceRepos%22%5D)',
+        when: 'isWorkspaceTrusted',
       },
     ]);
-    const [, link] = /\(command:([^)]*)\)/.exec(manifest.contributes.viewsWelcome[0]?.contents ?? '') ?? [];
+    const [, link] = /\(command:([^)]*)\)/.exec(welcomeOf('ticketree.reference', 'isWorkspaceTrusted')[0]?.contents ?? '') ?? [];
     const [command, query] = (link ?? '').split('?');
     expect(command).toBe('workbench.action.openSettings');
     expect(JSON.parse(decodeURIComponent(query ?? ''))).toEqual(['ticketree.referenceRepos']);
+  });
+
+  it('declares for each of the three views the text of Restricted Mode and, below it, the button that opens the trust screen of VS Code, only with the workspace not trusted', () => {
+    for (const view of ['ticketree.whereAmI', 'ticketree.stories', 'ticketree.reference']) {
+      expect(welcomeOf(view, '!isWorkspaceTrusted'), view).toEqual([
+        { view, contents: 'Ticketree is off in Restricted Mode.\n[Manage Workspace Trust](command:workbench.trust.manage)', when: '!isWorkspaceTrusted' },
+      ]);
+    }
+  });
+
+  it('declares no other welcome content than the Restricted Mode text of the three views and the empty text of the Reference', () => {
+    expect(viewsWelcome()).toHaveLength(4);
+  });
+
+  it('declares that the extension runs in Restricted Mode with limits, and why the trust matters, with no setting marked as restricted', () => {
+    const untrusted = (manifest as { capabilities?: { untrustedWorkspaces?: Record<string, unknown> } }).capabilities?.untrustedWorkspaces;
+    expect(untrusted).toEqual({
+      supported: 'limited',
+      description: 'Ticketree runs git in the repos of this workspace and writes workspace settings.',
+    });
+    expect(untrusted).not.toHaveProperty('restrictedConfigurations');
   });
 
   it('turns the extension on when VS Code finishes opening the window, not only when a view is opened', () => {
