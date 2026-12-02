@@ -106,8 +106,8 @@ Nada.
 
 ## Fora do escopo
 
-- O Sync, o avanço automático da Reference e o `no access` (`sync.md`).
-- Os botões de linha: "Adopt" e "View diff" (`adopt-reference.md`), "Unshallow" (`unshallow.md`) e "Diagnose" (`sync.md`).
+- O Sync, o avanço automático da Reference e o `no access` (`09-sync`).
+- Os botões de linha: "Adopt" e "View diff" (`adopt-reference.md`), "Unshallow" (`unshallow.md`) e "Diagnose" (`09-sync`).
 - Sugerir a lista de Reference a partir das pastas do workspace (`first-run.md`).
 - Reference na default com commit local.
 - A cerca das sessões (`fence.md`).

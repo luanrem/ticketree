@@ -1,4 +1,4 @@
-# Pull
+# 12: Pull
 
 ## O que é
 
@@ -59,11 +59,11 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Fora do escopo
 
 - Trazer a default para a branch (`update.md`).
-- Buscar no remoto (`sync.md`).
+- Buscar no remoto (`09-sync`).
 - Resolver divergência entre a branch local e a do remoto.
 - Enviar commits (`push-and-create-pr.md`).
 
 ## Depende de
 
 - `04-worktree-status`: o indicador `⇣` e o recálculo.
-- `sync.md`: para o `⇣` refletir o remoto de agora.
+- `09-sync`: para o `⇣` refletir o remoto de agora.

@@ -1,4 +1,4 @@
-# Background refresh
+# 10: Background refresh
 
 ## O que é
 
@@ -65,6 +65,6 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 ## Depende de
 
-- `sync.md`: a fila, a busca, o avanço da Reference e o `no access`.
+- `09-sync`: a fila, a busca, o avanço da Reference e o `no access`.
 - `03-reference`: a lista de repos de Reference.
 - `04-worktree-status`: o recálculo dos indicadores.

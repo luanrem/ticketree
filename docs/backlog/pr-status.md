@@ -14,7 +14,7 @@ Sob cada Sub-task com worktree, uma linha mostra o PR da branch dela: o número,
 - Sem PR: rótulo `no PR`, ícone `git-pull-request` na cor Apagado, sem botão nesta feature.
 - Sem acesso: rótulo `PR`, descrição `no access`, e o tooltip traz a primeira linha do erro. As outras linhas continuam funcionando.
 - "Open" abre o endereço do PR no navegador.
-- A leitura acontece na ativação e depois a cada 5 minutos, só para PR `open` ou `draft`. O Sync também relê (ver `sync.md`).
+- A leitura acontece na ativação e depois a cada 5 minutos, só para PR `open` ou `draft`. O Sync também relê (ver `09-sync`).
 - O item Arquivo da status bar (C8) ganha o pedaço ` · PR #{n} {estado}` quando o arquivo ativo é de uma Sub-task com PR.
 - A extensão só lê. Nunca comenta, aprova, edita nem mescla um PR.
 

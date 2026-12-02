@@ -64,4 +64,4 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 - `03-reference`: a view `Reference` e a linha `referenceRepo`.
 - `04-worktree-status`: o indicador `shallow` nos worktrees.
-- `sync.md`: a fila de buscas.
+- `09-sync`: a fila de buscas.

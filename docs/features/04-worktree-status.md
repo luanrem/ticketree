@@ -96,8 +96,8 @@ Nada.
 
 ## Fora do escopo
 
-- Buscar no remoto (`sync.md`, `background-refresh.md`).
-- A prévia de conflito colada ao `↓` (`conflict-preview.md`).
+- Buscar no remoto (`09-sync`, `10-background-refresh`).
+- A prévia de conflito colada ao `↓` (`11-conflict-preview`).
 - A lista de arquivos alterados sob a Sub-task (`05-changed-files`).
 - Os indicadores `hooks missing` e `no access`, que vêm com as features deles.
 - Qualquer botão de linha: Pull, Update, Commit e Push são outros documentos.

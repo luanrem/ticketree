@@ -17,7 +17,7 @@ O token que o ambiente entrega pode enxergar só um repo. Onde ele não alcança
 
 ## Critérios de aceitação
 
-Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada critério é verificado por teste, do núcleo, do adaptador ou da camada fina, com os dados de exemplo. Esta feature não muda nenhuma tela além do que `sync.md` e `pr-status.md` já mostram, então não há captura.
+Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada critério é verificado por teste, do núcleo, do adaptador ou da camada fina, com os dados de exemplo. Esta feature não muda nenhuma tela além do que `09-sync` e `pr-status.md` já mostram, então não há captura.
 
 - [ ] O manifesto declara a configuração `ticketree.useOwnGitHubLogin`, booleana, com padrão `false` e a descrição `Use your own gh login for Ticketree's git and gh calls instead of the environment token. Sessions keep the environment token.` (teste da camada fina)
 - [ ] Desligada: o `git` e o `gh` de mentira recebem as variáveis de token com o mesmo valor que a extensão tem no ambiente. (teste do adaptador, com executáveis de mentira que gravam o ambiente que receberam)
@@ -57,10 +57,10 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Dar o login completo às sessões.
 - Guardar qualquer token, inclusive no armazenamento de segredos do VS Code.
 - Escolher entre várias contas do `gh`.
-- O botão "Diagnose" da linha `no access` (é do `sync.md`).
+- O botão "Diagnose" da linha `no access` (é do `09-sync`).
 
 ## Depende de
 
-- `sync.md`.
+- `09-sync`.
 - `pr-status.md`.
 - `sessions-open.md`, para o critério dos terminais.
