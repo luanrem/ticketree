@@ -68,5 +68,5 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Depende de
 
 - `update.md`: o Update de cada worktree.
-- `conflict-preview.md`: a prévia que marca os itens.
+- `11-conflict-preview`: a prévia que marca os itens.
 - `01-stories-tree`: a linha `story`.

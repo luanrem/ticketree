@@ -1,4 +1,4 @@
-# Sync
+# 09: Sync
 
 ## O que é
 
@@ -59,12 +59,12 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 1. **O que o "Diagnose" faz?** A conversa só deu o nome do botão. Recomendação: abre o canal de saída do Ticketree com o comando que falhou, o erro inteiro e qual conta o ambiente está usando, sem nunca mostrar o token.
 2. **Reference na default, mas com commit local, não avança por fast-forward. O que a linha mostra?** O `DESIGN.md` só tem três motivos de alerta. Recomendação: um quarto motivo, `local commits`, sem botão de conserto.
-3. **Fora do Sync, o que o item Busca mostra?** O texto de repouso (`fetched {n} min ago`) está no `background-refresh.md`. Recomendação: até ele existir, o item some quando o Sync termina.
+3. **Fora do Sync, o que o item Busca mostra?** O texto de repouso (`fetched {n} min ago`) está no `10-background-refresh`. Recomendação: até ele existir, o item some quando o Sync termina.
 
 ## Fora do escopo
 
-- A busca automática e o texto `fetched {n} min ago` (`background-refresh.md`).
-- A prévia de conflito e o estado do PR, que se penduram neste recálculo (`conflict-preview.md`, `pr-status.md`).
+- A busca automática e o texto `fetched {n} min ago` (`10-background-refresh`).
+- A prévia de conflito e o estado do PR, que se penduram neste recálculo (`11-conflict-preview`, `pr-status.md`).
 - Pull e Update, que mexem em worktree.
 - Trocar as chamadas da extensão para o login do usuário (`own-github-login.md`).
 - Completar clone raso (`unshallow.md`).

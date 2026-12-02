@@ -1,4 +1,4 @@
-# Conflict preview
+# 11: Conflict preview
 
 ## O que é
 
@@ -64,4 +64,4 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Depende de
 
 - `04-worktree-status`: o pedaço `↓` e a gravidade da linha.
-- `sync.md`: o recálculo depois da busca.
+- `09-sync`: o recálculo depois da busca.

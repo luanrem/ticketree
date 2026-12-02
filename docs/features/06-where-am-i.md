@@ -58,7 +58,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 O planejamento (SOF-79) respondeu os quatro itens que estavam em aberto e propôs uma opção para cada escolha que o documento não fazia. O dono decidiu em dois cartões de perguntas em 2026-12-01 e seguiu a recomendação em todas as respostas, menos uma: o cabeçalho da view (a 7), onde escolheu mostrar o número de cópias no lugar de deixá-lo sem texto.
 
-1. **Reference em alerta (era o item 1 do grill):** a linha `REF` mostra a branch default e o primeiro motivo (`main · local changes`, `main · on a Sub-task branch`), sem contar o atraso da Reference (`↓{n}`), que chega com o Sync (`docs/backlog/sync.md`). Sem default conhecida, só `default branch unknown`. `up to date` tem o sentido da view `Reference`: na default e sem alteração local.
+1. **Reference em alerta (era o item 1 do grill):** a linha `REF` mostra a branch default e o primeiro motivo (`main · local changes`, `main · on a Sub-task branch`), sem contar o atraso da Reference (`↓{n}`), que chega com o Sync (`docs/features/09-sync.md`). Sem default conhecida, só `default branch unknown`. `up to date` tem o sentido da view `Reference`: na default e sem alteração local.
 2. **Com a Reference em alerta**, o rótulo `REF` fica vermelho (cor Erro, por decoração), o ícone continua `lock` e o tooltip traz todos os motivos, um por linha, como a linha dela na view `Reference`.
 3. **Arquivo que não existe na Reference (era o item 3):** `this tab · not in REF` na aba ativa, e `not in REF` numa cópia que não é a da aba ativa. Não há linha `REF` nem botão "Compare with Reference".
 4. **Repo sem Reference** (fora da lista, pasta que não é repo, ou leitura da Reference que falhou): só as cópias dos worktrees, sem `differs/same/not in REF`, sem botão de comparar e sem os botões do topo do editor.
@@ -109,7 +109,7 @@ Os quatro itens do grill foram respondidos (ver "Decisões do planejamento"). So
 - Cópias de Sub-tasks com mais de um repo (`extra-repo.md`).
 - Comparar duas Sub-tasks entre si, sem a Reference no meio.
 - Botões no título do editor para arquivo da Reference.
-- Contar quantos commits a Reference está atrás do remoto (`↓{n}` na linha `REF`): é do Sync (`docs/backlog/sync.md`).
+- Contar quantos commits a Reference está atrás do remoto (`↓{n}` na linha `REF`): é do Sync (`docs/features/09-sync.md`).
 - Comparar o que está no editor sem salvar.
 - Aviso na tela quando uma cópia não se lê.
 - Atalho de teclado definido pela extensão.
