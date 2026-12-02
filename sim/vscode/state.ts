@@ -1,4 +1,5 @@
 import type * as vs from 'vscode';
+import type { FakeTextDocument } from './documents.ts';
 import { EventEmitter } from './events.ts';
 import type { Selection, StatusBarAlignment, ThemeColor, Uri } from './types.ts';
 
@@ -288,6 +289,10 @@ export interface HostState {
   activeTextEditor: FakeTextEditor | undefined;
   openedExternal: string[];
   clipboard: string;
+  /** The text documents that are open, as `workspace.textDocuments` gives them. */
+  documents: FakeTextDocument[];
+  /** What the extension asked for to save or to revert a document, in order: `TextDocument.save`, `workspace.save`, `workspace.saveAll` and the commands that do. */
+  documentRequests: string[];
   /** Fires whenever something a screen would show has changed. */
   changed: EventEmitter<void>;
   windowStateChanged: EventEmitter<{ focused: boolean }>;
@@ -295,6 +300,7 @@ export interface HostState {
   tabGroupsChanged: EventEmitter<TabGroupsChange>;
   configurationChanged: EventEmitter<{ affectsConfiguration(section: string): boolean }>;
   trustGranted: EventEmitter<void>;
+  documentSaved: EventEmitter<FakeTextDocument>;
 }
 
 function createState(): HostState {
@@ -323,12 +329,15 @@ function createState(): HostState {
     activeTextEditor: undefined,
     openedExternal: [],
     clipboard: '',
+    documents: [],
+    documentRequests: [],
     changed: new EventEmitter(),
     windowStateChanged: new EventEmitter(),
     tabsChanged: new EventEmitter(),
     tabGroupsChanged: new EventEmitter(),
     configurationChanged: new EventEmitter(),
     trustGranted: new EventEmitter(),
+    documentSaved: new EventEmitter(),
   };
 }
 
