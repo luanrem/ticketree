@@ -6,7 +6,7 @@
 
 import { build } from 'esbuild';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,12 +31,22 @@ async function buildTest(): Promise<void> {
   });
 }
 
-function runVscodeTest(workspace: string): Promise<number> {
+/**
+ * A VS Code user folder with `editor.formatOnSave` on, which is how the owner's window was when the settings file stayed
+ * unsaved (feature 07). It lives here and not in the sandbox, so `pnpm sandbox` keeps building the same workspace.
+ */
+async function buildUserData(folder: string): Promise<string> {
+  await mkdir(join(folder, 'User'), { recursive: true });
+  await writeFile(join(folder, 'User/settings.json'), `${JSON.stringify({ 'editor.formatOnSave': true }, null, 2)}\n`);
+  return folder;
+}
+
+function runVscodeTest(workspace: string, userData: string): Promise<number> {
   return new Promise((resolve, reject) => {
     const child = spawn('pnpm', ['exec', 'vscode-test'], {
       cwd: root,
       stdio: 'inherit',
-      env: { ...process.env, TICKETREE_TEST_WORKSPACE: workspace },
+      env: { ...process.env, TICKETREE_TEST_WORKSPACE: workspace, TICKETREE_TEST_USER_DATA: userData },
     });
     child.on('error', reject);
     child.on('close', (code) => resolve(code ?? 1));
@@ -49,7 +59,8 @@ try {
   await buildExtension();
   await buildTest();
   const sandbox = await buildSandbox(join(temporary, 'sandbox'));
-  process.exitCode = await runVscodeTest(sandbox.workspace);
+  const userData = await buildUserData(join(temporary, 'user-data'));
+  process.exitCode = await runVscodeTest(sandbox.workspace, userData);
 } finally {
   await rm(temporary, { recursive: true, force: true });
 }

@@ -1,5 +1,7 @@
 /// <reference types="mocha" />
 import * as assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import * as vscode from 'vscode';
 import type { TestApi } from '../src/vscode/start.ts';
 
@@ -18,7 +20,10 @@ suite('Ticketree inside VS Code', () => {
     assert.deepEqual(await api.storyKeys(), ['ACME-100', 'ACME-200', 'ACME-300']);
   });
 
+  // The user folder of this window has `editor.formatOnSave` on (scripts/test-in-vscode.ts), the way the owner's window was
+  // when the settings file stayed unsaved (feature 07).
   test('writes the tab labels and the locks of the workspace and keeps the Reference repos', async () => {
+    assert.equal(vscode.workspace.getConfiguration('editor').get('formatOnSave'), true, 'the test window must run with editor.formatOnSave on');
     const extension = vscode.extensions.getExtension<TestApi>('luanrem.ticketree');
     assert.ok(extension, 'VS Code did not find the extension luanrem.ticketree');
     const api = await extension.activate();
@@ -48,5 +53,16 @@ suite('Ticketree inside VS Code', () => {
 
     // The manifest declares the setting and the sandbox saves it in the workspace. Writing the entries must not take it out.
     assert.deepEqual(vscode.workspace.getConfiguration('ticketree').get('referenceRepos'), repos);
+
+    // The file itself, not what VS Code reports: both entries must be on disk, and the sandbox's own setting must still be there.
+    const file = JSON.parse(await readFile(join(folder.uri.fsPath, '.vscode/settings.json'), 'utf8')) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(file).sort(), ['files.readonlyInclude', 'ticketree.referenceRepos', 'workbench.editor.customLabels.patterns']);
+
+    // The extension must never leave a document with unsaved changes, and it must stay that way a moment after the writes
+    // (a formatter on save can change the file after the save).
+    const unsaved = (): string[] => vscode.workspace.textDocuments.filter((document) => document.isDirty).map((document) => document.uri.toString());
+    assert.deepEqual(unsaved(), [], 'a document has unsaved changes right after the activation');
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    assert.deepEqual(unsaved(), [], 'a document has unsaved changes a moment after the activation');
   });
 });

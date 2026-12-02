@@ -90,3 +90,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 04 Os indicadores de cada worktree | `docs/validation/04-worktree-status.md` | não |
 | 05 Os arquivos alterados sob a Sub-task | `docs/validation/05-changed-files.md` | não: em 2026-12-01 a letra do Git não apareceu (passos 2 e 12), e a correção é a feature 08 |
 | 06 A view Where am I | `docs/validation/06-where-am-i.md` | não |
+| 07 Restricted Mode e gravação das configurações | `docs/validation/07-restricted-mode-and-settings-save.md` | não |
