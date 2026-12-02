@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ReferenceReading, WorktreeStatus } from '../../src/core/ports.ts';
+import type { FetchResult, ReferenceReading, WorktreeStatus } from '../../src/core/ports.ts';
 import { changedFiles } from './changed-files.ts';
 import { createMemoryGit } from './memory-git.ts';
 
@@ -128,6 +128,27 @@ describe('the in-memory git', () => {
     it('says it failed for a worktree it was not given files of, and for a folder that is no worktree', async () => {
       expect(await git.readCommittedFile('/ws/a/billing-api', 'src/late-fee.ts')).toEqual({ kind: 'failed', detail: "fatal: path 'src/late-fee.ts' does not exist in 'HEAD'" });
       expect(await git.readCommittedFile('/ws/a', 'src/late-fee.ts')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
+    });
+  });
+
+  describe('the fetch and the advance of a Reference', () => {
+    const refusal: FetchResult = { kind: 'failed', detail: "fatal: '/remotes/missing.git' does not appear to be a git repository", output: "fatal: '/remotes/missing.git' does not appear to be a git repository\nfatal: Could not read from remote repository." };
+    const clone: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
+    const fetching = createMemoryGit({ '/ws/a/billing-api': { kind: 'branch', name: 'work' } }, { '/ws/billing-api/': clone, '/ws/legacy-reports': clone }, {}, {}, {}, { '/ws/legacy-reports/': refusal });
+
+    it('fetches a clone, and a worktree, with or without a slash at the end, and fails as it was told for a folder it was given a failure for', async () => {
+      expect(await fetching.fetch('/ws/billing-api')).toEqual({ kind: 'fetched' });
+      expect(await fetching.fetch('/ws/a/billing-api/')).toEqual({ kind: 'fetched' });
+      expect(await fetching.fetch('/ws/legacy-reports')).toEqual(refusal);
+    });
+
+    it('says it failed, as git does, for a folder that is no clone and no worktree', async () => {
+      expect(await fetching.fetch('/ws/missing')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git', output: 'fatal: not a git repository (or any of the parent directories): .git' });
+    });
+
+    it('advances a clone, and says it failed for a folder that is none', async () => {
+      expect(await fetching.advanceReference('/ws/billing-api/', 'main')).toEqual({ kind: 'advanced' });
+      expect(await fetching.advanceReference('/ws/missing', 'main')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
     });
   });
 });

@@ -79,6 +79,7 @@ function alertRow(name: string, status: Extract<ReferenceStatus, { kind: 'alert'
     file: undefined,
     diff: undefined,
     copy: undefined,
+    sync: undefined,
     // Every reason, even when there is one only: the row says the first and the tooltip says them all. A reading that failed says why last.
     tooltip: (status.detail === undefined ? reasons : [...reasons, status.detail]).join('\n'),
     initialState: 'none',
@@ -99,6 +100,7 @@ function repoRow(name: string, status: Extract<ReferenceStatus, { kind: 'upToDat
     file: undefined,
     diff: undefined,
     copy: undefined,
+    sync: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
@@ -118,6 +120,7 @@ function groupRow(children: Row[]): Row {
     file: undefined,
     diff: undefined,
     copy: undefined,
+    sync: undefined,
     tooltip: undefined,
     initialState: 'collapsed',
     children,

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { realpath, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { BranchReading, ChangedFile, CommittedFileReading, GitPort, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, FetchResult, GitPort, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -19,6 +19,21 @@ function firstLine(text: string | undefined): string {
 function describeFailure(error: unknown): string {
   const failure = error as GitFailure;
   return firstLine(failure.stderr) || firstLine(failure.message) || 'git failed';
+}
+
+/**
+ * The first line of the error of a merge that git refused. Git opens a refusal to fast-forward with lines of advice (`hint: Diverging branches
+ * can't be fast-forwarded, you need to either:`) and says the error itself, `fatal: Not possible to fast-forward, aborting.`, after them.
+ */
+function describeRefusal(error: unknown): string {
+  const lines = ((error as GitFailure).stderr ?? '').split(/\r?\n/).map((line) => line.trim());
+  return lines.find((line) => line !== '' && !line.startsWith('hint:')) ?? describeFailure(error);
+}
+
+/** All of what git said when it failed, trimmed; when it said nothing, the message of the failure itself. */
+function describeFailureInFull(error: unknown): string {
+  const failure = error as GitFailure;
+  return (failure.stderr ?? '').trim() || (failure.message ?? '').trim() || 'git failed';
 }
 
 /**
@@ -205,6 +220,22 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPor
       return gitBytes(worktree, 'cat-file', 'blob', `HEAD:${path}`).then(
         (bytes): CommittedFileReading => ({ kind: 'bytes', bytes }),
         (error: unknown): CommittedFileReading => ({ kind: 'failed', detail: describeFailure(error) }),
+      );
+    },
+
+    async fetch(folder): Promise<FetchResult> {
+      // The environment decides nothing here: git never stops to ask for a user or a password, so a remote that wants one is a failure and the queue goes on.
+      return run('git', ['fetch', '--prune', 'origin'], { cwd: folder, env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' } }).then(
+        (): FetchResult => ({ kind: 'fetched' }),
+        (error: unknown): FetchResult => ({ kind: 'failed', detail: describeFailure(error), output: describeFailureInFull(error) }),
+      );
+    },
+
+    async advanceReference(folder, defaultBranch): Promise<AdvanceResult> {
+      // `--ff-only` makes git refuse, with no change in the folder, anything that is not a straight move forward.
+      return git(folder, 'merge', '--ff-only', `origin/${defaultBranch}`).then(
+        (): AdvanceResult => ({ kind: 'advanced' }),
+        (error: unknown): AdvanceResult => ({ kind: 'failed', detail: describeRefusal(error) }),
       );
     },
 

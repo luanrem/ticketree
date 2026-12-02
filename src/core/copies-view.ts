@@ -65,6 +65,7 @@ function copySubtaskRow(copy: SubtaskCopy, colors: ReadonlyMap<string, StoryColo
     file: undefined,
     diff: undefined,
     copy: { file: copy.path, lineCount: copy.lineCount, compare: reference === undefined ? undefined : { reference, title: compareTitle(copy.path, copy.subtask.key.shortKey) } },
+    sync: undefined,
     tooltip: keyAndSummary(copy.subtask.key.key, copy.subtask.issue),
     initialState: 'none',
     children: [],
@@ -90,6 +91,7 @@ function copyReferenceRow(reference: NonNullable<FileCopies['reference']>): Row 
     file: undefined,
     diff: undefined,
     copy: { file: reference.path, lineCount: reference.lineCount, compare: undefined },
+    sync: undefined,
     // Every reason, even when there is one only: the row says the first and the tooltip says them all.
     tooltip: alert ? reasons.join('\n') : undefined,
     initialState: 'none',
@@ -133,6 +135,7 @@ export function buildCopiesView(copies: FileCopies | undefined, colors: Readonly
     file: copies.file,
     diff: undefined,
     copy: undefined,
+    sync: undefined,
     tooltip: undefined,
     initialState: children.length === 0 ? 'none' : 'expanded',
     children,

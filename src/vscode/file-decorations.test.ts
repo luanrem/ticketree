@@ -67,6 +67,8 @@ function changing(files: Record<string, string>, worktrees: Record<string, Branc
     readWorktreeStatus: (path) => createMemoryGit(worktrees).readWorktreeStatus(path),
     worktreeGitFolders: (path) => createMemoryGit(worktrees).worktreeGitFolders(path),
     readCommittedFile: (worktree, path) => createMemoryGit(worktrees).readCommittedFile(worktree, path),
+    fetch: (folder) => createMemoryGit(worktrees).fetch(folder),
+    advanceReference: (folder, defaultBranch) => createMemoryGit(worktrees).advanceReference(folder, defaultBranch),
   };
   return { disk, git };
 }

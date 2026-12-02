@@ -27,6 +27,8 @@ export interface ReferenceViewApi {
   reader: ReferenceReader;
   /** Resolves when the newest reading has its entries written, only for the test inside VS Code. */
   written: () => Promise<void>;
+  /** Reads the Reference again now, without waiting for a change or for the focus, and resolves when the view shows what was read. */
+  reread: () => Promise<void>;
 }
 
 /**
@@ -153,6 +155,10 @@ export function registerReferenceView(context: vscode.ExtensionContext, ports: P
   return {
     reader: { latest: async () => (await latest).clones, onDidRead: read.event },
     written: async () => {
+      await latest;
+    },
+    reread: async () => {
+      readAgain();
       await latest;
     },
   };

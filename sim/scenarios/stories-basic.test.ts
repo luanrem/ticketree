@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
-import { collectWorkbench, type RowSnapshot } from '../host/snapshot.ts';
+import { collectWorkbench, findRow, type RowSnapshot } from '../host/snapshot.ts';
 import { host } from '../vscode/host.ts';
 import { scenarios } from './index.ts';
 import { storiesBasic } from './stories-basic.ts';
@@ -47,5 +47,13 @@ describe('the stories-basic scenario', () => {
       ['200 Invoice list filters', 'ticketree.storyPurple', '201 web-app: ticketree.storyPurple', '202 shared-types: ticketree.storyPurple'],
       ['300 Export invoices to CSV', 'ticketree.storyTeal'],
     ]);
+  });
+
+  it('puts the mouse over the Sub-task 101 billing-api, so that the picture shows its one button, sync, which says Sync this repo', async () => {
+    await storiesBasic.setup();
+    const rows = (await collectWorkbench(manifest)).containers[0]?.views[1]?.rows ?? [];
+    const row = findRow(rows, '101 billing-api');
+    expect(storiesBasic.hover).toEqual([{ view: 'ticketree.stories', path: row?.path }]);
+    expect(row?.actions).toEqual([{ command: 'ticketree.syncSubtask', title: 'Sync this repo', icon: 'sync' }]);
   });
 });

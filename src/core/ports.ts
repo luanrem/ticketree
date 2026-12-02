@@ -135,6 +135,18 @@ export type CommittedFileReading =
   /** `git` did not run, or failed: the last commit does not have the path, among other reasons. `detail` is the first line of its error. */
   | { kind: 'failed'; detail: string };
 
+/** What `git` says about a fetch in a folder. */
+export type FetchResult =
+  | { kind: 'fetched' }
+  /** `git` did not run, or failed: `detail` is the first line of its error, and `output` all of it. */
+  | { kind: 'failed'; detail: string; output: string };
+
+/** What `git` says about taking a Reference forward to the default branch of the remote. */
+export type AdvanceResult =
+  | { kind: 'advanced' }
+  /** `git` did not run, or refused: `detail` is the first line of its error. */
+  | { kind: 'failed'; detail: string };
+
 /** `git`, as the core sees it. Paths are text, with `/` as the separator. */
 export interface GitPort {
   /** Whether `git` confirms the folder is the root of a worktree, not a folder inside one, nor a repo with no work tree, nor a folder with a fake `.git`. */
@@ -153,4 +165,14 @@ export interface GitPort {
    * knows, from the code of `status`, whether the file is there. Nothing is written in the folder of git.
    */
   readCommittedFile(worktree: string, path: string): Promise<CommittedFileReading>;
+  /**
+   * Fetches `origin` in the folder, which is a clone or a worktree of it: worktrees share the refs of their clone, so the fetch updates them
+   * all. It never waits for a password. A failure of `git` is a result, not an exception: the fetch of the other repos goes on.
+   */
+  fetch(folder: string): Promise<FetchResult>;
+  /**
+   * Takes the Reference in this folder forward to `origin/<defaultBranch>`, by fast-forward only. It changes the files of the folder, so the
+   * caller asks it only of a Reference that is on the default branch with no change and no commit of its own. A refusal is a result, not an exception.
+   */
+  advanceReference(folder: string, defaultBranch: string): Promise<AdvanceResult>;
 }
