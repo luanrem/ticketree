@@ -6,11 +6,13 @@ import type { DiskPort } from './ports.ts';
 import type { ReferenceFindings } from './reference-repos.ts';
 import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
 import { readStoriesFolder, type StoriesModel } from './stories.ts';
-import { syncWorkspaceSettings, type SettingsSaver, type WorkspaceSettingsInput } from './workspace-settings.ts';
+import { shouldWriteSettings, syncWorkspaceSettings, type SettingsSaver, type WorkspaceSettingsInput } from './workspace-settings.ts';
 
 const ROOT = '/workspace';
 const STORIES = `${ROOT}/z-tickets`;
 const REGISTRY = `${STORIES}/.ticketree/vscode-settings.json`;
+const SETTINGS_FILE = `${ROOT}/.vscode/settings.json`;
+const UNSAVED_TEXT = 'Could not save the workspace settings. Save .vscode/settings.json and Ticketree tries again.';
 
 const P101 = 'workspace/z-tickets/ACME-100/ACME-101/billing-api/**';
 const P201 = 'workspace/z-tickets/ACME-200/ACME-201/web-app/**';
@@ -50,8 +52,11 @@ function recordingDisk(extra: Record<string, string> = {}, failOn?: string): { d
   return { disk, calls };
 }
 
-/** What the two settings were asked to hold, in order; `failing` makes one of them fail. */
-function recordingSaver(calls: string[] = [], failing: { labels?: string; locks?: string } = {}): SettingsSaver & { saved: { labels: unknown[]; locks: unknown[] }; active: () => number } {
+/** What the two settings were asked to hold, in order; `failing` makes one of them fail, and `unsavedFile` is the settings file the editor has open with unsaved changes. */
+function recordingSaver(
+  calls: string[] = [],
+  failing: { labels?: string; locks?: string; unsavedFile?: string } = {},
+): SettingsSaver & { saved: { labels: unknown[]; locks: unknown[] }; active: () => number } {
   const saved = { labels: [] as unknown[], locks: [] as unknown[] };
   let active = 0;
   let overlapped = 0;
@@ -66,14 +71,15 @@ function recordingSaver(calls: string[] = [], failing: { labels?: string; locks?
     active -= 1;
     if (fail !== undefined) throw new Error(`${fail}\nmore`);
   };
-  return { saveLabels: save('labels', failing.labels), saveLocks: save('locks', failing.locks), saved, active: () => overlapped };
+  return { saveLabels: save('labels', failing.labels), saveLocks: save('locks', failing.locks), unsavedSettingsFile: () => failing.unsavedFile, saved, active: () => overlapped };
 }
 
 async function inputOf(over: Partial<WorkspaceSettingsInput> = {}): Promise<WorkspaceSettingsInput> {
   return { stories: await exampleModel(), references: BOTH, workspaceName: 'workspace', storiesFolder: 'z-tickets', labels: undefined, locks: undefined, ...over };
 }
 
-const sync = async (disk: DiskPort, saver: SettingsSaver, over: Partial<WorkspaceSettingsInput> = {}) => syncWorkspaceSettings(disk, STORIES, await inputOf(over), saver);
+const syncResult = async (disk: DiskPort, saver: SettingsSaver, over: Partial<WorkspaceSettingsInput> = {}) => syncWorkspaceSettings(disk, STORIES, await inputOf(over), saver);
+const sync = async (disk: DiskPort, saver: SettingsSaver, over: Partial<WorkspaceSettingsInput> = {}) => (await syncResult(disk, saver, over)).warnings;
 
 describe('syncWorkspaceSettings', () => {
   it('saves the registry first, then the labels, then the locks, one at a time, and creates the state folder when it did not exist', async () => {
@@ -240,5 +246,90 @@ describe('syncWorkspaceSettings', () => {
     const second = await sync(disk, working, { labels: { ...LABELS } });
     expect(second).toEqual([]);
     expect(working.saved).toEqual({ labels: [], locks: [LOCKS] });
+  });
+});
+
+describe('syncWorkspaceSettings with the settings file open and unsaved', () => {
+  const unsavedWarning = { text: UNSAVED_TEXT, button: 'Show output', outputLine: `${SETTINGS_FILE}: unsaved changes` };
+
+  it('gives one notice for both settings, with the path of the file in the output line, and waits, when the labels are refused with the file unsaved', async () => {
+    const { disk } = recordingDisk();
+    const saver = recordingSaver([], { labels: 'settings.json is read-only', unsavedFile: SETTINGS_FILE });
+    const result = await syncResult(disk, saver);
+    expect(result).toEqual({ warnings: [unsavedWarning], waitsForSave: true });
+  });
+
+  it('does not try the locks after the labels were refused with the file unsaved', async () => {
+    const { disk } = recordingDisk();
+    const saver = recordingSaver([], { labels: 'refused', unsavedFile: SETTINGS_FILE });
+    await sync(disk, saver);
+    expect(saver.saved.locks).toEqual([]);
+  });
+
+  it('gives only the new notice when the labels were saved and the locks were refused with the file unsaved', async () => {
+    const { disk } = recordingDisk();
+    const saver = recordingSaver([], { locks: 'refused', unsavedFile: SETTINGS_FILE });
+    const result = await syncResult(disk, saver);
+    expect(saver.saved.labels).toEqual([LABELS]);
+    expect(result).toEqual({ warnings: [unsavedWarning], waitsForSave: true });
+  });
+
+  it('recognises the case by the open file and not by the text of the error, which VS Code gives in the language of the user', async () => {
+    const { disk } = recordingDisk();
+    const unsaved = await syncResult(disk, recordingSaver([], { locks: 'No se puede escribir en la configuración', unsavedFile: SETTINGS_FILE }));
+    expect(unsaved.warnings).toEqual([unsavedWarning]);
+    const text = 'Unable to write into workspace settings because the file has unsaved changes. Please save the workspace settings file first and then try again.';
+    const saved = await sync(recordingDisk().disk, recordingSaver([], { locks: text }));
+    expect(saved.map((warning) => warning.text)).toEqual(['Could not save the Reference locks.']);
+  });
+
+  it('gives the notices of today and does not wait when the settings are refused and the file is not open with unsaved changes', async () => {
+    const { disk } = recordingDisk();
+    const result = await syncResult(disk, recordingSaver([], { labels: 'a', locks: 'b' }));
+    expect(result.warnings.map((warning) => warning.text)).toEqual(['Could not save the tab labels.', 'Could not save the Reference locks.']);
+    expect(result.waitsForSave).toBe(false);
+  });
+
+  it('does not wait, and does not warn, when nothing is refused although the file is open with unsaved changes', async () => {
+    const { disk } = recordingDisk();
+    const saver = recordingSaver([], { unsavedFile: SETTINGS_FILE });
+    expect(await syncResult(disk, saver)).toEqual({ warnings: [], waitsForSave: false });
+    expect(saver.saved).toEqual({ labels: [LABELS], locks: [LOCKS] });
+  });
+
+  it('keeps the notice of the registry that could not be saved, which is another failure, next to the new one', async () => {
+    const { disk } = recordingDisk({ [REGISTRY]: registryText({ [P101]: V101 }, LOCKS) }, 'vscode-settings.json');
+    const saver = recordingSaver([], { locks: 'refused', unsavedFile: SETTINGS_FILE });
+    const result = await syncResult(disk, saver, { labels: { [P101]: V101 } });
+    expect(result.warnings.map((warning) => warning.text)).toEqual(['Could not save the tab labels.', UNSAVED_TEXT]);
+    expect(result.waitsForSave).toBe(true);
+  });
+
+  it('does not wait after a run that has nothing to read', async () => {
+    const { disk } = recordingDisk();
+    expect(await syncResult(disk, recordingSaver(), { stories: undefined, references: undefined })).toEqual({ warnings: [], waitsForSave: false });
+  });
+});
+
+describe('shouldWriteSettings', () => {
+  it('writes on a reading when it is not waiting, whether the file is unsaved or not, because only a refusal says the settings cannot be written', () => {
+    expect(shouldWriteSettings({ waiting: false, trigger: 'reading', fileUnsaved: false })).toBe(true);
+    expect(shouldWriteSettings({ waiting: false, trigger: 'reading', fileUnsaved: true })).toBe(true);
+  });
+
+  it('does not write on a reading while it waits and the file is still unsaved', () => {
+    expect(shouldWriteSettings({ waiting: true, trigger: 'reading', fileUnsaved: true })).toBe(false);
+  });
+
+  it('writes on a reading while it waits when the file stopped being unsaved without being saved', () => {
+    expect(shouldWriteSettings({ waiting: true, trigger: 'reading', fileUnsaved: false })).toBe(true);
+  });
+
+  it('writes when the file is saved while it waits', () => {
+    expect(shouldWriteSettings({ waiting: true, trigger: 'file saved', fileUnsaved: false })).toBe(true);
+  });
+
+  it('does not write when the file is saved and it was not waiting, because there is nothing to try again', () => {
+    expect(shouldWriteSettings({ waiting: false, trigger: 'file saved', fileUnsaved: false })).toBe(false);
   });
 });

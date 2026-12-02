@@ -5,6 +5,7 @@
 // Product code never imports this file: it imports 'vscode', and the build maps the name.
 
 import type * as vs from 'vscode';
+import { isSaveOrRevertCommand, saveAllByWorkspace, saveByWorkspace, type FakeTextDocument } from './documents.ts';
 import { Disposable, EventEmitter } from './events.ts';
 import {
   FakeOutputChannel,
@@ -80,6 +81,11 @@ export const commands = {
     if (command === 'vscode.open') {
       if (!(args[0] instanceof Uri)) throw new Error('Invalid arguments to vscode.open: the file must be an address');
       checkSelection('vscode.open', args[1]);
+      return undefined as T;
+    }
+    // Likewise: a command that saves or reverts a document is only recorded, so that a test can tell the extension never asked.
+    if (isSaveOrRevertCommand(command)) {
+      state.documentRequests.push(command);
       return undefined as T;
     }
     const handler = state.commands.get(command);
@@ -215,6 +221,17 @@ export const workspace = {
 
   onDidGrantWorkspaceTrust: (listener: () => unknown, thisArgs?: unknown, disposables?: Disposable[]): Disposable =>
     state.trustGranted.event(listener, thisArgs, disposables),
+
+  get textDocuments(): readonly vs.TextDocument[] {
+    return [...state.documents] as unknown as vs.TextDocument[];
+  },
+
+  onDidSaveTextDocument: (listener: (document: vs.TextDocument) => unknown, thisArgs?: unknown, disposables?: Disposable[]): Disposable =>
+    state.documentSaved.event(listener as unknown as (document: FakeTextDocument) => unknown, thisArgs, disposables),
+
+  save: saveByWorkspace,
+
+  saveAll: saveAllByWorkspace,
 
   get workspaceFolders(): { uri: Uri; name: string; index: number }[] | undefined {
     if (state.workspaceFolders.length === 0) return undefined;

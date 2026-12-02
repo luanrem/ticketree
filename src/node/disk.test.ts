@@ -269,11 +269,12 @@ describe('the disk adapter, with the file of the tab labels', () => {
     const save = {
       saveLabels: (patterns: unknown): Promise<void> => (saved.push(patterns), Promise.resolve()),
       saveLocks: (): Promise<void> => Promise.reject(new Error('the locks are not written when there is no Reference')),
+      unsavedSettingsFile: () => undefined,
     };
 
     // There is no `.ticketree` yet: the first reading creates it.
     const first = await syncWorkspaceSettings(disk, join(folder, 'z-tickets'), { ...input, labels: undefined }, save);
-    expect(first).toEqual([]);
+    expect(first).toEqual({ warnings: [], waitsForSave: false });
     const onDisk: unknown = JSON.parse(await readFile(registry(), 'utf8'));
     expect(onDisk).toEqual({ version: 1, customLabels: { [pattern]: label }, readonlyInclude: {} });
     expect(saved).toEqual([{ [pattern]: label }]);
@@ -281,7 +282,7 @@ describe('the disk adapter, with the file of the tab labels', () => {
     // The next activation finds the entry in the file and in the setting: nothing changes, nothing is written.
     const before = await readFile(registry(), 'utf8');
     const next = await syncWorkspaceSettings(disk, join(folder, 'z-tickets'), { ...input, labels: { [pattern]: label } }, save);
-    expect(next).toEqual([]);
+    expect(next).toEqual({ warnings: [], waitsForSave: false });
     expect(saved).toHaveLength(1);
     expect(await readFile(registry(), 'utf8')).toBe(before);
   });

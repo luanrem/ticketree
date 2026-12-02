@@ -26,6 +26,30 @@ export interface WorkspaceSettingsInput {
 export interface SettingsSaver {
   saveLabels(patterns: Record<string, unknown> | undefined): Promise<void>;
   saveLocks(entries: Record<string, unknown> | undefined): Promise<void>;
+  /**
+   * Asked right after a setting was refused: the absolute path of the settings file of the workspace when it is open with unsaved
+   * changes, and undefined otherwise. The text of the error does not say it: VS Code gives it in the language of the user.
+   */
+  unsavedSettingsFile(): string | undefined;
+}
+
+/** What a run of the sync did: the notices, and whether the extension must now wait for the settings file to be saved. */
+export interface SettingsSync {
+  warnings: Warning[];
+  waitsForSave: boolean;
+}
+
+/** What asks for a write of the settings: a reading of the Stories folder or of the Reference, or the save of the settings file. */
+export type SettingsTrigger = 'reading' | 'file saved';
+
+/**
+ * Whether the settings are written now. While it waits for the settings file to be saved nothing is written, not even the registry,
+ * until the file is saved, or until a reading finds it is no longer unsaved (closed without saving, changes undone). Outside the wait,
+ * a reading writes and the save of the file has nothing to try again.
+ */
+export function shouldWriteSettings(state: { waiting: boolean; trigger: SettingsTrigger; fileUnsaved: boolean }): boolean {
+  if (state.trigger === 'file saved') return state.waiting;
+  return !(state.waiting && state.fileUnsaved);
 }
 
 function firstLine(error: unknown): string {
@@ -37,6 +61,8 @@ const notRead = (path: string, detail: string): Warning[] => [
   { text: 'Could not read the Reference locks.', button: SHOW_OUTPUT, outputLine: `${path}: ${detail}` },
 ];
 
+const unsavedSettings = (file: string): Warning => ({ text: 'Could not save the workspace settings. Save .vscode/settings.json and Ticketree tries again.', button: SHOW_OUTPUT, outputLine: `${file}: unsaved changes` });
+
 const notSavedLabels = (what: string, error: unknown): Warning => ({ text: 'Could not save the tab labels.', button: SHOW_OUTPUT, outputLine: `${what}: ${firstLine(error)}` });
 const notSavedLocks = (what: string, error: unknown): Warning => ({ text: 'Could not save the Reference locks.', button: SHOW_OUTPUT, outputLine: `${what}: ${firstLine(error)}` });
 
@@ -47,17 +73,20 @@ const notSavedLocks = (what: string, error: unknown): Warning => ({ text: 'Could
  * Nothing is written when it would not change. A registry the extension cannot read is left as it is, and so are both settings,
  * because it cannot tell which entries are its own. A side that was not read keeps the entries it had. With no Stories folder, the
  * state folder is created for the registry. It never rejects: what fails comes back as notices.
+ *
+ * A setting that is refused while the settings file of the workspace is open with unsaved changes is not a failure of its own: it is one
+ * notice for both settings, the other setting is not tried, and the result says to wait for the file to be saved.
  */
-export async function syncWorkspaceSettings(disk: DiskPort, storiesRoot: string, input: WorkspaceSettingsInput, save: SettingsSaver): Promise<Warning[]> {
+export async function syncWorkspaceSettings(disk: DiskPort, storiesRoot: string, input: WorkspaceSettingsInput, save: SettingsSaver): Promise<SettingsSync> {
   // With nothing read, every entry stays as it is: there is nothing to plan, and the file need not be read.
-  if (input.stories === undefined && input.references === undefined) return [];
+  if (input.stories === undefined && input.references === undefined) return { warnings: [], waitsForSave: false };
   const path = `${storiesRoot}/${stateDir}/${VSCODE_SETTINGS_FILE}`;
 
   try {
     const reading = await disk.tryReadText(path);
-    if (reading.kind === 'failed') return notRead(path, reading.detail);
+    if (reading.kind === 'failed') return { warnings: notRead(path, reading.detail), waitsForSave: false };
     const file = reading.kind === 'text' ? parseVscodeSettings(reading.text) : { kind: 'readable' as const, customLabels: new Map<string, string>(), readonlyInclude: new Map<string, boolean>() };
-    if (file.kind === 'unreadable') return notRead(path, file.detail);
+    if (file.kind === 'unreadable') return { warnings: notRead(path, file.detail), waitsForSave: false };
 
     const labels = planTabLabels({
       model: input.stories,
@@ -92,6 +121,8 @@ export async function syncWorkspaceSettings(disk: DiskPort, storiesRoot: string,
       try {
         await save.saveLabels(labels.patterns);
       } catch (error) {
+        const unsaved = save.unsavedSettingsFile();
+        if (unsaved !== undefined) return { warnings: [...warnings, unsavedSettings(unsaved)], waitsForSave: true };
         warnings.push(notSavedLabels(LABEL_PATTERNS_SETTING, error));
       }
     }
@@ -99,12 +130,14 @@ export async function syncWorkspaceSettings(disk: DiskPort, storiesRoot: string,
       try {
         await save.saveLocks(locks.readonlyInclude);
       } catch (error) {
+        const unsaved = save.unsavedSettingsFile();
+        if (unsaved !== undefined) return { warnings: [...warnings, unsavedSettings(unsaved)], waitsForSave: true };
         warnings.push(notSavedLocks(READONLY_INCLUDE_SETTING, error));
       }
     }
-    return warnings;
+    return { warnings, waitsForSave: false };
   } catch (error) {
     // Nothing above is expected to throw; if it does, the user hears of it instead of the reading going down with it.
-    return [notSavedLabels(path, error), notSavedLocks(path, error)];
+    return { warnings: [notSavedLabels(path, error), notSavedLocks(path, error)], waitsForSave: false };
   }
 }

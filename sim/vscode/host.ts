@@ -2,6 +2,7 @@
 // to act as the user, and to read what the extension did.
 
 import type * as vs from 'vscode';
+import { closeDocument, openDocument, saveDocument, setDocumentDirty } from './documents.ts';
 import type { Disposable } from './events.ts';
 import { globMatches } from './glob.ts';
 import { contextKeyValues, resetState, state, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownMessage } from './state.ts';
@@ -127,6 +128,34 @@ export const host = {
     state.trusted = true;
     state.trustGranted.fire();
     state.changed.fire();
+  },
+
+  /**
+   * Acts as the user opening the file in an editor: it enters `workspace.textDocuments`. With `dirty`, it opens with unsaved changes.
+   * A file that is already open keeps its document and its unsaved changes.
+   */
+  openDocument(path: string, options?: { dirty?: boolean }): void {
+    openDocument(path, options);
+  },
+
+  /** Acts as the user typing in an open document (`dirty` true) or undoing it back to what is on disk (`dirty` false). It is not a save. */
+  setDocumentDirty(path: string, dirty: boolean): void {
+    setDocumentDirty(path, dirty);
+  },
+
+  /** Acts as the user saving an open document: its unsaved changes go and `workspace.onDidSaveTextDocument` fires. */
+  saveDocument(path: string): void {
+    saveDocument(path);
+  },
+
+  /** Acts as the user closing an open document. Unsaved changes are lost, and nobody is told of a save. */
+  closeDocument(path: string): void {
+    closeDocument(path);
+  },
+
+  /** What the extension asked for to save or to revert a document, in order. Empty when it never did. */
+  get saveAndRevertRequests(): string[] {
+    return state.documentRequests;
   },
 
   setWindowFocused(focused: boolean): void {
