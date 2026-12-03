@@ -120,7 +120,7 @@ describe('the Sync queue', () => {
     expect(fetched(events)).toEqual(SIX);
   });
 
-  it('does not put a repo in again while it is being fetched, and takes it again once its step is over', async () => {
+  it('does not put a repo in again while it is being fetched, and takes it again in the next round', async () => {
     const hold = gate();
     const { queue, events } = harness({ holdFetch: { 'web-app': hold.promise } });
     const running = queue.request([repo('web-app')]);

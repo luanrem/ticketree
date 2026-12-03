@@ -39,7 +39,7 @@ describe('the sync-progress scenario', () => {
     });
   });
 
-  it('has fetched the first repo, and is fetching the second', async () => {
+  it('keeps one bar of progress open in Stories and in Reference while the round goes on', async () => {
     await syncProgress.setup();
     expect(host.progressRequests).toEqual([
       { viewId: 'ticketree.stories', open: true },
