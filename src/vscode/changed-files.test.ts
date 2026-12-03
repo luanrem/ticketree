@@ -165,6 +165,8 @@ describe('Open diff, the button and the click of a changed file row, with the sa
       'ticketree.openCopy',
       'ticketree.openDiff',
       'ticketree.openInReference',
+      'ticketree.syncAll',
+      'ticketree.syncStory',
       'ticketree.syncSubtask',
     ]);
   });
