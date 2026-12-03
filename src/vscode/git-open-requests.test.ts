@@ -57,6 +57,7 @@ async function openChanging(): Promise<ReturnType<typeof start>> {
     readCommittedFile: (worktree, path) => now().readCommittedFile(worktree, path),
     fetch: (folder) => now().fetch(folder),
     advanceReference: (folder, defaultBranch) => now().advanceReference(folder, defaultBranch),
+    readLastFetch: (folder) => now().readLastFetch(folder),
   };
   host.setWorkspaceFolders(['/workspace']);
   const api = start(host.createContext(), { disk, git });

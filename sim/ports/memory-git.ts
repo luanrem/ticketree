@@ -1,6 +1,6 @@
 // A GitPort that lives in memory, for tests of the core and for the simulator.
 
-import type { BranchReading, CommittedFileReading, FetchResult, GitPort, ReferenceReading, WorktreeGitFoldersReading, WorktreeStatus } from '../../src/core/ports.ts';
+import type { BranchReading, CommittedFileReading, FetchResult, GitPort, LastFetchReading, ReferenceReading, WorktreeGitFoldersReading, WorktreeStatus } from '../../src/core/ports.ts';
 
 function normalize(path: string): string {
   return path.replace(/\/+$/, '');
@@ -20,6 +20,7 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `committed` maps the folder of a worktree to the files of its last commit, by path relative to the repo; a text is given as its UTF-8 bytes.
  * `fetches` maps a folder to the failure that a fetch there gives; a clone or a worktree that is not there is fetched, and nothing changes in
  * what the port reads: it holds data and not a repo, so a test that wants a new commit builds a port with the new data.
+ * `lastFetches` maps the folder of a clone or a worktree to what its folders of git say about its last fetch; one that is not there was never fetched.
  */
 export function createMemoryGit(
   worktrees: Record<string, BranchReading>,
@@ -28,12 +29,14 @@ export function createMemoryGit(
   folders: Record<string, Omit<GitFolders, 'kind'>> = {},
   committed: Record<string, Record<string, string | Uint8Array>> = {},
   fetches: Record<string, Extract<FetchResult, { kind: 'failed' }>> = {},
+  lastFetches: Record<string, LastFetchReading> = {},
 ): GitPort {
   const known = new Map(Object.entries(worktrees).map(([path, branch]) => [normalize(path), branch]));
   const clones = new Map(Object.entries(references).map(([path, reading]) => [normalize(path), reading]));
   const told = new Map(Object.entries(statuses).map(([path, status]) => [normalize(path), status]));
   const placed = new Map(Object.entries(folders).map(([path, where]) => [normalize(path), where]));
   const stored = new Map(Object.entries(committed).map(([path, files]) => [normalize(path), files]));
+  const fetchedAt = new Map(Object.entries(lastFetches).map(([path, reading]) => [normalize(path), reading]));
   const refused = new Map(Object.entries(fetches).map(([path, failure]) => [normalize(path), failure]));
   return {
     isWorktreeRoot: (path) => Promise.resolve({ root: known.has(normalize(path)) }),
@@ -60,6 +63,11 @@ export function createMemoryGit(
       if (failure) return Promise.resolve(failure);
       if (!known.has(root) && !clones.has(root)) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO, output: NOT_A_REPO });
       return Promise.resolve({ kind: 'fetched' });
+    },
+    readLastFetch(folder) {
+      const root = normalize(folder);
+      if (!known.has(root) && !clones.has(root)) return Promise.resolve({ kind: 'unreadable', detail: NOT_A_REPO });
+      return Promise.resolve(fetchedAt.get(root) ?? { kind: 'never' });
     },
     advanceReference: (folder) => Promise.resolve(clones.has(normalize(folder)) ? { kind: 'advanced' } : { kind: 'failed', detail: NOT_A_REPO }),
     readWorktreeStatus(path) {

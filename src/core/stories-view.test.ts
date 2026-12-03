@@ -454,6 +454,7 @@ describe('buildStoriesView, the warnings about the branch', () => {
       readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       fetch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
       advanceReference: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+      readLastFetch: () => Promise.resolve({ kind: 'unreadable', detail: 'spawn git ENOENT' }),
     };
     const view = await viewOf(files, {}, git);
     expect(view.warnings).toEqual([]);

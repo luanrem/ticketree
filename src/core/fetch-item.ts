@@ -1,0 +1,39 @@
+import type { LastFetch } from './last-fetch.ts';
+import { syncingText, type SyncProgress } from './sync-queue.ts';
+import { SYNC_ALL } from './sync-repos.ts';
+
+/** What the item Busca knows: how many repos the Sync of all repos would fetch, where the round is, and the time of the last fetch. */
+export interface FetchItemState {
+  /** The repos that "Sync all repos" fetches. With none, the item is not there. */
+  repos: number;
+  /** Where the round is; undefined with no round going on. */
+  progress: SyncProgress | undefined;
+  lastFetch: LastFetch;
+}
+
+/** What the item Busca of the status bar shows (DESIGN.md C8). It has no color in any state. */
+export type FetchItem =
+  | { kind: 'hidden' }
+  /** A round goes on. It has no tooltip. */
+  | { kind: 'syncing'; text: string }
+  /** No round: how long ago the last fetch was, with the tooltip that says what the click does. */
+  | { kind: 'resting'; text: string; tooltip: string };
+
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+/** How long ago `time` was, said as DESIGN.md C8 does: rounded down, in minutes up to 59 and then in hours, with no days. A time in the future is just now. */
+function agoText(time: number, now: number): string {
+  const age = now - time;
+  if (age < MINUTE_MS) return 'fetched just now';
+  if (age < HOUR_MS) return `fetched ${Math.floor(age / MINUTE_MS)} min ago`;
+  return `fetched ${Math.floor(age / HOUR_MS)} h ago`;
+}
+
+/** What the item Busca shows now, in this order: nothing without repos to fetch, the round when there is one, else the time of the last fetch. `now` is in milliseconds since 1970. */
+export function fetchItemOf(state: FetchItemState, now: number): FetchItem {
+  if (state.repos === 0) return { kind: 'hidden' };
+  if (state.progress) return { kind: 'syncing', text: syncingText(state.progress) };
+  const text = state.lastFetch.kind === 'fetched' ? agoText(state.lastFetch.time, now) : 'not fetched yet';
+  return { kind: 'resting', text, tooltip: SYNC_ALL.title };
+}
