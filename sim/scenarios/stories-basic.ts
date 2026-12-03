@@ -1,5 +1,5 @@
 // The Stories view with the example data: three Stories with their Sub-tasks, the indicators of their worktrees and their branches and, at the end, Other folders, closed.
-// The mouse is over the Sub-task 101, which shows its button Sync this repo.
+// The mouse is over the Story 100 and the Sub-task 101, which show their buttons Sync this Story and Sync this repo.
 
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
@@ -10,8 +10,11 @@ import type { Scenario } from './types.ts';
 export const storiesBasic: Scenario = {
   id: 'stories-basic',
   title: 'Stories',
-  // The button of a Sub-task with a worktree shows with the mouse over the row.
-  hover: [{ view: 'ticketree.stories', path: '0/0' }],
+  // The buttons of a row show with the mouse over it.
+  hover: [
+    { view: 'ticketree.stories', path: '0' },
+    { view: 'ticketree.stories', path: '0/0' },
+  ],
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });

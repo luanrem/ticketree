@@ -253,13 +253,22 @@ const treeOf = (subtask: string, repo: string): string => `${STORY}/${subtask}/$
 const subtaskRows = (view: StoriesView, story = 0): StoriesView['rows'] => view.rows[story]?.children ?? [];
 
 describe('buildStoriesView, Sub-tasks, with the example data', () => {
+  it('gives each Story what its button Sync this Story syncs, the whole key of the Story', async () => {
+    expect((await exampleView()).rows.map((row) => [row.label, row.sync])).toEqual([
+      ['100 Late fees on invoices', { kind: 'story', story: 'ACME-100' }],
+      ['200 Invoice list filters', { kind: 'story', story: 'ACME-200' }],
+      ['300 Export invoices to CSV', { kind: 'story', story: 'ACME-300' }],
+      ['Other folders', undefined],
+    ]);
+  });
+
   it('gives the Sub-task with a worktree what its button Sync this repo syncs, and the one without a worktree nothing, because it has no such button', async () => {
     const rows = subtaskRows(await exampleView());
     expect(rows.map((row) => [row.label, row.sync])).toEqual([
       ['101 billing-api', { kind: 'subtask', subtask: 'ACME-101' }],
       ['102 web-app', undefined],
     ]);
-    expect((await exampleView()).rows.map((row) => row.sync)).toEqual([undefined, undefined, undefined, undefined]);
+    expect((await exampleView()).rows.slice(3).map((row) => row.sync)).toEqual([undefined]);
   });
 
   it('gives the Sub-task with a worktree the kind subtask and the one without a worktree the kind subtask.noWorktree, so that a button can be left out of the second', async () => {

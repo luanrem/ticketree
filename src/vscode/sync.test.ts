@@ -12,7 +12,7 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { GitPort } from '../core/ports.ts';
 import type { Row } from '../core/row.ts';
-import { SYNC_SUBTASK } from '../core/sync-repos.ts';
+import { SYNC_ALL, SYNC_STORY, SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { start } from './start.ts';
@@ -36,6 +36,16 @@ async function rowOf(label: string): Promise<Row> {
 /** Acts as the user pressing the button of the row: the command of the button, with the row as the only argument. */
 async function press(label: string): Promise<void> {
   await vscode.commands.executeCommand(SYNC_SUBTASK.command, await rowOf(label));
+}
+
+/** Acts as the user pressing the button of the row of a Story. */
+async function pressStory(label: string): Promise<void> {
+  await vscode.commands.executeCommand(SYNC_STORY.command, await rowOf(label));
+}
+
+/** Acts as the user pressing the button of the title of the Stories view, or choosing the command in the palette: nothing is handed over. */
+async function pressAll(): Promise<void> {
+  await vscode.commands.executeCommand(SYNC_ALL.command);
 }
 
 async function snapshot(label: string): Promise<RowSnapshot> {
@@ -86,7 +96,7 @@ describe('Sync this repo, with the example data', () => {
     expect(paletteCommands(manifest, host.contextKeyValues()).map(({ command }) => command)).not.toContain(SYNC_SUBTASK.command);
   });
 
-  it('puts the button on no other kind of row', async () => {
+  it('puts the button Sync this repo on no other kind of row than the Sub-tasks with a worktree', async () => {
     await open();
     const rows = (await readView(VIEW, manifest)).rows;
     const walk = (list: RowSnapshot[]): RowSnapshot[] => list.flatMap((row) => [row, ...walk(row.children)]);
@@ -96,6 +106,96 @@ describe('Sync this repo, with the example data', () => {
       ['subtask', '201 web-app'],
       ['subtask', '202 shared-types'],
     ]);
+  });
+
+  it('gives each Story the button Sync this Story, with the icon sync, as the first button, and no other kind of row', async () => {
+    await open();
+    const rows = (await readView(VIEW, manifest)).rows;
+    const walk = (list: RowSnapshot[]): RowSnapshot[] => list.flatMap((row) => [row, ...walk(row.children)]);
+    const withButton = walk(rows).filter((row) => row.actions.some(({ command }) => command === SYNC_STORY.command));
+    expect(withButton.map((row) => [row.contextValue, row.label, row.actions[0]])).toEqual(
+      ['100 Late fees on invoices', '200 Invoice list filters', '300 Export invoices to CSV'].map((label) => ['story', label, { command: SYNC_STORY.command, title: 'Sync this Story', icon: 'sync' }]),
+    );
+  });
+
+  it('puts the button sync, with the tooltip Sync all repos, in the title of the Stories view, and in no other view', async () => {
+    await open();
+    expect((await readView(VIEW, manifest)).titleActions).toEqual([{ command: SYNC_ALL.command, title: 'Sync all repos', icon: 'sync' }]);
+    expect((await readView('ticketree.reference', manifest)).titleActions).toEqual([]);
+    expect((await readView('ticketree.whereAmI', manifest)).titleActions).toEqual([]);
+  });
+
+  it('offers Sync all repos in the command palette with the same title, and neither Sync this Story nor Sync this repo', async () => {
+    await open();
+    const palette = paletteCommands(manifest, host.contextKeyValues());
+    expect(palette.filter(({ command }) => command.startsWith('ticketree.sync'))).toEqual([{ command: SYNC_ALL.command, title: 'Sync all repos', icon: 'sync' }]);
+  });
+
+  it('fetches the six repos exactly once for Sync all repos, one at a time, each in its Reference', async () => {
+    const spy = spyOn(createExampleGit('/workspace'));
+    let running = 0;
+    let most = 0;
+    const git: GitPort = {
+      ...spy.git,
+      async fetch(folder) {
+        running++;
+        most = Math.max(most, running);
+        try {
+          return await spy.git.fetch(folder);
+        } finally {
+          running--;
+        }
+      },
+    };
+    await open(git);
+    await pressAll();
+    expect([...spy.fetched].sort()).toEqual(REFERENCE_REPOS.map((name) => `/workspace/${name}`));
+    expect(most).toBe(1);
+  });
+
+  it('fetches six repos, not twelve, for two presses of Sync all repos in a row without waiting for the first', async () => {
+    const spy = spyOn(createExampleGit('/workspace'));
+    await open(spy.git);
+    await Promise.all([pressAll(), pressAll()]);
+    expect(spy.fetched).toHaveLength(6);
+  });
+
+  it('fetches only web-app and shared-types for Sync this Story on the Story 200', async () => {
+    const spy = spyOn(createExampleGit('/workspace'));
+    await open(spy.git);
+    await pressStory('200 Invoice list filters');
+    expect([...spy.fetched].sort()).toEqual(['/workspace/shared-types', '/workspace/web-app']);
+  });
+
+  it('fetches billing-api and web-app for Sync this Story on the Story 100, web-app through its Reference although ACME-102 has no worktree', async () => {
+    const spy = spyOn(createExampleGit('/workspace'));
+    await open(spy.git);
+    await pressStory('100 Late fees on invoices');
+    expect([...spy.fetched].sort()).toEqual(['/workspace/billing-api', '/workspace/web-app']);
+  });
+
+  it('fetches nothing for Sync this Story on a Story with no Sub-tasks, and shows nothing', async () => {
+    const spy = spyOn(createExampleGit('/workspace'));
+    await open(spy.git);
+    await pressStory('300 Export invoices to CSV');
+    expect(spy.fetched).toEqual([]);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('asks for no confirmation, and shows no message at all, for Sync all repos and Sync this Story', async () => {
+    await open();
+    await pressAll();
+    await pressStory('200 Invoice list filters');
+    expect(host.messages).toEqual([]);
+  });
+
+  it('does nothing for a button pressed with a row that has nothing to sync, or with no row', async () => {
+    const spy = spyOn(createExampleGit('/workspace'));
+    await open(spy.git);
+    await vscode.commands.executeCommand(SYNC_STORY.command);
+    await vscode.commands.executeCommand(SYNC_STORY.command, await rowOf('101 billing-api'));
+    await vscode.commands.executeCommand(SYNC_SUBTASK.command, await rowOf('100 Late fees on invoices'));
+    expect(spy.fetched).toEqual([]);
   });
 
   it('fetches only web-app, in its Reference, for ACME-201, and reads again only the worktrees of web-app', async () => {
@@ -297,6 +397,23 @@ describe('Sync this repo, with the real adapters and the sandbox', { timeout: 12
     });
 
     it('asks for no confirmation', () => {
+      expect(host.messages).toEqual([]);
+    });
+  });
+
+  describe('Sync all repos', () => {
+    it('fetches the six repos, leaves the Reference of admin-tools on its branch at the same commit, and goes on past legacy-reports, which has no remote', async () => {
+      const admin = sandbox.reference('admin-tools');
+      const before = { branch: await sandbox.git(admin, 'branch', '--show-current'), head: await sandbox.git(admin, 'rev-parse', 'HEAD') };
+      const spy = spyOn(git);
+      host.reset();
+      host.loadConfigurationDefaults(manifest);
+      await open(spy.git);
+      await pressAll();
+      expect([...spy.fetched].sort()).toEqual(REFERENCE_REPOS.map((name) => sandbox.reference(name)).sort());
+      expect(spy.advanced).not.toContain(admin);
+      expect({ branch: await sandbox.git(admin, 'branch', '--show-current'), head: await sandbox.git(admin, 'rev-parse', 'HEAD') }).toEqual(before);
+      expect(before.branch).toBe('ACME-104-audit-log');
       expect(host.messages).toEqual([]);
     });
   });

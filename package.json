@@ -85,6 +85,16 @@
         "command": "ticketree.syncSubtask",
         "title": "Sync this repo",
         "icon": "$(sync)"
+      },
+      {
+        "command": "ticketree.syncStory",
+        "title": "Sync this Story",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "ticketree.syncAll",
+        "title": "Sync all repos",
+        "icon": "$(sync)"
       }
     ],
     "menus": {
@@ -108,6 +118,18 @@
           "command": "ticketree.syncSubtask",
           "when": "view == ticketree.stories && viewItem == subtask",
           "group": "inline@11"
+        },
+        {
+          "command": "ticketree.syncStory",
+          "when": "view == ticketree.stories && viewItem == story",
+          "group": "inline@1"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "ticketree.syncAll",
+          "when": "view == ticketree.stories",
+          "group": "navigation"
         }
       ],
       "commandPalette": [
@@ -125,6 +147,10 @@
         },
         {
           "command": "ticketree.syncSubtask",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.syncStory",
           "when": "false"
         },
         {

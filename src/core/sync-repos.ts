@@ -1,14 +1,20 @@
 import type { ReferenceClone } from './reference-view.ts';
-import type { StoriesModel } from './stories.ts';
+import type { StoriesModel, Subtask } from './stories.ts';
 
 /** The command of the button `Sync this repo`; it takes the row, whose `sync` says what to sync. The title is the tooltip of the button (DESIGN.md C4). */
 export const SYNC_SUBTASK = { command: 'ticketree.syncSubtask', title: 'Sync this repo' } as const;
 
+/** The command of the button `Sync this Story`, on the `story` row; it takes the row, whose `sync` says which Story (DESIGN.md C4). */
+export const SYNC_STORY = { command: 'ticketree.syncStory', title: 'Sync this Story' } as const;
+
+/** The command of the button `Sync all repos`, in the title of the view `Stories` and in the command palette; it takes nothing (DESIGN.md C2). */
+export const SYNC_ALL = { command: 'ticketree.syncAll', title: 'Sync all repos' } as const;
+
 /**
- * What a request of Sync reaches. The scopes `all` and `story` join this one with their buttons.
- * `subtask` is the whole key of the Sub-task, such as `ACME-201`.
+ * What a request of Sync reaches: every repo, the repos of one Story, or the repo of one Sub-task.
+ * `story` and `subtask` are the whole key, such as `ACME-200` and `ACME-201`.
  */
-export type SyncScope = { kind: 'subtask'; subtask: string };
+export type SyncScope = { kind: 'all' } | { kind: 'story'; story: string } | { kind: 'subtask'; subtask: string };
 
 /** A repo that a Sync fetches, and where. */
 export interface SyncRepo {
@@ -25,8 +31,11 @@ export function worktreesOfRepo(model: StoriesModel, repo: string): string[] {
   return model.stories.flatMap((story) => story.subtasks.flatMap(({ worktree }) => (worktree?.name === repo ? [worktree.path] : [])));
 }
 
+/** The clones of the Reference list that git confirmed: the name and the folder of each. */
+type Clones = readonly Pick<ReferenceClone, 'name' | 'path'>[];
+
 /** Where a repo is fetched from: its Reference when git confirmed it as a clone, else its first worktree; undefined when it is not fetched at all. */
-function repoToSync(name: string, model: StoriesModel, clones: readonly Pick<ReferenceClone, 'name' | 'path'>[]): SyncRepo | undefined {
+function repoToSync(name: string, model: StoriesModel, clones: Clones): SyncRepo | undefined {
   // A name of the list that git confirmed as a clone is fetched in the Reference, which then advances.
   const clone = clones.find((candidate) => candidate.name === name);
   if (clone) return { name, folder: clone.path, advance: true };
@@ -35,13 +44,28 @@ function repoToSync(name: string, model: StoriesModel, clones: readonly Pick<Ref
   return first === undefined ? undefined : { name, folder: first, advance: false };
 }
 
+/** The names of the repos of the Sub-tasks, each once, in the order of the Stories; a Sub-task of no known repo has none. */
+function repoNames(subtasks: readonly Subtask[]): string[] {
+  return [...new Set(subtasks.map(({ repo }) => repo).filter((repo) => repo !== ''))];
+}
+
 /**
- * The repos that a Sync of the scope fetches. `clones` are the names of the Reference list that git confirmed as the root of a clone.
- * A Sub-task of no repo that is known, or that the Stories do not have, fetches nothing.
+ * The repos that a Sync of the scope fetches, each once. `clones` are the names of the Reference list that git confirmed as the root of a clone.
+ * `all` is every clone, and every repo of a Sub-task with a worktree, through the worktree when it is no clone. `story` and `subtask` are the repo
+ * of each Sub-task of the Story or the one Sub-task, with a worktree or not, when the repo is known. A name that is no clone and has no worktree,
+ * a Sub-task of no known repo, and a Story or Sub-task that the Stories do not have fetch nothing.
  */
-export function reposToSync(scope: SyncScope, model: StoriesModel, clones: readonly Pick<ReferenceClone, 'name' | 'path'>[]): SyncRepo[] {
-  const subtask = model.stories.flatMap((story) => story.subtasks).find((candidate) => candidate.key.key === scope.subtask);
-  if (subtask === undefined || subtask.repo === '') return [];
-  const repo = repoToSync(subtask.repo, model, clones);
-  return repo === undefined ? [] : [repo];
+export function reposToSync(scope: SyncScope, model: StoriesModel, clones: Clones): SyncRepo[] {
+  const subtasks = model.stories.flatMap((story) => story.subtasks);
+  const names = (() => {
+    switch (scope.kind) {
+      case 'all':
+        return [...new Set([...clones.map(({ name }) => name), ...repoNames(subtasks.filter(({ worktree }) => worktree !== undefined))])];
+      case 'story':
+        return repoNames(model.stories.find((story) => story.key.key === scope.story)?.subtasks ?? []);
+      case 'subtask':
+        return repoNames(subtasks.filter((candidate) => candidate.key.key === scope.subtask));
+    }
+  })();
+  return names.flatMap((name) => repoToSync(name, model, clones) ?? []);
 }
