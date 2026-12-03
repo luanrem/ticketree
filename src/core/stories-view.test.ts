@@ -546,6 +546,63 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
   });
 });
 
+describe('buildStoriesView, the Sub-tasks of a repo with no access', () => {
+  const billing = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const webApp = `${ROOT}/z-tickets/ACME-200/ACME-201/web-app`;
+  const lost = { folder: `${ROOT}/legacy-reports`, detail: "fatal: 'x' does not appear to be a git repository", output: "fatal: 'x' does not appear to be a git repository\nfatal: more" };
+
+  function read(changes: Partial<Extract<WorktreeStatus, { kind: 'read' }>> = {}): WorktreeStatus {
+    return {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+      defaultBranch: 'main',
+      behindDefault: 0,
+      behindRemote: 0,
+      unpushed: 0,
+      localOnly: false,
+      localChanges: [],
+      shallow: false,
+      ...changes,
+    };
+  }
+
+  async function withNoAccess(statuses: [string, WorktreeStatus][], noAccess: [string, typeof lost][]): Promise<StoriesView> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], new Map(statuses), new Map(noAccess));
+  }
+
+  it('puts no access last in the description of the Sub-tasks of the repo, in the color of error, and the first line of the error last in the tooltip', async () => {
+    const view = await withNoAccess([[billing, read({ behindDefault: 3 })]], [['billing-api', lost]]);
+    expect(subtaskRows(view)[0]).toMatchObject({ description: '↓3 no access', labelColor: 'list.errorForeground' });
+    expect(subtaskRows(view)[0]?.tooltip?.split('\n')).toEqual([
+      'ACME-101 [billing-api] Calculate late fees',
+      'In Progress, as of 2026-11-20',
+      '3 commits behind main',
+      lost.detail,
+    ]);
+  });
+
+  it('leaves the Sub-tasks of the other repos as they are', async () => {
+    const view = await withNoAccess([[billing, read()], [webApp, read({ behindDefault: 1 })]], [['billing-api', lost]]);
+    expect(subtaskRows(view, 1)[0]).toMatchObject({ description: '↓1', labelColor: 'list.warningForeground' });
+  });
+
+  it('gives the Sub-task whose reading failed no indicators, and no color, even for a repo with no access', async () => {
+    const view = await withNoAccess([[billing, { kind: 'failed', detail: 'fatal: broken' }]], [['billing-api', lost]]);
+    expect(subtaskRows(view)[0]).toMatchObject({ description: '', labelColor: undefined });
+  });
+
+  it('gives the Sub-task with no status read yet no indicators, even for a repo with no access', async () => {
+    const view = await withNoAccess([], [['billing-api', lost]]);
+    expect(subtaskRows(view)[0]).toMatchObject({ description: '', labelColor: undefined });
+  });
+
+  it('does not change a Sub-task with no worktree, even for a repo with no access', async () => {
+    const view = await withNoAccess([], [['web-app', lost]]);
+    expect(subtaskRows(view)[1]).toMatchObject({ description: 'no worktree', labelColor: undefined });
+  });
+});
+
 describe('buildStoriesView, the changed files under a Sub-task', () => {
   const billing = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
 

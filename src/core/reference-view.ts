@@ -1,5 +1,6 @@
 import type { GitPort, ReferenceReading } from './ports.ts';
 import { compareNames } from './issue-key.ts';
+import type { NoAccess } from './no-access.ts';
 import { isFolderName, referenceRepos, type ReferenceFindings } from './reference-repos.ts';
 import { referenceStatus, type ReferenceReason, type ReferenceStatus } from './reference-status.ts';
 import type { Row } from './row.ts';
@@ -58,6 +59,8 @@ function reasonText(reason: ReferenceReason, defaultBranch: string | undefined):
       return 'local changes';
     case 'localCommits':
       return 'local commits';
+    case 'noAccess':
+      return 'no access';
   }
 }
 
@@ -69,7 +72,8 @@ function alertRow(name: string, status: Extract<ReferenceStatus, { kind: 'alert'
   const reasons = status.reasons.map((reason) => reasonText(reason, status.defaultBranch));
   return {
     id: `referenceAlert:${name}`,
-    kind: 'referenceAlert',
+    // `no access` may come after the reason the row says, and a row with it gets the button "Diagnose", which only the kind can tell.
+    kind: status.reasons.includes('noAccess') ? 'referenceAlert.noAccess' : 'referenceAlert',
     label: name,
     highlights: [],
     description: reasons[0] ?? '',
@@ -80,7 +84,7 @@ function alertRow(name: string, status: Extract<ReferenceStatus, { kind: 'alert'
     diff: undefined,
     copy: undefined,
     sync: undefined,
-    // Every reason, even when there is one only: the row says the first and the tooltip says them all. A reading that failed says why last.
+    // Every reason, even when there is one only: the row says the first and the tooltip says them all. The error of `git`, whether of a reading that failed or of a fetch with no access, comes last.
     tooltip: (status.detail === undefined ? reasons : [...reasons, status.detail]).join('\n'),
     initialState: 'none',
     children: [],
@@ -149,9 +153,10 @@ export function buildReferenceView(items: ReferenceItem[], warnings: Warning[] =
 /**
  * Reads each Reference of the list, one after the other, and builds the view. `raw` is the value of `ticketree.referenceRepos` as
  * the configuration gave it. With no workspace folder open there is nothing to read. A name that is not a folder of the workspace
- * root is not read: it is a Reference that is not a git repo, and git is not asked.
+ * root is not read: it is a Reference that is not a git repo, and git is not asked. `noAccess` is the repos whose last fetch failed, by name: their Reference
+ * gets that as a reason.
  */
-export async function loadReferenceView(git: GitPort, workspaceRoot: string | undefined, raw: unknown): Promise<LoadedReferenceView> {
+export async function loadReferenceView(git: GitPort, workspaceRoot: string | undefined, raw: unknown, noAccess: ReadonlyMap<string, NoAccess> = new Map()): Promise<LoadedReferenceView> {
   const items: ReferenceItem[] = [];
   const warnings: Warning[] = [];
   const findings: ReferenceFindings = { repos: [], failed: [] };
@@ -164,7 +169,7 @@ export async function loadReferenceView(git: GitPort, workspaceRoot: string | un
         warnings.push({ text: `Could not read the Reference ${name}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${reading.detail}` });
         findings.failed.push(name);
       } else if (reading.kind === 'repo') findings.repos.push(name);
-      const status = referenceStatus(reading);
+      const status = referenceStatus(reading, noAccess.get(name));
       if (reading.kind === 'repo') {
         const reasons = status.kind === 'alert' ? status.reasons.map((reason) => reasonText(reason, status.defaultBranch)) : [];
         clones.push({ name, path, branch: reading.branch.kind === 'branch' ? reading.branch.name : undefined, defaultBranch: reading.defaultBranch, reasons });

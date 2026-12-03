@@ -138,7 +138,15 @@ export type CommittedFileReading =
 /** What `git` says about a fetch in a folder. */
 export type FetchResult =
   | { kind: 'fetched' }
-  /** `git` did not run, or failed: `detail` is the first line of its error, and `output` all of it. */
+  /**
+   * The fetch found the lock of another fetch in the same repo, such as the autofetch of the Git of VS Code. It is not a failure of the repo, and it is worth trying
+   * again; `detail` is the first line of the error, and `output` all of it.
+   */
+  | { kind: 'locked'; detail: string; output: string }
+  /**
+   * `git` did not run, or failed: `detail` is the first line of its error, and `output` all of it. A fetch that was stopped for taking too long fails with the
+   * text `timed out after 2 minutes`.
+   */
   | { kind: 'failed'; detail: string; output: string };
 
 /** What `git` says about taking a Reference forward to the default branch of the remote. */

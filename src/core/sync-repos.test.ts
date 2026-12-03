@@ -173,6 +173,7 @@ describe('the Sync queue, with the repos of each scope', () => {
       repoDone: () => Promise.resolve(),
       progress: (value) => progress.push(value),
       log: () => undefined,
+      wait: () => Promise.resolve(),
     });
     return { queue, fetched, progress, mostOpen: () => most };
   }

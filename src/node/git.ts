@@ -5,9 +5,21 @@ import type { AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, F
 
 const run = promisify(execFile);
 
+/** How long a fetch may take before it is stopped (DESIGN.md C11). The text of the failure says it in minutes, whatever the limit a test gives. */
+const FETCH_TIMEOUT_MS = 2 * 60 * 1000;
+const TIMED_OUT = 'timed out after 2 minutes';
+
+/**
+ * What git says when a fetch finds the lock of another fetch in the same repo, as the autofetch of the Git of VS Code leaves it: the update of a ref fails with
+ * `error: cannot lock ref '...': Unable to create '....lock': File exists.` (docs/reference/git-commands.md). The lock is in the text, and in no exit code.
+ */
+const LOCKED = /Unable to create '[^']*\.lock': File exists/;
+
 interface GitFailure {
   /** The exit code of git; a text like `ENOENT` when git could not be started. */
   code?: number | string;
+  /** Set when the process was stopped by the limit of time. */
+  killed?: boolean;
   stderr?: string;
   message?: string;
 }
@@ -65,8 +77,11 @@ async function isFolder(path: string): Promise<boolean> {
   }
 }
 
-/** `git` on this machine. `env` is the environment git runs with: the tests pass one that leaves the machine's git configuration out. */
-export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPort {
+/**
+ * `git` on this machine. `env` is the environment git runs with: the tests pass one that leaves the machine's git configuration out.
+ * `fetchTimeoutMs` is how long a fetch may take, 2 minutes unless a test makes it short.
+ */
+export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number } = {}): GitPort {
   const git = (cwd: string, ...args: string[]): Promise<string> =>
     run('git', args, { cwd, env: options.env ?? process.env }).then(({ stdout }) => stdout);
 
@@ -225,9 +240,18 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv } = {}): GitPor
 
     async fetch(folder): Promise<FetchResult> {
       // The environment decides nothing here: git never stops to ask for a user or a password, so a remote that wants one is a failure and the queue goes on.
-      return run('git', ['fetch', '--prune', 'origin'], { cwd: folder, env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' } }).then(
+      // A fetch that does not end is stopped by the limit of time, and that is a failure like the others: the queue goes on.
+      return run('git', ['fetch', '--prune', 'origin'], {
+        cwd: folder,
+        env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
+        timeout: options.fetchTimeoutMs ?? FETCH_TIMEOUT_MS,
+      }).then(
         (): FetchResult => ({ kind: 'fetched' }),
-        (error: unknown): FetchResult => ({ kind: 'failed', detail: describeFailure(error), output: describeFailureInFull(error) }),
+        (error: unknown): FetchResult => {
+          if ((error as GitFailure).killed) return { kind: 'failed', detail: TIMED_OUT, output: TIMED_OUT };
+          const output = describeFailureInFull(error);
+          return { kind: LOCKED.test(output) ? 'locked' : 'failed', detail: describeFailure(error), output };
+        },
       );
     },
 

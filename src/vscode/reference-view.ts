@@ -3,6 +3,7 @@ import { referenceRepos, type ReferenceFindings } from '../core/reference-repos.
 import { loadReferenceView, type ReferenceClone, type ReferenceView } from '../core/reference-view.ts';
 import { referenceWatchPattern } from '../core/reference-watch.ts';
 import { changedLabelColors, labelColorAt, ROW_SCHEME, type Row } from '../core/row.ts';
+import type { NoAccessStates } from './no-access.ts';
 import { quietly } from './quiet.ts';
 import type { Ports } from './start.ts';
 import { toTreeItem } from './tree-item.ts';
@@ -36,9 +37,15 @@ export interface ReferenceViewApi {
  * change inside a Reference, after the window gets the focus back and after the list changes, and shows what it read: the rows, the
  * summary beside the name of the view and the counter of the icon, and an error notice for each Reference that git could not read.
  * A row has no command. Each reading is also handed to `workspaceSettings`, which gives the Reference their lock and their tab label.
- * Everything it creates goes to `context.subscriptions`. It hands back the reader of the clones that the status bar follows.
+ * A Reference whose repo has no access, after its last fetch, says so. Everything it creates goes to `context.subscriptions`. It hands back the reader of the clones that the status bar follows.
  */
-export function registerReferenceView(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, workspaceSettings: WorkspaceSettings): ReferenceViewApi {
+export function registerReferenceView(
+  context: vscode.ExtensionContext,
+  ports: Ports,
+  output: vscode.OutputChannel,
+  workspaceSettings: WorkspaceSettings,
+  noAccess: NoAccessStates,
+): ReferenceViewApi {
   const read = new vscode.EventEmitter<void>();
   const decorationsChanged = new vscode.EventEmitter<vscode.Uri[]>();
   let disposed = false;
@@ -54,7 +61,7 @@ export function registerReferenceView(context: vscode.ExtensionContext, ports: P
   const readOnce = (): Promise<Reading> => {
     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     const list = vscode.workspace.getConfiguration('ticketree').get<unknown>('referenceRepos');
-    return loadReferenceView(ports.git, root, list).then(
+    return loadReferenceView(ports.git, root, list, noAccess.all()).then(
       (loaded): Reading => ({ view: loaded, findings: loaded.findings, clones: loaded.clones }),
       (error: unknown): Reading => {
         // A failed reading shows no Reference and no empty text; the detail goes to the output channel (DESIGN.md C11).

@@ -57,6 +57,8 @@ Estes casos não vêm prontos. O teste que precisa de um deles monta o caso em c
 - um repo com worktree fora da lista de Reference: o sandbox com `ticketree.referenceRepos` sem `web-app`, de modo que `web-app` só é alcançado pelos worktrees dele (`ACME-102` e `ACME-201`), e a busca roda na pasta do primeiro;
 - uma Reference com alteração local: um arquivo alterado, ou um arquivo novo que o git ainda não acompanha;
 - uma Reference na default com commit local: um commit na `main` de `billing-api` que o remoto não tem (`local commits`), feito pelo teste e desfeito no fim com `git reset --hard origin/main`;
+- um remoto que não responde, para a busca que passa do tempo limite: um clone do sandbox com `remote.origin.uploadpack` igual a `sleep 30 #`, que faz o git esperar um programa que dorme. O teste dá um tempo limite curto à busca e confere que ela é encerrada com `timed out after 2 minutes`;
+- a trava de busca: um clone do sandbox com um arquivo `.git/refs/remotes/origin/main.lock` criado pelo teste, e um commit novo no remoto, o que faz a busca falhar com `error: cannot lock ref … File exists.`, como faz a busca de outro processo (o autofetch do Git do VS Code, por exemplo). O teste apaga o arquivo no fim, e a mesma busca dá certo;
 - um clone do sandbox sem `origin/HEAD`, com o remoto dele apagado: `main` ou `master` pelo que o clone guardou, e sem nenhuma das duas, `default branch unknown`;
 - um clone com o índice corrompido, que o git confirma como clone e não consegue ler: a falha de leitura da Reference;
 - um worktree num clone raso (`docs-site`), e um worktree em `admin-tools`, que está atrás da `master` quando o teste leva um commit novo ao remoto;

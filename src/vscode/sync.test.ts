@@ -222,7 +222,7 @@ describe('Sync this repo, with the example data', () => {
     expect(host.outputShown('Ticketree')).toBe(false);
   });
 
-  it('changes nothing on the screen, and shows no message, when the fetch fails', async () => {
+  it('advances nothing, shows no message, and says only no access in the row of the Sub-task, when the fetch fails', async () => {
     await open();
     const before = await snapshot('101 billing-api');
     const failing = spyOn(createExampleGit('/workspace'), { fetch: () => Promise.resolve({ kind: 'failed', detail: 'fatal: nope', output: 'fatal: nope' }) });
@@ -230,7 +230,7 @@ describe('Sync this repo, with the example data', () => {
     host.loadConfigurationDefaults(manifest);
     await open(failing.git);
     await press('101 billing-api');
-    expect(await snapshot('101 billing-api')).toEqual(before);
+    expect(await snapshot('101 billing-api')).toEqual({ ...before, description: `${before.description} no access`, labelColor: 'list.errorForeground', tooltip: `${before.tooltip}\nfatal: nope` });
     expect(failing.advanced).toEqual([]);
     expect(host.messages).toEqual([]);
   });

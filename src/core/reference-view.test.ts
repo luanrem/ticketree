@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { GitPort, ReferenceReading } from './ports.ts';
 import type { ReferenceReason } from './reference-status.ts';
 import { buildReferenceView, loadReferenceView, type ReferenceItem } from './reference-view.ts';
-import type { Row } from './row.ts';
+import { contextValueOf, type Row } from './row.ts';
 
 const upToDate = (name: string, defaultBranch = 'main', shallow = false): ReferenceItem => ({ name, status: { kind: 'upToDate', defaultBranch, shallow } });
-const alert = (name: string, reasons: ReferenceReason[], defaultBranch: string | undefined = 'main'): ReferenceItem => ({
+const alert = (name: string, reasons: ReferenceReason[], defaultBranch: string | undefined = 'main', detail?: string): ReferenceItem => ({
   name,
-  status: { kind: 'alert', reasons, defaultBranch },
+  status: detail === undefined ? { kind: 'alert', reasons, defaultBranch } : { kind: 'alert', reasons, defaultBranch, detail },
 });
+const MISSING = "fatal: '/sandbox/remotes/missing.git' does not appear to be a git repository";
 
 /** One line for each row: `label | description`, with the children below, indented. */
 function tree(rows: Row[], depth = 0): string[] {
@@ -142,6 +143,32 @@ describe('the Reference view', () => {
     it('says local commits, with no button, for a Reference on its default branch with a commit that the remote does not have', () => {
       const { rows } = buildReferenceView([alert('billing-api', ['localCommits'])]);
       expect(rows[0]).toMatchObject({ kind: 'referenceAlert', label: 'billing-api', description: 'local commits', tooltip: 'local commits' });
+    });
+
+    it('says no access, with the first line of the error last in the tooltip, for a Reference whose fetch failed', () => {
+      const { rows } = buildReferenceView([alert('legacy-reports', ['noAccess'], 'main', MISSING)]);
+      expect(rows[0]).toMatchObject({ kind: 'referenceAlert.noAccess', label: 'legacy-reports', description: 'no access', tooltip: `no access\n${MISSING}` });
+    });
+
+    it('keeps the id of the row the same with no access, so that VS Code keeps what the user did with it', () => {
+      expect(buildReferenceView([alert('legacy-reports', ['noAccess'], 'main', MISSING)]).rows[0]?.id).toBe('referenceAlert:legacy-reports');
+    });
+
+    it('gives the contextValue referenceAlert.noAccess also when no access is not the first reason, and says the first in the description', () => {
+      const { rows } = buildReferenceView([alert('admin-tools', ['onSubtaskBranch', 'noAccess'], 'master', MISSING)]);
+      expect(rows[0]).toMatchObject({ kind: 'referenceAlert.noAccess', description: 'on a Sub-task branch', tooltip: `on a Sub-task branch\nno access\n${MISSING}` });
+      expect(contextValueOf(rows[0] as Row)).toBe('referenceAlert.noAccess');
+    });
+
+    it('keeps the contextValue referenceAlert for a row with no no access', () => {
+      const { rows } = buildReferenceView([alert('admin-tools', ['onSubtaskBranch'], 'master')]);
+      expect(contextValueOf(rows[0] as Row)).toBe('referenceAlert');
+    });
+
+    it('counts a Reference with no access in the summary and in the counter of the icon, like any alert', () => {
+      const view = buildReferenceView([...sandbox.filter((item) => item.name !== 'legacy-reports'), alert('legacy-reports', ['noAccess'], 'main', MISSING)]);
+      expect(view.header).toBe('4 up to date, 2 need action');
+      expect(view.badge).toEqual({ value: 2, tooltip: '2 need action' });
     });
 
     it('shows local changes in the description and both reasons in the tooltip, one in each line, when a Reference has local changes and local commits', () => {
@@ -383,6 +410,32 @@ describe('loading the Reference view', () => {
       const git = gitWith({ '/ws/billing-api': { kind: 'failed', detail: 'fatal: x' }, '/ws/web-app': repo('main', 'main') });
       const view = await loadReferenceView(git, '/ws', ['billing-api', 'z-tickets', 'libs/web', 'web-app']);
       expect(view.clones.map((clone) => clone.name)).toEqual(['web-app']);
+    });
+  });
+
+  describe('when the last fetch of a repo failed', () => {
+    const lost = { folder: '/ws/billing-api', detail: MISSING, output: `${MISSING}\nfatal: Could not read from remote repository.` };
+
+    it('shows the Reference of that repo, by its name, as no access, and leaves the others as they are', async () => {
+      const git = gitWith({ '/ws/billing-api': repo('main', 'main'), '/ws/web-app': repo('main', 'main') });
+      const view = await loadReferenceView(git, '/ws', ['billing-api', 'web-app'], new Map([['billing-api', lost]]));
+      expect(view.header).toBe('1 up to date, 1 needs action');
+      expect(view.rows[0]).toMatchObject({ kind: 'referenceAlert.noAccess', label: 'billing-api', description: 'no access', tooltip: `no access\n${MISSING}` });
+    });
+
+    it('shows no warning for it, because the failure of a fetch is no error notice', async () => {
+      const view = await loadReferenceView(gitWith({ '/ws/billing-api': repo('main', 'main') }), '/ws', ['billing-api'], new Map([['billing-api', lost]]));
+      expect(view.warnings).toEqual([]);
+    });
+
+    it('ignores a repo that has no Reference on the list', async () => {
+      const view = await loadReferenceView(gitWith({ '/ws/web-app': repo('main', 'main') }), '/ws', ['web-app'], new Map([['billing-api', lost]]));
+      expect(view.header).toBe('1 up to date');
+    });
+
+    it('gives the clone no access among its reasons, for the status bar and the view Where am I', async () => {
+      const view = await loadReferenceView(gitWith({ '/ws/billing-api': repo('ACME-104-audit-log', 'main') }), '/ws', ['billing-api'], new Map([['billing-api', lost]]));
+      expect(view.clones[0]?.reasons).toEqual(['on a Sub-task branch', 'no access']);
     });
   });
 
