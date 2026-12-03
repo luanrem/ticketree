@@ -162,6 +162,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
     expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.')).sort()).toEqual([
       'ticketree.compareCopy',
       'ticketree.compareWithReference',
+      'ticketree.diagnose',
       'ticketree.openCopy',
       'ticketree.openDiff',
       'ticketree.openInReference',
