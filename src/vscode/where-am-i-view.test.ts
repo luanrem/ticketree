@@ -845,6 +845,7 @@ describe('the buttons and the click of the copies', () => {
       'ticketree.openCopy',
       'ticketree.openDiff',
       'ticketree.openInReference',
+      'ticketree.syncSubtask',
     ]);
   });
 
