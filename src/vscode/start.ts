@@ -4,7 +4,7 @@ import { registerFileDecorations } from './file-decorations.ts';
 import { registerFileStatusBar } from './file-status-bar.ts';
 import { createGitOpenRequests } from './git-open-requests.ts';
 import { createIdentityReader } from './identity.ts';
-import { createNoAccessStates } from './no-access.ts';
+import { createNoAccessStates, registerDiagnose } from './no-access.ts';
 import { registerOpenCopy } from './open-copy.ts';
 import { registerOpenDiff } from './open-diff.ts';
 import { registerReferenceView } from './reference-view.ts';
@@ -70,6 +70,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): TestApi {
   const references = registerReferenceView(context, ports, output, workspaceSettings, noAccess);
   registerFileStatusBar(context, output, reader, references.reader, noAccess);
   registerSync(context, ports, output, reader, references, noAccess);
+  registerDiagnose(context, output, noAccess);
   const whereAmI = registerWhereAmIView(context, ports, output, reader, references.reader);
   registerOpenDiff(context, ports.git, output);
   registerOpenCopy(context, whereAmI.editorCopies);

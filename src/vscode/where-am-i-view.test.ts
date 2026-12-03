@@ -842,6 +842,7 @@ describe('the buttons and the click of the copies', () => {
     expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.')).sort()).toEqual([
       'ticketree.compareCopy',
       'ticketree.compareWithReference',
+      'ticketree.diagnose',
       'ticketree.openCopy',
       'ticketree.openDiff',
       'ticketree.openInReference',

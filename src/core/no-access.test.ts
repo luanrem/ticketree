@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { noAccessAfterFetch, withoutSecret, type NoAccess } from './no-access.ts';
+import { diagnoseBlock, noAccessAfterFetch, withoutSecret, type NoAccess } from './no-access.ts';
 import type { FetchResult } from './ports.ts';
 
 describe('the text of a git error with no secret in it', () => {
@@ -80,5 +80,42 @@ describe('what the last fetch of a repo says about its access', () => {
     const known = new Map([['legacy-reports', lost]]);
     expect(noAccessAfterFetch(known, repo, failed)).toBe(known);
     expect(noAccessAfterFetch(known, { name: 'web-app', folder: '/ws/web-app' }, { kind: 'fetched' })).toBe(known);
+  });
+});
+
+describe('the Diagnose block of a repo with no access', () => {
+  const missing = "fatal: '/sandbox/remotes/missing.git' does not appear to be a git repository";
+  const lost: NoAccess = { folder: '/ws/legacy-reports', detail: missing, output: `${missing}\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.` };
+
+  it('is the repo, the folder where the fetch ran, the command, and the whole error, one line for each line of the error', () => {
+    expect(diagnoseBlock('legacy-reports', lost)).toEqual([
+      'Diagnose legacy-reports',
+      'Folder: /ws/legacy-reports',
+      'Command: git fetch --prune origin',
+      missing,
+      'fatal: Could not read from remote repository.',
+      '',
+      'Please make sure you have the correct access rights',
+      'and the repository exists.',
+    ]);
+  });
+
+  it('is the same for a repo fetched through a worktree: the folder is the one where the fetch ran', () => {
+    expect(diagnoseBlock('web-app', { ...lost, folder: '/ws/z-tickets/ACME-200/ACME-201/web-app' }).slice(0, 2)).toEqual(['Diagnose web-app', 'Folder: /ws/z-tickets/ACME-200/ACME-201/web-app']);
+  });
+
+  it('leaves out the empty lines that end the error, and the carriage returns of its lines', () => {
+    expect(diagnoseBlock('legacy-reports', { ...lost, output: 'fatal: one\r\nfatal: two\r\n\n' }).slice(3)).toEqual(['fatal: one', 'fatal: two']);
+  });
+
+  it('shows no user, password or token of any address, even in an error that still has one', () => {
+    const block = diagnoseBlock('legacy-reports', { ...lost, output: "fatal: unable to access 'https://x-token:ghp_segredo@host.test/r.git/': 403\nremote: see https://oauth2:outro@other.test/a and ssh://git@third.test/b" }).join('\n');
+    expect(block).toContain("fatal: unable to access 'https://host.test/r.git/': 403");
+    expect(block).toContain('remote: see https://other.test/a and ssh://third.test/b');
+    expect(block).not.toMatch(/ghp_segredo|outro@|x-token|git@/);
+  });
+
+  it('is only the three lines of the head when the error has no text', () => {
+    expect(diagnoseBlock('legacy-reports', { ...lost, output: '' })).toEqual(['Diagnose legacy-reports', 'Folder: /ws/legacy-reports', 'Command: git fetch --prune origin']);
   });
 });
