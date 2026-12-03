@@ -845,6 +845,8 @@ describe('the buttons and the click of the copies', () => {
       'ticketree.openCopy',
       'ticketree.openDiff',
       'ticketree.openInReference',
+      'ticketree.syncAll',
+      'ticketree.syncStory',
       'ticketree.syncSubtask',
     ]);
   });
@@ -877,7 +879,12 @@ describe('the buttons at the top of the editor', () => {
 
   /** What the manifest shows at the top of the editor, and what the palette offers of the extension, with the context keys as they are. */
   const atTheTop = (): unknown[] => editorTitleActions(manifest, host.contextKeys);
-  const inThePalette = (): string[] => paletteCommands(manifest, host.contextKeys).map((action) => action.command).filter((command) => command.startsWith('ticketree.')).sort();
+  // Sync all repos is always in the palette; these tests are about the two commands of the top of the editor, which come and go.
+  const inThePalette = (): string[] =>
+    paletteCommands(manifest, host.contextKeys)
+      .map((action) => action.command)
+      .filter((command) => command.startsWith('ticketree.') && command !== 'ticketree.syncAll')
+      .sort();
 
   const opensAsked = (): { target: vscode.Uri; options: { viewColumn?: number; preview?: boolean; selection?: vscode.Range } }[] =>
     host.executedCommands.filter((asked) => asked.command === 'vscode.open').map(({ args }) => ({ target: args[0] as vscode.Uri, options: args[1] as never }));

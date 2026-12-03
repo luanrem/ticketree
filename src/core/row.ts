@@ -43,7 +43,7 @@ export interface Row {
   diff: FileDiff | undefined;
   /** What a click on the row, and its buttons `Open` and `Compare with Reference`, open and compare, in a `copySubtask` or `copyReference` row; undefined for any other. The thin layer then gives the row the command `OPEN_COPY`. */
   copy: CopyTarget | undefined;
-  /** What the button `Sync this repo` of the row syncs, in a `subtask` row with a worktree; undefined for any other. The thin layer then hands it to `SYNC_SUBTASK`. */
+  /** What the button of the row syncs: the Story in a `story` row (`Sync this Story`), the Sub-task in a `subtask` row with a worktree (`Sync this repo`); undefined for any other. The thin layer then hands the row to the command of the button. */
   sync: SyncScope | undefined;
   /** Undefined for no tooltip. */
   tooltip: string | undefined;

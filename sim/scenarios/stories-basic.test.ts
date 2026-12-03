@@ -49,11 +49,16 @@ describe('the stories-basic scenario', () => {
     ]);
   });
 
-  it('puts the mouse over the Sub-task 101 billing-api, so that the picture shows its one button, sync, which says Sync this repo', async () => {
+  it('puts the mouse over the Story 100 and the Sub-task 101 billing-api, so that the picture shows their buttons, sync, which say Sync this Story and Sync this repo', async () => {
     await storiesBasic.setup();
     const rows = (await collectWorkbench(manifest)).containers[0]?.views[1]?.rows ?? [];
+    const story = findRow(rows, '100 Late fees on invoices');
     const row = findRow(rows, '101 billing-api');
-    expect(storiesBasic.hover).toEqual([{ view: 'ticketree.stories', path: row?.path }]);
+    expect(storiesBasic.hover).toEqual([
+      { view: 'ticketree.stories', path: story?.path },
+      { view: 'ticketree.stories', path: row?.path },
+    ]);
+    expect(story?.actions[0]).toEqual({ command: 'ticketree.syncStory', title: 'Sync this Story', icon: 'sync' });
     expect(row?.actions).toEqual([{ command: 'ticketree.syncSubtask', title: 'Sync this repo', icon: 'sync' }]);
   });
 });

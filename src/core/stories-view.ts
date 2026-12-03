@@ -133,7 +133,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, statuse
     file: undefined,
     diff: undefined,
     copy: undefined,
-    sync: undefined,
+    sync: { kind: 'story', story: story.key.key },
     tooltip: tooltipOf(story.key.key, story.issue),
     initialState: story.subtasks.length === 0 ? 'none' : hasWorktree ? 'expanded' : 'collapsed',
     children: story.subtasks.map((subtask) => subtaskRow(story.key.key, subtask, color, statuses)),
