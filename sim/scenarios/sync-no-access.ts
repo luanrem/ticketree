@@ -1,6 +1,6 @@
 // The Reference view after a Sync of the six repos with the example data: the fetch of legacy-reports failed, because its remote is gone from the sandbox, so the
 // summary says `4 up to date, 2 need action` and the alerts at the top are admin-tools (on a Sub-task branch) and legacy-reports (no access). The group up to date is
-// drawn open, below them. No message was shown for the failure. The button "Diagnose" of the row of legacy-reports comes with the ticket that adds it.
+// drawn open, below them. No message was shown for the failure. The row of legacy-reports is drawn as if the mouse were over it, which shows its button "Diagnose".
 
 import * as vscode from 'vscode';
 import { SYNC_ALL } from '../../src/core/sync-repos.ts';
@@ -16,6 +16,7 @@ export const syncNoAccess: Scenario = {
   title: 'Sync with no access',
   // The group starts closed, as it does for the user; the capture shows it as the user would after opening it. It comes after the two alerts.
   opened: [{ view: 'ticketree.reference', path: '2' }],
+  hover: [{ view: 'ticketree.reference', path: '1' }],
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': EXAMPLE_REFERENCES.map(({ name }) => name) });

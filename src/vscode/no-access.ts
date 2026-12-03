@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
-import { noAccessAfterFetch, type NoAccess } from '../core/no-access.ts';
+import { DIAGNOSE, diagnoseBlock, noAccessAfterFetch, type NoAccess } from '../core/no-access.ts';
 import type { FetchResult } from '../core/ports.ts';
+import type { Row } from '../core/row.ts';
 
 /** The repos whose last fetch in this window failed, and the telling of it when that changes. Nothing is saved: a reload forgets them all. */
 export interface NoAccessStates {
@@ -27,4 +28,20 @@ export function createNoAccessStates(context: vscode.ExtensionContext): NoAccess
     },
     onDidChange: changed.event,
   };
+}
+
+/**
+ * Registers the command of the button `Diagnose`: it writes the block of the repo of the row at the end of the output channel `Ticketree`, which the core makes, and shows the channel.
+ * It decides nothing: a row of another kind, and a repo that has no access any more, get nothing. It shows no message. Everything it creates goes to `context.subscriptions`.
+ */
+export function registerDiagnose(context: vscode.ExtensionContext, output: vscode.OutputChannel, noAccess: NoAccessStates): void {
+  context.subscriptions.push(
+    vscode.commands.registerCommand(DIAGNOSE.command, (row?: Row) => {
+      if (row?.kind !== 'referenceAlert.noAccess') return;
+      const known = noAccess.all().get(row.label);
+      if (!known) return;
+      for (const line of diagnoseBlock(row.label, known)) output.appendLine(line);
+      output.show();
+    }),
+  );
 }

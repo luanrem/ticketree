@@ -74,6 +74,13 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - o botão abre a tela de confiança com o id `workbench.trust.manage` (passo 6), e as views enchem sem recarregar a janela depois do `Trust` (passos 7 e 8);
   - a frase `Ticketree runs git in the repos of this workspace and writes workspace settings.` na tela de Extensions (passo 10).
 - Por que o `.vscode/settings.json` ficou com alteração não salva em 2026-11-30, logo depois da primeira gravação da extensão, com `editor.formatOnSave` ligado e um formatador de JSON no VS Code do dono. Não foi achada. O teste dentro do VS Code, na verificação do GitHub, roda com `editor.formatOnSave` ligado (`test-in-vscode/stories.test.ts`) e confere que o arquivo tem as duas configurações e que nenhum documento fica não salvo; em 2026-12-02, na 1.148, ele passou: o defeito não apareceu lá. A causa fica como pendência conhecida, e a feature entrega o aviso que diz o que fazer e a nova tentativa ao salvar. A primeira abertura com `editor.formatOnSave` ligado (passos 11 a 15 do roteiro da feature 07) mostra se ela se repete na máquina do dono. O host de extensões que reiniciou duas vezes nesse minuto também não foi explicado.
+- O Sync num VS Code de verdade (`docs/validation/09-sync.md`, `docs/features/09-sync.md`):
+  - o Sync no Codespace, com o token que o ambiente entrega: quais repos ele alcança, e quanto demora com todos os repos (passos 34 a 37 e 39). É o item 3 de "Antes de construir as sessões", agora para a busca. Anotar o número de repos, o tempo e os que viram `no access`;
+  - nenhum pedido de senha ou de login aparece, nem janela, nem campo no alto da tela, nem pedido no terminal (passo 35). O git roda com `GIT_TERMINAL_PROMPT=0`;
+  - a barra de progresso nativa no alto das views `Stories` e `Reference`, e nenhuma na `Where am I`, do começo ao fim da rodada, e o item `Syncing {i} of {n}` na status bar, do lado direito, sem cor e sem tooltip (passos 10 e 35). Com remotos locais a rodada pode acabar antes de dar para ver;
+  - o botão `question` "Diagnose" na linha `no access` (também em `admin-tools`, que mostra `on a Sub-task branch`), abrindo o painel de saída no canal `Ticketree` com o bloco do repo no fim, escrito de novo a cada clique (passos 19 a 22 e 38), e fora da paleta de comandos (passos 23 e 24);
+  - o `no access` sumindo ao recarregar a janela, porque nada dele é gravado (passo 32);
+  - o vermelho de erro do `no access` na linha da Sub-task e na da Reference, nos dois temas (passos 27 a 29).
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.
 
 ## Pendências conhecidas do git e do ambiente

@@ -6,7 +6,7 @@ export interface NoAccess {
   folder: string;
   /** The first line of the error, with no secret in it. It is what the tooltips and the output channel show. */
   detail: string;
-  /** All of the error, with no secret in it, for the Diagnose of a later ticket. */
+  /** All of the error, with no secret in it. It is what the Diagnose shows. */
   output: string;
 }
 
@@ -37,4 +37,21 @@ export function noAccessAfterFetch(known: ReadonlyMap<string, NoAccess>, repo: {
   const before = known.get(repo.name);
   if (before?.folder === repo.folder && before.detail === fetch.detail && before.output === fetch.output) return known;
   return new Map(known).set(repo.name, { folder: repo.folder, detail: fetch.detail, output: fetch.output });
+}
+
+/** The command of the button `Diagnose`, on the `referenceAlert.noAccess` row; it takes the row, whose label is the repo. The title is the tooltip of the button (DESIGN.md C4). */
+export const DIAGNOSE = { command: 'ticketree.diagnose', title: 'Diagnose' } as const;
+
+/** The command that the Sync runs in every repo, which is the one the Diagnose says failed (docs/reference/git-commands.md). */
+const FETCH_COMMAND = 'git fetch --prune origin';
+
+/**
+ * The lines that the button "Diagnose" writes at the end of the output channel for a repo with no access (DESIGN.md C11): the repo, the folder where the fetch ran,
+ * the command, and the whole error of the last fetch that failed, one line for each of its lines. The error is cleaned of secret again, though the queue already did it,
+ * so that no way of getting here shows a user, a password or a token. The account that the environment uses is not shown.
+ */
+export function diagnoseBlock(repo: string, noAccess: NoAccess): string[] {
+  const error = withoutSecret(noAccess.output).split(/\r?\n/);
+  while (error.at(-1)?.trim() === '') error.pop();
+  return [`Diagnose ${repo}`, `Folder: ${noAccess.folder}`, `Command: ${FETCH_COMMAND}`, ...error];
 }

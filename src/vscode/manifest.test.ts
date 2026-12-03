@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
 import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY } from '../core/copy-target.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
+import { DIAGNOSE } from '../core/no-access.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
 import { STORY_COLORS, storyColorId } from '../core/story-colors.ts';
 import { SYNC_ALL, SYNC_STORY, SYNC_SUBTASK } from '../core/sync-repos.ts';
@@ -120,7 +121,7 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Sync this repo, Sync this Story and Sync all repos, all with sync, and no other command', () => {
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Sync this repo, Sync this Story and Sync all repos, all with sync, and Diagnose with question, and no other command', () => {
     expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
       { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)' },
       { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)' },
@@ -130,12 +131,13 @@ describe('the manifest', () => {
       { command: 'ticketree.syncSubtask', title: 'Sync this repo', icon: '$(sync)' },
       { command: 'ticketree.syncStory', title: 'Sync this Story', icon: '$(sync)' },
       { command: 'ticketree.syncAll', title: 'Sync all repos', icon: '$(sync)' },
+      { command: 'ticketree.diagnose', title: 'Diagnose', icon: '$(question)' },
     ]);
   });
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -148,6 +150,10 @@ describe('the manifest', () => {
 
   it('puts Sync this Story as the first button of a story row in the Stories view', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.syncStory')).toEqual([{ command: 'ticketree.syncStory', when: 'view == ticketree.stories && viewItem == story', group: 'inline@1' }]);
+  });
+
+  it('puts Diagnose as the button of a referenceAlert.noAccess row, the kind of a Reference with no access among its reasons, in the Reference view', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.diagnose')).toEqual([{ command: 'ticketree.diagnose', when: 'view == ticketree.reference && viewItem == referenceAlert.noAccess', group: 'inline' }]);
   });
 
   it('puts Sync all repos in the title of the Stories view, in the group navigation, and nowhere else', () => {
@@ -170,6 +176,7 @@ describe('the manifest', () => {
       { command: 'ticketree.compareCopy', when: 'false' },
       { command: 'ticketree.syncSubtask', when: 'false' },
       { command: 'ticketree.syncStory', when: 'false' },
+      { command: 'ticketree.diagnose', when: 'false' },
       { command: 'ticketree.openInReference', when: REFERENCE_COPY_KEY },
       { command: 'ticketree.compareWithReference', when: REFERENCE_COPY_KEY },
     ]);
