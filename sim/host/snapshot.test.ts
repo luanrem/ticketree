@@ -73,6 +73,15 @@ describe('the workbench snapshot of the test card', () => {
     expect(views[3]).toMatchObject({ registered: false, rows: [] });
   });
 
+  it('tells the view that has a bar of progress apart, and clears it when the task ends', async () => {
+    const views = (await collectWorkbench(manifest)).containers[0]?.views ?? [];
+    expect(views.map((view) => view.progress)).toEqual([true, false, false, false]);
+    await vscode.window.withProgress({ location: { viewId: 'simtest.message' } }, async () => {
+      expect((await readView('simtest.message', manifest)).progress).toBe(true);
+    });
+    expect((await readView('simtest.message', manifest)).progress).toBe(false);
+  });
+
   it('orders the status bar items by side and by priority', async () => {
     const workbench = await collectWorkbench(manifest);
     expect(workbench.statusLeft.map((item) => item.id)).toEqual(['simtest.left', 'simtest.plain']);

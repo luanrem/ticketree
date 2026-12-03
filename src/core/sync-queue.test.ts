@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AdvanceResult, FetchResult, ReferenceReading } from './ports.ts';
-import { createSyncQueue, type SyncOutcome, type SyncProgress, type SyncQueue } from './sync-queue.ts';
+import { createSyncQueue, syncingText, type SyncOutcome, type SyncProgress, type SyncQueue } from './sync-queue.ts';
 import type { SyncRepo } from './sync-repos.ts';
 
 const SIX = ['admin-tools', 'billing-api', 'docs-site', 'legacy-reports', 'shared-types', 'web-app'];
@@ -120,7 +120,7 @@ describe('the Sync queue', () => {
     expect(fetched(events)).toEqual(SIX);
   });
 
-  it('does not put a repo in again while it is being fetched, and takes it again once its step is over', async () => {
+  it('does not put a repo in again while it is being fetched, and takes it again in the next round', async () => {
     const hold = gate();
     const { queue, events } = harness({ holdFetch: { 'web-app': hold.promise } });
     const running = queue.request([repo('web-app')]);
@@ -131,6 +131,19 @@ describe('the Sync queue', () => {
     expect(fetched(events)).toEqual(['web-app']);
     await queue.request([repo('web-app')]);
     expect(fetched(events)).toEqual(['web-app', 'web-app']);
+  });
+
+  it('does not take again, in the same round, a repo whose step is over, and does not count it twice in the total', async () => {
+    const hold = gate();
+    const { queue, events, progress } = harness({ holdFetch: { 'web-app': hold.promise } });
+    const first = queue.request(SIX.map((name) => repo(name)));
+    await settle();
+    // Five repos are over and web-app is being fetched: a request of all six adds nothing to the round.
+    const second = queue.request(SIX.map((name) => repo(name)));
+    hold.open();
+    await Promise.all([first, second]);
+    expect(fetched(events)).toEqual(SIX);
+    expect(progress.filter((value) => value !== undefined).every((value) => value?.total === 6)).toBe(true);
   });
 
   it('goes on with the other repos when the fetch of one fails, and tells the step of the failed one', async () => {
@@ -257,5 +270,23 @@ describe('the Sync queue', () => {
       await queue.request([repo('billing-api')]);
       expect(events.some((event) => event.startsWith('read:') || event.startsWith('advance:'))).toBe(false);
     });
+  });
+});
+
+describe('the text of the Busca item during a round', () => {
+  it('is the spinning icon, Syncing, the position and the total', () => {
+    expect(syncingText({ position: 2, total: 6 })).toBe('$(sync~spin) Syncing 2 of 6');
+  });
+
+  it('follows the position of each repo of the round, from 1 of 6 to 6 of 6', async () => {
+    const texts: string[] = [];
+    const queue = createSyncQueue({
+      git: { fetch: () => Promise.resolve(FETCHED), readReference: () => Promise.resolve(UP_TO_DATE), advanceReference: () => Promise.resolve({ kind: 'advanced' } as AdvanceResult) },
+      repoDone: () => Promise.resolve(),
+      progress: (progress) => texts.push(progress ? syncingText(progress) : 'gone'),
+      log: () => undefined,
+    });
+    await queue.request(SIX.map((name) => repo(name)));
+    expect(texts).toEqual([1, 2, 3, 4, 5, 6].map((position) => `$(sync~spin) Syncing ${position} of 6`).concat('gone'));
   });
 });

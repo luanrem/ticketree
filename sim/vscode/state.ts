@@ -181,6 +181,12 @@ export class FakeOutputChannel {
   }
 }
 
+/** What `window.withProgress` was asked in a view: it is open from the start of the task to its end. */
+export interface ProgressRequest {
+  viewId: string;
+  open: boolean;
+}
+
 export interface ShownMessage {
   severity: 'info' | 'warning' | 'error';
   text: string;
@@ -264,6 +270,8 @@ export interface HostState {
   treeViews: Map<string, FakeTreeView>;
   statusBarItems: FakeStatusBarItem[];
   outputChannels: FakeOutputChannel[];
+  /** The calls of `window.withProgress` in a view, in order, the ones that ended too. */
+  progressRequests: ProgressRequest[];
   decorationProviders: Set<vs.FileDecorationProvider>;
   /** The providers of file systems, by the scheme of the addresses they answer for, with the options they were registered with. */
   fileSystemProviders: Map<string, { provider: vs.FileSystemProvider; options: { isCaseSensitive?: boolean; isReadonly?: boolean | vs.MarkdownString } }>;
@@ -327,6 +335,7 @@ function createState(): HostState {
     treeViews: new Map(),
     statusBarItems: [],
     outputChannels: [],
+    progressRequests: [],
     decorationProviders: new Set(),
     fileSystemProviders: new Map(),
     messages: [],
@@ -371,6 +380,11 @@ export function resetState(): void {
   const changed = state.changed;
   Object.assign(state, createState(), { changed });
   changed.fire();
+}
+
+/** Whether the bar of progress of the view is on: some `window.withProgress` of it is still running. */
+export function viewInProgress(viewId: string): boolean {
+  return state.progressRequests.some((request) => request.viewId === viewId && request.open);
 }
 
 /** The context keys a `when` clause reads: the ones VS Code keeps itself, which here is `isWorkspaceTrusted`, equal to `workspace.isTrusted`, and the ones set with `setContext`. */

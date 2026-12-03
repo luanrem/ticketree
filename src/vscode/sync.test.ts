@@ -236,6 +236,124 @@ describe('Sync this repo, with the example data', () => {
   });
 });
 
+describe('the progress of the Sync, with the example data', () => {
+  async function open(git: GitPort): Promise<void> {
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git });
+    await api.statusesRead();
+    await api.referencesWritten();
+  }
+
+  /** The item Busca: the only one of the right side. */
+  const busca = (): (typeof host.statusBarItems)[number] => {
+    const item = host.statusBarItems.find(({ alignment }) => Number(alignment) === Number(vscode.StatusBarAlignment.Right));
+    if (!item) throw new Error('no item on the right side');
+    return item;
+  };
+
+  /** Acts as the user clicking the item Busca: its command runs. */
+  const clickBusca = async (): Promise<void> => {
+    const { command } = busca();
+    if (typeof command !== 'string') throw new Error('the item has no command of its own');
+    await vscode.commands.executeCommand(command);
+  };
+
+  /** What the Busca item and the views showed when each fetch started: the text, or undefined while the item was hidden, and the views with the bar on. */
+  interface Seen {
+    text: string | undefined;
+    bars: string[];
+  }
+  function watching(inner: GitPort, during: (folder: string, seen: Seen[]) => Promise<void> = () => Promise.resolve()): { git: GitPort; seen: Seen[] } {
+    const seen: Seen[] = [];
+    const git: GitPort = {
+      ...inner,
+      async fetch(folder) {
+        const item = busca();
+        seen.push({ text: item.visible ? item.text : undefined, bars: ['ticketree.stories', 'ticketree.reference', 'ticketree.whereAmI'].filter((id) => host.viewInProgress(id)) });
+        await during(folder, seen);
+        return inner.fetch(folder);
+      },
+    };
+    return { git, seen };
+  }
+
+  it('shows no item before the first Sync, and no bar in any view', async () => {
+    await open(createExampleGit('/workspace'));
+    expect(busca().visible).toBe(false);
+    expect(host.progressRequests).toEqual([]);
+  });
+
+  it('shows the item Busca from Syncing 1 of 6 to Syncing 6 of 6, in order, with one fetch for each text, and hides it at the end', async () => {
+    const watch = watching(createExampleGit('/workspace'));
+    await open(watch.git);
+    await pressAll();
+    expect(watch.seen.map(({ text }) => text)).toEqual([1, 2, 3, 4, 5, 6].map((position) => `$(sync~spin) Syncing ${position} of 6`));
+    expect(busca().visible).toBe(false);
+  });
+
+  it('puts the item on the right side, with no color and no tooltip, and makes its click Sync all repos', async () => {
+    const watch = watching(createExampleGit('/workspace'));
+    await open(watch.git);
+    await pressAll();
+    expect([busca().alignment, busca().color, busca().backgroundColor, busca().tooltip, busca().command]).toEqual([vscode.StatusBarAlignment.Right, undefined, undefined, undefined, SYNC_ALL.command]);
+  });
+
+  it('repeats no repo and starts no other queue for a click on the item in the middle of a round, and the item goes on to 6 of 6', async () => {
+    const spy = spyOn(createExampleGit('/workspace'));
+    let running = 0;
+    let most = 0;
+    let click: Promise<void> | undefined;
+    const watch = watching(spy.git, async (_folder, seen) => {
+      running++;
+      most = Math.max(most, running);
+      if (seen.length === 2) click = clickBusca();
+      await Promise.resolve();
+      running--;
+    });
+    await open(watch.git);
+    await pressAll();
+    await click;
+    expect(spy.fetched).toHaveLength(6);
+    expect(new Set(spy.fetched).size).toBe(6);
+    expect(most).toBe(1);
+    expect(watch.seen.map(({ text }) => text)).toEqual([1, 2, 3, 4, 5, 6].map((position) => `$(sync~spin) Syncing ${position} of 6`));
+  });
+
+  it('asks for the bar of progress in the views Stories and Reference, and not in Where am I, from the start to the end of the round', async () => {
+    const watch = watching(createExampleGit('/workspace'));
+    await open(watch.git);
+    await pressAll();
+    expect(watch.seen.map(({ bars }) => bars)).toEqual(Array.from({ length: 6 }, () => ['ticketree.stories', 'ticketree.reference']));
+    expect(host.progressRequests).toEqual([
+      { viewId: 'ticketree.stories', open: false },
+      { viewId: 'ticketree.reference', open: false },
+    ]);
+  });
+
+  it('asks for one bar in each view for a whole round that two presses make, and for another pair in the next round', async () => {
+    await open(createExampleGit('/workspace'));
+    await Promise.all([pressAll(), pressAll()]);
+    expect(host.progressRequests).toHaveLength(2);
+    await pressStory('200 Invoice list filters');
+    expect(host.progressRequests.map(({ viewId }) => viewId)).toEqual(['ticketree.stories', 'ticketree.reference', 'ticketree.stories', 'ticketree.reference']);
+  });
+
+  it('shows no item and asks for no bar for a press that fetches nothing', async () => {
+    await open(createExampleGit('/workspace'));
+    await pressStory('300 Export invoices to CSV');
+    expect(busca().visible).toBe(false);
+    expect(host.progressRequests).toEqual([]);
+  });
+
+  it('takes the bar away and hides the item although the fetch of a repo fails', async () => {
+    const watch = watching({ ...createExampleGit('/workspace'), fetch: () => Promise.resolve({ kind: 'failed', detail: 'fatal: nope', output: 'fatal: nope' }) });
+    await open(watch.git);
+    await pressAll();
+    expect([busca().visible, host.viewInProgress('ticketree.stories'), host.viewInProgress('ticketree.reference')]).toEqual([false, false, false]);
+  });
+});
+
 // A Sync reads the whole Reference list again after each repo, and every reading starts several git processes: on a slow machine that takes more than the default.
 describe('Sync this repo, with the real adapters and the sandbox', { timeout: 120_000 }, () => {
   let folder: string;

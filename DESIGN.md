@@ -199,7 +199,7 @@ Cada componente tem um nome, que os documentos de feature citam. "Peça" é a pa
 - **Normal:** o nome da view em maiúsculas (o VS Code faz).
 - **Resumo ao lado do nome:** em `Reference`, `{n} up to date, {m} need action` (com um só, `1 needs action`); com todas em dia, só `{n} up to date`; com nenhuma em dia, só `{m} need action` (ou `1 needs action`); com a lista vazia, sem texto. Em `Stories`, vazio; com o filtro de busca ligado, `search: {shortKey}`. Em `Where am I`, o número de linhas de cópia, a `REF` inclusive: `{n} copies`, e com uma só, `1 copy`; com a view vazia, sem texto.
 - **Botões do título:** ícone com tooltip, sempre visíveis. Em `Stories`: `add` ("Add a Story…") e `sync` ("Sync all repos").
-- **Carregando:** a barra de progresso nativa da view, durante um Sync. **Erro, vazio, foco:** não tem.
+- **Carregando:** a barra de progresso nativa nas views `Stories` e `Reference`, durante um Sync: ela aparece quando a rodada começa e some quando a rodada termina (C8 diz o que é uma rodada). A view `Where am I` não tem. **Erro, vazio, foco:** não tem.
 
 ### C3. Linha da árvore
 
@@ -321,6 +321,8 @@ O resumo da Story mostra só o estado mais urgente, nesta ordem: `needs permissi
 | Sessões | esquerdo | `$(terminal) Sessions: ` e as contagens diferentes de zero, na ordem `working`, `needs permission`, `your turn`, separadas por ` · `. Só ociosas: `{n} idle` | sem cor | lista as sessões (C12) |
 | Busca | direito | `fetched just now` (menos de 1 minuto), `fetched {n} min ago`, `fetched {h} h ago` (a partir de 60 minutos); nunca buscou, `not fetched yet`; buscando, `$(sync~spin) Syncing {i} of {n}` | sem cor | roda o Sync de tudo |
 
+- **Item Busca, até a feature 10:** só existe durante uma rodada do Sync, e some quando ela termina. Não tem tooltip nem cor. O clique pede o Sync de tudo, que só acrescenta à rodada o que ainda não está nela: não repete repo nem começa uma segunda fila.
+- **Como o item Busca conta:** `{i}` é a posição, na rodada, do repo que está sendo buscado. `{n}` é quantos repos entraram na rodada, e cresce quando um pedido no meio dela traz repos que ainda não estavam: com "Sync this Story" em `Syncing 1 of 2`, um "Sync all repos" leva o item a `Syncing 1 of 6`, e ele segue até `Syncing 6 of 6`. A rodada seguinte recomeça em `1`.
 - **Posição:** os itens Arquivo e Sessões ficam do lado esquerdo, depois dos itens do próprio VS Code, o Arquivo primeiro e o Sessões logo à direita dele, quando existir.
 - **Tooltip do item Arquivo:** o mesmo da sigla (C7): `{chave inteira} {Summary}`, como `ACME-101 [billing-api] Calculate late fees`. Sub-task sem issue file, ou sem `Summary` nele, mostra só a chave inteira.
 - **Item Arquivo da Reference:** `{branch}` é a branch em que a Reference está de fato, não a default: `$(lock) REF · admin-tools · ACME-104-audit-log · read-only`. Em alerta, o tooltip traz os motivos, um por linha, os mesmos do tooltip da linha (C4): `on a Sub-task branch`. Em dia, não tem tooltip.
@@ -421,4 +423,4 @@ Não há animação nossa. As duas únicas coisas que se mexem são do VS Code: 
 
 O que a captura prova: o que a camada fina entregou à API do VS Code (textos, ordem, ícones, cores, botões). O que ela não prova: como o VS Code de verdade desenha aquilo, onde corta um texto comprido e o que acontece com o teclado. Por isso todo critério de peça nativa é verificado por teste da camada fina, e a captura é apoio.
 
-O simulador desenha hoje a activity bar, as views com suas linhas, as abas do editor, a status bar, os avisos e a confirmação. Ainda não desenha o seletor (C12), o menu de contexto (C14) nem a coluna do Claude (C9): a feature que primeiro precisar de um deles acrescenta ao simulador.
+O simulador desenha hoje a activity bar, as views com suas linhas e a barra de progresso delas, as abas do editor, a status bar, os avisos e a confirmação. Ainda não desenha o seletor (C12), o menu de contexto (C14) nem a coluna do Claude (C9): a feature que primeiro precisar de um deles acrescenta ao simulador.

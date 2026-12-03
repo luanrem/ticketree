@@ -95,6 +95,8 @@ export const testCard: Scenario = {
     const view = vscode.window.createTreeView('simtest.rows', { treeDataProvider: provider(rows) });
     view.description = 'view description';
     view.badge = { value: 2, tooltip: '2 need action' };
+    // A task that never ends: the bar of the view stays on, and the capture freezes it.
+    void vscode.window.withProgress({ location: { viewId: 'simtest.rows' } }, () => new Promise<void>(() => undefined));
 
     const messageView = vscode.window.createTreeView('simtest.message', { treeDataProvider: provider([]) });
     messageView.message = 'A view with no rows shows its message.';

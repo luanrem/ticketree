@@ -15,6 +15,7 @@ import {
   state,
   type FakeTabGroup,
   type FakeTextEditor,
+  type ProgressRequest,
   type ShownMessage,
   type TabGroupsChange,
   type TabsChange,
@@ -165,6 +166,26 @@ export const window = {
     const channel = new FakeOutputChannel(name);
     state.outputChannels.push(channel);
     return channel;
+  },
+
+  /**
+   * Only the location of a view, the one the extension asks: the bar of the view stays from the start of the task to its end,
+   * whether it ends or fails. What the task reports and cancelling it are not imitated.
+   */
+  async withProgress<R>(
+    options: { location: { viewId: string } },
+    task: (progress: vs.Progress<{ message?: string; increment?: number }>, token: vs.CancellationToken) => PromiseLike<R>,
+  ): Promise<R> {
+    const request: ProgressRequest = { viewId: options.location.viewId, open: true };
+    state.progressRequests.push(request);
+    state.changed.fire();
+    const token = { isCancellationRequested: false, onCancellationRequested: () => new Disposable(() => undefined) } as unknown as vs.CancellationToken;
+    try {
+      return await task({ report: () => undefined }, token);
+    } finally {
+      request.open = false;
+      state.changed.fire();
+    }
   },
 
   registerFileDecorationProvider(provider: vs.FileDecorationProvider): Disposable {

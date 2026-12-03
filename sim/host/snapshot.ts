@@ -3,7 +3,7 @@
 
 import type * as vs from 'vscode';
 import { isReadonlyPath } from '../vscode/readonly.ts';
-import { contextKeyValues, state, type FakeTreeView } from '../vscode/state.ts';
+import { contextKeyValues, state, viewInProgress, type FakeTreeView } from '../vscode/state.ts';
 import {
   StatusBarAlignment,
   TabInputCustom,
@@ -54,6 +54,8 @@ export interface ViewSnapshot {
   welcome: WelcomeLine[];
   badge: number;
   badgeTooltip: string;
+  /** The bar of progress of the view is on: a `window.withProgress` of the view is still running. */
+  progress: boolean;
   titleActions: Action[];
   rows: RowSnapshot[];
 }
@@ -224,6 +226,7 @@ async function collectView(
     welcome: rows.length === 0 && message === '' ? (welcomeLines(manifest, declared.id, keys) ?? []) : [],
     badge: view?.badge?.value ?? 0,
     badgeTooltip: view?.badge?.tooltip ?? '',
+    progress: viewInProgress(declared.id),
     titleActions: titleActions(manifest, declared.id, keys),
     rows,
   };

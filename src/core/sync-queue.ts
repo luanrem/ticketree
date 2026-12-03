@@ -9,6 +9,11 @@ export interface SyncProgress {
   total: number;
 }
 
+/** The text of the Busca item while a round goes on (DESIGN.md C8): the spinning icon, and the position and the total of the round. */
+export function syncingText({ position, total }: SyncProgress): string {
+  return `$(sync~spin) Syncing ${position} of ${total}`;
+}
+
 /** What the step of a repo found out: the fetch, and the advance of its Reference; undefined when no advance was tried. */
 export interface SyncOutcome {
   fetch: FetchResult;
@@ -28,10 +33,10 @@ export interface SyncQueueOptions {
   log(line: string): void;
 }
 
-/** The only queue of fetches of the window: one fetch at a time, and a repo that waits or is being fetched is not put in again. */
+/** The only queue of fetches of the window: one fetch at a time, and a repo that is already in the round is not put in again. */
 export interface SyncQueue {
   /**
-   * Puts the repos at the end of the queue, in alphabetical order ignoring case, less those that already wait or are being fetched.
+   * Puts the repos at the end of the queue, in alphabetical order ignoring case, less those that are already in the round: they wait, are being fetched, or were fetched in it.
    * Resolves when the queue is empty, which is when the round the request is in is over.
    */
   request(repos: readonly SyncRepo[]): Promise<void>;
@@ -44,9 +49,10 @@ function describe(error: unknown): string {
 export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
   const { git } = options;
   const waiting: SyncRepo[] = [];
-  let running: SyncRepo | undefined;
   // A round goes from the queue leaving empty to its being empty again. The position and the total are counted in it.
   let active = false;
+  // The names of the repos that entered the round, whether they wait, are being fetched or are over: each is fetched once per round, and counted once in the total.
+  const entered = new Set<string>();
   let finished = 0;
   let total = 0;
   let drained: Promise<void> = Promise.resolve();
@@ -69,7 +75,6 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
   const run = async (): Promise<void> => {
     try {
       for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
-        running = next;
         options.progress?.({ position: finished + 1, total });
         try {
           await step(next);
@@ -77,11 +82,11 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
           // The queue never stops for one repo: an error that escaped the port, or the reading again, is told and the next repo is fetched.
           options.log(`${next.folder}: ${describe(error)}`);
         }
-        running = undefined;
         finished++;
       }
     } finally {
       active = false;
+      entered.clear();
       finished = 0;
       total = 0;
     }
@@ -90,10 +95,10 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
 
   return {
     request(repos) {
-      const taken = new Set([...waiting, ...(running ? [running] : [])].map(({ name }) => name));
       const fresh = new Map<string, SyncRepo>();
-      for (const repo of repos) if (!taken.has(repo.name) && !fresh.has(repo.name)) fresh.set(repo.name, repo);
+      for (const repo of repos) if (!entered.has(repo.name) && !fresh.has(repo.name)) fresh.set(repo.name, repo);
       if (fresh.size === 0) return drained;
+      for (const name of fresh.keys()) entered.add(name);
       waiting.push(...[...fresh.values()].sort((a, b) => compareNames(a.name, b.name)));
       total += fresh.size;
       if (active) options.progress?.({ position: finished + 1, total });

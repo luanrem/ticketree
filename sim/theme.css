@@ -12,6 +12,7 @@
   --vscode-disabledForeground: #6e6e6e;
   --vscode-icon-foreground: #cccccc;
   --vscode-focusBorder: #0078d4;
+  --vscode-progressBar-background: #0078d4;
   --vscode-editor-background: #1f1f1f;
   --vscode-activityBar-background: #181818;
   --vscode-activityBar-foreground: #d7d7d7;
@@ -68,6 +69,7 @@
   --vscode-disabledForeground: #a0a0a0;
   --vscode-icon-foreground: #3b3b3b;
   --vscode-focusBorder: #005fb8;
+  --vscode-progressBar-background: #005fb8;
   --vscode-editor-background: #ffffff;
   --vscode-activityBar-background: #f8f8f8;
   --vscode-activityBar-foreground: #1f1f1f;
