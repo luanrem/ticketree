@@ -5,7 +5,7 @@ import type * as vs from 'vscode';
 import { closeDocument, openDocument, saveDocument, setDocumentDirty } from './documents.ts';
 import type { Disposable } from './events.ts';
 import { globMatches } from './glob.ts';
-import { contextKeyValues, resetState, state, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownMessage } from './state.ts';
+import { contextKeyValues, resetState, state, viewInProgress, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownMessage } from './state.ts';
 import { activateTab, closeTab, openTab, type OpenTabOptions } from './tabs.ts';
 import { ExtensionMode, Selection, Uri } from './types.ts';
 
@@ -250,6 +250,14 @@ export const host = {
   get statusBarItems(): FakeStatusBarItem[] {
     return state.statusBarItems;
   },
+
+  /** The calls of `window.withProgress` in a view, in order: the view, and whether the task is still running. Empty when the extension never asked. */
+  get progressRequests(): { viewId: string; open: boolean }[] {
+    return state.progressRequests.map(({ viewId, open }) => ({ viewId, open }));
+  },
+
+  /** Whether the bar of progress of the view is on: some request of it is open. */
+  viewInProgress,
 
   /** What was written to the output channel with this name, one entry per line. Empty when there is no such channel. */
   outputLines(name: string): string[] {

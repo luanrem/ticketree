@@ -132,6 +132,8 @@ function renderView(view: ViewSnapshot, handlers: RenderHandlers, options: Rende
       view.description !== '' && el('span', { class: 'view-description' }, view.description),
       el('span', { class: 'view-actions' }, ...view.titleActions.map((action) => actionButton(action, handlers))),
     ),
+    // The bar of progress sits on the top edge of the body, as in VS Code, and takes no room: the rows do not move when it comes and goes.
+    view.progress && el('div', { class: 'view-progress', role: 'progressbar', 'aria-label': 'In progress' }),
     body,
   );
 }

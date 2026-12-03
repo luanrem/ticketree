@@ -212,6 +212,22 @@ body {
   margin-left: auto;
 }
 
+/* The bar of progress of a view. VS Code slides it along the top edge of the body; the simulator draws it still, which is what the capture shows. */
+.view-progress {
+  position: relative;
+  height: 0;
+}
+
+.view-progress::after {
+  position: absolute;
+  top: 0;
+  left: 30%;
+  width: 40%;
+  height: 2px;
+  background: var(--vscode-progressBar-background);
+  content: '';
+}
+
 .view-body {
   padding-bottom: 6px;
 }
