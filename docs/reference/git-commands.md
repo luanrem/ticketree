@@ -2,7 +2,7 @@
 
 Os comandos que a extensão usa, como um teste em sandbox confirmou (git 2.56.1, remoto local, clones completo, raso e com filtro de blobs). `<default>` é a default branch do repo, lida do próprio repo. Não troque um comando daqui por outro "equivalente" sem testar no sandbox: vários equivalentes falham nos casos da segunda tabela.
 
-Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido por teste neste repositório (`scripts/sandbox.test.ts`, `src/node/git.test.ts`); **documentado** = está na documentação do git e não foi rodado aqui.
+Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido por teste neste repositório (`scripts/sandbox.test.ts`, `src/node/git.test.ts`, `src/node/git-sync.test.ts`); **documentado** = está na documentação do git e não foi rodado aqui.
 
 ## Ações
 
@@ -24,8 +24,10 @@ Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido po
 | As pastas do git de um worktree | `git rev-parse --path-format=absolute --git-dir --git-common-dir`, rodado no worktree ou numa pasta dentro dele; duas linhas: a pasta própria do worktree (`<clone>/.git/worktrees/<nome>`, onde ficam o `HEAD`, o `index` e o `logs/` dele) e a que o clone compartilha (`<clone>/.git`, com `refs/`, `packed-refs` e `objects/`). As duas saem com caminho absoluto e o caminho real, sem link simbólico. Rodado na pasta de um clone, as duas são `<clone>/.git`. Fora de um repo sai 128 | refeito |
 | Branch existe no remoto, sem rede? | `git show-ref --verify --quiet refs/remotes/origin/<branch>`; saída 0 = a última busca deixou a branch no clone; saída 1 = não deixou (`local only`). Funciona com o remoto apagado | refeito |
 | Prévia de conflito | `git merge-tree --write-tree --name-only --no-messages HEAD origin/<default>`; saída 0 = limpo; saída 1 = conflito, com os arquivos listados depois da primeira linha | refeito |
-| Buscar | `git fetch --prune origin`, um por repo, em fila | testado |
-| Avançar a Reference | `git merge --ff-only origin/<default>` | refeito |
+| Buscar | `git fetch --prune origin`, um por repo, em fila, com `GIT_TERMINAL_PROMPT=0` no ambiente, para o git nunca esperar uma senha. Sai 0 quando deu certo; falha com a saída 128, e o erro vem em `stderr`: a primeira linha é o que a tela e o canal de saída mostram, e o texto inteiro é para o Diagnose. `--prune` tira do clone a branch que o remoto perdeu | refeito |
+| Buscar pela pasta de um worktree | O mesmo comando, rodado na pasta de um worktree. Como os worktrees dividem o clone, ele escreve `refs/remotes/origin/*` na pasta compartilhada: o clone e os outros worktrees do repo enxergam as refs novas (`git rev-parse origin/main` nos três dá o mesmo commit). Serve para um repo que tem worktree e não tem Reference | refeito |
+| Buscar um remoto que não existe | `git fetch --prune origin` num clone cujo `origin` aponta para um caminho que não existe (`legacy-reports`) sai 128. A primeira linha é `fatal: '<caminho>' does not appear to be a git repository`, seguida de `fatal: Could not read from remote repository.` e de duas linhas de explicação | refeito |
+| Avançar a Reference | `git merge --ff-only origin/<default>`, rodado na Reference, só depois de uma busca que deu certo e de uma releitura que a mostra na default, sem alteração e sem commit local. Muda os arquivos da pasta. Conferido no sandbox: leva `billing-api` ao commit novo do remoto, e leva também a Reference rasa `docs-site` (`--depth=1`): o fast-forward de um clone raso funciona | refeito |
 | Start, branch nova | `git worktree add --no-track -b <branch> <pasta> origin/<default>` | testado |
 | Start, branch existente | `git remote set-branches --add origin <branch>`, `git fetch origin <branch>`, `git worktree add <pasta> <branch>` | testado |
 | Pull | `git merge --ff-only origin/<branch>` | documentado |
@@ -71,6 +73,7 @@ Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido po
 | Mover a pasta com um mover comum e depois rodar `git worktree prune` | Apaga a ligação do worktree; os arquivos ficam, o índice se perde. | Nunca rodar `prune`. Mover com `git worktree move`. |
 | `git stash push -u` com a pasta limpa | Não cria stash, e um `stash pop` em seguida aplica um stash antigo. | Só reaplicar um stash criado na própria operação, pelo sha, com `--index`. |
 | `git merge --ff-only` na Reference com commit local na default | Falha. | Tratar como Reference que precisa de ação. |
+| `git merge --ff-only` recusado: o erro vem depois de linhas de dica | Com os históricos divergidos, a `stderr` começa por `hint: Diverging branches can't be fast-forwarded, you need to either:` e mais linhas `hint:`, e só no fim traz `fatal: Not possible to fast-forward, aborting.` Com uma alteração local no arquivo que o commit novo muda, a primeira linha é `error: Your local changes to the following files would be overwritten by merge:` e o arquivo e a alteração ficam como estavam. | Mostrar, no canal de saída, a primeira linha que não é `hint:`. O Sync nem tenta uma Reference em alerta, então este erro é raro. |
 | Clone local com `--depth` | Um caminho de pasta ignora `--depth`. | Para um clone raso de teste, usar `file://`. |
 | Clone com `--filter=blob:none` | Histórico completo e todas as branches, mas `worktree add`, `merge-tree` e `merge` precisam de rede e credencial. | É o clone recomendado no lugar do raso. |
 

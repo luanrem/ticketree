@@ -1,0 +1,261 @@
+import { describe, expect, it } from 'vitest';
+import type { AdvanceResult, FetchResult, ReferenceReading } from './ports.ts';
+import { createSyncQueue, type SyncOutcome, type SyncProgress, type SyncQueue } from './sync-queue.ts';
+import type { SyncRepo } from './sync-repos.ts';
+
+const SIX = ['admin-tools', 'billing-api', 'docs-site', 'legacy-reports', 'shared-types', 'web-app'];
+const FETCHED: FetchResult = { kind: 'fetched' };
+const UP_TO_DATE: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
+
+const repo = (name: string, advance = true): SyncRepo => ({ name, folder: `/ws/${name}`, advance });
+const nameOf = (folder: string): string => folder.replace('/ws/', '');
+
+/** Lets the queue run as far as it can with what is held. */
+const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+/** A promise that the test settles when it wants, to hold a step in the middle. */
+function gate(): { promise: Promise<void>; open: () => void } {
+  let open = (): void => undefined;
+  const promise = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+}
+
+interface Harness {
+  queue: SyncQueue;
+  /** What happened, in order: `fetch:name`, `fetched:name`, `read:name`, `advance:name`, `repo done:name` and `reread:name`. */
+  events: string[];
+  progress: (SyncProgress | undefined)[];
+  log: string[];
+  outcomes: Map<string, SyncOutcome>;
+  /** How many fetches were open at the most. */
+  maxOpen: () => number;
+}
+
+interface Behavior {
+  /** Held until the test opens the gate of the repo, by name. */
+  holdFetch?: Record<string, Promise<void>>;
+  /** Held in the reading again of the repo, by name. */
+  holdReread?: Record<string, Promise<void>>;
+  fetchResult?: (name: string) => FetchResult;
+  reading?: (name: string) => ReferenceReading;
+  advanceResult?: (name: string) => AdvanceResult;
+  failReread?: string;
+}
+
+function harness(behavior: Behavior = {}): Harness {
+  const events: string[] = [];
+  const progress: (SyncProgress | undefined)[] = [];
+  const log: string[] = [];
+  const outcomes = new Map<string, SyncOutcome>();
+  let open = 0;
+  let most = 0;
+  const queue = createSyncQueue({
+    git: {
+      async fetch(folder) {
+        const name = nameOf(folder);
+        events.push(`fetch:${name}`);
+        open++;
+        most = Math.max(most, open);
+        await behavior.holdFetch?.[name];
+        open--;
+        events.push(`fetched:${name}`);
+        return behavior.fetchResult?.(name) ?? FETCHED;
+      },
+      readReference(folder) {
+        events.push(`read:${nameOf(folder)}`);
+        return Promise.resolve(behavior.reading?.(nameOf(folder)) ?? UP_TO_DATE);
+      },
+      advanceReference(folder, defaultBranch) {
+        events.push(`advance:${nameOf(folder)}:${defaultBranch}`);
+        return Promise.resolve(behavior.advanceResult?.(nameOf(folder)) ?? { kind: 'advanced' });
+      },
+    },
+    async repoDone(done, outcome) {
+      events.push(`repo done:${done.name}`);
+      outcomes.set(done.name, outcome);
+      if (behavior.failReread !== undefined && behavior.failReread === done.name) throw new Error(`could not read ${done.name}`);
+      await behavior.holdReread?.[done.name];
+      events.push(`reread:${done.name}`);
+    },
+    progress: (value) => progress.push(value),
+    log: (line) => log.push(line),
+  });
+  return { queue, events, progress, log, outcomes, maxOpen: () => most };
+}
+
+const fetched = (events: string[]): string[] => events.filter((event) => event.startsWith('fetch:')).map((event) => event.slice('fetch:'.length));
+
+describe('the Sync queue', () => {
+  it('fetches each of six repos exactly once, and never has two fetches open at the same time', async () => {
+    const { queue, events, maxOpen } = harness();
+    await queue.request(SIX.map((name) => repo(name)));
+    expect(fetched(events)).toEqual(SIX);
+    expect(maxOpen()).toBe(1);
+  });
+
+  it('puts the repos of a request in alphabetical order, ignoring case', async () => {
+    const { queue, events } = harness();
+    await queue.request([repo('web-app'), repo('Billing-api'), repo('admin-tools'), repo('billing-ui')]);
+    expect(fetched(events)).toEqual(['admin-tools', 'Billing-api', 'billing-ui', 'web-app']);
+  });
+
+  it('puts a request at the end of the queue, with its repos in alphabetical order, after those of the request before', async () => {
+    const hold = gate();
+    const { queue, events } = harness({ holdFetch: { 'web-app': hold.promise } });
+    const first = queue.request([repo('web-app'), repo('shared-types')]);
+    await settle();
+    const second = queue.request([repo('billing-api'), repo('admin-tools')]);
+    hold.open();
+    await Promise.all([first, second]);
+    expect(fetched(events)).toEqual(['shared-types', 'web-app', 'admin-tools', 'billing-api']);
+  });
+
+  it('fetches six repos, not twelve, for two requests of the same six in a row without waiting for the first', async () => {
+    const { queue, events } = harness();
+    const first = queue.request(SIX.map((name) => repo(name)));
+    const second = queue.request(SIX.map((name) => repo(name)));
+    await Promise.all([first, second]);
+    expect(fetched(events)).toEqual(SIX);
+  });
+
+  it('does not put a repo in again while it is being fetched, and takes it again once its step is over', async () => {
+    const hold = gate();
+    const { queue, events } = harness({ holdFetch: { 'web-app': hold.promise } });
+    const running = queue.request([repo('web-app')]);
+    await settle();
+    const again = queue.request([repo('web-app')]);
+    hold.open();
+    await Promise.all([running, again]);
+    expect(fetched(events)).toEqual(['web-app']);
+    await queue.request([repo('web-app')]);
+    expect(fetched(events)).toEqual(['web-app', 'web-app']);
+  });
+
+  it('goes on with the other repos when the fetch of one fails, and tells the step of the failed one', async () => {
+    const failure: FetchResult = { kind: 'failed', detail: 'fatal: no such remote', output: 'fatal: no such remote\nmore' };
+    const { queue, events, outcomes } = harness({ fetchResult: (name) => (name === 'legacy-reports' ? failure : FETCHED) });
+    await queue.request(SIX.map((name) => repo(name)));
+    expect(fetched(events)).toEqual(SIX);
+    expect(outcomes.get('legacy-reports')).toEqual({ fetch: failure, advance: undefined });
+    expect(outcomes.get('web-app')?.fetch).toEqual(FETCHED);
+    expect(events).not.toContain('read:legacy-reports');
+  });
+
+  it('ends the step of a repo after the Reference and the worktrees are read again, and before the next fetch', async () => {
+    const reread = gate();
+    const { queue, events } = harness({ holdReread: { 'admin-tools': reread.promise } });
+    const done = queue.request([repo('admin-tools'), repo('billing-api')]);
+    await settle();
+    expect(events).not.toContain('fetch:billing-api');
+    reread.open();
+    await done;
+    expect(events.indexOf('reread:admin-tools')).toBeLessThan(events.indexOf('fetch:billing-api'));
+  });
+
+  it('goes on with the next repo when the reading again of one throws, and says so in the log', async () => {
+    const { queue, events, log } = harness({ failReread: 'admin-tools' });
+    await queue.request([repo('admin-tools'), repo('billing-api')]);
+    expect(fetched(events)).toEqual(['admin-tools', 'billing-api']);
+    expect(log).toEqual(['/ws/admin-tools: could not read admin-tools']);
+  });
+
+  it('counts the position of the repo of the step, from 1 to 6 of 6, and ends the round with no progress', async () => {
+    const { queue, progress } = harness();
+    await queue.request(SIX.map((name) => repo(name)));
+    expect(progress).toEqual([
+      { position: 1, total: 6 },
+      { position: 2, total: 6 },
+      { position: 3, total: 6 },
+      { position: 4, total: 6 },
+      { position: 5, total: 6 },
+      { position: 6, total: 6 },
+      undefined,
+    ]);
+  });
+
+  it('grows the total of the round with a request in the middle, from 1 of 2 to 1 of 6 and on to 6 of 6', async () => {
+    const hold = gate();
+    const { queue, progress } = harness({ holdFetch: { 'shared-types': hold.promise } });
+    const first = queue.request([repo('shared-types'), repo('web-app')]);
+    await settle();
+    const second = queue.request(SIX.map((name) => repo(name)));
+    hold.open();
+    await Promise.all([first, second]);
+    expect(progress.slice(0, 2)).toEqual([
+      { position: 1, total: 2 },
+      { position: 1, total: 6 },
+    ]);
+    expect(progress.at(-2)).toEqual({ position: 6, total: 6 });
+    expect(progress.at(-1)).toBeUndefined();
+  });
+
+  it('starts the next round at 1 again', async () => {
+    const { queue, progress } = harness();
+    await queue.request([repo('admin-tools'), repo('billing-api')]);
+    await queue.request([repo('web-app')]);
+    expect(progress).toEqual([{ position: 1, total: 2 }, { position: 2, total: 2 }, undefined, { position: 1, total: 1 }, undefined]);
+  });
+
+  it('resolves a request that brings nothing new when the queue is empty, at once', async () => {
+    const { queue, progress } = harness();
+    await queue.request([]);
+    expect(progress).toEqual([]);
+  });
+
+  describe('advancing the Reference', () => {
+    it('reads the Reference again after the fetch and takes it forward to the default branch when it is up to date', async () => {
+      const { queue, events, outcomes } = harness();
+      await queue.request([repo('billing-api')]);
+      expect(events).toEqual(['fetch:billing-api', 'fetched:billing-api', 'read:billing-api', 'advance:billing-api:main', 'repo done:billing-api', 'reread:billing-api']);
+      expect(outcomes.get('billing-api')).toEqual({ fetch: FETCHED, advance: { kind: 'advanced' } });
+    });
+
+    it('advances a shallow Reference as well, because a shallow clone is no alert', async () => {
+      const { queue, events } = harness({ reading: () => ({ ...UP_TO_DATE, shallow: true }) });
+      await queue.request([repo('docs-site')]);
+      expect(events).toContain('advance:docs-site:main');
+    });
+
+    it.each([
+      ['has a file changed', { localChanges: true }],
+      ['has a commit of its own', { localCommits: 1 }],
+      ['is on a branch other than the default', { branch: { kind: 'branch', name: 'ACME-104-audit-log' } }],
+      ['is on no branch', { branch: { kind: 'detachedHead' } }],
+      ['does not know its default branch', { defaultBranch: undefined }],
+    ] as const)('does not touch a Reference that %s', async (_name, change) => {
+      const { queue, events, outcomes } = harness({ reading: () => ({ ...UP_TO_DATE, ...change }) });
+      await queue.request([repo('admin-tools')]);
+      expect(events.some((event) => event.startsWith('advance:'))).toBe(false);
+      expect(outcomes.get('admin-tools')).toEqual({ fetch: FETCHED, advance: undefined });
+    });
+
+    it('does not touch a Reference that git could not read', async () => {
+      const { queue, events } = harness({ reading: () => ({ kind: 'failed', detail: 'fatal: index file smaller than expected' }) });
+      await queue.request([repo('admin-tools')]);
+      expect(events.some((event) => event.startsWith('advance:'))).toBe(false);
+    });
+
+    it('neither reads nor advances a repo that was fetched through a worktree, which has no Reference', async () => {
+      const { queue, events } = harness();
+      await queue.request([repo('extra-lib', false)]);
+      expect(events).toEqual(['fetch:extra-lib', 'fetched:extra-lib', 'repo done:extra-lib', 'reread:extra-lib']);
+    });
+
+    it('writes the folder and the first line of the error in the log when the advance fails, and goes on', async () => {
+      const refusal: AdvanceResult = { kind: 'failed', detail: 'fatal: Not possible to fast-forward, aborting.' };
+      const { queue, events, log, outcomes } = harness({ advanceResult: (name) => (name === 'billing-api' ? refusal : { kind: 'advanced' }) });
+      await queue.request([repo('billing-api'), repo('web-app')]);
+      expect(log).toEqual(['/ws/billing-api: fatal: Not possible to fast-forward, aborting.']);
+      expect(outcomes.get('billing-api')?.advance).toEqual(refusal);
+      expect(events).toContain('advance:web-app:main');
+    });
+
+    it('never advances a Reference when its fetch failed', async () => {
+      const { queue, events } = harness({ fetchResult: () => ({ kind: 'failed', detail: 'fatal: x', output: 'fatal: x' }) });
+      await queue.request([repo('billing-api')]);
+      expect(events.some((event) => event.startsWith('read:') || event.startsWith('advance:'))).toBe(false);
+    });
+  });
+});

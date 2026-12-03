@@ -1,0 +1,303 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import * as vscode from 'vscode';
+import manifest from '../../package.json';
+import { REFERENCE_REPOS, buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
+import { findRow, readView, type RowSnapshot } from '../../sim/host/snapshot.ts';
+import { paletteCommands } from '../../sim/host/manifest.ts';
+import { createExampleDisk } from '../../sim/ports/example-disk.ts';
+import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { host } from '../../sim/vscode/host.ts';
+import type { GitPort } from '../core/ports.ts';
+import type { Row } from '../core/row.ts';
+import { SYNC_SUBTASK } from '../core/sync-repos.ts';
+import { createNodeDisk } from '../node/disk.ts';
+import { createNodeGit } from '../node/git.ts';
+import { start } from './start.ts';
+
+const VIEW = 'ticketree.stories';
+
+async function rowOf(label: string): Promise<Row> {
+  const walk = async (parent: Row | undefined): Promise<Row | undefined> => {
+    for (const row of (await host.view(VIEW)?.provider.getChildren(parent)) ?? []) {
+      if ((row as Row).label === label) return row as Row;
+      const inside = await walk(row as Row);
+      if (inside) return inside;
+    }
+    return undefined;
+  };
+  const found = await walk(undefined);
+  if (!found) throw new Error(`no row ${label}`);
+  return found;
+}
+
+/** Acts as the user pressing the button of the row: the command of the button, with the row as the only argument. */
+async function press(label: string): Promise<void> {
+  await vscode.commands.executeCommand(SYNC_SUBTASK.command, await rowOf(label));
+}
+
+async function snapshot(label: string): Promise<RowSnapshot> {
+  const row = findRow((await readView(VIEW, manifest)).rows, label);
+  if (!row) throw new Error(`no row ${label}`);
+  return row;
+}
+
+/** A git that tells which folders were fetched, which were advanced and which worktrees were read, and gives everything else to `inner`. */
+function spyOn(inner: GitPort, changes: Partial<GitPort> = {}): { git: GitPort; fetched: string[]; advanced: string[]; read: string[] } {
+  const fetched: string[] = [];
+  const advanced: string[] = [];
+  const read: string[] = [];
+  const git: GitPort = {
+    ...inner,
+    fetch: (folder) => (fetched.push(folder), inner.fetch(folder)),
+    advanceReference: (folder, defaultBranch) => (advanced.push(folder), inner.advanceReference(folder, defaultBranch)),
+    readWorktreeStatus: (path) => (read.push(path), inner.readWorktreeStatus(path)),
+    ...changes,
+  };
+  return { git, fetched, advanced, read };
+}
+
+beforeEach(() => {
+  host.reset();
+  host.loadConfigurationDefaults(manifest);
+});
+
+describe('Sync this repo, with the example data', () => {
+  async function open(git: GitPort = createExampleGit('/workspace')): Promise<void> {
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git });
+    await api.statusesRead();
+    await api.referencesWritten();
+  }
+
+  it('gives the Sub-task with a worktree the button Sync this repo, with the icon sync, as its last button, and gives the Sub-task without a worktree no button', async () => {
+    await open();
+    const buttons = (label: string) => snapshot(label).then((row) => row.actions.map(({ command, title, icon }) => [command, title, icon]));
+    expect((await buttons('101 billing-api')).at(-1)).toEqual([SYNC_SUBTASK.command, 'Sync this repo', 'sync']);
+    expect(await buttons('201 web-app')).toEqual([[SYNC_SUBTASK.command, 'Sync this repo', 'sync']]);
+    expect(await buttons('102 web-app')).toEqual([]);
+  });
+
+  it('keeps the button of the Sub-task out of the command palette, because the command needs the row', async () => {
+    await open();
+    expect(paletteCommands(manifest, host.contextKeyValues()).map(({ command }) => command)).not.toContain(SYNC_SUBTASK.command);
+  });
+
+  it('puts the button on no other kind of row', async () => {
+    await open();
+    const rows = (await readView(VIEW, manifest)).rows;
+    const walk = (list: RowSnapshot[]): RowSnapshot[] => list.flatMap((row) => [row, ...walk(row.children)]);
+    const withButton = walk(rows).filter((row) => row.actions.some(({ command }) => command === SYNC_SUBTASK.command));
+    expect(withButton.map((row) => [row.contextValue, row.label])).toEqual([
+      ['subtask', '101 billing-api'],
+      ['subtask', '201 web-app'],
+      ['subtask', '202 shared-types'],
+    ]);
+  });
+
+  it('fetches only web-app, in its Reference, for ACME-201, and reads again only the worktrees of web-app', async () => {
+    const spy = spyOn(createExampleGit('/workspace'));
+    await open(spy.git);
+    spy.read.length = 0;
+    await press('201 web-app');
+    expect(spy.fetched).toEqual(['/workspace/web-app']);
+    expect(spy.read).toEqual(['/workspace/z-tickets/ACME-200/ACME-201/web-app']);
+  });
+
+  it('asks for no confirmation, and shows no message at all', async () => {
+    await open();
+    await press('101 billing-api');
+    expect(host.messages).toEqual([]);
+  });
+
+  it('writes the failure of the advance, the folder and the first line of the error, only in the output channel, with no message, and goes on', async () => {
+    const spy = spyOn(createExampleGit('/workspace'), { advanceReference: () => Promise.resolve({ kind: 'failed', detail: 'fatal: Not possible to fast-forward, aborting.' }) });
+    await open(spy.git);
+    await press('101 billing-api');
+    expect(host.outputLines('Ticketree')).toContain('/workspace/billing-api: fatal: Not possible to fast-forward, aborting.');
+    expect(host.messages).toEqual([]);
+    expect(host.outputShown('Ticketree')).toBe(false);
+  });
+
+  it('changes nothing on the screen, and shows no message, when the fetch fails', async () => {
+    await open();
+    const before = await snapshot('101 billing-api');
+    const failing = spyOn(createExampleGit('/workspace'), { fetch: () => Promise.resolve({ kind: 'failed', detail: 'fatal: nope', output: 'fatal: nope' }) });
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    await open(failing.git);
+    await press('101 billing-api');
+    expect(await snapshot('101 billing-api')).toEqual(before);
+    expect(failing.advanced).toEqual([]);
+    expect(host.messages).toEqual([]);
+  });
+});
+
+// A Sync reads the whole Reference list again after each repo, and every reading starts several git processes: on a slow machine that takes more than the default.
+describe('Sync this repo, with the real adapters and the sandbox', { timeout: 120_000 }, () => {
+  let folder: string;
+  let sandbox: Sandbox;
+  // The machine's git configuration never counts (CODING_STANDARDS.md 15).
+  const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' } });
+  let scratchCount = 0;
+
+  // One sandbox for the whole file: building it is the slow part. A test puts back what it changes, or works on what no other test reads.
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-sync-'));
+    sandbox = await buildSandbox(join(folder, 'sandbox'));
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  /** Another person pushes a commit to the main branch of the remote of the repo, from a clone of their own. Resolves with the new commit. */
+  async function pushToRemote(repo: string, file: string, text: string): Promise<string> {
+    const other = join(folder, `${repo}-other-${++scratchCount}`);
+    await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, `${repo}.git`), other);
+    await mkdir(dirname(join(other, file)), { recursive: true });
+    await writeFile(join(other, file), text);
+    await sandbox.git(other, 'add', '-A');
+    await sandbox.git(other, 'commit', '--quiet', '-m', `Change ${file}`);
+    await sandbox.git(other, 'push', '--quiet', 'origin', 'HEAD:main');
+    return sandbox.git(other, 'rev-parse', 'HEAD');
+  }
+
+  async function open(inner: GitPort = git, list: string[] = REFERENCE_REPOS): Promise<void> {
+    host.setWorkspaceFolders([sandbox.workspace]);
+    host.setConfiguration({ 'ticketree.referenceRepos': list });
+    const api = start(host.createContext(), { disk: createNodeDisk(), git: inner });
+    await api.statusesRead();
+    await api.referencesWritten();
+  }
+
+  const behindOf = (description: string): number => Number(/↓(\d+)/.exec(description)?.[1] ?? 0);
+  const descriptionOf = async (label: string): Promise<string> => (await snapshot(label)).description;
+
+  /** A worktree for ACME-102 on a new branch at origin/main, as the user would have after Start; it is taken away at the end. */
+  async function withWorktreeOfAcme102(body: (path: string) => Promise<void>): Promise<void> {
+    const path = sandbox.worktree('ACME-100', 'ACME-102', 'web-app');
+    await sandbox.git(sandbox.reference('web-app'), 'worktree', 'add', '--quiet', '--no-track', '-b', 'ACME-102-late-fee-row', path, 'origin/main');
+    try {
+      await body(path);
+    } finally {
+      await sandbox.git(sandbox.reference('web-app'), 'worktree', 'remove', '--force', path);
+      await sandbox.git(sandbox.reference('web-app'), 'branch', '--quiet', '-D', 'ACME-102-late-fee-row');
+    }
+  }
+
+  it('fetches only web-app for ACME-201, and reads again all the worktrees of web-app, with the one made for ACME-102, and no other', async () => {
+    await withWorktreeOfAcme102(async (acme102) => {
+      await pushToRemote('web-app', 'docs/NOTES.md', 'a new note\n');
+      const spy = spyOn(git);
+      await open(spy.git);
+      const [behind201, behind102] = [behindOf(await descriptionOf('201 web-app')), behindOf(await descriptionOf('102 web-app'))];
+      spy.read.length = 0;
+      await press('201 web-app');
+      expect(spy.fetched).toEqual([sandbox.reference('web-app')]);
+      expect([...spy.read].sort()).toEqual([acme102, sandbox.worktree('ACME-200', 'ACME-201', 'web-app')].sort());
+      expect(behindOf(await descriptionOf('201 web-app'))).toBe(behind201 + 1);
+      expect(behindOf(await descriptionOf('102 web-app'))).toBe(behind102 + 1);
+    });
+  });
+
+  it('fetches a repo that is not on the Reference list in the folder of its first worktree, which updates the refs of the others, and advances no Reference', async () => {
+    await withWorktreeOfAcme102(async (acme102) => {
+      await pushToRemote('web-app', 'docs/NOTES.md', 'another note\n');
+      const spy = spyOn(git);
+      await open(spy.git, REFERENCE_REPOS.filter((name) => name !== 'web-app'));
+      const behind201 = behindOf(await descriptionOf('201 web-app'));
+      await press('201 web-app');
+      // The worktree of ACME-102 comes first in the order of the Stories, though the button was pressed on ACME-201.
+      expect(spy.fetched).toEqual([acme102]);
+      expect(spy.advanced).toEqual([]);
+      expect(behindOf(await descriptionOf('201 web-app'))).toBe(behind201 + 1);
+    });
+  });
+
+  it('does not touch a Reference with a file that the user changed, which stays changed at the same commit, and still fetches it', async () => {
+    const reference = sandbox.reference('shared-types');
+    const before = await sandbox.git(reference, 'rev-parse', 'HEAD');
+    await writeFile(join(reference, 'README.md'), '# edited by the user\n');
+    try {
+      const pushed = await pushToRemote('shared-types', 'docs/NOTES.md', 'a new note\n');
+      await open();
+      await press('202 shared-types');
+      expect(await sandbox.git(reference, 'rev-parse', 'HEAD')).toBe(before);
+      expect(await sandbox.git(reference, 'rev-parse', 'origin/main')).toBe(pushed);
+      expect(await readFile(join(reference, 'README.md'), 'utf8')).toBe('# edited by the user\n');
+    } finally {
+      await sandbox.git(reference, 'checkout', '--quiet', '--', 'README.md');
+    }
+  });
+
+  it('does not touch a Reference with a commit of its own, which stays at that commit', async () => {
+    const reference = sandbox.reference('shared-types');
+    await sandbox.git(reference, 'switch', '--quiet', 'main');
+    await writeFile(join(reference, 'mine.md'), 'mine\n');
+    await sandbox.git(reference, 'add', 'mine.md');
+    await sandbox.git(reference, 'commit', '--quiet', '-m', 'My own commit');
+    const mine = await sandbox.git(reference, 'rev-parse', 'HEAD');
+    try {
+      const pushed = await pushToRemote('shared-types', 'docs/OTHER.md', 'other note\n');
+      const spy = spyOn(git);
+      await open(spy.git);
+      await press('202 shared-types');
+      expect(await sandbox.git(reference, 'rev-parse', 'HEAD')).toBe(mine);
+      expect(await sandbox.git(reference, 'rev-parse', 'origin/main')).toBe(pushed);
+      expect(spy.advanced).toEqual([]);
+    } finally {
+      await sandbox.git(reference, 'reset', '--quiet', '--hard', 'HEAD~1');
+    }
+  });
+
+  describe('after a new commit on the main branch of the remote of billing-api', () => {
+    const reference = (): string => sandbox.reference('billing-api');
+    const acme101 = (): string => sandbox.worktree('ACME-100', 'ACME-101', 'billing-api');
+    let pushed: string;
+    let before: { description: string; staged: string; contents: string[]; branch: string; head: string };
+    let after: typeof before;
+
+    async function stateOfAcme101(): Promise<typeof before> {
+      return {
+        description: await descriptionOf('101 billing-api'),
+        staged: await sandbox.git(acme101(), 'diff', '--cached', '--name-only'),
+        contents: await Promise.all(['src/late-fee.ts', 'src/late-fee.test.ts'].map((file) => readFile(join(acme101(), file), 'utf8'))),
+        branch: await sandbox.git(acme101(), 'branch', '--show-current'),
+        head: await sandbox.git(acme101(), 'rev-parse', 'HEAD'),
+      };
+    }
+
+    // The tests below only read what one Sync did, so that none depends on another.
+    beforeAll(async () => {
+      pushed = await pushToRemote('billing-api', 'docs/NOTES.md', 'a new note\n');
+      host.reset();
+      host.loadConfigurationDefaults(manifest);
+      await open();
+      before = await stateOfAcme101();
+      await press('101 billing-api');
+      after = await stateOfAcme101();
+    });
+
+    it('takes the Reference of billing-api to that commit', async () => {
+      expect(await sandbox.git(reference(), 'rev-parse', 'HEAD')).toBe(pushed);
+    });
+
+    it('takes the description of ACME-101 from ↓3 ●2 to ↓4 ●2', () => {
+      expect([before.description, after.description]).toEqual(['↓3 ●2', '↓4 ●2']);
+    });
+
+    it('leaves the two files of ACME-101 staged, with the same contents, and its branch at the same commit', () => {
+      expect(after.staged).toBe('src/late-fee.test.ts\nsrc/late-fee.ts');
+      expect(after.contents).toEqual(before.contents);
+      expect([after.branch, after.head]).toEqual([before.branch, before.head]);
+    });
+
+    it('asks for no confirmation', () => {
+      expect(host.messages).toEqual([]);
+    });
+  });
+});

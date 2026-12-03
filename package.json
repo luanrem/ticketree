@@ -80,6 +80,11 @@
         "command": "ticketree.compareWithReference",
         "title": "Compare with Reference",
         "icon": "$(diff)"
+      },
+      {
+        "command": "ticketree.syncSubtask",
+        "title": "Sync this repo",
+        "icon": "$(sync)"
       }
     ],
     "menus": {
@@ -98,6 +103,11 @@
           "command": "ticketree.compareCopy",
           "when": "view == ticketree.whereAmI && viewItem == copySubtask",
           "group": "inline@2"
+        },
+        {
+          "command": "ticketree.syncSubtask",
+          "when": "view == ticketree.stories && viewItem == subtask",
+          "group": "inline@11"
         }
       ],
       "commandPalette": [
@@ -111,6 +121,10 @@
         },
         {
           "command": "ticketree.compareCopy",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.syncSubtask",
           "when": "false"
         },
         {

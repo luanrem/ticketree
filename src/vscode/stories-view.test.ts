@@ -245,7 +245,7 @@ describe('the Stories view, Sub-tasks and branches', () => {
       description: 'no worktree',
       icon: 'repo',
       iconColor: 'disabledForeground',
-      contextValue: 'subtask',
+      contextValue: 'subtask.noWorktree',
       collapsible: 'none',
       children: [],
     });
@@ -358,6 +358,8 @@ describe('the Stories view, when a worktree has no branch to show', () => {
       readWorktreeStatus: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       worktreeGitFolders: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+      fetch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
+      advanceReference: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
     };
     open(createExampleDisk('/workspace'), ['/workspace'], git);
     const view = await readView(VIEW, manifest);
@@ -520,6 +522,8 @@ function openChanging(files: Record<string, string>, worktrees: Record<string, B
     readWorktreeStatus: (path) => createMemoryGit(worktrees).readWorktreeStatus(path),
     worktreeGitFolders: (path) => createMemoryGit(worktrees).worktreeGitFolders(path),
     readCommittedFile: (worktree, path) => createMemoryGit(worktrees).readCommittedFile(worktree, path),
+    fetch: (folder) => createMemoryGit(worktrees).fetch(folder),
+    advanceReference: (folder, defaultBranch) => createMemoryGit(worktrees).advanceReference(folder, defaultBranch),
   };
   return open(disk, ['/workspace'], git);
 }

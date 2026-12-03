@@ -5,6 +5,9 @@ import { EXAMPLE_REFERENCES } from './example-references.ts';
 import { EXAMPLE_WORKTREES } from './example-worktrees.ts';
 import { createMemoryGit } from './memory-git.ts';
 
+/** What git says when it fetches `legacy-reports`, whose remote is gone from the sandbox. */
+const MISSING_REMOTE = "fatal: '/sandbox/remotes/missing.git' does not appear to be a git repository";
+
 /** The example worktrees, with the files of their last commit, and Reference, as if the workspace root were `workspaceRoot`. */
 export function createExampleGit(workspaceRoot: string): GitPort {
   const root = workspaceRoot.replace(/\/+$/, '');
@@ -14,5 +17,6 @@ export function createExampleGit(workspaceRoot: string): GitPort {
     Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, status }) => [`${root}/${path}`, status])),
     Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, gitFolders }) => [`${root}/${path}`, { gitDir: `${root}/${gitFolders.gitDir}`, commonDir: `${root}/${gitFolders.commonDir}` }])),
     Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, committed }) => [`${root}/${path}`, committed])),
+    { [`${root}/legacy-reports`]: { kind: 'failed', detail: MISSING_REMOTE, output: `${MISSING_REMOTE}\nfatal: Could not read from remote repository.` } },
   );
 }

@@ -1,10 +1,13 @@
 import type { CopyTarget } from './copy-target.ts';
 import type { FileDiff } from './file-diff.ts';
+import type { SyncScope } from './sync-repos.ts';
 
 /** The kinds of row (`contextValue`) of DESIGN.md C4 that the tree has so far. */
 export type RowKind =
   | 'story'
   | 'subtask'
+  /** A Sub-task with no worktree: the button "Sync this repo" can only be left out of it by the `contextValue`. */
+  | 'subtask.noWorktree'
   | 'branch'
   | 'changedFile'
   | 'otherFolders'
@@ -40,6 +43,8 @@ export interface Row {
   diff: FileDiff | undefined;
   /** What a click on the row, and its buttons `Open` and `Compare with Reference`, open and compare, in a `copySubtask` or `copyReference` row; undefined for any other. The thin layer then gives the row the command `OPEN_COPY`. */
   copy: CopyTarget | undefined;
+  /** What the button `Sync this repo` of the row syncs, in a `subtask` row with a worktree; undefined for any other. The thin layer then hands it to `SYNC_SUBTASK`. */
+  sync: SyncScope | undefined;
   /** Undefined for no tooltip. */
   tooltip: string | undefined;
   /** `none` is a row with no arrow. */

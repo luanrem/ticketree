@@ -32,6 +32,8 @@ export interface IdentityReader {
   statuses(): WorktreeStatuses;
   /** Resolves when the newest reading of the Stories folder has the status of each worktree read and shown in its rows. */
   statusesRead(): Promise<void>;
+  /** Reads these worktrees again, as they are in the list, and resolves when their rows show what was read. A path that is not in the list is not read. */
+  readWorktrees(paths: readonly string[]): Promise<void>;
   /** Fires with the addresses of the rows whose label color changed, in a reading of the Stories folder or of a worktree (DESIGN.md principle 6). */
   onDidChangeLabelColors: vscode.Event<vscode.Uri[]>;
   /** Fires after a reading that changed what some file is decorated with. The first reading, at the start, is not a change. */
@@ -157,5 +159,11 @@ export function createIdentityReader(context: vscode.ExtensionContext, ports: Po
     await latest;
   };
 
-  return { latest: () => latest, statuses: () => states.statuses(), statusesRead, onDidRead: read.event, onDidChangeLabelColors: labelColorsChanged.event, onDidChangeDecorations: decorationsChanged.event, onDidChangeWorktreeFiles: watch.onDidChangeFiles };
+  const readWorktrees = async (paths: readonly string[]): Promise<void> => {
+    await states.read(paths);
+    // A status that changed is put in the rows after the reading that is on: the rows are right when that is over.
+    await latest;
+  };
+
+  return { latest: () => latest, statuses: () => states.statuses(), statusesRead, readWorktrees, onDidRead: read.event, onDidChangeLabelColors: labelColorsChanged.event, onDidChangeDecorations: decorationsChanged.event, onDidChangeWorktreeFiles: watch.onDidChangeFiles };
 }

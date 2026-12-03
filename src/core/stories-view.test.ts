@@ -253,6 +253,23 @@ const treeOf = (subtask: string, repo: string): string => `${STORY}/${subtask}/$
 const subtaskRows = (view: StoriesView, story = 0): StoriesView['rows'] => view.rows[story]?.children ?? [];
 
 describe('buildStoriesView, Sub-tasks, with the example data', () => {
+  it('gives the Sub-task with a worktree what its button Sync this repo syncs, and the one without a worktree nothing, because it has no such button', async () => {
+    const rows = subtaskRows(await exampleView());
+    expect(rows.map((row) => [row.label, row.sync])).toEqual([
+      ['101 billing-api', { kind: 'subtask', subtask: 'ACME-101' }],
+      ['102 web-app', undefined],
+    ]);
+    expect((await exampleView()).rows.map((row) => row.sync)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it('gives the Sub-task with a worktree the kind subtask and the one without a worktree the kind subtask.noWorktree, so that a button can be left out of the second', async () => {
+    const kinds = subtaskRows(await exampleView()).map((row) => [row.label, row.kind]);
+    expect(kinds).toEqual([
+      ['101 billing-api', 'subtask'],
+      ['102 web-app', 'subtask.noWorktree'],
+    ]);
+  });
+
   it('gives the Sub-task ACME-101 its label, highlight, icon, color, kind and one child, the branch', async () => {
     const subtask = subtaskRows(await exampleView())[0];
     expect(subtask).toMatchObject({
@@ -426,6 +443,8 @@ describe('buildStoriesView, the warnings about the branch', () => {
       readWorktreeStatus: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       worktreeGitFolders: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+      fetch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
+      advanceReference: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
     };
     const view = await viewOf(files, {}, git);
     expect(view.warnings).toEqual([]);

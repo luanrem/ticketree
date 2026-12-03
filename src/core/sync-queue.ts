@@ -1,0 +1,107 @@
+import { compareNames } from './issue-key.ts';
+import type { AdvanceResult, FetchResult, GitPort } from './ports.ts';
+import { referenceStatus } from './reference-status.ts';
+import type { SyncRepo } from './sync-repos.ts';
+
+/** Where the round is: the position, from 1, of the repo whose step goes on, and how many repos entered the round. They are the `{i}` and the `{n}` of DESIGN.md C8. */
+export interface SyncProgress {
+  position: number;
+  total: number;
+}
+
+/** What the step of a repo found out: the fetch, and the advance of its Reference; undefined when no advance was tried. */
+export interface SyncOutcome {
+  fetch: FetchResult;
+  advance: AdvanceResult | undefined;
+}
+
+export interface SyncQueueOptions {
+  git: Pick<GitPort, 'fetch' | 'readReference' | 'advanceReference'>;
+  /**
+   * Called when a repo was fetched, or its fetch failed, and its Reference advanced or left alone. The Reference and the worktrees of the repo
+   * are read again here, and the step of the repo is over when this resolves: the next fetch starts after it.
+   */
+  repoDone(repo: SyncRepo, outcome: SyncOutcome): Promise<void>;
+  /** Tells where the round is each time that changes; undefined when the round is over. */
+  progress?(progress: SyncProgress | undefined): void;
+  /** A line for the output channel. */
+  log(line: string): void;
+}
+
+/** The only queue of fetches of the window: one fetch at a time, and a repo that waits or is being fetched is not put in again. */
+export interface SyncQueue {
+  /**
+   * Puts the repos at the end of the queue, in alphabetical order ignoring case, less those that already wait or are being fetched.
+   * Resolves when the queue is empty, which is when the round the request is in is over.
+   */
+  request(repos: readonly SyncRepo[]): Promise<void>;
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
+  const { git } = options;
+  const waiting: SyncRepo[] = [];
+  let running: SyncRepo | undefined;
+  // A round goes from the queue leaving empty to its being empty again. The position and the total are counted in it.
+  let active = false;
+  let finished = 0;
+  let total = 0;
+  let drained: Promise<void> = Promise.resolve();
+
+  /** The Reference is read again after the fetch, because it may have changed since it was last read: only one that is up to date is touched. */
+  const advance = async (repo: SyncRepo): Promise<AdvanceResult | undefined> => {
+    const status = referenceStatus(await git.readReference(repo.folder));
+    if (status.kind !== 'upToDate') return undefined;
+    const result = await git.advanceReference(repo.folder, status.defaultBranch);
+    if (result.kind === 'failed') options.log(`${repo.folder}: ${result.detail}`);
+    return result;
+  };
+
+  const step = async (repo: SyncRepo): Promise<void> => {
+    const fetch = await git.fetch(repo.folder);
+    const advanced = fetch.kind === 'fetched' && repo.advance ? await advance(repo) : undefined;
+    await options.repoDone(repo, { fetch, advance: advanced });
+  };
+
+  const run = async (): Promise<void> => {
+    try {
+      for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
+        running = next;
+        options.progress?.({ position: finished + 1, total });
+        try {
+          await step(next);
+        } catch (error) {
+          // The queue never stops for one repo: an error that escaped the port, or the reading again, is told and the next repo is fetched.
+          options.log(`${next.folder}: ${describe(error)}`);
+        }
+        running = undefined;
+        finished++;
+      }
+    } finally {
+      active = false;
+      finished = 0;
+      total = 0;
+    }
+    options.progress?.(undefined);
+  };
+
+  return {
+    request(repos) {
+      const taken = new Set([...waiting, ...(running ? [running] : [])].map(({ name }) => name));
+      const fresh = new Map<string, SyncRepo>();
+      for (const repo of repos) if (!taken.has(repo.name) && !fresh.has(repo.name)) fresh.set(repo.name, repo);
+      if (fresh.size === 0) return drained;
+      waiting.push(...[...fresh.values()].sort((a, b) => compareNames(a.name, b.name)));
+      total += fresh.size;
+      if (active) options.progress?.({ position: finished + 1, total });
+      else {
+        active = true;
+        drained = run();
+      }
+      return drained;
+    },
+  };
+}

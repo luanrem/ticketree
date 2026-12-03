@@ -70,6 +70,7 @@ describe('the contextValue of a row', () => {
     file: undefined,
     diff: undefined,
     copy: { file: '/ws/a.ts', lineCount: 1, compare },
+    sync: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
