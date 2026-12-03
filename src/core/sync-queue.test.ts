@@ -38,10 +38,13 @@ interface Behavior {
   holdFetch?: Record<string, Promise<void>>;
   /** Held in the reading again of the repo, by name. */
   holdReread?: Record<string, Promise<void>>;
-  fetchResult?: (name: string) => FetchResult;
+  /** What the fetch says, given the repo and how many times it was fetched in this test, from 1. */
+  fetchResult?: (name: string, attempt: number) => FetchResult;
   reading?: (name: string) => ReferenceReading;
   advanceResult?: (name: string) => AdvanceResult;
   failReread?: string;
+  /** Held in the wait before the second try of a fetch that found the lock. */
+  holdWait?: Promise<void>;
 }
 
 function harness(behavior: Behavior = {}): Harness {
@@ -51,6 +54,7 @@ function harness(behavior: Behavior = {}): Harness {
   const outcomes = new Map<string, SyncOutcome>();
   let open = 0;
   let most = 0;
+  const attempts = new Map<string, number>();
   const queue = createSyncQueue({
     git: {
       async fetch(folder) {
@@ -61,7 +65,9 @@ function harness(behavior: Behavior = {}): Harness {
         await behavior.holdFetch?.[name];
         open--;
         events.push(`fetched:${name}`);
-        return behavior.fetchResult?.(name) ?? FETCHED;
+        const attempt = (attempts.get(name) ?? 0) + 1;
+        attempts.set(name, attempt);
+        return behavior.fetchResult?.(name, attempt) ?? FETCHED;
       },
       readReference(folder) {
         events.push(`read:${nameOf(folder)}`);
@@ -81,6 +87,10 @@ function harness(behavior: Behavior = {}): Harness {
     },
     progress: (value) => progress.push(value),
     log: (line) => log.push(line),
+    wait(milliseconds) {
+      events.push(`wait:${milliseconds}`);
+      return behavior.holdWait ?? Promise.resolve();
+    },
   });
   return { queue, events, progress, log, outcomes, maxOpen: () => most };
 }
@@ -154,6 +164,82 @@ describe('the Sync queue', () => {
     expect(outcomes.get('legacy-reports')).toEqual({ fetch: failure, advance: undefined });
     expect(outcomes.get('web-app')?.fetch).toEqual(FETCHED);
     expect(events).not.toContain('read:legacy-reports');
+  });
+
+  it('writes the folder and the first line of the error in the log for each fetch that fails, and for no other', async () => {
+    const failure: FetchResult = { kind: 'failed', detail: 'fatal: no such remote', output: 'fatal: no such remote\nmore' };
+    const { queue, log } = harness({ fetchResult: (name) => (name === 'legacy-reports' ? failure : FETCHED) });
+    await queue.request(SIX.map((name) => repo(name)));
+    expect(log).toEqual(['/ws/legacy-reports: fatal: no such remote']);
+  });
+
+  it('takes the user and the password of an address out of the error, in the log and in the outcome, the first line and all of it', async () => {
+    const secret = "fatal: unable to access 'https://x:segredo@host/r.git/': Could not resolve host: host";
+    const { queue, log, outcomes } = harness({ fetchResult: () => ({ kind: 'failed', detail: secret, output: `${secret}\nhint: try https://x:segredo@host/r.git` }) });
+    await queue.request([repo('legacy-reports')]);
+    expect(log).toEqual(["/ws/legacy-reports: fatal: unable to access 'https://host/r.git/': Could not resolve host: host"]);
+    expect(outcomes.get('legacy-reports')?.fetch).toEqual({
+      kind: 'failed',
+      detail: "fatal: unable to access 'https://host/r.git/': Could not resolve host: host",
+      output: "fatal: unable to access 'https://host/r.git/': Could not resolve host: host\nhint: try https://host/r.git",
+    });
+    expect(JSON.stringify([log, [...outcomes.values()]])).not.toContain('segredo');
+  });
+
+  it('takes the secret out of the error of an advance that failed, in the log and in the outcome', async () => {
+    const refusal: AdvanceResult = { kind: 'failed', detail: 'fatal: refused by https://x:segredo@host/r.git' };
+    const { queue, log, outcomes } = harness({ advanceResult: () => refusal });
+    await queue.request([repo('billing-api')]);
+    expect(log).toEqual(['/ws/billing-api: fatal: refused by https://host/r.git']);
+    expect(outcomes.get('billing-api')?.advance).toEqual({ kind: 'failed', detail: 'fatal: refused by https://host/r.git' });
+  });
+
+  describe('a fetch that finds the lock of another fetch in the same repo', () => {
+    const locked: FetchResult = { kind: 'locked', detail: "error: cannot lock ref 'refs/remotes/origin/main': Unable to create 'x/main.lock': File exists.", output: 'more' };
+
+    it('is tried again once, after 5 seconds, and is a fetch that worked when the second try works, with nothing in the log', async () => {
+      const { queue, events, log, outcomes } = harness({ fetchResult: (_name, attempt) => (attempt === 1 ? locked : FETCHED) });
+      await queue.request([repo('billing-api')]);
+      expect(events).toEqual(['fetch:billing-api', 'fetched:billing-api', 'wait:5000', 'fetch:billing-api', 'fetched:billing-api', 'read:billing-api', 'advance:billing-api:main', 'repo done:billing-api', 'reread:billing-api']);
+      expect(outcomes.get('billing-api')).toEqual({ fetch: FETCHED, advance: { kind: 'advanced' } });
+      expect(log).toEqual([]);
+    });
+
+    it('does not become no access when the second try finds the lock again: it writes the line in the log, tries no third time, and leaves the Reference alone', async () => {
+      const { queue, events, log, outcomes } = harness({ fetchResult: () => locked });
+      await queue.request([repo('billing-api')]);
+      expect(fetched(events)).toEqual(['billing-api', 'billing-api']);
+      expect(events.filter((event) => event.startsWith('wait:'))).toEqual(['wait:5000']);
+      expect(events.some((event) => event.startsWith('read:') || event.startsWith('advance:'))).toBe(false);
+      expect(log).toEqual([`/ws/billing-api: ${locked.detail}`]);
+      expect(outcomes.get('billing-api')).toEqual({ fetch: locked, advance: undefined });
+    });
+
+    it('keeps the queue to one fetch at a time while it waits, and goes on with the next repo after the second try', async () => {
+      const hold = gate();
+      const { queue, events } = harness({ fetchResult: (name, attempt) => (name === 'billing-api' && attempt === 1 ? locked : FETCHED), holdWait: hold.promise });
+      const done = queue.request([repo('billing-api'), repo('web-app')]);
+      await settle();
+      expect(fetched(events)).toEqual(['billing-api']);
+      hold.open();
+      await done;
+      expect(fetched(events)).toEqual(['billing-api', 'billing-api', 'web-app']);
+    });
+
+    it('is a failure, with its line in the log, when the second try fails in another way', async () => {
+      const failure: FetchResult = { kind: 'failed', detail: 'fatal: no such remote', output: 'fatal: no such remote' };
+      const { queue, log, outcomes } = harness({ fetchResult: (_name, attempt) => (attempt === 1 ? locked : failure) });
+      await queue.request([repo('legacy-reports')]);
+      expect(outcomes.get('legacy-reports')?.fetch).toEqual(failure);
+      expect(log).toEqual(['/ws/legacy-reports: fatal: no such remote']);
+    });
+
+    it('is not tried again when the fetch failed in another way', async () => {
+      const { queue, events } = harness({ fetchResult: () => ({ kind: 'failed', detail: 'fatal: x', output: 'fatal: x' }) });
+      await queue.request([repo('legacy-reports')]);
+      expect(fetched(events)).toEqual(['legacy-reports']);
+      expect(events.some((event) => event.startsWith('wait:'))).toBe(false);
+    });
   });
 
   it('ends the step of a repo after the Reference and the worktrees are read again, and before the next fetch', async () => {
@@ -285,6 +371,7 @@ describe('the text of the Busca item during a round', () => {
       repoDone: () => Promise.resolve(),
       progress: (progress) => texts.push(progress ? syncingText(progress) : 'gone'),
       log: () => undefined,
+      wait: () => Promise.resolve(),
     });
     await queue.request(SIX.map((name) => repo(name)));
     expect(texts).toEqual([1, 2, 3, 4, 5, 6].map((position) => `$(sync~spin) Syncing ${position} of 6`).concat('gone'));

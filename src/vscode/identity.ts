@@ -6,6 +6,7 @@ import { worktreePaths } from '../core/stories.ts';
 import type { StoryColor } from '../core/story-colors.ts';
 import { storiesWatchPattern } from '../core/stories-watch.ts';
 import type { GitOpenRequests } from './git-open-requests.ts';
+import type { NoAccessStates } from './no-access.ts';
 import { QUIET_TIME_MS } from './quiet.ts';
 import type { Ports } from './start.ts';
 import { currentSettings } from './stories-settings.ts';
@@ -75,7 +76,14 @@ function announceChanges(context: vscode.ExtensionContext, onChange: () => void)
  * Starts reading the Stories folder, hands each reading to `workspaceSettings` and the worktrees of each to `gitOpenRequests`, and reads it again at each change the watcher reports and each return of the focus, whether
  * the Stories view is open or not. Everything it creates goes to `context.subscriptions`.
  */
-export function createIdentityReader(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, workspaceSettings: WorkspaceSettings, gitOpenRequests: GitOpenRequests): IdentityReader {
+export function createIdentityReader(
+  context: vscode.ExtensionContext,
+  ports: Ports,
+  output: vscode.OutputChannel,
+  workspaceSettings: WorkspaceSettings,
+  gitOpenRequests: GitOpenRequests,
+  noAccess: NoAccessStates,
+): IdentityReader {
   const read = new vscode.EventEmitter<void>();
   const decorationsChanged = new vscode.EventEmitter<undefined>();
   const labelColorsChanged = new vscode.EventEmitter<vscode.Uri[]>();
@@ -93,7 +101,7 @@ export function createIdentityReader(context: vscode.ExtensionContext, ports: Po
 
   const readOnce = async (): Promise<Reading> => {
     const settings = currentSettings();
-    const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory, states.statuses()).then(
+    const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory, states.statuses(), noAccess.all()).then(
       (result) => {
         colorMemory = result.remembered;
         // The worktrees are read without the view waiting for them: the rows show what was last read of each, and again when a reading arrives.
@@ -136,21 +144,20 @@ export function createIdentityReader(context: vscode.ExtensionContext, ports: Po
   };
   announceChanges(context, readAgain);
 
-  // A reading of a worktree changes its row only: the rows are built again from the same reading of the Stories folder.
-  context.subscriptions.push(
-    states.onDidChange(() => {
-      latest = latest.then((current) => {
-        if (disposed) return current;
-        const rows = rowsOf(current.identity.model, current.identity.colors, states.statuses());
-        // A status that shows nothing new is no change: the tree does not draw again for it.
-        if (JSON.stringify(rows) === JSON.stringify(current.view.rows)) return current;
-        const next: Reading = { ...current, view: { ...current.view, rows } };
-        fireLabelColors(current, next);
-        read.fire();
-        return next;
-      });
-    }),
-  );
+  // A reading of a worktree, or a repo that lost or got back its access, changes its row only: the rows are built again from the same reading of the Stories folder.
+  const rebuildRows = (): void => {
+    latest = latest.then((current) => {
+      if (disposed) return current;
+      const rows = rowsOf(current.identity.model, current.identity.colors, states.statuses(), noAccess.all());
+      // A status that shows nothing new is no change: the tree does not draw again for it.
+      if (JSON.stringify(rows) === JSON.stringify(current.view.rows)) return current;
+      const next: Reading = { ...current, view: { ...current.view, rows } };
+      fireLabelColors(current, next);
+      read.fire();
+      return next;
+    });
+  };
+  context.subscriptions.push(states.onDidChange(rebuildRows), noAccess.onDidChange(rebuildRows));
 
   const statusesRead = async (): Promise<void> => {
     // The readings of the worktrees are asked while the Stories folder is read; their results are put in the rows after them.

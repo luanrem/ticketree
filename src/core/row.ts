@@ -13,6 +13,8 @@ export type RowKind =
   | 'otherFolders'
   | 'otherFolder'
   | 'referenceAlert'
+  /** A `referenceAlert` that has `no access` among its reasons: the button "Diagnose" can only be put on it by the `contextValue`. */
+  | 'referenceAlert.noAccess'
   | 'referenceGroup'
   | 'referenceRepo'
   | 'activeFile'

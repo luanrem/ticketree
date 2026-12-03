@@ -4,6 +4,7 @@ import { registerFileDecorations } from './file-decorations.ts';
 import { registerFileStatusBar } from './file-status-bar.ts';
 import { createGitOpenRequests } from './git-open-requests.ts';
 import { createIdentityReader } from './identity.ts';
+import { createNoAccessStates } from './no-access.ts';
 import { registerOpenCopy } from './open-copy.ts';
 import { registerOpenDiff } from './open-diff.ts';
 import { registerReferenceView } from './reference-view.ts';
@@ -61,12 +62,14 @@ function wire(context: vscode.ExtensionContext, ports: Ports): TestApi {
   const workspaceSettings = createWorkspaceSettings(context, ports, output);
   // One reading of the Stories folder feeds the tree and the decorations of the files, and the worktrees it lists are asked of the VS Code Git.
   const gitOpenRequests = createGitOpenRequests(context, output);
-  const reader = createIdentityReader(context, ports, output, workspaceSettings, gitOpenRequests);
+  // The repos whose last fetch failed: the Stories, the Reference and the status bar all say it, so they share it.
+  const noAccess = createNoAccessStates(context);
+  const reader = createIdentityReader(context, ports, output, workspaceSettings, gitOpenRequests, noAccess);
   registerFileDecorations(context, ports, output, reader);
   const api = registerStoriesView(context, reader);
-  const references = registerReferenceView(context, ports, output, workspaceSettings);
-  registerFileStatusBar(context, output, reader, references.reader);
-  registerSync(context, ports, output, reader, references);
+  const references = registerReferenceView(context, ports, output, workspaceSettings, noAccess);
+  registerFileStatusBar(context, output, reader, references.reader, noAccess);
+  registerSync(context, ports, output, reader, references, noAccess);
   const whereAmI = registerWhereAmIView(context, ports, output, reader, references.reader);
   registerOpenDiff(context, ports.git, output);
   registerOpenCopy(context, whereAmI.editorCopies);

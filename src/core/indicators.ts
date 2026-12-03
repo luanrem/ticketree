@@ -1,7 +1,8 @@
+import type { NoAccess } from './no-access.ts';
 import type { WorktreeStatus } from './ports.ts';
 
 /** How much a worktree needs you, from DESIGN.md C5. Only the highest one paints the label. */
-export type Severity = 'attention';
+export type Severity = 'attention' | 'error';
 
 /** What the screen shows of what `git` said about a worktree. */
 export interface Indicators {
@@ -14,7 +15,7 @@ export interface Indicators {
 }
 
 /** The id of the theme color that each severity gives the label of the row (DESIGN.md, "Do tema"). */
-export const SEVERITY_COLORS: Record<Severity, string> = { attention: 'list.warningForeground' };
+export const SEVERITY_COLORS: Record<Severity, string> = { attention: 'list.warningForeground', error: 'list.errorForeground' };
 
 function plural(count: number, one: string, other: string): string {
   return count === 1 ? `1 ${one}` : `${count} ${other}`;
@@ -27,8 +28,17 @@ interface Piece {
   severity?: Severity;
 }
 
-/** The indicators of a worktree, from what `git` said about it. A reading that failed shows none. */
-export function indicatorsOf(status: WorktreeStatus): Indicators {
+/** The highest severity of the pieces: error wins over attention. */
+function highest(pieces: readonly Piece[]): Severity | undefined {
+  if (pieces.some((piece) => piece.severity === 'error')) return 'error';
+  return pieces.some((piece) => piece.severity === 'attention') ? 'attention' : undefined;
+}
+
+/**
+ * The indicators of a worktree, from what `git` said about it. A reading that failed shows none. `noAccess` is what the last fetch of the repo of the worktree
+ * said, when it failed: it is the last piece, whatever else the worktree shows, shallow or not.
+ */
+export function indicatorsOf(status: WorktreeStatus, noAccess?: Pick<NoAccess, 'detail'>): Indicators {
   if (status.kind === 'failed') return { description: '', severity: undefined, tooltip: [] };
   const pieces: Piece[] = [];
   const onBranch = status.branch.kind === 'branch';
@@ -59,9 +69,10 @@ export function indicatorsOf(status: WorktreeStatus): Indicators {
   const changed = status.localChanges.length;
   if (changed > 0) pieces.push({ text: `●${changed}`, tooltip: `${plural(changed, 'file', 'files')} with local changes` });
   if (status.shallow) pieces.push({ text: 'shallow', tooltip: 'Shallow clone: behind counts unavailable', severity: 'attention' });
+  if (noAccess) pieces.push({ text: 'no access', tooltip: noAccess.detail, severity: 'error' });
   return {
     description: pieces.flatMap((piece) => (piece.text === undefined ? [] : [piece.text])).join(' '),
-    severity: pieces.some((piece) => piece.severity === 'attention') ? 'attention' : undefined,
+    severity: highest(pieces),
     tooltip: pieces.map((piece) => piece.tooltip),
   };
 }

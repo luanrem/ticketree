@@ -276,6 +276,44 @@ describe('fileItemOf, with the status of the worktree', () => {
   });
 });
 
+describe('fileItemOf, for a repo with no access', () => {
+  const read = (changes: Partial<Extract<WorktreeStatus, { kind: 'read' }>> = {}): WorktreeStatus => ({
+    kind: 'read',
+    branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+    defaultBranch: 'main',
+    behindDefault: 0,
+    behindRemote: 0,
+    unpushed: 0,
+    localOnly: false,
+    localChanges: [],
+    shallow: false,
+    ...changes,
+  });
+  const lost = { folder: `${ROOT}/billing-api`, detail: 'fatal: nope', output: 'fatal: nope' };
+  const of101 = async (statuses: ReadonlyMap<string, WorktreeStatus>, noAccess: ReadonlyMap<string, typeof lost>) =>
+    fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], statuses, noAccess);
+
+  it('puts no access last in the indicators of the text, with the blue of the Story and the tooltip as it was', async () => {
+    expect(await of101(new Map([[ACME_101, read({ behindDefault: 3, localChanges: changedFiles(2) })]]), new Map([['billing-api', lost]]))).toEqual({
+      text: '$(circle-filled) 101 · billing-api · ↓3 ●2 no access',
+      colorId: 'ticketree.storyBlue',
+      tooltip: 'ACME-101 [billing-api] Calculate late fees',
+    });
+  });
+
+  it('puts it after shallow, in a shallow clone', async () => {
+    expect((await of101(new Map([[ACME_101, read({ shallow: true, localChanges: changedFiles(1) })]]), new Map([['billing-api', lost]])))?.text).toBe('$(circle-filled) 101 · billing-api · ●1 shallow no access');
+  });
+
+  it('ends the text at the repo when the reading of the worktree failed', async () => {
+    expect((await of101(new Map([[ACME_101, { kind: 'failed', detail: 'fatal: x' }]]), new Map([['billing-api', lost]])))?.text).toBe('$(circle-filled) 101 · billing-api');
+  });
+
+  it('leaves the text as it was for a repo that has access', async () => {
+    expect((await of101(new Map([[ACME_101, read()]]), new Map([['web-app', lost]])))?.text).toBe('$(circle-filled) 101 · billing-api');
+  });
+});
+
 describe('fileItemOf, for the Reference', () => {
   it('gives a file of billing-api, which is on main and up to date, the text of the Reference with its branch, no color and no tooltip', async () => {
     expect(fileItemOf(await exampleIdentity(), file(`${ROOT}/billing-api/src/late-fee.ts`), REFERENCES)).toEqual({

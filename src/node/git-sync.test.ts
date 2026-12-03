@@ -84,6 +84,49 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       expect(result.output.split('\n').length).toBeGreaterThan(1);
     });
 
+    /** A clone of the remote of the repo, of its own, so that what a test does to it is seen by no other. */
+    async function ownClone(repo: string): Promise<string> {
+      const clone = join(folder, `${repo}-own-${++scratchCount}`);
+      await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, `${repo}.git`), clone);
+      return clone;
+    }
+
+    it('stops a fetch that does not end, after the limit of time, and fails with timed out after 2 minutes, in the first line and in all of it', async () => {
+      const clone = await ownClone('shared-types');
+      // A remote that does not answer: the program that serves it sleeps (the path of the repo is left to the comment).
+      await sandbox.git(clone, 'config', 'remote.origin.uploadpack', 'sleep 30 #');
+      const quick = createNodeGit({ env: hermetic, fetchTimeoutMs: 400 });
+      const started = Date.now();
+      expect(await quick.fetch(clone)).toEqual({ kind: 'failed', detail: 'timed out after 2 minutes', output: 'timed out after 2 minutes' });
+      // It does not wait for the sleeping program: the limit was 0.4 s.
+      expect(Date.now() - started).toBeLessThan(10_000);
+    });
+
+    it('does not stop a fetch that ends before the limit of time', async () => {
+      const slowly = createNodeGit({ env: hermetic, fetchTimeoutMs: 60_000 });
+      expect(await slowly.fetch(await ownClone('shared-types'))).toEqual({ kind: 'fetched' });
+    });
+
+    it('finds the lock of another fetch in the same repo, with the first line of the error, and the fetch works once the lock is gone', async () => {
+      const clone = await ownClone('web-app');
+      const pushed = await pushToRemote('web-app', 'main', 'docs/LOCK.md', 'a note for the lock\n');
+      // What the autofetch of the Git of VS Code leaves while it updates the ref.
+      const lock = join(clone, '.git', 'refs', 'remotes', 'origin', 'main.lock');
+      await writeFile(lock, '');
+      const result = await git.fetch(clone);
+      if (result.kind !== 'locked') throw new Error(`the fetch should have found the lock, and it said ${result.kind}`);
+      expect(result.detail).toMatch(/^error: cannot lock ref 'refs\/remotes\/origin\/main': Unable to create '.*main\.lock': File exists\.$/);
+      expect(result.output.split('\n')[0]).toBe(result.detail);
+      await rm(lock);
+      expect(await git.fetch(clone)).toEqual({ kind: 'fetched' });
+      expect(await refOf(clone, 'origin/main')).toBe(pushed);
+    });
+
+    it('does not call a failure that is not a lock a lock', async () => {
+      const result = await git.fetch(sandbox.reference('legacy-reports'));
+      expect(result.kind).toBe('failed');
+    });
+
     it('fails, and does not throw, when git cannot run at all', async () => {
       const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
       const result = await without.fetch(sandbox.reference('billing-api'));

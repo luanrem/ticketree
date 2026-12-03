@@ -179,4 +179,41 @@ describe('the indicators of a worktree', () => {
   it('shows nothing for a reading that failed', () => {
     expect(indicatorsOf({ kind: 'failed', detail: 'fatal: broken' })).toEqual({ description: '', severity: undefined, tooltip: [] });
   });
+
+  describe('a repo whose last fetch failed, so that it has no access', () => {
+    const noAccess = { detail: "fatal: '/sandbox/remotes/missing.git' does not appear to be a git repository" };
+
+    it('writes no access alone for a worktree that is level with everything, in error, with the first line of the error in the tooltip', () => {
+      expect(indicatorsOf(status(), noAccess)).toEqual({ description: 'no access', severity: 'error', tooltip: [noAccess.detail] });
+    });
+
+    it('writes no access last, after every other piece', () => {
+      expect(indicatorsOf(status({ behindDefault: 3, behindRemote: 4, unpushed: 2, localChanges: changedFiles(1) }), noAccess).description).toBe('↓3 ⇣4 from remote ↑2 ●1 no access');
+      expect(indicatorsOf(status({ localOnly: true }), noAccess).description).toBe('local only no access');
+    });
+
+    it('has the severity error even when a piece of attention is there, because error wins over attention', () => {
+      expect(indicatorsOf(status({ behindDefault: 3 }), noAccess).severity).toBe('error');
+    });
+
+    it('says the line of the error after the lines of the pieces in the tooltip', () => {
+      expect(indicatorsOf(status({ behindDefault: 1, localChanges: changedFiles(2) }), noAccess).tooltip).toEqual(['1 commit behind main', '2 files with local changes', noAccess.detail]);
+    });
+
+    it('writes no access after shallow in a shallow clone, as ●1 shallow no access, because it is no count that would come out wrong', () => {
+      expect(indicatorsOf(status({ shallow: true, localChanges: changedFiles(1) }), noAccess)).toEqual({
+        description: '●1 shallow no access',
+        severity: 'error',
+        tooltip: ['1 file with local changes', 'Shallow clone: behind counts unavailable', noAccess.detail],
+      });
+    });
+
+    it('shows nothing for a reading that failed, even for a repo with no access, because there is no worktree read to put the piece in', () => {
+      expect(indicatorsOf({ kind: 'failed', detail: 'fatal: broken' }, noAccess)).toEqual({ description: '', severity: undefined, tooltip: [] });
+    });
+
+    it('writes nothing of it for a repo whose fetch did not fail', () => {
+      expect(indicatorsOf(status({ behindDefault: 3 }), undefined)).toEqual(indicatorsOf(status({ behindDefault: 3 })));
+    });
+  });
 });

@@ -1,4 +1,5 @@
 import { compareNames } from './issue-key.ts';
+import { withoutSecret } from './no-access.ts';
 import type { AdvanceResult, FetchResult, GitPort } from './ports.ts';
 import { referenceStatus } from './reference-status.ts';
 import type { SyncRepo } from './sync-repos.ts';
@@ -14,7 +15,10 @@ export function syncingText({ position, total }: SyncProgress): string {
   return `$(sync~spin) Syncing ${position} of ${total}`;
 }
 
-/** What the step of a repo found out: the fetch, and the advance of its Reference; undefined when no advance was tried. */
+/** How long a fetch that found the lock of another fetch waits before it is tried again, once. */
+export const LOCK_RETRY_MS = 5000;
+
+/** What the step of a repo found out: the fetch, and the advance of its Reference; undefined when no advance was tried. Their errors have no secret in them. */
 export interface SyncOutcome {
   fetch: FetchResult;
   advance: AdvanceResult | undefined;
@@ -31,6 +35,8 @@ export interface SyncQueueOptions {
   progress?(progress: SyncProgress | undefined): void;
   /** A line for the output channel. */
   log(line: string): void;
+  /** Resolves after this many milliseconds. The core reads no clock: this is how it waits. */
+  wait(milliseconds: number): Promise<void>;
 }
 
 /** The only queue of fetches of the window: one fetch at a time, and a repo that is already in the round is not put in again. */
@@ -57,19 +63,35 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
   let total = 0;
   let drained: Promise<void> = Promise.resolve();
 
+  /** Fetches the repo, and once more after a wait when it found the lock of another fetch. The errors of what it answers have no secret in them. */
+  const fetch = async (repo: SyncRepo): Promise<FetchResult> => {
+    let result = await git.fetch(repo.folder);
+    if (result.kind === 'locked') {
+      await options.wait(LOCK_RETRY_MS);
+      result = await git.fetch(repo.folder);
+    }
+    if (result.kind === 'fetched') return result;
+    const clean: FetchResult = { ...result, detail: withoutSecret(result.detail), output: withoutSecret(result.output) };
+    // Every fetch that did not work goes to the log, one line, whether it is a failure of the repo or a lock that the second try found again.
+    options.log(`${repo.folder}: ${clean.detail}`);
+    return clean;
+  };
+
   /** The Reference is read again after the fetch, because it may have changed since it was last read: only one that is up to date is touched. */
   const advance = async (repo: SyncRepo): Promise<AdvanceResult | undefined> => {
     const status = referenceStatus(await git.readReference(repo.folder));
     if (status.kind !== 'upToDate') return undefined;
     const result = await git.advanceReference(repo.folder, status.defaultBranch);
-    if (result.kind === 'failed') options.log(`${repo.folder}: ${result.detail}`);
-    return result;
+    if (result.kind === 'advanced') return result;
+    const clean: AdvanceResult = { kind: 'failed', detail: withoutSecret(result.detail) };
+    options.log(`${repo.folder}: ${clean.detail}`);
+    return clean;
   };
 
   const step = async (repo: SyncRepo): Promise<void> => {
-    const fetch = await git.fetch(repo.folder);
-    const advanced = fetch.kind === 'fetched' && repo.advance ? await advance(repo) : undefined;
-    await options.repoDone(repo, { fetch, advance: advanced });
+    const fetched = await fetch(repo);
+    const advanced = fetched.kind === 'fetched' && repo.advance ? await advance(repo) : undefined;
+    await options.repoDone(repo, { fetch: fetched, advance: advanced });
   };
 
   const run = async (): Promise<void> => {

@@ -126,4 +126,43 @@ describe('the status of a Reference', () => {
       detail: 'fatal: bad object HEAD',
     });
   });
+
+  describe('with the repo out of access, because its last fetch failed', () => {
+    const noAccess = { detail: "fatal: '/sandbox/remotes/missing.git' does not appear to be a git repository" };
+
+    it('is an alert of no access, alone, for a Reference that was up to date, with the first line of the error', () => {
+      expect(referenceStatus(repo('main', 'main'), noAccess)).toEqual({ kind: 'alert', reasons: ['noAccess'], defaultBranch: 'main', detail: noAccess.detail });
+    });
+
+    it('is an alert of no access also for a shallow clone, which is no reason in itself', () => {
+      expect(referenceStatus(repo('main', 'main', { shallow: true }), noAccess)).toMatchObject({ kind: 'alert', reasons: ['noAccess'] });
+    });
+
+    it('puts no access after the branch, which is not the first reason, so that the row still says the branch', () => {
+      expect(referenceStatus(repo('ACME-104-audit-log', 'master'), noAccess)).toEqual({
+        kind: 'alert',
+        reasons: ['onSubtaskBranch', 'noAccess'],
+        defaultBranch: 'master',
+        detail: noAccess.detail,
+      });
+    });
+
+    it('puts no access last, after the local changes and the local commits, the order of DESIGN.md C4', () => {
+      expect(referenceStatus(repo('main', 'main', { localChanges: true, localCommits: 1 }), noAccess)).toMatchObject({ reasons: ['localChanges', 'localCommits', 'noAccess'] });
+      expect(referenceStatus(repo('main', undefined), noAccess)).toMatchObject({ reasons: ['defaultBranchUnknown', 'noAccess'] });
+    });
+
+    it('does not add no access to a folder that is not a clone, which is only not a git repo', () => {
+      expect(referenceStatus({ kind: 'notARepo' }, noAccess)).toEqual({ kind: 'alert', reasons: ['notAGitRepo'], defaultBranch: undefined });
+    });
+
+    it('does not add no access to a clone that git could not read, which says its own error', () => {
+      expect(referenceStatus({ kind: 'failed', detail: 'fatal: bad object HEAD' }, noAccess)).toEqual({
+        kind: 'alert',
+        reasons: ['notAGitRepo'],
+        defaultBranch: undefined,
+        detail: 'fatal: bad object HEAD',
+      });
+    });
+  });
 });
