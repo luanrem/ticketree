@@ -102,8 +102,10 @@ describe('which repos a Sync of all repos fetches', () => {
   });
 
   it('leaves out a name of the list that is no clone and has no worktree, so that it does not count in the total', async () => {
-    const withGhost = [...CLONES.filter(({ name }) => name !== 'legacy-reports')];
-    expect(names(reposToSync({ kind: 'all' }, await exampleModel(), withGhost))).toEqual(SIX.filter((name) => name !== 'legacy-reports'));
+    const withoutLegacyReports = CLONES.filter(({ name }) => name !== 'legacy-reports');
+    const repos = reposToSync({ kind: 'all' }, await exampleModel(), withoutLegacyReports);
+    expect(names(repos)).toEqual(SIX.filter((name) => name !== 'legacy-reports'));
+    expect(repos).toHaveLength(SIX.length - 1);
   });
 
   it('fetches nothing when there is no clone and no worktree', () => {

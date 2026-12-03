@@ -174,7 +174,7 @@ describe('Sync this repo, with the example data', () => {
     expect([...spy.fetched].sort()).toEqual(['/workspace/billing-api', '/workspace/web-app']);
   });
 
-  it('fetches nothing for Sync this Story on a Story with no Sub-tasks, and shows nothing', async () => {
+  it('fetches nothing for Sync this Story on a Story whose Sub-tasks have no known repo, and shows nothing', async () => {
     const spy = spyOn(createExampleGit('/workspace'));
     await open(spy.git);
     await pressStory('300 Export invoices to CSV');
