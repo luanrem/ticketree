@@ -140,6 +140,18 @@ describe('the reading of the last fetch of the repos', () => {
     expect(last()?.repos).toBe(6);
   });
 
+  it('writes the folder and the error of a repo that cannot be read to the log, at every reading while it lasts, and keeps it out of the time', async () => {
+    const { clock, last, logged, world } = open({ ...allFetched(4), 'web-app': { kind: 'unreadable', detail: 'EACCES: permission denied' } });
+    await clock.advance(0);
+    expect(logged).toEqual(['/workspace/web-app: EACCES: permission denied']);
+    expect(last()?.lastFetch).toEqual({ kind: 'fetched', time: T0 - 4 * MINUTE });
+    await clock.advance(MINUTE);
+    expect(logged).toEqual(['/workspace/web-app: EACCES: permission denied', '/workspace/web-app: EACCES: permission denied']);
+    world.fetched = allFetched(4);
+    await clock.advance(MINUTE);
+    expect(logged).toHaveLength(2);
+  });
+
   it('stops for good when it is disposed: no timer left, and a reading still going tells nothing', async () => {
     const { clock, watch, states, reads } = open(allFetched(4));
     await clock.advance(0);

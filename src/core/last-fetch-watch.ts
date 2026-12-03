@@ -56,8 +56,9 @@ export function createLastFetchWatch(options: LastFetchWatchOptions): LastFetchW
     try {
       const repos = await options.repos();
       const noAccess = options.noAccess();
-      const readings = await Promise.all(repos.map(async ({ name, folder }) => ({ name, reading: await git.readLastFetch(folder), noAccess: noAccess.has(name) })));
+      const readings = await Promise.all(repos.map(async ({ name, folder }) => ({ name, folder, reading: await git.readLastFetch(folder), noAccess: noAccess.has(name) })));
       if (disposed || mine !== newest) return;
+      for (const { folder, reading } of readings) if (reading.kind === 'unreadable') options.log(`${folder}: ${reading.detail}`);
       const state: LastFetchState = { repos: repos.length, lastFetch: lastFetchOf(readings) };
       options.changed(state);
       delay = untilNextMinute(state, clock.now());
