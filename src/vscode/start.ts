@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { Clock } from '../core/clock.ts';
 import type { DiskPort, GitPort } from '../core/ports.ts';
 import { registerFileDecorations } from './file-decorations.ts';
 import { registerFileStatusBar } from './file-status-bar.ts';
@@ -25,6 +26,7 @@ export interface TestApi extends StoriesTestApi {
 export interface Ports {
   disk: DiskPort;
   git: GitPort;
+  clock: Clock;
 }
 
 /**

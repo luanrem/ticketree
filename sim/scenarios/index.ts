@@ -2,6 +2,7 @@ import { changedFiles } from './changed-files.ts';
 import { fileIdentity } from './file-identity.ts';
 import { referenceBasic } from './reference-basic.ts';
 import { restrictedMode } from './restricted-mode.ts';
+import { statusBarFetched } from './status-bar-fetched.ts';
 import { storiesBasic } from './stories-basic.ts';
 import { syncNoAccess } from './sync-no-access.ts';
 import { syncProgress } from './sync-progress.ts';
@@ -12,4 +13,4 @@ import { worktreeStatus } from './worktree-status.ts';
 
 // Every scenario here gets a button in the simulator and two images from `pnpm shot`.
 // A feature that shows something adds its scenarios to this list, after the test card.
-export const scenarios: Scenario[] = [testCard, storiesBasic, fileIdentity, referenceBasic, worktreeStatus, changedFiles, whereAmI, restrictedMode, syncProgress, syncNoAccess];
+export const scenarios: Scenario[] = [testCard, storiesBasic, fileIdentity, referenceBasic, worktreeStatus, changedFiles, whereAmI, restrictedMode, syncProgress, syncNoAccess, statusBarFetched];

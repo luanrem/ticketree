@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
 import { createExampleGit } from '../ports/example-git.ts';
+import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
 
@@ -14,7 +15,7 @@ export const worktreeStatus: Scenario = {
   title: 'Worktree status',
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
     host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts')));
     // The indicators come after the Stories folder is read, and the page draws when setup is over.
     await api.statusesRead();

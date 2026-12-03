@@ -1,0 +1,81 @@
+import type { Clock, Timer } from './clock.ts';
+import type { FetchItemState } from './fetch-item.ts';
+import { lastFetchOf } from './last-fetch.ts';
+import type { GitPort } from './ports.ts';
+import type { SyncRepo } from './sync-repos.ts';
+
+/** What the readings of the repos say: how many repos "Sync all repos" fetches, and the time of the last fetch. */
+export type LastFetchState = Pick<FetchItemState, 'repos' | 'lastFetch'>;
+
+export interface LastFetchWatchOptions {
+  clock: Clock;
+  git: Pick<GitPort, 'readLastFetch'>;
+  /** The repos that "Sync all repos" fetches, as they are now: `reposToSync({ kind: 'all' }, …)` with the newest readings. */
+  repos(): Promise<readonly SyncRepo[]>;
+  /** The names of the repos that have no access in this window (feature 09). */
+  noAccess(): ReadonlySet<string>;
+  /** Called with each reading, even when it says what the one before said: the time that passes changes what the item shows. */
+  changed(state: LastFetchState): void;
+  /** A line for the output channel. */
+  log(line: string): void;
+}
+
+/** Reads the last fetch of every repo, and keeps reading. */
+export interface LastFetchWatch {
+  /** Reads now, as at the end of a round, and resolves when the reading was told. A reading that a newer one overtook tells nothing. */
+  reread(): Promise<void>;
+  /** Stops the timer and tells nothing more. */
+  dispose(): void;
+}
+
+const MINUTE_MS = 60 * 1000;
+
+/** How long until the age of `time` is the next whole minute, so the text of the item changes when it should; a minute when the time has no age yet or none that counts. */
+function untilNextMinute(state: LastFetchState, now: number): number {
+  if (state.lastFetch.kind !== 'fetched') return MINUTE_MS;
+  const age = now - state.lastFetch.time;
+  return age < 0 ? MINUTE_MS : MINUTE_MS - (age % MINUTE_MS);
+}
+
+/**
+ * Reads the last fetch of the repos when it is turned on, at every turn of the minute of the age that counts (a minute at most) and when asked, which the caller does at the end of each round.
+ * The turn of the minute is when the text of the item changes, with no other event. It never throws: what it cannot read goes to the log, and it tries again in a minute.
+ */
+export function createLastFetchWatch(options: LastFetchWatchOptions): LastFetchWatch {
+  const { clock, git } = options;
+  let timer: Timer | undefined;
+  // Each reading takes the next number, and only the newest one is told.
+  let newest = 0;
+  let disposed = false;
+
+  const reread = async (): Promise<void> => {
+    const mine = ++newest;
+    timer?.cancel();
+    timer = undefined;
+    let delay = MINUTE_MS;
+    try {
+      const repos = await options.repos();
+      const noAccess = options.noAccess();
+      const readings = await Promise.all(repos.map(async ({ name, folder }) => ({ name, reading: await git.readLastFetch(folder), noAccess: noAccess.has(name) })));
+      if (disposed || mine !== newest) return;
+      const state: LastFetchState = { repos: repos.length, lastFetch: lastFetchOf(readings) };
+      options.changed(state);
+      delay = untilNextMinute(state, clock.now());
+    } catch (error) {
+      if (disposed || mine !== newest) return;
+      options.log(error instanceof Error ? error.message : String(error));
+    }
+    timer = clock.after(delay, () => void reread());
+  };
+
+  void reread();
+
+  return {
+    reread,
+    dispose() {
+      disposed = true;
+      timer?.cancel();
+      timer = undefined;
+    },
+  };
+}

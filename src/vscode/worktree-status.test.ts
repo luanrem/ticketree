@@ -7,6 +7,7 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort, WorktreeStatus } from '../core/ports.ts';
 import { start } from './start.ts';
@@ -46,7 +47,7 @@ function gitWith(statuses: Record<string, WorktreeStatus | (() => Promise<Worktr
 
 function open(git: GitPort, disk: DiskPort = createExampleDisk('/workspace')): void {
   host.setWorkspaceFolders(['/workspace']);
-  start(host.createContext(), { disk, git });
+  start(host.createContext(), { disk, git, clock: createManualClock() });
 }
 
 /** Lets what is waiting on the timers and on the promises run, as the window does between two things the user does. Needs fake timers. */
@@ -480,7 +481,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2) }) });
       host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_101}/src/late-fee.ts`)));
       await opened(seen.git);
-      const item = (): string[] => host.statusBarItems.filter((entry) => entry.visible).map((entry) => entry.text);
+      const item = (): string[] => host.statusBarItems.filter((entry) => entry.visible && Number(entry.alignment) === Number(vscode.StatusBarAlignment.Left)).map((entry) => entry.text);
       expect(item()).toEqual(['$(circle-filled) 101 · billing-api · ↓3 ●2']);
 
       seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: changedFiles(3) });
@@ -703,7 +704,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     it('stops hearing everything when the extension is disposed', async () => {
       const context = host.createContext();
       host.setWorkspaceFolders(['/workspace']);
-      start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });
+      start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
       await settle();
       expect(touch(`${ACME_101}/src/a.ts`)).toBeGreaterThan(0);
       for (const item of context.subscriptions) item.dispose();

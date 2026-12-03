@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
-import { createSyncQueue, syncingText } from '../core/sync-queue.ts';
+import { fetchItemOf } from '../core/fetch-item.ts';
+import { createLastFetchWatch, type LastFetchState } from '../core/last-fetch-watch.ts';
+import { createSyncQueue, type SyncProgress } from '../core/sync-queue.ts';
 import { reposToSync, SYNC_ALL, SYNC_STORY, SYNC_SUBTASK, worktreesOfRepo, type SyncScope } from '../core/sync-repos.ts';
 import type { IdentityReader } from './identity.ts';
 import type { NoAccessStates } from './no-access.ts';
@@ -14,26 +16,64 @@ const PROGRESS_VIEWS = ['ticketree.stories', 'ticketree.reference'];
  * Registers the commands of the buttons `Sync this repo`, `Sync this Story` and `Sync all repos`. They hand the repos the core picks to the one queue of the window, and the queue
  * fetches them one at a time; a request in the middle of another only adds the repos that are not in the round yet. When a repo is done, the Reference and the worktrees of that repo are read again, so the screen changes repo by repo.
  * It decides nothing, and it asks for no confirmation: a Sync changes only what nobody edits. A fetch that fails shows no message: the repo has no access, the output channel gets one line, and the others go on. During a round, the item Busca of the status bar says where the round is, and the views
- * `Stories` and `Reference` show the bar of progress, from the start of the round to its end. Everything it creates goes to `context.subscriptions`.
+ * `Stories` and `Reference` show the bar of progress, from the start of the round to its end. Out of a round, the item says how long ago the last fetch was, which the core reads from the repos again at the start, every minute and at the end of each round.
+ * Everything it creates goes to `context.subscriptions`.
  */
 export function registerSync(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, references: ReferenceViewApi, noAccess: NoAccessStates): void {
-  // The item exists only during a round. Its click is Sync all repos, which adds to the round only what is not in it yet.
+  // The item is there out of a round too, and hidden while there is no repo to fetch. Its click is Sync all repos, which adds to the round only what is not in it yet.
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right);
   item.command = SYNC_ALL.command;
+  // What the item shows is the core's answer for these two, and for the time.
+  let progress: SyncProgress | undefined;
+  let reading: LastFetchState = { repos: 0, lastFetch: { kind: 'noRepoCounts' } };
+  // The item is touched only when what it shows changes: each touch makes the window draw again, and a reading of the time often says what the one before did.
+  let shownNow = '';
+  const showItem = (): void => {
+    const shown = fetchItemOf({ ...reading, progress }, ports.clock.now());
+    const key = JSON.stringify(shown);
+    if (key === shownNow) return;
+    shownNow = key;
+    if (shown.kind === 'hidden') {
+      item.hide();
+      return;
+    }
+    item.text = shown.text;
+    item.tooltip = shown.kind === 'resting' ? shown.tooltip : undefined;
+    item.show();
+  };
   // Set while a round goes on: calling it ends the bars of progress, which stay as long as the promise they wait for does.
   let endRound: (() => void) | undefined;
 
+  /** The repos a Sync of the scope fetches, from the newest readings of the Stories folder and of the Reference list. */
+  const reposOf = async (scope: SyncScope): Promise<ReturnType<typeof reposToSync>> => {
+    const [{ identity }, clones] = await Promise.all([reader.latest(), references.reader.latest()]);
+    return reposToSync(scope, identity.model, clones);
+  };
+
+  const lastFetch = createLastFetchWatch({
+    clock: ports.clock,
+    git: ports.git,
+    repos: () => reposOf({ kind: 'all' }),
+    noAccess: () => new Set(noAccess.all().keys()),
+    changed(state) {
+      reading = state;
+      showItem();
+    },
+    log: (line) => output.appendLine(line),
+  });
+
   const queue = createSyncQueue({
     git: ports.git,
-    progress(progress) {
-      if (!progress) {
-        item.hide();
+    progress(next) {
+      progress = next;
+      showItem();
+      if (!next) {
         endRound?.();
         endRound = undefined;
+        // The fetches of the round changed the time of the repos, and the item that shows the time is back.
+        void lastFetch.reread();
         return;
       }
-      item.text = syncingText(progress);
-      item.show();
       if (endRound) return;
       const round = new Promise<void>((resolve) => (endRound = resolve));
       // The round never rejects, so a bar that fails to open is the only thing to tell: it goes to the output channel and the Sync goes on.
@@ -54,8 +94,7 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
   });
 
   const request = async (scope: SyncScope): Promise<void> => {
-    const [{ identity }, clones] = await Promise.all([reader.latest(), references.reader.latest()]);
-    await queue.request(reposToSync(scope, identity.model, clones));
+    await queue.request(await reposOf(scope));
   };
 
   // A button of a row hands over the row, which says what to sync; one that is on a row of another kind has nothing to sync.
@@ -66,7 +105,12 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
 
   context.subscriptions.push(
     item,
+    lastFetch,
     { dispose: () => endRound?.() },
+    // The list of repos changes with the Reference list and with the worktrees: the item appears or goes away, and the time is the one of the repos now.
+    // A reading in the middle of a round is not told: the item shows the round, and the end of the round reads.
+    reader.onDidRead(() => !progress && void lastFetch.reread()),
+    references.reader.onDidRead(() => !progress && void lastFetch.reread()),
     ofRow(SYNC_SUBTASK.command, 'subtask'),
     ofRow(SYNC_STORY.command, 'story'),
     // The button of the title and the palette hand over nothing: it is every repo.

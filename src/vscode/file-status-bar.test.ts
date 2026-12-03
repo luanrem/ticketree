@@ -9,6 +9,7 @@ import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
 import type { BranchReading, DiskPort, GitPort, ReferenceReading, WorktreeStatus } from '../core/ports.ts';
 import { changedFiles } from '../../sim/ports/changed-files.ts';
+import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { start } from './start.ts';
 
 const ROOT = '/workspace';
@@ -35,7 +36,7 @@ function levelGit(): GitPort {
 function open(disk: DiskPort = createExampleDisk(ROOT), git: GitPort = levelGit()): vscode.ExtensionContext {
   host.setWorkspaceFolders([ROOT]);
   const context = host.createContext();
-  start(context, { disk, git });
+  start(context, { disk, git, clock: createManualClock() });
   return context;
 }
 
@@ -79,11 +80,11 @@ describe('the Arquivo item of the status bar', () => {
     expect(item?.command).toBeUndefined();
   });
 
-  it('is the only item the extension shows', async () => {
+  it('is the only item the extension shows on the left', async () => {
     open();
     host.openTab(text(`${ACME_101}/src/late-fee.ts`));
     await fileItem();
-    expect(host.statusBarItems.filter((item) => item.visible)).toHaveLength(1);
+    expect(host.statusBarItems.filter((item) => item.visible && Number(item.alignment) === Number(vscode.StatusBarAlignment.Left))).toHaveLength(1);
   });
 
   it('shows the item for the file that is active when the extension starts', async () => {
@@ -310,11 +311,11 @@ describe('the Arquivo item of the status bar, for the Reference', () => {
     }
   });
 
-  it('is the only item the extension shows', async () => {
+  it('is the only item the extension shows on the left', async () => {
     openWithList(SIX);
     host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
     await fileItem();
-    expect(host.statusBarItems.filter((item) => item.visible)).toHaveLength(1);
+    expect(host.statusBarItems.filter((item) => item.visible && Number(item.alignment) === Number(vscode.StatusBarAlignment.Left))).toHaveLength(1);
   });
 
   describe('keeping up with the Reference', () => {
