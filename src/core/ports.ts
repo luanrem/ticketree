@@ -149,6 +149,20 @@ export type FetchResult =
    */
   | { kind: 'failed'; detail: string; output: string };
 
+/**
+ * What the folders of git of a repo say about its last fetch (`FETCH_HEAD`, docs/reference/git-commands.md). The time is the date of modification of the newest `FETCH_HEAD` among the
+ * folder the clone shares and the own folder of each of its worktrees, in milliseconds since 1970.
+ */
+export type LastFetchReading =
+  /** No `FETCH_HEAD` anywhere: the repo was never fetched, as a clone just made. */
+  | { kind: 'never' }
+  /** The newest `FETCH_HEAD` has content: the last fetch left something. */
+  | { kind: 'fetched'; time: number }
+  /** The newest `FETCH_HEAD` is empty: the last attempt failed, and git leaves no trace of the last one that worked. */
+  | { kind: 'failed'; time: number }
+  /** The folders could not be read; `detail` is the first line of the error. */
+  | { kind: 'unreadable'; detail: string };
+
 /** What `git` says about taking a Reference forward to the default branch of the remote. */
 export type AdvanceResult =
   | { kind: 'advanced' }
@@ -183,4 +197,9 @@ export interface GitPort {
    * caller asks it only of a Reference that is on the default branch with no change and no commit of its own. A refusal is a result, not an exception.
    */
   advanceReference(folder: string, defaultBranch: string): Promise<AdvanceResult>;
+  /**
+   * When the repo in this folder, a clone or a worktree of it, was last fetched, by whoever fetched it: the Sync, the terminal or the Git of VS Code. It reads files and asks
+   * nothing of the remote. A failure to read is a reading, not an exception.
+   */
+  readLastFetch(folder: string): Promise<LastFetchReading>;
 }

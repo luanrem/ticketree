@@ -10,6 +10,7 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
@@ -34,7 +35,7 @@ async function decorationOf(path: string, uri: vscode.Uri = vscode.Uri.file(path
 function open(disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace']): vscode.ExtensionContext {
   host.setWorkspaceFolders(folders);
   const context = host.createContext();
-  start(context, { disk, git });
+  start(context, { disk, git, clock: createManualClock() });
   return context;
 }
 
@@ -69,6 +70,7 @@ function changing(files: Record<string, string>, worktrees: Record<string, Branc
     readCommittedFile: (worktree, path) => createMemoryGit(worktrees).readCommittedFile(worktree, path),
     fetch: (folder) => createMemoryGit(worktrees).fetch(folder),
     advanceReference: (folder, defaultBranch) => createMemoryGit(worktrees).advanceReference(folder, defaultBranch),
+    readLastFetch: (folder) => createMemoryGit(worktrees).readLastFetch(folder),
   };
   return { disk, git };
 }

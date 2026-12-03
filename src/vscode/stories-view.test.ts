@@ -11,6 +11,7 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
@@ -54,7 +55,7 @@ function liveDisk(files: Record<string, string>): DiskPort {
 function open(disk: DiskPort = createExampleDisk('/workspace'), folders = ['/workspace'], git: GitPort = createExampleGit('/workspace')): vscode.ExtensionContext {
   host.setWorkspaceFolders(folders);
   const context = host.createContext();
-  start(context, { disk, git });
+  start(context, { disk, git, clock: createManualClock() });
   return context;
 }
 
@@ -360,6 +361,7 @@ describe('the Stories view, when a worktree has no branch to show', () => {
       readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       fetch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
       advanceReference: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+      readLastFetch: () => Promise.resolve({ kind: 'unreadable', detail: 'spawn git ENOENT' }),
     };
     open(createExampleDisk('/workspace'), ['/workspace'], git);
     const view = await readView(VIEW, manifest);
@@ -524,6 +526,7 @@ function openChanging(files: Record<string, string>, worktrees: Record<string, B
     readCommittedFile: (worktree, path) => createMemoryGit(worktrees).readCommittedFile(worktree, path),
     fetch: (folder) => createMemoryGit(worktrees).fetch(folder),
     advanceReference: (folder, defaultBranch) => createMemoryGit(worktrees).advanceReference(folder, defaultBranch),
+    readLastFetch: (folder) => createMemoryGit(worktrees).readLastFetch(folder),
   };
   return open(disk, ['/workspace'], git);
 }
@@ -588,8 +591,9 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     expect(host.fireWatchers('created', `${SUBTASK}/web-app/.git`)).toBe(1);
     await vi.advanceTimersByTimeAsync(10_000);
 
-    // Once for the tree, once for the decorations (the files of the new worktree are decorated now) and once for the label entry of the worktree.
-    expect(changes.count).toBe(3);
+    // Once for the tree, once for the decorations (the files of the new worktree are decorated now), once for the label entry of the worktree, and three for the item
+    // Busca, which appears now that there is a repo to fetch: its text, its tooltip and its showing.
+    expect(changes.count).toBe(6);
     const row = findRow((await readView(VIEW, manifest)).rows, '2 web-app');
     expect(row).toMatchObject({ description: '', iconColor: 'ticketree.storyBlue' });
     expect(row?.children.map((child) => child.label)).toEqual(['ACME-2-first']);

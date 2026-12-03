@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import manifest from '../../package.json';
 import { REFERENCE_REPOS, buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
@@ -9,12 +9,16 @@ import { findRow, readView, type RowSnapshot } from '../../sim/host/snapshot.ts'
 import { paletteCommands } from '../../sim/host/manifest.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
+import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
+import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { host } from '../../sim/vscode/host.ts';
-import type { GitPort } from '../core/ports.ts';
+import type { DiskPort, GitPort, LastFetchReading } from '../core/ports.ts';
 import type { Row } from '../core/row.ts';
 import { SYNC_ALL, SYNC_STORY, SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
+import { QUIET_TIME_MS } from './quiet.ts';
 import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
@@ -69,6 +73,10 @@ function spyOn(inner: GitPort, changes: Partial<GitPort> = {}): { git: GitPort; 
   return { git, fetched, advanced, read };
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
   host.reset();
   host.loadConfigurationDefaults(manifest);
@@ -78,7 +86,7 @@ describe('Sync this repo, with the example data', () => {
   async function open(git: GitPort = createExampleGit('/workspace')): Promise<void> {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
   }
@@ -240,9 +248,12 @@ describe('the progress of the Sync, with the example data', () => {
   async function open(git: GitPort): Promise<void> {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git });
+    const clock = createManualClock();
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, clock });
     await api.statusesRead();
     await api.referencesWritten();
+    // The first reading of the last fetch of the repos.
+    await clock.advance(0);
   }
 
   /** The item Busca: the only one of the right side. */
@@ -278,25 +289,29 @@ describe('the progress of the Sync, with the example data', () => {
     return { git, seen };
   }
 
-  it('shows no item before the first Sync, and no bar in any view', async () => {
+  it('shows no bar in any view before the first Sync, and the item Busca at rest', async () => {
     await open(createExampleGit('/workspace'));
-    expect(busca().visible).toBe(false);
+    expect([busca().visible, busca().text]).toEqual([true, 'not fetched yet']);
     expect(host.progressRequests).toEqual([]);
   });
 
-  it('shows the item Busca from Syncing 1 of 6 to Syncing 6 of 6, in order, with one fetch for each text, and hides it at the end', async () => {
+  it('shows the item Busca from Syncing 1 of 6 to Syncing 6 of 6, in order, with one fetch for each text, and back to its text at rest at the end', async () => {
     const watch = watching(createExampleGit('/workspace'));
     await open(watch.git);
     await pressAll();
     expect(watch.seen.map(({ text }) => text)).toEqual([1, 2, 3, 4, 5, 6].map((position) => `$(sync~spin) Syncing ${position} of 6`));
-    expect(busca().visible).toBe(false);
+    expect([busca().visible, busca().text]).toEqual([true, 'not fetched yet']);
   });
 
-  it('puts the item on the right side, with no color and no tooltip, and makes its click Sync all repos', async () => {
-    const watch = watching(createExampleGit('/workspace'));
+  it('puts the item on the right side, with no color and no tooltip while the round goes on, and makes its click Sync all repos', async () => {
+    const seen: unknown[] = [];
+    const watch = watching(createExampleGit('/workspace'), () => {
+      seen.push([busca().alignment, busca().color, busca().backgroundColor, busca().tooltip, busca().command]);
+      return Promise.resolve();
+    });
     await open(watch.git);
     await pressAll();
-    expect([busca().alignment, busca().color, busca().backgroundColor, busca().tooltip, busca().command]).toEqual([vscode.StatusBarAlignment.Right, undefined, undefined, undefined, SYNC_ALL.command]);
+    expect(seen[0]).toEqual([vscode.StatusBarAlignment.Right, undefined, undefined, undefined, SYNC_ALL.command]);
   });
 
   it('repeats no repo and starts no other queue for a click on the item in the middle of a round, and the item goes on to 6 of 6', async () => {
@@ -339,18 +354,151 @@ describe('the progress of the Sync, with the example data', () => {
     expect(host.progressRequests.map(({ viewId }) => viewId)).toEqual(['ticketree.stories', 'ticketree.reference', 'ticketree.stories', 'ticketree.reference']);
   });
 
-  it('shows no item and asks for no bar for a press that fetches nothing', async () => {
+  it('keeps the item at rest and asks for no bar for a press that fetches nothing', async () => {
     await open(createExampleGit('/workspace'));
     await pressStory('300 Export invoices to CSV');
-    expect(busca().visible).toBe(false);
+    expect([busca().visible, busca().text]).toEqual([true, 'not fetched yet']);
     expect(host.progressRequests).toEqual([]);
   });
 
-  it('takes the bar away and hides the item although the fetch of a repo fails', async () => {
+  it('takes the bar away and puts the item back at rest although the fetch of a repo fails', async () => {
     const watch = watching({ ...createExampleGit('/workspace'), fetch: () => Promise.resolve({ kind: 'failed', detail: 'fatal: nope', output: 'fatal: nope' }) });
     await open(watch.git);
     await pressAll();
-    expect([busca().visible, host.viewInProgress('ticketree.stories'), host.viewInProgress('ticketree.reference')]).toEqual([false, false, false]);
+    expect([busca().text, host.viewInProgress('ticketree.stories'), host.viewInProgress('ticketree.reference')]).toEqual(['not fetched yet', false, false]);
+  });
+});
+
+describe('the item Busca at rest, with the example data', () => {
+  /**
+   * A git that keeps, for each folder, the time of its last fetch by the clock of the test: a fetch that works writes the time, one that fails writes a failed one, as git does.
+   * `inner` says the rest.
+   */
+  function keepingTheTime(inner: GitPort, clock: ManualClock): GitPort {
+    const readings = new Map<string, LastFetchReading>();
+    return {
+      ...inner,
+      async fetch(folder) {
+        const result = await inner.fetch(folder);
+        readings.set(folder, result.kind === 'fetched' ? { kind: 'fetched', time: clock.now() } : { kind: 'failed', time: clock.now() });
+        return result;
+      },
+      readLastFetch: (folder) => Promise.resolve(readings.get(folder) ?? { kind: 'never' }),
+    };
+  }
+
+  async function open(git: GitPort = createExampleGit('/workspace'), clock = createManualClock(), disk: DiskPort = createExampleDisk('/workspace')): Promise<ManualClock> {
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+    const api = start(host.createContext(), { disk, git: keepingTheTime(git, clock), clock });
+    await api.statusesRead();
+    await api.referencesWritten();
+    await clock.advance(0);
+    return clock;
+  }
+
+  const busca = (): (typeof host.statusBarItems)[number] => {
+    const item = host.statusBarItems.find(({ alignment }) => Number(alignment) === Number(vscode.StatusBarAlignment.Right));
+    if (!item) throw new Error('no item on the right side');
+    return item;
+  };
+
+  it('says not fetched yet, with the tooltip Sync all repos, when a repo was never fetched and no round goes on', async () => {
+    await open();
+    expect([busca().visible, busca().text, busca().tooltip]).toEqual([true, 'not fetched yet', 'Sync all repos']);
+  });
+
+  it('says fetched 4 min ago, with the tooltip Sync all repos, four minutes after the end of a fetch of every repo', async () => {
+    const clock = await open();
+    await pressAll();
+    await clock.advance(0);
+    expect(busca().text).toBe('fetched just now');
+    await clock.advance(4 * 60_000);
+    expect([busca().visible, busca().text, busca().tooltip]).toEqual([true, 'fetched 4 min ago', 'Sync all repos']);
+  });
+
+  it('moves from fetched 4 min ago to fetched 5 min ago one minute later, with no event but the clock', async () => {
+    const clock = await open();
+    await pressAll();
+    await clock.advance(4 * 60_000);
+    expect(busca().text).toBe('fetched 4 min ago');
+    await clock.advance(59_999);
+    expect(busca().text).toBe('fetched 4 min ago');
+    await clock.advance(1);
+    expect(busca().text).toBe('fetched 5 min ago');
+  });
+
+  it('counts a fetch that someone else made, as in the terminal, the next time the item reads: at the turn of the minute', async () => {
+    const clock = createManualClock();
+    let outside: LastFetchReading = { kind: 'never' };
+    const git: GitPort = { ...createExampleGit('/workspace'), readLastFetch: () => Promise.resolve(outside) };
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, clock });
+    await api.statusesRead();
+    await api.referencesWritten();
+    await clock.advance(0);
+    expect(busca().text).toBe('not fetched yet');
+    outside = { kind: 'fetched', time: clock.now() };
+    await clock.advance(60_000);
+    expect(busca().text).toBe('fetched 1 min ago');
+  });
+
+  it('puts the item on the right side, with no color, and makes its click run Sync all repos', async () => {
+    const spy = spyOn(createExampleGit('/workspace'));
+    await open(spy.git);
+    expect([busca().alignment, busca().color, busca().backgroundColor, busca().command]).toEqual([vscode.StatusBarAlignment.Right, undefined, undefined, SYNC_ALL.command]);
+    const { command } = busca();
+    if (typeof command !== 'string') throw new Error('the item has no command of its own');
+    await vscode.commands.executeCommand(command);
+    expect(spy.fetched).toHaveLength(6);
+  });
+
+  it('gives the repos that fetched the time that counts, and leaves out legacy-reports, whose fetch failed and which has no access', async () => {
+    const clock = await open();
+    await pressAll();
+    await clock.advance(10 * 60_000);
+    // The five that fetched were fetched at the start; legacy-reports failed at the start too, and it does not hold the item at not fetched yet.
+    expect(busca().text).toBe('fetched 10 min ago');
+  });
+
+  it('shows no item without a repo to fetch, and shows it when the Reference list gains a repo', async () => {
+    // The Reference list is read again after a quiet time of the machine, which the fake timers skip.
+    vi.useFakeTimers();
+    const clock = createManualClock();
+    const git = createMemoryGit({}, { '/workspace/billing-api': { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false } });
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration({ 'ticketree.referenceRepos': [] });
+    const api = start(host.createContext(), { disk: createMemoryDisk({}), git, clock });
+    await api.statusesRead();
+    await clock.advance(0);
+    expect(busca().visible).toBe(false);
+    await vscode.workspace.getConfiguration('ticketree').update('referenceRepos', ['billing-api']);
+    await vi.advanceTimersByTimeAsync(QUIET_TIME_MS);
+    await clock.advance(0);
+    expect([busca().visible, busca().text]).toEqual([true, 'not fetched yet']);
+  });
+
+  it('shows the item, with no repo on the Reference list, for a repo that only has a worktree', async () => {
+    const clock = createManualClock();
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration({ 'ticketree.referenceRepos': [] });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock });
+    await api.statusesRead();
+    await clock.advance(0);
+    expect(busca().visible).toBe(true);
+  });
+
+  it('stops reading when the extension is disposed: no timer of the clock is left', async () => {
+    const clock = createManualClock();
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+    const context = host.createContext();
+    const api = start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock });
+    await api.statusesRead();
+    await clock.advance(0);
+    for (const subscription of context.subscriptions) subscription.dispose();
+    expect(clock.pending()).toBe(0);
   });
 });
 
@@ -387,7 +535,7 @@ describe('Sync this repo, with the real adapters and the sandbox', { timeout: 12
   async function open(inner: GitPort = git, list: string[] = REFERENCE_REPOS): Promise<void> {
     host.setWorkspaceFolders([sandbox.workspace]);
     host.setConfiguration({ 'ticketree.referenceRepos': list });
-    const api = start(host.createContext(), { disk: createNodeDisk(), git: inner });
+    const api = start(host.createContext(), { disk: createNodeDisk(), git: inner, clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
   }

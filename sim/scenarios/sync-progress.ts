@@ -8,6 +8,7 @@ import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
 import { createExampleGit } from '../ports/example-git.ts';
 import { EXAMPLE_REFERENCES } from '../ports/example-references.ts';
+import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
 
@@ -30,7 +31,7 @@ export const syncProgress: Scenario = {
         return new Promise(() => undefined);
       },
     };
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
     void vscode.commands.executeCommand(SYNC_ALL.command);

@@ -5,6 +5,7 @@ import { findRow, readView } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { EXAMPLE_REFERENCES } from '../../sim/ports/example-references.ts';
+import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort } from '../core/ports.ts';
 import { start, type TestApi } from './start.ts';
@@ -32,7 +33,7 @@ function open(trusted: boolean): { api: TestApi; context: vscode.ExtensionContex
   host.setWorkspaceTrusted(trusted);
   const calls: string[] = [];
   const context = host.createContext();
-  const api = start(context, { disk: recorded<DiskPort>(createExampleDisk('/workspace'), calls), git: recorded<GitPort>(createExampleGit('/workspace'), calls) });
+  const api = start(context, { disk: recorded<DiskPort>(createExampleDisk('/workspace'), calls), git: recorded<GitPort>(createExampleGit('/workspace'), calls), clock: createManualClock() });
   return { api, context, calls };
 }
 
@@ -90,7 +91,7 @@ describe('the extension in Restricted Mode', () => {
     host.setConfiguration({ 'ticketree.referenceRepos': [] });
     host.setWorkspaceFolders(['/workspace']);
     host.setWorkspaceTrusted(false);
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace') });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
     expect((await readView('ticketree.reference', manifest)).welcome.map((line) => line.text)).toEqual(['Ticketree is off in Restricted Mode.', 'Manage Workspace Trust']);
   });
 

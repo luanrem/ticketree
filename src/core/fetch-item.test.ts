@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { fetchItemOf, type FetchItem } from './fetch-item.ts';
+import type { LastFetch } from './last-fetch.ts';
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const NOW = Date.UTC(2026, 12 - 1, 3, 12, 0, 0);
+
+/** The item of a window with six repos to fetch and no round going on, whose last fetch was `age` milliseconds before `NOW`. */
+function resting(age: number): FetchItem {
+  return fetchItemOf({ repos: 6, progress: undefined, lastFetch: { kind: 'fetched', time: NOW - age } }, NOW);
+}
+
+describe('the item Busca', () => {
+  it.each([
+    ['0 s', 0, 'fetched just now'],
+    ['59 s', 59 * SECOND, 'fetched just now'],
+    ['1 min', MINUTE, 'fetched 1 min ago'],
+    ['4 min 50 s', 4 * MINUTE + 50 * SECOND, 'fetched 4 min ago'],
+    ['59 min 59 s', 59 * MINUTE + 59 * SECOND, 'fetched 59 min ago'],
+    ['60 min', 60 * MINUTE, 'fetched 1 h ago'],
+    ['90 min', 90 * MINUTE, 'fetched 1 h ago'],
+    ['26 h', 26 * HOUR, 'fetched 26 h ago'],
+    ['50 h, with no days', 50 * HOUR, 'fetched 50 h ago'],
+  ])('says %s since the last fetch as the text of rest, rounded down', (_age, age, text) => {
+    expect(resting(age)).toEqual({ kind: 'resting', text, tooltip: 'Sync all repos' });
+  });
+
+  it('says fetched just now for a time in the future, as when the clock of the machine was set back', () => {
+    expect(resting(-5 * MINUTE)).toEqual({ kind: 'resting', text: 'fetched just now', tooltip: 'Sync all repos' });
+  });
+
+  it.each<[string, LastFetch]>([
+    ['never fetched', { kind: 'never' }],
+    ['no repo that counts', { kind: 'noRepoCounts' }],
+  ])('says not fetched yet, with the tooltip Sync all repos, when the last fetch is %s', (_name, lastFetch) => {
+    expect(fetchItemOf({ repos: 6, progress: undefined, lastFetch }, NOW)).toEqual({ kind: 'resting', text: 'not fetched yet', tooltip: 'Sync all repos' });
+  });
+
+  it('shows the position and the total of the round, with the spinning icon and no tooltip, while a round goes on', () => {
+    expect(fetchItemOf({ repos: 6, progress: { position: 2, total: 6 }, lastFetch: { kind: 'fetched', time: NOW } }, NOW)).toEqual({ kind: 'syncing', text: '$(sync~spin) Syncing 2 of 6' });
+  });
+
+  it('shows the round even when the last fetch was never', () => {
+    expect(fetchItemOf({ repos: 6, progress: { position: 1, total: 3 }, lastFetch: { kind: 'never' } }, NOW)).toEqual({ kind: 'syncing', text: '$(sync~spin) Syncing 1 of 3' });
+  });
+
+  it('is hidden when the Sync of all repos would fetch no repo, whatever else the state says', () => {
+    expect(fetchItemOf({ repos: 0, progress: undefined, lastFetch: { kind: 'never' } }, NOW)).toEqual({ kind: 'hidden' });
+    expect(fetchItemOf({ repos: 0, progress: undefined, lastFetch: { kind: 'fetched', time: NOW } }, NOW)).toEqual({ kind: 'hidden' });
+  });
+});

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { realpath, stat } from 'node:fs/promises';
+import { readdir, realpath, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, FetchResult, GitPort, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, FetchResult, GitPort, LastFetchReading, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -75,6 +75,15 @@ async function isFolder(path: string): Promise<boolean> {
     if (code === 'ENOENT' || code === 'ENOTDIR') return false;
     throw error;
   }
+}
+
+/** For `.catch`: a file or folder that is not there gives `fallback`; any other failure goes up. */
+function ignoreMissing<T>(fallback: T): (error: unknown) => T {
+  return (error) => {
+    const code = (error as { code?: string }).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return fallback;
+    throw error;
+  };
 }
 
 /**
@@ -261,6 +270,21 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
         (): AdvanceResult => ({ kind: 'advanced' }),
         (error: unknown): AdvanceResult => ({ kind: 'failed', detail: describeRefusal(error) }),
       );
+    },
+
+    async readLastFetch(folder): Promise<LastFetchReading> {
+      try {
+        // The folder the clone shares among its worktrees, whichever of them `folder` is. Each worktree writes the `FETCH_HEAD` of its own fetch in its own folder, below `worktrees/`.
+        const commonDir = (await git(folder, 'rev-parse', '--path-format=absolute', '--git-common-dir')).trim();
+        const worktrees = (await readdir(`${commonDir}/worktrees`).catch(ignoreMissing([]))) as string[];
+        const times = await Promise.all([commonDir, ...worktrees.map((name) => `${commonDir}/worktrees/${name}`)].map((gitDir) => stat(`${gitDir}/FETCH_HEAD`).catch(ignoreMissing(undefined))));
+        const newest = times.reduce((best, current) => (current && (!best || current.mtimeMs > best.mtimeMs) ? current : best), undefined);
+        if (!newest) return { kind: 'never' };
+        // A fetch that failed rewrites the file empty, so an empty one is the last attempt having failed; the one that fetched leaves a line for each ref.
+        return { kind: newest.size > 0 ? 'fetched' : 'failed', time: newest.mtimeMs };
+      } catch (error) {
+        return { kind: 'unreadable', detail: describeFailure(error) };
+      }
     },
 
     async worktreeGitFolders(path): Promise<WorktreeGitFoldersReading> {

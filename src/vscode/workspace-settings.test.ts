@@ -4,6 +4,7 @@ import manifest from '../../package.json';
 import { readView } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort } from '../core/ports.ts';
 import { start } from './start.ts';
@@ -51,7 +52,7 @@ function countingPorts(): { disk: DiskPort; git: GitPort; registryWrites: () => 
 async function open(ports = countingPorts(), folders = ['/workspace'], list: string[] = ['billing-api', 'web-app']) {
   host.setWorkspaceFolders(folders);
   host.setConfiguration({ 'ticketree.referenceRepos': list });
-  const api = start(host.createContext(), { disk: ports.disk, git: ports.git });
+  const api = start(host.createContext(), { disk: ports.disk, git: ports.git, clock: createManualClock() });
   await api.storyKeys();
   await readView('ticketree.reference', manifest);
   return ports;
