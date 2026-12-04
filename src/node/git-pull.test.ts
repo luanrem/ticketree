@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { indicatorsOf } from '../core/indicators.ts';
+import { pullRefused, type PullTarget } from '../core/pull.ts';
 import { createNodeGit } from './git.ts';
 
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -140,6 +141,149 @@ describe('what the git adapter does to pull a worktree', () => {
     const before = await refOf(path, 'HEAD');
     expect(await git.pull(path)).toEqual({ kind: 'failed', detail: 'detached HEAD', output: 'detached HEAD' });
     expect(await refOf(path, 'HEAD')).toBe(before);
+  });
+
+  describe('a Pull that git refuses', () => {
+    const failed = async (path: string): Promise<{ detail: string; output: string }> => {
+      const result = await git.pull(path);
+      if (result.kind !== 'failed') throw new Error('the Pull was expected to fail');
+      return result;
+    };
+    const targetOf = (worktree: string): PullTarget => ({ worktree, repo: 'shared-types', shortKey: '202', key: 'ACME-202' });
+    const staged = async (path: string): Promise<string> => (await sandbox.git(path, 'diff', '--cached', '--name-only')).trim();
+
+    it('refuses with docs/filters.md created in ACME-202 and not added: the branch stays at its commit, the file stays as it is, and the error names the file', async () => {
+      const worktree = acme202();
+      const before = await refOf(worktree, 'HEAD');
+      await mkdir(join(worktree, 'docs'), { recursive: true });
+      await writeFile(join(worktree, 'docs/filters.md'), 'mine\n');
+      try {
+        const refusal = await failed(worktree);
+        expect(refusal.detail).toBe('error: The following untracked working tree files would be overwritten by merge:');
+        expect(refusal.output.split('\n')).toContain('\tdocs/filters.md');
+        expect(await refOf(worktree, 'HEAD')).toBe(before);
+        expect(await readFile(join(worktree, 'docs/filters.md'), 'utf8')).toBe('mine\n');
+        expect(await descriptionOf(worktree)).toBe('⇣4 from remote ●1');
+      } finally {
+        await rm(join(worktree, 'docs'), { recursive: true, force: true });
+        await rewind(before);
+      }
+    });
+
+    it('refuses with docs/filters.md created in ACME-202 and put in the stage: the branch stays at its commit, and the file stays as it is, on the disk and in the stage', async () => {
+      const worktree = acme202();
+      const before = await refOf(worktree, 'HEAD');
+      await mkdir(join(worktree, 'docs'), { recursive: true });
+      await writeFile(join(worktree, 'docs/filters.md'), 'mine\n');
+      await sandbox.git(worktree, 'add', 'docs/filters.md');
+      try {
+        const refusal = await failed(worktree);
+        // Git writes this one differently from the file that was not added.
+        expect(refusal.detail).toBe('error: Your local changes to the following files would be overwritten by merge:');
+        expect(refusal.output.split('\n')).toContain('\tdocs/filters.md');
+        expect(await refOf(worktree, 'HEAD')).toBe(before);
+        expect(await readFile(join(worktree, 'docs/filters.md'), 'utf8')).toBe('mine\n');
+        expect(await staged(worktree)).toBe('docs/filters.md');
+        expect(await sandbox.git(worktree, 'show', ':docs/filters.md')).toBe('mine');
+      } finally {
+        await sandbox.git(worktree, 'rm', '--quiet', '--cached', '--force', 'docs/filters.md');
+        await rm(join(worktree, 'docs'), { recursive: true, force: true });
+        await rewind(before);
+      }
+    });
+
+    it('refuses with a local commit that the remote does not have: no merge, no rebase, the branch stays at its commit, and the first line that is not a hint is the fatal one', async () => {
+      const worktree = acme202();
+      const original = await refOf(worktree, 'HEAD');
+      await writeFile(join(worktree, 'local.txt'), 'local\n');
+      await sandbox.git(worktree, 'add', 'local.txt');
+      await sandbox.git(worktree, 'commit', '--quiet', '-m', 'Add a local file');
+      const before = await refOf(worktree, 'HEAD');
+      try {
+        const refusal = await failed(worktree);
+        expect(refusal.detail).toBe('fatal: Not possible to fast-forward, aborting.');
+        expect(refusal.output.startsWith('hint:')).toBe(true);
+        expect(refusal.output.endsWith('fatal: Not possible to fast-forward, aborting.')).toBe(true);
+        expect(await refOf(worktree, 'HEAD')).toBe(before);
+        expect((await sandbox.git(worktree, 'rev-list', '--merges', '--count', `${original}..HEAD`)).trim()).toBe('0');
+        expect((await sandbox.git(worktree, 'rev-list', '--count', `${original}..HEAD`)).trim()).toBe('1');
+        expect(await sandbox.git(worktree, 'rev-parse', '--git-path', 'rebase-merge').then((path) => readFile(join(worktree, path.trim())).then(() => true, () => false))).toBe(false);
+        expect(await descriptionOf(worktree)).toBe('⇣4 from remote ↑1');
+      } finally {
+        await rewind(original);
+      }
+    });
+
+    it('gives the output channel the folder and the first line, and then the error with the file that blocked it and with no hint, for docs/filters.md and for a local commit', async () => {
+      const worktree = acme202();
+      const before = await refOf(worktree, 'HEAD');
+      await mkdir(join(worktree, 'docs'), { recursive: true });
+      await writeFile(join(worktree, 'docs/filters.md'), 'mine\n');
+      try {
+        const blocked = pullRefused(targetOf(worktree), await failed(worktree));
+        expect(blocked.outputLine).toBe(`${worktree}: error: The following untracked working tree files would be overwritten by merge:`);
+        expect(blocked.moreOutputLines).toEqual([
+          'error: The following untracked working tree files would be overwritten by merge:',
+          '\tdocs/filters.md',
+          'Please move or remove them before you merge.',
+          'Aborting',
+        ]);
+      } finally {
+        await rm(join(worktree, 'docs'), { recursive: true, force: true });
+      }
+      await writeFile(join(worktree, 'local.txt'), 'local\n');
+      await sandbox.git(worktree, 'add', 'local.txt');
+      await sandbox.git(worktree, 'commit', '--quiet', '-m', 'Add a local file');
+      try {
+        const diverged = pullRefused(targetOf(worktree), await failed(worktree));
+        expect(diverged.text).toBe('Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.');
+        expect(diverged.outputLine).toBe(`${worktree}: fatal: Not possible to fast-forward, aborting.`);
+        expect(diverged.moreOutputLines).toEqual(['fatal: Not possible to fast-forward, aborting.']);
+      } finally {
+        await rewind(before);
+      }
+    });
+  });
+
+  describe('the hooks of the repo, and the limit of time', () => {
+    const hook = (): string => join(sandbox.reference('shared-types'), '.git/hooks/post-merge');
+    const installHook = async (script: string): Promise<void> => {
+      await writeFile(hook(), `#!/bin/sh\n${script}\n`);
+      await chmod(hook(), 0o755);
+    };
+
+    it('runs the hook post-merge of the repo, with GIT_TERMINAL_PROMPT at 0 even when the environment says 1', async () => {
+      const worktree = acme202();
+      const before = await refOf(worktree, 'HEAD');
+      const written = join(folder, 'prompt-of-the-hook');
+      await installHook(`printf '%s' "$GIT_TERMINAL_PROMPT" > '${written}'`);
+      try {
+        const asking = createNodeGit({ env: { ...hermetic, GIT_TERMINAL_PROMPT: '1' } });
+        expect(await asking.pull(worktree)).toEqual({ kind: 'pulled' });
+        expect(await readFile(written, 'utf8')).toBe('0');
+      } finally {
+        await rm(hook(), { force: true });
+        await rm(written, { force: true });
+        await rewind(before);
+      }
+    });
+
+    it('has no limit of time: a hook that takes longer than the limit of the fetch does not stop the Pull, which works', async () => {
+      const worktree = acme202();
+      const before = await refOf(worktree, 'HEAD');
+      const written = join(folder, 'end-of-the-slow-hook');
+      await installHook(`sleep 1\necho done > '${written}'`);
+      try {
+        const quick = createNodeGit({ env: hermetic, fetchTimeoutMs: 200 });
+        expect(await quick.pull(worktree)).toEqual({ kind: 'pulled' });
+        expect(await readFile(written, 'utf8')).toBe('done\n');
+        expect(await refOf(worktree, 'HEAD')).toBe(await refOf(remote('shared-types'), BRANCH));
+      } finally {
+        await rm(hook(), { force: true });
+        await rm(written, { force: true });
+        await rewind(before);
+      }
+    });
   });
 
   it('runs git merge --ff-only origin/<branch> in the folder, and never lets git stop to ask for a password', async () => {
