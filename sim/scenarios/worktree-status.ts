@@ -1,5 +1,5 @@
-// The Stories view with the example data and what git says about each worktree: 101 billing-api ↓3 ●2, 201 web-app ↓5 ↑2 and
-// 202 shared-types ⇣4 from remote, the labels of 101 and 202 in the attention color, and 102 web-app with no worktree. A file of the
+// The Stories view with the example data and what git says about each worktree: 101 billing-api ↓3 ●2, 201 web-app ↓5 · conflict in 2 files ↑2 and
+// 202 shared-types ⇣4 from remote, the labels of 101 and 202 in the attention color, the one of 201 in the color of error, and 102 web-app with no worktree. A file of the
 // worktree of ACME-101 is open, so that the status bar shows its indicators too.
 
 import * as vscode from 'vscode';

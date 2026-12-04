@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FetchResult, ReferenceReading, WorktreeStatus } from '../../src/core/ports.ts';
+import type { ConflictPreviewResult, FetchResult, ReferenceReading, WorktreeStatus } from '../../src/core/ports.ts';
 import { changedFiles } from './changed-files.ts';
 import { EXAMPLE_NOW } from './manual-clock.ts';
 import { createMemoryGit } from './memory-git.ts';
@@ -164,6 +164,24 @@ describe('the in-memory git', () => {
 
     it('says it could not read a folder that is no clone and no worktree', async () => {
       expect(await reading.readLastFetch('/ws/missing')).toEqual({ kind: 'unreadable', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
+    });
+  });
+
+  describe('the preview of a conflict', () => {
+    const conflict: ConflictPreviewResult = { kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] };
+    const previewing = createMemoryGit({ '/ws/a/web-app': { kind: 'branch', name: 'ACME-2-work' }, '/ws/b/billing-api': { kind: 'branch', name: 'ACME-1-work' } }, {}, {}, {}, {}, {}, {}, { '/ws/a/web-app/': conflict });
+
+    it('gives the result it was given for a worktree, with or without a slash at the end', async () => {
+      expect(await previewing.previewConflicts('/ws/a/web-app', 'main')).toEqual(conflict);
+      expect(await previewing.previewConflicts('/ws/a/web-app/', 'main')).toEqual(conflict);
+    });
+
+    it('says a worktree it was given no result for merges clean', async () => {
+      expect(await previewing.previewConflicts('/ws/b/billing-api', 'main')).toEqual({ kind: 'clean' });
+    });
+
+    it('says it failed, as git does, for a folder that is no worktree', async () => {
+      expect(await previewing.previewConflicts('/ws/missing', 'main')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
     });
   });
 });

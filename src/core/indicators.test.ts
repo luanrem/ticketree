@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { changedFiles } from '../../sim/ports/changed-files.ts';
 import { indicatorsOf } from './indicators.ts';
-import type { WorktreeStatus } from './ports.ts';
+import type { ConflictPreview, WorktreeStatus } from './ports.ts';
 
 type Read = Extract<WorktreeStatus, { kind: 'read' }>;
 
@@ -214,6 +214,86 @@ describe('the indicators of a worktree', () => {
 
     it('writes nothing of it for a repo whose fetch did not fail', () => {
       expect(indicatorsOf(status({ behindDefault: 3 }), undefined)).toEqual(indicatorsOf(status({ behindDefault: 3 })));
+    });
+  });
+
+  describe('the preview of a conflict', () => {
+    const clean: ConflictPreview = { kind: 'clean' };
+    const conflict = (...files: string[]): ConflictPreview => ({ kind: 'conflict', files });
+    const noAccess = { detail: "fatal: '/sandbox/remotes/missing.git' does not appear to be a git repository" };
+
+    it('writes ↓3 · no conflicts in attention, with the line ending in no conflicts expected, for a preview that is clean', () => {
+      expect(indicatorsOf(status({ behindDefault: 3, unpushed: 1 }), undefined, clean)).toEqual({
+        description: '↓3 · no conflicts ↑1',
+        severity: 'attention',
+        tooltip: ['3 commits behind main, no conflicts expected', '1 commit not pushed'],
+      });
+    });
+
+    it('writes ↓5 · conflict in 2 files in error, with the line ending in a colon and a path for each file below it', () => {
+      expect(indicatorsOf(status({ behindDefault: 5, unpushed: 2 }), undefined, conflict('src/invoices/filters.tsx', 'src/invoices/list.tsx'))).toEqual({
+        description: '↓5 · conflict in 2 files ↑2',
+        severity: 'error',
+        tooltip: ['5 commits behind main, conflict in 2 files:', 'src/invoices/filters.tsx', 'src/invoices/list.tsx', '2 commits not pushed'],
+      });
+    });
+
+    it('writes conflict in 1 file, and 1 commit behind main, conflict in 1 file:, for a conflict in one file', () => {
+      expect(indicatorsOf(status({ behindDefault: 1 }), undefined, conflict('src/late-fee.ts'))).toEqual({
+        description: '↓1 · conflict in 1 file',
+        severity: 'error',
+        tooltip: ['1 commit behind main, conflict in 1 file:', 'src/late-fee.ts'],
+      });
+    });
+
+    it('says all of 40 files in conflict in the tooltip, in the order git gave them, with no cut', () => {
+      const files = Array.from({ length: 40 }, (_, index) => `src/module-${String(40 - index).padStart(2, '0')}/index.ts`);
+      const { description, tooltip } = indicatorsOf(status({ behindDefault: 5 }), undefined, conflict(...files));
+      expect(description).toBe('↓5 · conflict in 40 files');
+      expect(tooltip).toEqual(['5 commits behind main, conflict in 40 files:', ...files]);
+    });
+
+    it('says the whole path of each file, so that two index.ts of different folders are told apart', () => {
+      expect(indicatorsOf(status({ behindDefault: 2 }), undefined, conflict('src/billing/index.ts', 'src/invoices/index.ts')).tooltip).toEqual([
+        '2 commits behind main, conflict in 2 files:',
+        'src/billing/index.ts',
+        'src/invoices/index.ts',
+      ]);
+    });
+
+    it('keeps the piece the first one, before ⇣, ↑ and ●, and no access the last one, with the label in error', () => {
+      expect(indicatorsOf(status({ behindDefault: 5, behindRemote: 1, unpushed: 2 }), noAccess, conflict('a.ts', 'b.ts')).description).toBe('↓5 · conflict in 2 files ⇣1 from remote ↑2 no access');
+      expect(indicatorsOf(status({ behindDefault: 5, unpushed: 2 }), noAccess, conflict('a.ts', 'b.ts'))).toEqual({
+        description: '↓5 · conflict in 2 files ↑2 no access',
+        severity: 'error',
+        tooltip: ['5 commits behind main, conflict in 2 files:', 'a.ts', 'b.ts', '2 commits not pushed', noAccess.detail],
+      });
+    });
+
+    it('keeps the label in attention, with no access in error over it, for a preview that is clean', () => {
+      expect(indicatorsOf(status({ behindDefault: 3 }), undefined, clean).severity).toBe('attention');
+      expect(indicatorsOf(status({ behindDefault: 3 }), noAccess, clean).description).toBe('↓3 · no conflicts no access');
+    });
+
+    it('writes the preview of a worktree on a detached HEAD, with ↓3 · no conflicts and no more', () => {
+      expect(indicatorsOf(status({ branch: { kind: 'detachedHead' }, behindDefault: 3 }), undefined, clean)).toEqual({
+        description: '↓3 · no conflicts',
+        severity: 'attention',
+        tooltip: ['3 commits behind main, no conflicts expected'],
+      });
+    });
+
+    it('writes only ↓5 ↑2, as with no preview, when there is none to give', () => {
+      expect(indicatorsOf(status({ behindDefault: 5, unpushed: 2 }), undefined, undefined)).toEqual(indicatorsOf(status({ behindDefault: 5, unpushed: 2 })));
+      expect(indicatorsOf(status({ behindDefault: 5, unpushed: 2 })).description).toBe('↓5 ↑2');
+    });
+
+    it('writes nothing of the preview for a worktree that is not behind the default branch', () => {
+      expect(indicatorsOf(status({ behindDefault: 0 }), undefined, clean)).toEqual({ description: '', severity: undefined, tooltip: [] });
+    });
+
+    it('writes nothing of the preview for a shallow clone, where it would be wrong', () => {
+      expect(indicatorsOf(status({ shallow: true, behindDefault: 3 }), undefined, clean).description).toBe('shallow');
     });
   });
 });

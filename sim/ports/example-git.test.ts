@@ -19,4 +19,9 @@ describe('the example git, fetching as the sandbox does', () => {
     for (const { name } of others) expect(await git.fetch(`/workspace/${name}`), name).toEqual({ kind: 'fetched' });
     expect(await git.fetch('/workspace/z-tickets/ACME-200/ACME-201/web-app')).toEqual({ kind: 'fetched' });
   });
+
+  it('previews the conflict of ACME-201 in the two files of the sandbox, and ACME-101 as clean once it is committed', async () => {
+    expect(await git.previewConflicts('/workspace/z-tickets/ACME-200/ACME-201/web-app', 'main')).toEqual({ kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] });
+    expect(await git.previewConflicts('/workspace/z-tickets/ACME-100/ACME-101/billing-api', 'main')).toEqual({ kind: 'clean' });
+  });
 });

@@ -18,5 +18,7 @@ export function createExampleGit(workspaceRoot: string): GitPort {
     Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, gitFolders }) => [`${root}/${path}`, { gitDir: `${root}/${gitFolders.gitDir}`, commonDir: `${root}/${gitFolders.commonDir}` }])),
     Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, committed }) => [`${root}/${path}`, committed])),
     { [`${root}/legacy-reports`]: { kind: 'failed', detail: MISSING_REMOTE, output: `${MISSING_REMOTE}\nfatal: Could not read from remote repository.` } },
+    {},
+    Object.fromEntries(EXAMPLE_WORKTREES.map(({ path, preview }) => [`${root}/${path}`, preview])),
   );
 }

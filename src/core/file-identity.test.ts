@@ -6,12 +6,18 @@ import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { changedFiles } from '../../sim/ports/changed-files.ts';
 import { decorateFile, decorationKey, fileItemOf, ownerOfFile, type FileOwner, type StoriesIdentity } from './file-identity.ts';
 import type { ReferenceClone } from './reference-view.ts';
-import type { DiskPort, GitPort, WorktreeStatus } from './ports.ts';
+import type { ConflictPreview, DiskPort, GitPort, WorktreeStatus } from './ports.ts';
 import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
 import { readStoriesFolder } from './stories.ts';
 import { giveStoryColors, type StoryColor } from './story-colors.ts';
+import type { WorktreeState } from './worktree-state.ts';
 
 const ROOT = '/workspace';
+
+/** The statuses read of some worktrees, with no preview of a conflict for any. */
+function withoutPreviews(statuses: ReadonlyMap<string, WorktreeStatus>): Map<string, WorktreeState> {
+  return new Map([...statuses].map(([path, status]) => [path, { status, preview: undefined }]));
+}
 const STORIES = `${ROOT}/z-tickets`;
 const ACME_101 = `${STORIES}/ACME-100/ACME-101/billing-api`;
 const ACME_201 = `${STORIES}/ACME-200/ACME-201/web-app`;
@@ -244,7 +250,7 @@ describe('fileItemOf, with the status of the worktree', () => {
     shallow: false,
     ...changes,
   });
-  const of101 = async (statuses: ReadonlyMap<string, WorktreeStatus>) => fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], statuses);
+  const of101 = async (statuses: ReadonlyMap<string, WorktreeStatus>) => fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], withoutPreviews(statuses));
 
   it('puts the indicators of the row after the repo, with the blue of the Story and the tooltip without them', async () => {
     expect(await of101(new Map([[ACME_101, read({ behindDefault: 3, localChanges: changedFiles(2) })]]))).toEqual({
@@ -271,8 +277,40 @@ describe('fileItemOf, with the status of the worktree', () => {
   });
 
   it('keeps the text of the Reference with no indicators, whatever the statuses say', async () => {
-    const item = fileItemOf(await exampleIdentity(), file(`${ROOT}/billing-api/src/late-fee.ts`), REFERENCES, new Map([[ACME_101, read({ behindDefault: 3 })]]));
+    const item = fileItemOf(await exampleIdentity(), file(`${ROOT}/billing-api/src/late-fee.ts`), REFERENCES, withoutPreviews(new Map([[ACME_101, read({ behindDefault: 3 })]])));
     expect(item?.text).toBe('$(lock) REF · billing-api · main · read-only');
+  });
+});
+
+describe('fileItemOf, with the preview of a conflict', () => {
+  const behind = (behindDefault: number, unpushed: number): WorktreeStatus => ({
+    kind: 'read',
+    branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+    defaultBranch: 'main',
+    behindDefault,
+    behindRemote: 0,
+    unpushed,
+    localOnly: false,
+    localChanges: [],
+    shallow: false,
+  });
+  const of101 = async (preview: ConflictPreview | undefined) =>
+    fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], new Map([[ACME_101, { status: behind(3, 1), preview }]]));
+
+  it('puts the preview in the ↓ piece of the text, the same sequence as the row: ↓3 · no conflicts ↑1', async () => {
+    expect((await of101({ kind: 'clean' }))?.text).toBe('$(circle-filled) 101 · billing-api · ↓3 · no conflicts ↑1');
+  });
+
+  it('puts the conflict in the ↓ piece of the text, with the color of the Story as it was', async () => {
+    expect(await of101({ kind: 'conflict', files: ['src/late-fee.ts'] })).toEqual({
+      text: '$(circle-filled) 101 · billing-api · ↓3 · conflict in 1 file ↑1',
+      colorId: 'ticketree.storyBlue',
+      tooltip: 'ACME-101 [billing-api] Calculate late fees',
+    });
+  });
+
+  it('leaves the text at ↓3 ↑1 with no preview', async () => {
+    expect((await of101(undefined))?.text).toBe('$(circle-filled) 101 · billing-api · ↓3 ↑1');
   });
 });
 
@@ -291,7 +329,7 @@ describe('fileItemOf, for a repo with no access', () => {
   });
   const lost = { folder: `${ROOT}/billing-api`, detail: 'fatal: nope', output: 'fatal: nope' };
   const of101 = async (statuses: ReadonlyMap<string, WorktreeStatus>, noAccess: ReadonlyMap<string, typeof lost>) =>
-    fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], statuses, noAccess);
+    fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], withoutPreviews(statuses), noAccess);
 
   it('puts no access last in the indicators of the text, with the blue of the Story and the tooltip as it was', async () => {
     expect(await of101(new Map([[ACME_101, read({ behindDefault: 3, localChanges: changedFiles(2) })]]), new Map([['billing-api', lost]]))).toEqual({

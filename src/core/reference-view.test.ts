@@ -259,6 +259,7 @@ describe('loading the Reference view', () => {
       readCommittedFile: () => Promise.reject(new Error('not asked')),
       fetch: () => Promise.reject(new Error('not asked')),
       advanceReference: () => Promise.reject(new Error('not asked')),
+      previewConflicts: () => Promise.reject(new Error('not asked')),
       readLastFetch: () => Promise.reject(new Error('not asked')),
       readReference: (path) => {
         asked.push(path);

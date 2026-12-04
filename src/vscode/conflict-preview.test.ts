@@ -1,0 +1,140 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import manifest from '../../package.json';
+import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
+import { findRow, readView } from '../../sim/host/snapshot.ts';
+import { changedFiles } from '../../sim/ports/changed-files.ts';
+import { createExampleDisk } from '../../sim/ports/example-disk.ts';
+import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { host } from '../../sim/vscode/host.ts';
+import type { GitPort, WorktreeStatus } from '../core/ports.ts';
+import { createNodeDisk } from '../node/disk.ts';
+import { createNodeGit } from '../node/git.ts';
+import { start } from './start.ts';
+
+const VIEW = 'ticketree.stories';
+const ACME_101 = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
+
+const subtask = async (label: string) => findRow((await readView(VIEW, manifest)).rows, label);
+
+describe('the preview of a conflict on the rows of the Sub-tasks, with the example data', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Lets what is waiting on the timers and on the promises run, as the window does between two things the user does. */
+  const settle = async (): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  };
+
+  function open(git: GitPort): void {
+    host.setWorkspaceFolders(['/workspace']);
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git, clock: createManualClock() });
+  }
+
+  const read = (changes: Partial<Extract<WorktreeStatus, { kind: 'read' }>>): WorktreeStatus => ({
+    kind: 'read',
+    branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+    defaultBranch: 'main',
+    behindDefault: 3,
+    behindRemote: 0,
+    unpushed: 0,
+    localOnly: false,
+    localChanges: [],
+    shallow: false,
+    ...changes,
+  });
+
+  it('goes from ↓3 ●2 straight to ↓3 · no conflicts ↑1 on ACME-101 when its files are committed, and no change of the tree shows ↓3 ↑1 in between', async () => {
+    let answer = read({ localChanges: changedFiles(2) });
+    const example = createExampleGit('/workspace');
+    open({ ...example, readWorktreeStatus: (path) => (path === ACME_101 ? Promise.resolve(answer) : example.readWorktreeStatus(path)) });
+    await settle();
+    expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●2');
+
+    const shown: Promise<string | undefined>[] = [];
+    host.view(VIEW)?.provider.onDidChangeTreeData?.(() => shown.push(subtask('101 billing-api').then((row) => row?.description)));
+    answer = read({ unpushed: 1 });
+    host.setWindowFocused(true);
+    await settle();
+
+    expect(await Promise.all(shown)).not.toContain('↓3 ↑1');
+    expect(await Promise.all(shown)).toContain('↓3 · no conflicts ↑1');
+    expect((await subtask('101 billing-api'))?.description).toBe('↓3 · no conflicts ↑1');
+  });
+
+  it('shows ↓5 ↑2, in the color of attention, and no message, on ACME-201 when the calculation of the preview fails', async () => {
+    const example = createExampleGit('/workspace');
+    open({ ...example, previewConflicts: () => Promise.resolve({ kind: 'failed', detail: 'fatal: refusing to merge unrelated histories' }) });
+    await settle();
+    expect(await subtask('201 web-app')).toMatchObject({ description: '↓5 ↑2', labelColor: 'list.warningForeground' });
+    expect(host.messages).toEqual([]);
+  });
+
+  it('shows ↓5 ↑2 on ACME-201 when the git of the port throws in the calculation of the preview, with the rest of the row as it is', async () => {
+    const example = createExampleGit('/workspace');
+    open({ ...example, previewConflicts: () => Promise.reject(new Error('spawn git ENOENT')) });
+    await settle();
+    expect(await subtask('201 web-app')).toMatchObject({ description: '↓5 ↑2' });
+    expect(host.messages).toEqual([]);
+  });
+});
+
+describe('the preview of a conflict on the tooltip of the rows of the Sub-tasks, with the sandbox', { timeout: 120_000 }, () => {
+  let folder: string;
+  let sandbox: Sandbox;
+  // The machine's git configuration never counts (CODING_STANDARDS.md 15).
+  const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' } });
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-preview-tooltip-'));
+    sandbox = await buildSandbox(join(folder, 'sandbox'));
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  const tooltipOf = async (label: string): Promise<string[]> => ((await subtask(label))?.tooltip ?? '').split('\n');
+
+  it('lists the two files of ACME-201 in conflict below its line, in the order of git and with the whole path, and the line of what is not pushed after them', async () => {
+    host.setWorkspaceFolders([sandbox.workspace]);
+    const api = start(host.createContext(), { disk: createNodeDisk(), git, clock: createManualClock() });
+    await api.statusesRead();
+    const lines = await tooltipOf('201 web-app');
+    expect(lines.slice(lines.indexOf('5 commits behind main, conflict in 2 files:'))).toEqual([
+      '5 commits behind main, conflict in 2 files:',
+      'src/invoices/filters.tsx',
+      'src/invoices/list.tsx',
+      '2 commits not pushed',
+    ]);
+  });
+
+  it('says 3 commits behind main, no conflicts expected on the tooltip of ACME-101 after its two files are committed, and the line has no list of files', async () => {
+    host.setWorkspaceFolders([sandbox.workspace]);
+    const api = start(host.createContext(), { disk: createNodeDisk(), git, clock: createManualClock() });
+    await api.statusesRead();
+    expect(await tooltipOf('101 billing-api')).toContain('3 commits behind main');
+    const tree = sandbox.worktree('ACME-100', 'ACME-101', 'billing-api');
+    await sandbox.git(tree, 'commit', '--quiet', '-m', 'Add the late fee');
+    // The window getting the focus back reads every worktree again.
+    host.setWindowFocused(true);
+    await vi.waitFor(async () => expect(await tooltipOf('101 billing-api')).toContain('3 commits behind main, no conflicts expected'), { timeout: 60_000, interval: 100 });
+    const lines = await tooltipOf('101 billing-api');
+    expect(lines.slice(lines.indexOf('3 commits behind main, no conflicts expected'))).toEqual(['3 commits behind main, no conflicts expected', '1 commit not pushed']);
+  });
+});

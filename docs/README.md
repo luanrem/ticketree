@@ -16,7 +16,7 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/08-git-letter-in-worktrees.md`: corrigir um defeito que o dono achou ao validar: a letra do Git (`M`, `A`, `D`) não aparece nos arquivos de um worktree, porque o Git do VS Code não abre o repositório dele. Estado: entregue.
 - `docs/features/09-sync.md`: o Sync nos três alcances: busca em fila, avanço da Reference e recálculo dos estados. Estado: entregue.
 - `docs/features/10-background-refresh.md`: a busca periódica e o "fetched N min ago" na status bar. Estado: entregue.
-- `docs/features/11-conflict-preview.md`: a prévia de conflito na linha, antes de qualquer Update. Estado: rascunho.
+- `docs/features/11-conflict-preview.md`: a prévia de conflito na linha, antes de qualquer Update. Estado: em implementação.
 - `docs/features/12-pull.md`: o Pull, que avança a branch até o próprio remoto por fast-forward. Estado: rascunho.
 
 ## Backlog

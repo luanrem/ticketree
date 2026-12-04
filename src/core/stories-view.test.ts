@@ -4,12 +4,18 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { changedFiles } from '../../sim/ports/changed-files.ts';
-import type { BranchReading, ChangedFile, DiskPort, GitPort, WorktreeStatus } from './ports.ts';
+import type { BranchReading, ChangedFile, ConflictPreview, DiskPort, GitPort, WorktreeStatus } from './ports.ts';
 import type { Row } from './row.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
 import { buildStoriesView, loadStoriesView, type StoriesView } from './stories-view.ts';
+import type { WorktreeState } from './worktree-state.ts';
 
 const ROOT = '/workspace';
+
+/** The statuses read of some worktrees, with no preview of a conflict for any. */
+function withoutPreviews(statuses: [string, WorktreeStatus][]): Map<string, WorktreeState> {
+  return new Map(statuses.map(([path, status]) => [path, { status, preview: undefined }]));
+}
 
 async function viewOf(files: Record<string, string>, settings: Partial<StoriesSettings> = {}, git: GitPort = createMemoryGit({})): Promise<StoriesView> {
   return (await loadStoriesView(createMemoryDisk(files), git, ROOT, { ...DEFAULT_STORIES_SETTINGS, ...settings }, new Map())).view;
@@ -454,6 +460,7 @@ describe('buildStoriesView, the warnings about the branch', () => {
       readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       fetch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
       advanceReference: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+      previewConflicts: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       readLastFetch: () => Promise.resolve({ kind: 'unreadable', detail: 'spawn git ENOENT' }),
     };
     const view = await viewOf(files, {}, git);
@@ -486,7 +493,7 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
   /** The example Stories folder, built with the statuses that were read so far, by the path of the worktree. */
   async function withStatuses(statuses: [string, WorktreeStatus][]): Promise<StoriesView> {
     const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
-    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], new Map(statuses));
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], withoutPreviews(statuses));
   }
 
   it('gives the Sub-task the indicators as description, ↓3 ●2 for ACME-101', async () => {
@@ -527,7 +534,7 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
     const files = { [`${ROOT}/z-tickets/ACME-100/ticket.md`]: 'Key: ACME-100\nType: Story\n', [`${ROOT}/z-tickets/ACME-100/ACME-101/billing-api/x`]: '' };
     const git = createMemoryGit({ [billing]: { kind: 'branch', name: 'ACME-101-late-fee' } });
     const { identity } = await loadStoriesView(createMemoryDisk(files), git, ROOT, DEFAULT_STORIES_SETTINGS, new Map());
-    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], new Map([[billing, read({ localChanges: changedFiles(1) })]]));
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], withoutPreviews([[billing, read({ localChanges: changedFiles(1) })]]));
     expect(subtaskRows(view)[0]?.tooltip?.split('\n')).toEqual(['ACME-101', '1 file with local changes']);
   });
 
@@ -569,7 +576,7 @@ describe('buildStoriesView, the Sub-tasks of a repo with no access', () => {
 
   async function withNoAccess(statuses: [string, WorktreeStatus][], noAccess: [string, typeof lost][]): Promise<StoriesView> {
     const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
-    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], new Map(statuses), new Map(noAccess));
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], withoutPreviews(statuses), new Map(noAccess));
   }
 
   it('puts no access last in the description of the Sub-tasks of the repo, in the color of error, and the first line of the error last in the tooltip', async () => {
@@ -625,7 +632,7 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
 
   async function viewWith(status: WorktreeStatus | undefined): Promise<StoriesView> {
     const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
-    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], new Map(status ? [[billing, status]] : []));
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], withoutPreviews(status ? [[billing, status]] : []));
   }
 
   async function subtask101(status: WorktreeStatus | undefined): Promise<Row> {
@@ -743,5 +750,49 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
       const row = await subtask101(read(changedFiles(count)));
       expect([changedRows(row).length, row.description]).toEqual([count, `●${count}`]);
     }
+  });
+});
+
+describe('buildStoriesView, the preview of a conflict', () => {
+  const billing = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const webApp = `${ROOT}/z-tickets/ACME-200/ACME-201/web-app`;
+  const behind = (behindDefault: number, unpushed: number): WorktreeStatus => ({
+    kind: 'read',
+    branch: { kind: 'branch', name: 'ACME-201-invoice-filters' },
+    defaultBranch: 'main',
+    behindDefault,
+    behindRemote: 0,
+    unpushed,
+    localOnly: false,
+    localChanges: [],
+    shallow: false,
+  });
+  const conflict: ConflictPreview = { kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] };
+
+  async function withStates(states: [string, WorktreeState][]): Promise<StoriesView> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], new Map(states));
+  }
+
+  it('gives the Sub-task with a conflict ↓5 · conflict in 2 files ↑2, the color of error, and the two paths below the line of the tooltip', async () => {
+    const view = await withStates([[webApp, { status: behind(5, 2), preview: conflict }]]);
+    expect(subtaskRows(view, 1)[0]).toMatchObject({ description: '↓5 · conflict in 2 files ↑2', labelColor: 'list.errorForeground' });
+    // The first line of the tooltip is the key and the title of the issue; the lines of the indicators come after it.
+    expect(subtaskRows(view, 1)[0]?.tooltip?.split('\n').slice(1).filter((line) => !/^\d{4}-|^[A-Z][a-z]+(?: [A-Z][a-z]+)*, as of/.test(line))).toEqual([
+      '5 commits behind main, conflict in 2 files:',
+      'src/invoices/filters.tsx',
+      'src/invoices/list.tsx',
+      '2 commits not pushed',
+    ]);
+  });
+
+  it('gives the Sub-task with nothing in conflict ↓3 · no conflicts, in the color of attention', async () => {
+    const view = await withStates([[billing, { status: behind(3, 1), preview: { kind: 'clean' } }]]);
+    expect(subtaskRows(view)[0]).toMatchObject({ description: '↓3 · no conflicts ↑1', labelColor: 'list.warningForeground' });
+  });
+
+  it('gives the Sub-task with no preview ↓5 ↑2, in the color of attention', async () => {
+    const view = await withStates([[webApp, { status: behind(5, 2), preview: undefined }]]);
+    expect(subtaskRows(view, 1)[0]).toMatchObject({ description: '↓5 ↑2', labelColor: 'list.warningForeground' });
   });
 });
