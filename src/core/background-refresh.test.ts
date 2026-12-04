@@ -353,6 +353,17 @@ describe('the automatic fetch', () => {
       expect(stores).toEqual([T0]);
     });
 
+    it('keeps minute 0, and goes on from it, when the repo fetched outside is the last of the order and the fetches take time', async () => {
+      const { clock, world, stores, itemText } = open({ failing: NAMES, fetchMs: 90 * SECOND });
+      await clock.advance(14 * MINUTE);
+      expect(itemText()).toBe('fetched 14 min ago');
+      // web-app is the last in the order: while the cycle goes on, the five before it leave the count one by one, and it is left alone with minute 14.
+      world.readings.set('web-app', { kind: 'fetched', time: clock.now() });
+      await clock.advance(30 * MINUTE);
+      expect(stores).toEqual([T0]);
+      expect(itemText()).toBe('fetched 44 min ago');
+    });
+
     it('tries again 15 minutes after the end of the cycle that failed, and not at once, though the time that the item shows is older than 15 minutes', async () => {
       const { clock, startsOf } = open({ failing: NAMES });
       await clock.advance(15 * MINUTE);

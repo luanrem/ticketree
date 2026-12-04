@@ -177,6 +177,7 @@ describe('the item Busca when no repo reaches the remote, with the example data'
     await clock.advance(10 * MINUTE);
     expect(updates).toEqual([EXAMPLE_NOW]);
     expect(host.messages).toEqual([]);
+    expect(host.outputLines('Ticketree')).toContain('ticketree.lastFetch: disk full');
     expect(busca().text).toBe('fetched 10 min ago');
   });
 });

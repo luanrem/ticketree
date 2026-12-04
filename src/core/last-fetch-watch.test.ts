@@ -19,7 +19,7 @@ function open(fetched: Record<string, LastFetchReading> = {}, options: { noAcces
   const reads: string[] = [];
   const logged: string[] = [];
   const stores: number[] = [];
-  const world = { fetched, repos: options.repos ?? NAMES, noAccess: options.noAccess ?? [], failing: options.failing ?? false };
+  const world = { fetched, repos: options.repos ?? NAMES, noAccess: options.noAccess ?? [], failing: options.failing ?? false, busy: false };
   const watch = createLastFetchWatch({
     clock,
     git: {
@@ -30,6 +30,7 @@ function open(fetched: Record<string, LastFetchReading> = {}, options: { noAcces
     },
     repos: () => (world.failing ? Promise.reject(new Error('the folder is gone')) : Promise.resolve(world.repos.map(repoOf))),
     noAccess: () => new Set(world.noAccess),
+    busy: () => world.busy,
     stored: options.stored,
     store: (time) => void stores.push(time),
     changed: (state) => states.push(state),
@@ -185,6 +186,19 @@ describe('the reading of the last fetch of the repos', () => {
       const { clock, watch, stores, world } = open(allFetched(4));
       await clock.advance(0);
       world.fetched = allFetched(0);
+      await watch.reread();
+      expect(stores).toEqual([T0 - 4 * MINUTE, T0]);
+    });
+
+    it('does not ask to store the time read while a round goes on, and asks at the reading that ends it', async () => {
+      const { clock, watch, stores, world, last } = open(allFetched(4));
+      await clock.advance(0);
+      world.busy = true;
+      world.fetched = allFetched(0);
+      await watch.reread();
+      expect(last()).toEqual({ repos: 6, lastFetch: { kind: 'fetched', time: T0 } });
+      expect(stores).toEqual([T0 - 4 * MINUTE]);
+      world.busy = false;
       await watch.reread();
       expect(stores).toEqual([T0 - 4 * MINUTE, T0]);
     });
