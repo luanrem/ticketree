@@ -39,6 +39,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Não existe "update all" de um clique. O Update cria commit e pode abrir conflito, então a escolha é sempre explícita.
 - A lista só traz as Sub-tasks daquela Story, e as sem conflito já vêm marcadas.
 - A prévia aparece antes do clique, na própria lista.
+- O seletor segue a regra da linha (feature 11): a Sub-task com alteração local não aparece com prévia, e nunca com `no conflicts`.
 - O Update pede confirmação com resumo. Com vários worktrees, uma confirmação só, para não virar uma fila de perguntas.
 - Merge e nunca rebase (ADR 0007). O seletor é o nativo do VS Code (ADR 0002).
 
