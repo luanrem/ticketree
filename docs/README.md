@@ -15,7 +15,7 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/07-restricted-mode-and-settings-save.md`: corrigir dois defeitos que o dono achou ao validar: a extensão some sem explicar em Restricted Mode, e o aviso de gravação que se repete quando o arquivo de configurações do workspace tem alteração não salva. Estado: entregue.
 - `docs/features/08-git-letter-in-worktrees.md`: corrigir um defeito que o dono achou ao validar: a letra do Git (`M`, `A`, `D`) não aparece nos arquivos de um worktree, porque o Git do VS Code não abre o repositório dele. Estado: entregue.
 - `docs/features/09-sync.md`: o Sync nos três alcances: busca em fila, avanço da Reference e recálculo dos estados. Estado: entregue.
-- `docs/features/10-background-refresh.md`: a busca periódica e o "fetched N min ago" na status bar. Estado: em implementação.
+- `docs/features/10-background-refresh.md`: a busca periódica e o "fetched N min ago" na status bar. Estado: entregue.
 - `docs/features/11-conflict-preview.md`: a prévia de conflito na linha, antes de qualquer Update. Estado: rascunho.
 - `docs/features/12-pull.md`: o Pull, que avança a branch até o próprio remoto por fast-forward. Estado: rascunho.
 
