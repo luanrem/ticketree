@@ -1,3 +1,4 @@
+import { firstLineOf } from './first-line.ts';
 import type { DiskPort } from './ports.ts';
 import { stateDir } from './stories.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
@@ -61,7 +62,7 @@ export function parseStoryColors(text: string): StoryColorsReading {
   try {
     data = JSON.parse(text);
   } catch (error) {
-    return { kind: 'unreadable', detail: `not valid JSON: ${firstLine(error)}` };
+    return { kind: 'unreadable', detail: `not valid JSON: ${firstLineOf(error)}` };
   }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return { kind: 'unreadable', detail: 'not a JSON object' };
   const { version, colors } = data as { version?: unknown; colors?: unknown };
@@ -89,10 +90,6 @@ export interface ResolvedColors {
   warnings: Warning[];
 }
 
-function firstLine(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
-}
-
 /**
  * Gives the Stories their colors from the file in the state folder (`storiesRoot/.ticketree`), `remembered` and the table, and saves
  * what is new. The file and its folder are only created when there is a color to save; a file that cannot be read is never
@@ -118,7 +115,7 @@ export async function resolveStoryColors(disk: DiskPort, storiesRoot: string, st
     const toSave = new Map([...saved, ...colors]);
     if (toSave.size > saved.size) {
       await disk.writeText(path, formatStoryColors(toSave)).catch((error: unknown) => {
-        warnings.push({ text: 'Could not save the Story colors.', button: SHOW_OUTPUT, outputLine: `${path}: ${firstLine(error)}` });
+        warnings.push({ text: 'Could not save the Story colors.', button: SHOW_OUTPUT, outputLine: `${path}: ${firstLineOf(error)}` });
       });
     }
   }

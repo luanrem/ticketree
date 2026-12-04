@@ -196,6 +196,12 @@ describe('resolveStoryColors', () => {
       expect(await saved()).toBe(text);
     });
 
+    it('puts only the first line with text of the JSON error in the output line, when the file holds invalid JSON of two lines', async () => {
+      const { disk } = resolving({ [FILE]: 'x \r\nmore' });
+      const { warnings } = await resolveStoryColors(disk, ROOT, KEYS, new Map());
+      expect(warnings.map((warning) => warning.outputLine)).toEqual([`${FILE}: not valid JSON: Unexpected token 'x', "x`]);
+    });
+
     it('keeps the colors it gave, in memory, for the next reading', async () => {
       const { disk } = resolving({ [FILE]: '{ nope' });
       const first = await resolveStoryColors(disk, ROOT, KEYS, new Map());
@@ -221,6 +227,12 @@ describe('resolveStoryColors', () => {
       const { colors, warnings } = await resolveStoryColors(failing(), ROOT, KEYS, new Map());
       expect(colors.size).toBe(3);
       expect(warnings).toEqual([{ text: 'Could not save the Story colors.', button: 'Show output', outputLine: `${FILE}: EACCES: permission denied, open` }]);
+    });
+
+    it('writes the first line with text of the error, with no space at its ends', async () => {
+      const blank: DiskPort = { ...failing(), writeText: () => Promise.reject(new Error('\n  EACCES: permission denied  \r\nmore detail')) };
+      const { warnings } = await resolveStoryColors(blank, ROOT, KEYS, new Map());
+      expect(warnings.map((warning) => warning.outputLine)).toEqual([`${FILE}: EACCES: permission denied`]);
     });
 
     it('gives the same colors on the next reading, with the file still missing', async () => {

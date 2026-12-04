@@ -183,6 +183,12 @@ describe('syncWorkspaceSettings', () => {
     expect(await disk.readText(REGISTRY)).toBe(text);
   });
 
+  it('puts only the first line with text of the JSON error in the output line of both notices, when the file holds invalid JSON of two lines', async () => {
+    const { disk } = recordingDisk({ [REGISTRY]: 'x \r\nmore' });
+    const warnings = await sync(disk, recordingSaver());
+    expect(warnings.map((warning) => warning.outputLine)).toEqual(Array(2).fill(`${REGISTRY}: not valid JSON: Unexpected token 'x', "x`));
+  });
+
   it('warns that it could not read the tab labels and the Reference locks when the disk cannot read the file, and touches nothing', async () => {
     // A folder where the file should be cannot be read as text.
     const { disk, calls } = recordingDisk({ [`${REGISTRY}/x`]: '' });
@@ -201,6 +207,13 @@ describe('syncWorkspaceSettings', () => {
       { text: 'Could not save the tab labels.', button: 'Show output', outputLine: `${REGISTRY}: boom` },
       { text: 'Could not save the Reference locks.', button: 'Show output', outputLine: `${REGISTRY}: boom` },
     ]);
+  });
+
+  it('writes the first line with text of the error when the settings cannot be saved, for the labels and for the locks', async () => {
+    const { disk } = recordingDisk();
+    const blank: SettingsSaver = { ...recordingSaver(), saveLabels: () => Promise.reject(new Error('\n  settings.json is read-only  \r\nmore')), saveLocks: () => Promise.reject(new Error('\n  files are read-only  \r\nmore')) };
+    const warnings = await sync(disk, blank);
+    expect(warnings.map((warning) => warning.outputLine)).toEqual(['workbench.editor.customLabels.patterns: settings.json is read-only', 'files.readonlyInclude: files are read-only']);
   });
 
   it('warns that it could not save the tab labels and the Reference locks, with the first line of the error, when the registry cannot be written, and writes neither setting', async () => {
