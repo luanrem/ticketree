@@ -26,5 +26,5 @@ O quarto guarda só o que a extensão mesma calcula, ou um segredo. Nunca algo q
 ## Consequências
 
 - Quem acrescentar uma chave no armazenamento interno confere antes se ela é calculada pela extensão. Se o usuário pode editá-la, ela vai para a state folder ou para as configurações.
-- Perder o armazenamento interno não perde trabalho: a extensão volta a calcular o que guardava. No caso da hora da última busca, o item mostra `not fetched yet` até a próxima busca que dá certo.
+- Perder o armazenamento interno não perde trabalho: a extensão volta a calcular o que guardava. No caso da hora da última busca, perdê-la só pesa quando nenhum repo alcança o remoto: se algum repo conta, a hora vem do `FETCH_HEAD` e o item mostra `fetched {n} min ago` sem precisar do que estava guardado. Quando nenhum repo conta, o item mostra `not fetched yet` até uma busca dar certo.
 - A regra 20 do `CODING_STANDARDS.md` fala em quatro lugares e cita este ADR. O arquivo do ADR 0006 não muda, como manda o índice.
