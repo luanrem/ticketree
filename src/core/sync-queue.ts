@@ -41,6 +41,8 @@ export interface SyncQueueOptions {
 
 /** The only queue of fetches of the window: one fetch at a time, and a repo that is already in the round is not put in again. */
 export interface SyncQueue {
+  /** Whether a round goes on: from the first request that puts a repo in the queue until the queue is empty. It is already false when the end of the round is told. */
+  readonly busy: boolean;
   /**
    * Puts the repos at the end of the queue, in alphabetical order ignoring case, less those that are already in the round: they wait, are being fetched, or were fetched in it.
    * Resolves when the queue is empty, which is when the round the request is in is over.
@@ -116,6 +118,9 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
   };
 
   return {
+    get busy() {
+      return active;
+    },
     request(repos) {
       const fresh = new Map<string, SyncRepo>();
       for (const repo of repos) if (!entered.has(repo.name) && !fresh.has(repo.name)) fresh.set(repo.name, repo);

@@ -10,6 +10,7 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { EXAMPLE_REFERENCES } from '../../sim/ports/example-references.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
+import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort, ReferenceReading } from '../core/ports.ts';
@@ -46,7 +47,7 @@ const sandboxGit = (): GitPort => createNodeGit({ env: { ...process.env, GIT_CON
 async function open(list: unknown, disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace']): Promise<void> {
   host.setWorkspaceFolders(folders);
   host.setConfiguration({ 'ticketree.referenceRepos': list });
-  const api = start(host.createContext(), { disk, git, clock: createManualClock() });
+  const api = start(host.createContext(), { disk, git: fetchedAt(git), clock: createManualClock() });
   await api.storyKeys();
   await readView(REFERENCE_VIEW, manifest);
 }

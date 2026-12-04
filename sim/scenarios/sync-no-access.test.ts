@@ -68,7 +68,7 @@ describe('the sync-no-access scenario', () => {
     await syncNoAccess.setup();
     expect(host.messages).toEqual([]);
     const { containers, statusRight } = await collectWorkbench(manifest);
-    expect(statusRight.map(({ text }) => text)).toEqual(['not fetched yet']);
+    expect(statusRight.map(({ text }) => text)).toEqual(['fetched just now']);
     expect((containers[0]?.views ?? []).map((view) => view.progress)).toEqual([false, false, false]);
   });
 });

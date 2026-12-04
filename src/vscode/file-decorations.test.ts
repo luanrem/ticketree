@@ -10,6 +10,7 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { createNodeDisk } from '../node/disk.ts';
@@ -35,7 +36,7 @@ async function decorationOf(path: string, uri: vscode.Uri = vscode.Uri.file(path
 function open(disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace']): vscode.ExtensionContext {
   host.setWorkspaceFolders(folders);
   const context = host.createContext();
-  start(context, { disk, git, clock: createManualClock() });
+  start(context, { disk, git: fetchedAt(git), clock: createManualClock() });
   return context;
 }
 

@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
 import { fetchItemOf } from '../core/fetch-item.ts';
-import { createLastFetchWatch, type LastFetchState } from '../core/last-fetch-watch.ts';
+import { createBackgroundRefresh } from '../core/background-refresh.ts';
+import type { LastFetchState } from '../core/last-fetch-watch.ts';
 import { createSyncQueue, type SyncProgress } from '../core/sync-queue.ts';
 import { reposToSync, SYNC_ALL, SYNC_STORY, SYNC_SUBTASK, worktreesOfRepo, type SyncScope } from '../core/sync-repos.ts';
 import type { IdentityReader } from './identity.ts';
@@ -50,7 +51,8 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
     return reposToSync(scope, identity.model, clones);
   };
 
-  const lastFetch = createLastFetchWatch({
+  // The time of the last fetch of the repos, and the automatic fetch that it decides: the Sync of all repos when the time is 15 minutes old, whether the window has focus or not.
+  const refresh = createBackgroundRefresh({
     clock: ports.clock,
     git: ports.git,
     repos: () => reposOf({ kind: 'all' }),
@@ -60,6 +62,13 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
       showItem();
     },
     log: (line) => output.appendLine(line),
+    // The queue is made below, with the end of the round told to this.
+    queue: {
+      get busy() {
+        return queue.busy;
+      },
+      request: (repos) => queue.request(repos),
+    },
   });
 
   const queue = createSyncQueue({
@@ -71,7 +80,7 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
         endRound?.();
         endRound = undefined;
         // The fetches of the round changed the time of the repos, and the item that shows the time is back.
-        void lastFetch.reread();
+        refresh.roundEnded();
         return;
       }
       if (endRound) return;
@@ -105,12 +114,12 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
 
   context.subscriptions.push(
     item,
-    lastFetch,
+    refresh,
     { dispose: () => endRound?.() },
     // The list of repos changes with the Reference list and with the worktrees: the item appears or goes away, and the time is the one of the repos now.
     // A reading in the middle of a round is not told: the item shows the round, and the end of the round reads.
-    reader.onDidRead(() => !progress && void lastFetch.reread()),
-    references.reader.onDidRead(() => !progress && void lastFetch.reread()),
+    reader.onDidRead(() => !progress && void refresh.reread()),
+    references.reader.onDidRead(() => !progress && void refresh.reread()),
     ofRow(SYNC_SUBTASK.command, 'subtask'),
     ofRow(SYNC_STORY.command, 'story'),
     // The button of the title and the palette hand over nothing: it is every repo.
