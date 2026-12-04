@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { withoutSecret } from '../core/no-access.ts';
+import { createRememberedPreviews } from '../core/remembered-previews.ts';
 import { readWorktreeState, type WorktreeState } from '../core/worktree-state.ts';
 import type { Ports } from './start.ts';
 
@@ -40,6 +41,8 @@ export function createWorktreeStates(context: vscode.ExtensionContext, ports: Po
   const changed = new vscode.EventEmitter<void>();
   const listChanged = new vscode.EventEmitter<readonly string[]>();
   const statuses = new Map<string, WorktreeState>();
+  // What the window worked out for each pair of commits: a reading of a worktree whose commits did not move does not ask git for the preview again. A new window remembers nothing.
+  const previews = createRememberedPreviews();
   let tracked = new Set<string>();
   let listed = false;
   let disposed = false;
@@ -76,7 +79,7 @@ export function createWorktreeStates(context: vscode.ExtensionContext, ports: Po
       let state: WorktreeState;
       let previewFailure: string | undefined;
       try {
-        ({ state, previewFailure } = await readWorktreeState(ports.git, path));
+        ({ state, previewFailure } = await readWorktreeState(ports.git, path, previews));
       } finally {
         release();
       }

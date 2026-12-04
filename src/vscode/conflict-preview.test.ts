@@ -46,6 +46,8 @@ describe('the preview of a conflict on the rows of the Sub-tasks, with the examp
     kind: 'read',
     branch: { kind: 'branch', name: 'ACME-101-late-fee' },
     defaultBranch: 'main',
+    commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01',
+    defaultCommit: '6f2b0d4c8e3a5b7d9f1c2e4a6b8d0f3c5e7a9b12',
     behindDefault: 3,
     behindRemote: 0,
     unpushed: 0,

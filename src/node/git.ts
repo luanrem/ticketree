@@ -222,14 +222,19 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
         // The remote is asked in no way: a branch is on it when the last fetch left it among the refs of the clone.
         // `show-ref --verify --quiet` exits 1 when the ref is not there.
         const onRemote = name !== '' && (await gitOrExit1(path, 'show-ref', '--verify', '--quiet', `refs/remotes/origin/${name}`)) !== undefined;
-        const [behindDefault, behindRemote] = await Promise.all([
+        const [commits, behindDefault, behindRemote] = await Promise.all([
+          // The commit the worktree is on and, with a default branch, the one of its `origin/<default>` as the last fetch left it: it reads refs and asks the remote nothing.
+          git(path, 'rev-parse', 'HEAD', ...(defaultBranch === undefined ? [] : [`origin/${defaultBranch}`])),
           defaultBranch === undefined ? '0' : git(path, 'rev-list', '--left-right', '--count', `origin/${defaultBranch}...HEAD`).then((text) => text.split(/\s+/)[0] ?? '0'),
           onRemote ? git(path, 'rev-list', '--count', `HEAD..origin/${name}`) : '0',
         ]);
+        const [commit = '', defaultCommit] = commits.trim().split('\n');
         return {
           kind: 'read',
           branch: name === '' ? { kind: 'detachedHead' } : { kind: 'branch', name },
           defaultBranch,
+          commit,
+          defaultCommit,
           behindDefault: count(behindDefault),
           behindRemote: count(behindRemote),
           unpushed: count(unpushed),

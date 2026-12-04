@@ -8,6 +8,9 @@ function normalize(path: string): string {
   return path.replace(/\/+$/, '');
 }
 
+/** The commit of a worktree that no one told about, and of its `origin/main`: the same, as a worktree that is level with the default branch. */
+const ONE_COMMIT = '0123456789abcdef0123456789abcdef01234567';
+
 const NOT_A_REPO = 'fatal: not a git repository (or any of the parent directories): .git';
 
 /** The two folders of git of a worktree, as `GitPort.worktreeGitFolders` gives them. */
@@ -87,7 +90,7 @@ export function createMemoryGit(
       if (branch === undefined) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO });
       // A worktree whose branch git cannot read is one that git cannot read at all.
       if (branch.kind === 'failed') return Promise.resolve({ kind: 'failed', detail: branch.detail });
-      return Promise.resolve({ kind: 'read', branch, defaultBranch: 'main', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false });
+      return Promise.resolve({ kind: 'read', branch, defaultBranch: 'main', commit: ONE_COMMIT, defaultCommit: ONE_COMMIT, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false });
     },
   };
 }

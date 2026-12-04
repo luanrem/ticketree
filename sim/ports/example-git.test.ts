@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { WorktreeStatus } from '../../src/core/ports.ts';
 import { createExampleGit } from './example-git.ts';
 import { EXAMPLE_REFERENCES } from './example-references.ts';
+import { afterCommit } from './example-worktrees.ts';
 
 describe('the example git, fetching as the sandbox does', () => {
   const git = createExampleGit('/workspace');
@@ -23,5 +25,44 @@ describe('the example git, fetching as the sandbox does', () => {
   it('previews the conflict of ACME-201 in the two files of the sandbox, and ACME-101 as clean once it is committed', async () => {
     expect(await git.previewConflicts('/workspace/z-tickets/ACME-200/ACME-201/web-app', 'main')).toEqual({ kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] });
     expect(await git.previewConflicts('/workspace/z-tickets/ACME-100/ACME-101/billing-api', 'main')).toEqual({ kind: 'clean' });
+  });
+
+  describe('the commits of the worktrees', () => {
+    const ACME_101 = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
+    const ACME_201 = '/workspace/z-tickets/ACME-200/ACME-201/web-app';
+    const ACME_202 = '/workspace/z-tickets/ACME-200/ACME-202/shared-types';
+
+    async function read(path: string): Promise<Extract<WorktreeStatus, { kind: 'read' }>> {
+      const status = await git.readWorktreeStatus(path);
+      if (status.kind !== 'read') throw new Error(status.detail);
+      return status;
+    }
+
+    it('gives each worktree the commit it is on and the one of origin/main, both whole, and not the same', async () => {
+      for (const path of [ACME_101, ACME_201, ACME_202]) {
+        const { commit, defaultCommit } = await read(path);
+        expect(commit, path).toMatch(/^[0-9a-f]{40}$/);
+        expect(defaultCommit, path).toMatch(/^[0-9a-f]{40}$/);
+        expect(commit, path).not.toBe(defaultCommit);
+      }
+    });
+
+    it('gives the three worktrees three different commits, so that what is remembered for one is not taken for another', async () => {
+      const commits = await Promise.all([ACME_101, ACME_201, ACME_202].map(async (path) => (await read(path)).commit));
+      expect(new Set(commits).size).toBe(3);
+    });
+
+    it('gives ACME-101 another commit when it is committed, with nothing local, one more commit not pushed, and the same commit of origin/main', async () => {
+      const before = await read(ACME_101);
+      const after = afterCommit(before);
+      expect(after.commit).not.toBe(before.commit);
+      expect(after.commit).toMatch(/^[0-9a-f]{40}$/);
+      expect(after).toMatchObject({ defaultCommit: before.defaultCommit, localChanges: [], unpushed: before.unpushed + 1 });
+    });
+
+    it('gives another commit also when the one to change starts with the digit that the change uses', async () => {
+      const status = { ...(await read(ACME_101)), commit: `f${'0'.repeat(39)}` };
+      expect(afterCommit(status).commit).toBe('0'.repeat(40));
+    });
   });
 });
