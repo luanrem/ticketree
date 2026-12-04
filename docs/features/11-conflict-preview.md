@@ -92,6 +92,22 @@ Consequências diretas das respostas:
 - Como a prévia faz parte do pedaço `↓`, o item Arquivo da status bar a mostra também, pela regra do C8, sem decisão nova.
 - Os textos de tela entraram no `DESIGN.md` (C5 e C11), o comando e as armadilhas em `docs/reference/git-commands.md` e os termos no `GLOSSARY.md`: Conflict preview e Git port.
 
+## Mudanças da correção da feature 11
+
+Os achados da revisão da feature 11 viraram a feature de correções SOF-164, que não tem documento próprio: o que ela mudou fica aqui. Spec e tickets estão nas issues SOF-164 e SOF-179 a SOF-182. O dono decidiu em 2026-12-04, num cartão (SOF-166), com 7 respostas, todas na recomendação. Nada muda na tela, no `DESIGN.md` nem no glossário.
+
+1. **A prévia é calculada com os dois commits que a leitura do worktree leu**, os mesmos que nomeiam a prévia guardada, e não com `HEAD` e `origin/<default>` perguntados de novo. A porta do git da prévia recebe a pasta e o par de commits. Um commit ou uma busca no meio do cálculo não deixa mais a prévia de um par guardada com o nome de outro. A forma nova do comando, conferida no sandbox, está em `docs/reference/git-commands.md`. No teste do adaptador, a branch default que o clone não tem virou um commit que o clone não tem.
+2. **A primeira linha de um erro é a primeira linha com texto, sem os espaços das pontas.** Quebra por `\n` ou `\r\n`; uma mensagem só de linhas em branco dá texto vazio.
+3. **Uma peça só no núcleo para a primeira linha de um erro** (`src/core/first-line.ts`, SOF-104). Usam-na as configurações das abas e travas (o aviso de não salvo e o arquivo que não se lê), as cores das Stories, os pedidos de abrir no Git do VS Code e a leitura do estado do worktree, que perderam a cópia que cada um tinha. Consequência: os avisos das configurações e das cores passam a pular linha em branco e a aparar espaço, o que só os pedidos de abrir faziam. No máximo muda um espaço no fim ou uma linha em branco numa linha do canal de saída.
+4. **O detalhe da leitura de worktree que falha, e o da prévia que lança, são só a primeira linha com texto.** A linha do canal de saída `Ticketree` da leitura que falhou passa a ter uma linha só, `{caminho do worktree}: {primeira linha do erro}`.
+5. **A senha é tirada na camada fina**, com `withoutSecret`, na linha da leitura que falhou, ao lado de onde a da prévia já era tirada. A camada fina continua sem decidir nada.
+6. **A referência de comandos ganhou a linha "Prévia de conflito, com tempo limite"**: `GIT_TERMINAL_PROMPT=0`, limite de 30 segundos, falha `timed out after 30 seconds`. O limite foi conferido com um `git` falso no `PATH`, não com um `merge-tree` lento de verdade; o encerramento é o mesmo da busca, conferido no sandbox.
+7. **Sem roteiro de validação novo.** Os testes cobrem tudo, e o roteiro da feature 11 (`docs/validation/11-conflict-preview.md`) continua valendo como está. Como é a primeira feature de correções da fila, isso vale de modelo para as próximas, se o dono não disser outra coisa.
+
+Também mudou, sem decisão nova: o comentário de `EXAMPLE_WORKTREES` (`sim/ports/example-worktrees.ts`) aponta para `src/node/conflict-preview.test.ts`, que confere a prévia com o git de verdade.
+
+Ficaram de fora, como achados: a leitura das pastas do git de um worktree, que manda a falha ao canal de saída sem limpar segredo e com todas as linhas (SOF-168), e o adaptador do disco, que ainda tem a sua cópia da primeira linha de um erro (SOF-178).
+
 ## Em aberto
 
 Os dois itens do grill foram respondidos (ver "Decisões do planejamento"). Sobra só a conferência que depende do VS Code de verdade e do dono, em `docs/validation/11-conflict-preview.md` e `docs/reference/manual-checks.md`: o cálculo num clone com `--filter=blob:none`, o tempo nos repos de verdade e a falha de rede que só tira a prévia da linha.
