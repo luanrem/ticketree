@@ -82,6 +82,11 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - o `no access` sumindo ao recarregar a janela, porque nada dele é gravado (passo 32);
   - o vermelho de erro do `no access` na linha da Sub-task e na da Reference, nos dois temas (passos 27 a 29).
 - A busca automática num Codespace aberto por uma hora (`docs/validation/10-background-refresh.md`, passos 11 e 17 a 20, `docs/features/10-background-refresh.md`): que os ciclos rodam sozinhos a cada 15 minutos, que o token do ambiente aguenta ciclo após ciclo sem pedir senha, login nem causar bloqueio, e que nenhuma sessão do Claude Code foi atrapalhada (nenhum arquivo, branch nem commit de worktree mudou, e nenhum `index.lock` recusou um comando dela). Anotar o número de ciclos, a duração de cada um e os repos que viraram `no access`.
+- A prévia de conflito num VS Code de verdade (`docs/validation/11-conflict-preview.md`, `docs/features/11-conflict-preview.md`):
+  - num clone feito com `--filter=blob:none`, o cálculo precisa de rede e de credencial para baixar o que falta: se a prévia aparece, e quanto demora (passos 27 e 28);
+  - o tempo do cálculo nos repos de verdade, para saber se o limite de 30 segundos serve: anotar o repo e o tempo (passo 27);
+  - sem rede, a prévia só some da linha: a descrição fica `↓{n}`, nenhum aviso no canto, nenhum pedido de senha, e uma linha `{caminho do worktree}: {primeira linha do erro}` no canal `Ticketree` (passo 28);
+  - o vermelho de Erro de `list.errorForeground` na linha com conflito, distinto do amarelo de Atenção, nos dois temas (passos 1, 17 e 23).
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.
 
 ## Pendências conhecidas do git e do ambiente

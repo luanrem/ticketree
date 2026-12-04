@@ -109,3 +109,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 08 A letra do Git nos worktrees | `docs/validation/08-git-letter-in-worktrees.md` | não |
 | 09 O Sync | `docs/validation/09-sync.md` | não |
 | 10 A busca periódica | `docs/validation/10-background-refresh.md` | não |
+| 11 A prévia de conflito | `docs/validation/11-conflict-preview.md` | não |

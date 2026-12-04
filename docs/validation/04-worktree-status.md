@@ -19,12 +19,12 @@ Use o jeito A ou o B de `docs/validation/README.md`. Em qualquer um, o workspace
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 1 | Clique no ícone do Ticketree na activity bar e abra as Stories `100` e `200`. | `101 billing-api` com a descrição `↓3 ●2`; `102 web-app` com `no worktree`; `201 web-app` com `↓5 ↑2`; `202 shared-types` com `⇣4 from remote`. O rótulo de `101`, o de `201` e o de `202` em amarelo (a cor de Atenção, porque estão atrás); o de `102` sem cor. |
+| 1 | Clique no ícone do Ticketree na activity bar e abra as Stories `100` e `200`. | `101 billing-api` com a descrição `↓3 ●2`; `102 web-app` com `no worktree`; `201 web-app` com `↓5 · conflict in 2 files ↑2` (a prévia de conflito, da feature 11, que o roteiro `11-conflict-preview.md` confere); `202 shared-types` com `⇣4 from remote`. O rótulo de `101` e o de `202` em amarelo (a cor de Atenção, porque estão atrás), o de `201` em vermelho (a cor de Erro, por causa do conflito); o de `102` sem cor. |
 | 2 | Passe o mouse sobre `101 billing-api`. | O tooltip termina em duas linhas, nesta ordem: `3 commits behind main` e `2 files with local changes`. |
-| 3 | Passe o mouse sobre `201 web-app`. | O tooltip termina em `5 commits behind main` e `2 commits not pushed`, nesta ordem. |
+| 3 | Passe o mouse sobre `201 web-app`. | O tooltip tem, nesta ordem: `5 commits behind main, conflict in 2 files:`, os dois caminhos em conflito, um por linha, e `2 commits not pushed`. |
 | 4 | Passe o mouse sobre `202 shared-types`. | O tooltip termina em `4 commits behind its remote branch`. |
 | 5 | Abra `z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts`. Olhe a status bar, do lado esquerdo. | `101 · billing-api · ↓3 ●2`, com o círculo cheio, em azul (a cor da Story `100`). O tooltip do item continua só com a chave e o título. |
-| 6 | Abra `z-tickets/ACME-200/ACME-201/web-app/src/invoices/filters.tsx`. | `201 · web-app · ↓5 ↑2`, em roxo. |
+| 6 | Abra `z-tickets/ACME-200/ACME-201/web-app/src/invoices/filters.tsx`. | `201 · web-app · ↓5 · conflict in 2 files ↑2`, em roxo. |
 | 7 | Abra `z-tickets/ACME-200/ACME-202/shared-types/src/filters.ts`. | `202 · shared-types · ⇣4 from remote`, em roxo. |
 | 8 | Abra `billing-api/src/late-fee.ts`, o arquivo da Reference. | `REF · billing-api · main · read-only`, sem indicadores. |
 
@@ -32,8 +32,8 @@ Use o jeito A ou o B de `docs/validation/README.md`. Em qualquer um, o workspace
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 9 | Em `Dark Modern`, com a aba de `ACME-101` ativa (passo 5), olhe as linhas da view `Stories` e a status bar. | O amarelo de `101`, `201` e `202` legível sobre o fundo escuro, mais chamativo que o texto comum, e o texto `↓3 ●2` legível na descrição e na status bar. |
-| 10 | Troque o tema para `Light Modern` e olhe a mesma tela. | O mesmo texto e a mesma ordem. O rótulo de `101`, o de `201` e o de `202` no amarelo de Atenção do tema claro, legíveis sobre o fundo claro; `102` sem cor. A status bar com `101 · billing-api · ↓3 ●2`, legível. |
+| 9 | Em `Dark Modern`, com a aba de `ACME-101` ativa (passo 5), olhe as linhas da view `Stories` e a status bar. | O amarelo de `101` e `202` e o vermelho de `201` legíveis sobre o fundo escuro, mais chamativo que o texto comum, e o texto `↓3 ●2` legível na descrição e na status bar. |
+| 10 | Troque o tema para `Light Modern` e olhe a mesma tela. | O mesmo texto e a mesma ordem. O rótulo de `101` e o de `202` no amarelo de Atenção do tema claro e o de `201` no vermelho de Erro do tema claro, legíveis sobre o fundo claro; `102` sem cor. A status bar com `101 · billing-api · ↓3 ●2`, legível. |
 | 11 | Volte para `Dark Modern`. | Tudo como no passo 9. |
 
 ### Parte 3: um arquivo muda dentro do worktree (tema `Dark Modern`)
@@ -53,8 +53,8 @@ Os dois arquivos staged de `ACME-101` são o `late-fee.ts` e o `late-fee.test.ts
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 16 | No terminal: `git -C z-tickets/ACME-100/ACME-101/billing-api commit -m "Note the late fee"` (se o git pedir quem é você, acrescente `-c user.name=Ana -c user.email=ana@example.com` logo depois de `git`). | Em cerca de 1 segundo, sem clicar em nada: a descrição de `101` vira `↓3 ↑1`: o `●2` sumiu e entrou o `↑1`. A status bar vira `101 · billing-api · ↓3 ↑1`. |
-| 17 | Passe o mouse sobre `101 billing-api`. | O tooltip termina em `3 commits behind main` e `1 commit not pushed`, no singular. |
+| 16 | No terminal: `git -C z-tickets/ACME-100/ACME-101/billing-api commit -m "Note the late fee"` (se o git pedir quem é você, acrescente `-c user.name=Ana -c user.email=ana@example.com` logo depois de `git`). | Em cerca de 1 segundo, sem clicar em nada: a descrição de `101` vira `↓3 · no conflicts ↑1`: o `●2` sumiu e entrou o `↑1`, e, com o worktree limpo, a prévia de conflito. A status bar vira `101 · billing-api · ↓3 · no conflicts ↑1`. |
+| 17 | Passe o mouse sobre `101 billing-api`. | O tooltip tem `3 commits behind main, no conflicts expected` e `1 commit not pushed`, no singular. |
 | 18 | No terminal, compare com o git: `git -C z-tickets/ACME-100/ACME-101/billing-api rev-list --left-right --count origin/main...HEAD` e, em seguida, `git -C z-tickets/ACME-100/ACME-101/billing-api rev-list --count HEAD --not --remotes=origin`. | O primeiro número da primeira resposta é `3`, e a segunda resposta é `1`: os números da linha. |
 | 19 | No terminal: `git -C z-tickets/ACME-100/ACME-101/billing-api reset --soft HEAD~1`. | Em cerca de 1 segundo: `↓3 ●2` de novo. |
 
@@ -86,7 +86,7 @@ Precisa de um Codespace com a extensão instalada pelo jeito B, e de um repo seu
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 28 | No terminal, num laço de commits seguidos no worktree de `ACME-201`, enquanto a view `Stories` está visível: `cd z-tickets/ACME-200/ACME-201/web-app`, depois `for i in $(seq 1 40); do echo $i > tick-$i.txt; git add tick-$i.txt; git -c user.name=Ana -c user.email=ana@example.com commit -q -m "tick $i" || break; done`. | O laço termina sem nenhum erro `Unable to create '…/index.lock': File exists` nem `fatal:`. Em cerca de 1 segundo depois do último commit, a descrição de `201` é `↓5 ↑42`. Para desfazer: `git reset --hard HEAD~40`, e a descrição volta a `↓5 ↑2`. |
+| 28 | No terminal, num laço de commits seguidos no worktree de `ACME-201`, enquanto a view `Stories` está visível: `cd z-tickets/ACME-200/ACME-201/web-app`, depois `for i in $(seq 1 40); do echo $i > tick-$i.txt; git add tick-$i.txt; git -c user.name=Ana -c user.email=ana@example.com commit -q -m "tick $i" || break; done`. | O laço termina sem nenhum erro `Unable to create '…/index.lock': File exists` nem `fatal:`. Em cerca de 1 segundo depois do último commit, a descrição de `201` é `↓5 · conflict in 2 files ↑42`. Para desfazer: `git reset --hard HEAD~40`, e a descrição volta a `↓5 · conflict in 2 files ↑2`. |
 | 29 | Se tiver uma sessão do Claude Code aberta no worktree de `ACME-201`, peça a ela que crie cinco arquivos e comite cada um, e faça o passo 28 de novo na outra janela do terminal, ao mesmo tempo. | Nenhum dos dois recebe um erro de `index.lock`, e a descrição de `201` acompanha os commits dos dois. |
 
 ## Só dá para conferir aqui
@@ -97,7 +97,7 @@ O que o simulador e os testes não provam. Tirado de "Só o dono testa à mão" 
 - **O arquivo que muda dentro do worktree** (passos 12 a 15): o aviso do vigia de arquivos e a espera de 1 segundo, num VS Code de verdade.
 - **Os números contra o terminal, em clones de verdade** (passos 1 a 4, 18, 22 e 24 a 27): inclusive o clone raso, que o teste só monta no sandbox.
 - **A leitura não atrapalha o git** (passos 28 e 29): que a leitura não tome a trava do índice quando uma sessão do Claude trabalha no mesmo worktree.
-- **O rótulo em amarelo de Atenção e o item Arquivo, nos dois temas** (passos 9 a 11): a captura do simulador usa as cores do `DESIGN.md`, não as do VS Code; só aqui se vê se o amarelo de `list.warningForeground` do tema fica legível.
+- **O rótulo em amarelo de Atenção, o vermelho de Erro de `201` e o item Arquivo, nos dois temas** (passos 9 a 11): a captura do simulador usa as cores do `DESIGN.md`, não as do VS Code; só aqui se vê se o amarelo de `list.warningForeground` do tema fica legível.
 
 ## Se algo estiver errado
 
