@@ -22,6 +22,8 @@ export interface LastFetchWatchOptions {
   store(time: number): void;
   /** Called with each reading, even when it says what the one before said: the time that passes changes what the item shows. */
   changed(state: LastFetchState): void;
+  /** Called when a reading that no newer one overtook failed, after its line went to the log. The next reading is a minute away, and no state is told for this one. */
+  failed?(): void;
   /** A line for the output channel. */
   log(line: string): void;
 }
@@ -79,6 +81,7 @@ export function createLastFetchWatch(options: LastFetchWatchOptions): LastFetchW
     } catch (error) {
       if (disposed || mine !== newest) return;
       options.log(error instanceof Error ? error.message : String(error));
+      options.failed?.();
     }
     timer = clock.after(delay, () => void reread());
   };

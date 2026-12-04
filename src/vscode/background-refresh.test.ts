@@ -14,6 +14,7 @@ import { host } from '../../sim/vscode/host.ts';
 import type { GitPort } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
+import { SYNC_ALL } from '../core/sync-repos.ts';
 import { start } from './start.ts';
 
 const MINUTE = 60_000;
@@ -122,6 +123,97 @@ describe('the automatic fetch, with the example data', () => {
     expect(spy.fetched).toHaveLength(6);
     await clock.advance(1);
     expect(spy.fetched).toHaveLength(12);
+  });
+});
+
+/**
+ * `inner`, with the reading of the last fetch under the control of the test: `hold` makes the next reading wait for `release`, which is what a slow disk does, and `failing` makes every reading fail
+ * while it is set. `onFetch` is called when a fetch starts, with the folder, for the test to hold the reading that the end of the round starts.
+ */
+function slowReads(inner: GitPort, onFetch: (folder: string) => void = () => undefined) {
+  const control = { gate: undefined as Promise<void> | undefined, failing: false };
+  let release = (): void => undefined;
+  const git: GitPort = {
+    ...inner,
+    fetch(folder) {
+      onFetch(folder);
+      return inner.fetch(folder);
+    },
+    async readLastFetch(folder) {
+      const held = control.gate;
+      control.gate = undefined;
+      await held;
+      if (control.failing) throw new Error('cannot read FETCH_HEAD');
+      return inner.readLastFetch(folder);
+    },
+  };
+  return {
+    git,
+    control,
+    hold(): void {
+      control.gate = new Promise<void>((resolve) => (release = resolve));
+    },
+    release: (): void => release(),
+  };
+}
+
+describe('the item Busca at the start and at the end of a round, with the example data', () => {
+  const LAST_REPO = '/workspace/web-app';
+
+  it('goes from Syncing 6 of 6 straight to fetched just now at the end of a cycle of the clock, with the reading of the end held, and never shows the text of before', async () => {
+    const clock = createManualClock();
+    const slow = slowReads(recordingFetches(createExampleGit('/workspace'), clock), (folder) => folder === LAST_REPO && slow.hold());
+    await openWith(slow.git, clock);
+    await clock.advance(15 * MINUTE);
+    expect(busca().text).toBe('$(sync~spin) Syncing 6 of 6');
+    slow.release();
+    await clock.advance(0);
+    expect([busca().text, busca().tooltip]).toEqual(['fetched just now', 'Sync all repos']);
+  });
+
+  it('goes from Syncing 6 of 6 straight to fetched just now at the end of a Sync all repos that was clicked', async () => {
+    const clock = createManualClock();
+    const slow = slowReads(recordingFetches(createExampleGit('/workspace'), clock), (folder) => folder === LAST_REPO && slow.hold());
+    await openWith(slow.git, clock);
+    await clock.advance(4 * MINUTE);
+    expect(busca().text).toBe('fetched 4 min ago');
+    await vscode.commands.executeCommand(SYNC_ALL.command);
+    expect(busca().text).toBe('$(sync~spin) Syncing 6 of 6');
+    slow.release();
+    await clock.advance(0);
+    expect(busca().text).toBe('fetched just now');
+  });
+
+  it('leaves Syncing with the text of before when the reading of the end fails, and shows the new time with the reading of the next minute', async () => {
+    const clock = createManualClock();
+    const slow = slowReads(recordingFetches(createExampleGit('/workspace'), clock), (folder) => folder === LAST_REPO && (slow.control.failing = true));
+    await openWith(slow.git, clock);
+    await clock.advance(4 * MINUTE);
+    await vscode.commands.executeCommand(SYNC_ALL.command);
+    await clock.advance(0);
+    expect(busca().text).toBe('fetched 4 min ago');
+    slow.control.failing = false;
+    await clock.advance(MINUTE);
+    expect(busca().text).toBe('fetched 1 min ago');
+  });
+
+  it('shows Syncing 1 of 6 for a Sync all repos clicked before the first reading of the last fetch, and fetched just now at the end of it', async () => {
+    const clock = createManualClock();
+    const slow = slowReads(recordingFetches(createExampleGit('/workspace'), clock));
+    const watch = watching(slow.git);
+    // The first reading waits for the disk, so the window knows no repo yet when the click comes.
+    slow.hold();
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: watch.git, clock });
+    await api.statusesRead();
+    await api.referencesWritten();
+    expect(host.statusBarItems.find(({ alignment }) => Number(alignment) === Number(vscode.StatusBarAlignment.Right))?.visible).not.toBe(true);
+    await vscode.commands.executeCommand(SYNC_ALL.command);
+    expect(watch.seen.map(({ text }) => text)).toEqual([1, 2, 3, 4, 5, 6].map((position) => `$(sync~spin) Syncing ${position} of 6`));
+    slow.release();
+    await clock.advance(0);
+    expect(busca().text).toBe('fetched just now');
   });
 });
 

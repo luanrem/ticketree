@@ -1,9 +1,8 @@
 import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
-import { fetchItemOf } from '../core/fetch-item.ts';
+import { fetchItemOf, type FetchItemState } from '../core/fetch-item.ts';
 import { createBackgroundRefresh } from '../core/background-refresh.ts';
-import type { LastFetchState } from '../core/last-fetch-watch.ts';
-import { createSyncQueue, type SyncProgress } from '../core/sync-queue.ts';
+import { createSyncQueue } from '../core/sync-queue.ts';
 import { reposToSync, SYNC_ALL, SYNC_STORY, SYNC_SUBTASK, worktreesOfRepo, type SyncScope } from '../core/sync-repos.ts';
 import type { IdentityReader } from './identity.ts';
 import type { NoAccessStates } from './no-access.ts';
@@ -19,7 +18,7 @@ const LAST_FETCH_KEY = 'ticketree.lastFetch';
 /**
  * Registers the commands of the buttons `Sync this repo`, `Sync this Story` and `Sync all repos`. They hand the repos the core picks to the one queue of the window, and the queue
  * fetches them one at a time; a request in the middle of another only adds the repos that are not in the round yet. When a repo is done, the Reference and the worktrees of that repo are read again, so the screen changes repo by repo.
- * It decides nothing, and it asks for no confirmation: a Sync changes only what nobody edits. A fetch that fails shows no message: the repo has no access, the output channel gets one line, and the others go on. During a round, the item Busca of the status bar says where the round is, and the views
+ * It decides nothing, and it asks for no confirmation: a Sync changes only what nobody edits. A fetch that fails shows no message: the repo has no access, the output channel gets one line, and the others go on. During a round, the item Busca of the status bar says where the round is, and goes on saying it until the time is read after the end of the round, and the views
  * `Stories` and `Reference` show the bar of progress from the first request of a click in the round to its end: a round that only the automatic fetch started has none. Out of a round, the item says how long ago the last fetch was, which the core reads from the repos again at the start, every minute and at the end of each round. The time that counted last is kept in the `workspaceState`, for the item to show when no repo reaches the remote, also after the window is opened again.
  * Everything it creates goes to `context.subscriptions`.
  */
@@ -27,13 +26,10 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
   // The item is there out of a round too, and hidden while there is no repo to fetch. Its click is Sync all repos, which adds to the round only what is not in it yet.
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right);
   item.command = SYNC_ALL.command;
-  // What the item shows is the core's answer for these two, and for the time.
-  let progress: SyncProgress | undefined;
-  let reading: LastFetchState = { repos: 0, lastFetch: { kind: 'noRepoCounts' } };
   // The item is touched only when what it shows changes: each touch makes the window draw again, and a reading of the time often says what the one before did.
   let shownNow = '';
-  const showItem = (): void => {
-    const shown = fetchItemOf({ ...reading, progress }, ports.clock.now());
+  const showItem = (state: FetchItemState): void => {
+    const shown = fetchItemOf(state, ports.clock.now());
     const key = JSON.stringify(shown);
     if (key === shownNow) return;
     shownNow = key;
@@ -63,10 +59,8 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
     // The core says which time to keep and when; this only hands it to the workspaceState, and gives it back when the window is turned on.
     stored: context.workspaceState.get<number>(LAST_FETCH_KEY),
     store: (time) => void context.workspaceState.update(LAST_FETCH_KEY, time).then(undefined, (error: unknown) => output.appendLine(`${LAST_FETCH_KEY}: ${error instanceof Error ? error.message : String(error)}`)),
-    changed(state) {
-      reading = state;
-      showItem();
-    },
+    // What the item shows, the round and the time together, is the core's: it holds the end of a round until the time is read again.
+    changed: showItem,
     log: (line) => output.appendLine(line),
     // The queue is made below, with the end of the round told to this.
     queue: {
@@ -80,13 +74,11 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
   const queue = createSyncQueue({
     git: ports.git,
     progress(next) {
-      progress = next;
-      showItem();
+      // The end of a round reads the time again, and the item goes back to it when that reading is told.
+      refresh.progress(next);
       if (!next) {
         endRound?.();
         endRound = undefined;
-        // The fetches of the round changed the time of the repos, and the item that shows the time is back.
-        refresh.roundEnded();
       }
     },
     clicked() {
@@ -124,10 +116,9 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
     item,
     refresh,
     { dispose: () => endRound?.() },
-    // The list of repos changes with the Reference list and with the worktrees: the item appears or goes away, and the time is the one of the repos now.
-    // A reading in the middle of a round is not told: the item shows the round, and the end of the round reads.
-    reader.onDidRead(() => !progress && void refresh.reread()),
-    references.reader.onDidRead(() => !progress && void refresh.reread()),
+    // The list of repos changes with the Reference list and with the worktrees: the item appears or goes away, and the time is the one of the repos now. Every notice goes to the core, which knows if a round goes on.
+    reader.onDidRead(() => void refresh.reread()),
+    references.reader.onDidRead(() => void refresh.reread()),
     ofRow(SYNC_SUBTASK.command, 'subtask'),
     ofRow(SYNC_STORY.command, 'story'),
     // The button of the title and the palette hand over nothing: it is every repo.

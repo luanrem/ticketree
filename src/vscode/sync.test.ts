@@ -265,7 +265,7 @@ function keepingTheTime(inner: GitPort, clock: ManualClock): GitPort {
 }
 
 describe('the progress of the Sync, with the example data', () => {
-  async function open(git: GitPort): Promise<void> {
+  async function open(git: GitPort): Promise<ManualClock> {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
     const clock = createManualClock();
@@ -274,6 +274,7 @@ describe('the progress of the Sync, with the example data', () => {
     await api.referencesWritten();
     // The first reading of the last fetch of the repos.
     await clock.advance(0);
+    return clock;
   }
 
   /** The item Busca: the only one of the right side. */
@@ -317,9 +318,11 @@ describe('the progress of the Sync, with the example data', () => {
 
   it('shows the item Busca from Syncing 1 of 6 to Syncing 6 of 6, in order, with one fetch for each text, and back to its text at rest at the end', async () => {
     const watch = watching(createExampleGit('/workspace'));
-    await open(watch.git);
+    const clock = await open(watch.git);
     await pressAll();
     expect(watch.seen.map(({ text }) => text)).toEqual([1, 2, 3, 4, 5, 6].map((position) => `$(sync~spin) Syncing ${position} of 6`));
+    // The item is back at rest with the first reading made after the end of the round.
+    await clock.advance(0);
     expect([busca().visible, busca().text]).toEqual([true, 'fetched just now']);
   });
 
@@ -383,8 +386,9 @@ describe('the progress of the Sync, with the example data', () => {
 
   it('takes the bar away and puts the item back at rest although the fetch of a repo fails', async () => {
     const watch = watching({ ...createExampleGit('/workspace'), fetch: () => Promise.resolve({ kind: 'failed', detail: 'fatal: nope', output: 'fatal: nope' }) });
-    await open(watch.git);
+    const clock = await open(watch.git);
     await pressAll();
+    await clock.advance(0);
     expect([busca().text, host.viewInProgress('ticketree.stories'), host.viewInProgress('ticketree.reference')]).toEqual(['fetched just now', false, false]);
   });
 

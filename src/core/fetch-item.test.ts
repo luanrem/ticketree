@@ -52,7 +52,15 @@ describe('the item Busca', () => {
     expect(fetchItemOf({ repos: 6, progress: { position: 1, total: 3 }, lastFetch: { kind: 'never' } }, NOW)).toEqual({ kind: 'syncing', text: '$(sync~spin) Syncing 1 of 3' });
   });
 
-  it('is hidden when the Sync of all repos would fetch no repo, whatever else the state says', () => {
+  it.each([
+    ['no repo to fetch and a round at 1 of 6', 0, { position: 1, total: 6 }, { kind: 'syncing', text: '$(sync~spin) Syncing 1 of 6' }],
+    ['a repo to fetch and a round at 1 of 6', 6, { position: 1, total: 6 }, { kind: 'syncing', text: '$(sync~spin) Syncing 1 of 6' }],
+    ['no repo to fetch and no round', 0, undefined, { kind: 'hidden' }],
+  ] as const)('with %s, shows what the round says, and is hidden only with no round', (_name, repos, progress, expected) => {
+    expect(fetchItemOf({ repos, progress, lastFetch: { kind: 'noRepoCounts' } }, NOW)).toEqual(expected);
+  });
+
+  it('is hidden when the Sync of all repos would fetch no repo and no round goes on, whatever else the state says', () => {
     expect(fetchItemOf({ repos: 0, progress: undefined, lastFetch: { kind: 'never' } }, NOW)).toEqual({ kind: 'hidden' });
     expect(fetchItemOf({ repos: 0, progress: undefined, lastFetch: { kind: 'fetched', time: NOW } }, NOW)).toEqual({ kind: 'hidden' });
   });
