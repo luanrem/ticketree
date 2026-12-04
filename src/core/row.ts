@@ -11,6 +11,8 @@ export type RowKind =
   | 'subtask.noWorktree'
   /** A Sub-task with a worktree on which the Pull applies (`pullApplies`): the button "Pull" can only be put on it by the `contextValue`, together with "Sync this repo". */
   | 'subtask.behindRemote'
+  /** A Sub-task with a worktree on which an action is running (`pulling…`): it has no button at all, and only the `contextValue` can take them off. */
+  | 'subtask.running'
   | 'branch'
   | 'changedFile'
   | 'otherFolders'

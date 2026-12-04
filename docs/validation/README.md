@@ -110,3 +110,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 09 O Sync | `docs/validation/09-sync.md` | não |
 | 10 A busca periódica | `docs/validation/10-background-refresh.md` | não |
 | 11 A prévia de conflito | `docs/validation/11-conflict-preview.md` | não |
+| 12 O Pull | `docs/validation/12-pull.md` | não |

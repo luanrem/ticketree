@@ -97,6 +97,8 @@ export interface FileItem {
  * The item for the file of the active tab; undefined, so that the item is hidden, for a file of nobody and for no file at all.
  * `references` are the clones git confirmed, as for `ownerOfFile`. `statuses` are what was last read of each worktree, with its preview of a conflict, by its path: the Sub-task
  * item takes the indicators of the row, and only the text has them, so the tooltip and the color stay the ones of the Story. `noAccess` are the repos whose last fetch failed, by name.
+ * `held` are the readings the worktrees had when their Pull started, by whole Sub-task key such as `ACME-202`: while a Sub-task is there, the item says what it said before the Pull, whatever the
+ * last reading says, and it changes when the Sub-task leaves, as the row does.
  */
 export function fileItemOf(
   identity: StoriesIdentity,
@@ -104,6 +106,7 @@ export function fileItemOf(
   references: readonly ReferenceClone[] = [],
   statuses: ReadonlyMap<string, WorktreeState> = new Map(),
   noAccess: ReadonlyMap<string, NoAccess> = new Map(),
+  held: ReadonlyMap<string, WorktreeState> = new Map(),
 ): FileItem | undefined {
   if (!address) return undefined;
   const owner = ownerOfFile(identity.model, address, references);
@@ -118,7 +121,7 @@ export function fileItemOf(
   }
   const color = identity.colors.get(owner.story.key.key);
   // A worktree not read yet, or whose reading failed, has no indicators, and the text ends at the repo.
-  const state = statuses.get(owner.worktree.path);
+  const state = held.get(owner.subtask.key.key) ?? statuses.get(owner.worktree.path);
   const { description } = state ? indicatorsOf(state.status, noAccess.get(owner.worktree.name), state.preview) : { description: '' };
   return {
     text: `$(circle-filled) ${owner.subtask.key.shortKey} · ${owner.worktree.name}${description === '' ? '' : ` · ${description}`}`,

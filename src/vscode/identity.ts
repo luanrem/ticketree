@@ -7,6 +7,7 @@ import type { StoryColor } from '../core/story-colors.ts';
 import { storiesWatchPattern } from '../core/stories-watch.ts';
 import type { GitOpenRequests } from './git-open-requests.ts';
 import type { NoAccessStates } from './no-access.ts';
+import type { PullingStates } from './pulling.ts';
 import { QUIET_TIME_MS } from './quiet.ts';
 import type { Ports } from './start.ts';
 import { currentSettings } from './stories-settings.ts';
@@ -83,6 +84,7 @@ export function createIdentityReader(
   workspaceSettings: WorkspaceSettings,
   gitOpenRequests: GitOpenRequests,
   noAccess: NoAccessStates,
+  pulling: PullingStates,
 ): IdentityReader {
   const read = new vscode.EventEmitter<void>();
   const decorationsChanged = new vscode.EventEmitter<undefined>();
@@ -101,7 +103,7 @@ export function createIdentityReader(
 
   const readOnce = async (): Promise<Reading> => {
     const settings = currentSettings();
-    const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory, states.statuses(), noAccess.all()).then(
+    const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory, states.statuses(), noAccess.all(), pulling.all()).then(
       (result) => {
         colorMemory = result.remembered;
         // The worktrees are read without the view waiting for them: the rows show what was last read of each, and again when a reading arrives.
@@ -144,11 +146,11 @@ export function createIdentityReader(
   };
   announceChanges(context, readAgain);
 
-  // A reading of a worktree, or a repo that lost or got back its access, changes its row only: the rows are built again from the same reading of the Stories folder.
+  // A reading of a worktree, a repo that lost or got back its access, or a Sub-task that began or ended its Pull, changes its row only: the rows are built again from the same reading of the Stories folder.
   const rebuildRows = (): void => {
     latest = latest.then((current) => {
       if (disposed) return current;
-      const rows = rowsOf(current.identity.model, current.identity.colors, states.statuses(), noAccess.all());
+      const rows = rowsOf(current.identity.model, current.identity.colors, states.statuses(), noAccess.all(), pulling.all());
       // A status that shows nothing new is no change: the tree does not draw again for it.
       if (JSON.stringify(rows) === JSON.stringify(current.view.rows)) return current;
       const next: Reading = { ...current, view: { ...current.view, rows } };
@@ -157,7 +159,7 @@ export function createIdentityReader(
       return next;
     });
   };
-  context.subscriptions.push(states.onDidChange(rebuildRows), noAccess.onDidChange(rebuildRows));
+  context.subscriptions.push(states.onDidChange(rebuildRows), noAccess.onDidChange(rebuildRows), pulling.onDidChange(rebuildRows));
 
   const statusesRead = async (): Promise<void> => {
     // The readings of the worktrees are asked while the Stories folder is read; their results are put in the rows after them.

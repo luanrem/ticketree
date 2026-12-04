@@ -446,3 +446,32 @@ describe('decorationKey', () => {
     expect(decorationKey(blue)).not.toBe(decorationKey(pink));
   });
 });
+
+describe('fileItemOf, for a Sub-task whose Pull is running', () => {
+  const read = (behindRemote: number): WorktreeStatus => ({
+    kind: 'read',
+    branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+    defaultBranch: 'main',
+    commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01',
+    defaultCommit: '6f2b0d4c8e3a5b7d9f1c2e4a6b8d0f3c5e7a9b12',
+    behindDefault: 0,
+    behindRemote,
+    unpushed: 0,
+    localOnly: false,
+    localChanges: [],
+    shallow: false,
+  });
+  const before = { status: read(4), preview: undefined };
+  const level = withoutPreviews(new Map([[ACME_101, read(0)]]));
+  const of101 = async (statuses: ReadonlyMap<string, WorktreeState>, held: ReadonlyMap<string, WorktreeState>) =>
+    fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], statuses, new Map(), held);
+
+  it('shows the indicators the worktree had when the Pull started, whatever the last reading says', async () => {
+    expect((await of101(level, new Map([['ACME-101', before]])))?.text).toBe('$(circle-filled) 101 · billing-api · ⇣4 from remote');
+  });
+
+  it('shows the last reading for a Sub-task that is not in the held ones', async () => {
+    expect((await of101(level, new Map([['ACME-999', before]])))?.text).toBe('$(circle-filled) 101 · billing-api');
+    expect((await of101(level, new Map()))?.text).toBe('$(circle-filled) 101 · billing-api');
+  });
+});

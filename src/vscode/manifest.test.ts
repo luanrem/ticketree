@@ -158,6 +158,14 @@ describe('the manifest', () => {
     expect(group('ticketree.pull')).toBeLessThan(group('ticketree.syncSubtask'));
   });
 
+  it('leaves Sync this repo and Pull out of the subtask.running row, the Sub-task whose action is running, whose row has no button', () => {
+    const whens = buttons()
+      .filter((item) => item.command === 'ticketree.syncSubtask' || item.command === 'ticketree.pull')
+      .map((item) => item.when ?? '');
+    expect(whens).toHaveLength(2);
+    for (const when of whens) expect(when).not.toMatch(/subtask\.running|viewItem =~|viewItem != /);
+  });
+
   it('puts Sync this Story as the first button of a story row in the Stories view', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.syncStory')).toEqual([{ command: 'ticketree.syncStory', when: 'view == ticketree.stories && viewItem == story', group: 'inline@1' }]);
   });

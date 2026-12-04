@@ -9,6 +9,7 @@ import { createNoAccessStates, registerDiagnose } from './no-access.ts';
 import { registerOpenCopy } from './open-copy.ts';
 import { registerOpenDiff } from './open-diff.ts';
 import { registerPull } from './pull.ts';
+import { createPullingStates } from './pulling.ts';
 import { registerReferenceView } from './reference-view.ts';
 import { registerStoriesView, type StoriesTestApi } from './stories-view.ts';
 import { registerSync } from './sync.ts';
@@ -67,13 +68,15 @@ function wire(context: vscode.ExtensionContext, ports: Ports): TestApi {
   const gitOpenRequests = createGitOpenRequests(context, output);
   // The repos whose last fetch failed: the Stories, the Reference and the status bar all say it, so they share it.
   const noAccess = createNoAccessStates(context);
-  const reader = createIdentityReader(context, ports, output, workspaceSettings, gitOpenRequests, noAccess);
+  // The Sub-tasks whose Pull is running: the rows of the Stories say `pulling…` for them.
+  const pulling = createPullingStates(context);
+  const reader = createIdentityReader(context, ports, output, workspaceSettings, gitOpenRequests, noAccess, pulling);
   registerFileDecorations(context, ports, output, reader);
   const api = registerStoriesView(context, reader);
   const references = registerReferenceView(context, ports, output, workspaceSettings, noAccess);
-  registerFileStatusBar(context, output, reader, references.reader, noAccess);
+  registerFileStatusBar(context, output, reader, references.reader, noAccess, pulling);
   registerSync(context, ports, output, reader, references, noAccess);
-  registerPull(context, ports, output, reader);
+  registerPull(context, ports, output, reader, pulling);
   registerDiagnose(context, output, noAccess);
   const whereAmI = registerWhereAmIView(context, ports, output, reader, references.reader);
   registerOpenDiff(context, ports.git, output);
