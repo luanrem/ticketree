@@ -9,7 +9,7 @@ import { findRow, readView } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { recordingFetches } from '../../sim/ports/fetched-at.ts';
-import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
+import { EXAMPLE_NOW, createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { GitPort } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
@@ -46,10 +46,10 @@ function watching(inner: GitPort): { git: GitPort; fetched: string[]; seen: { te
   return { git, fetched, seen };
 }
 
-async function openWith(git: GitPort, clock: ManualClock, workspace = '/workspace', disk = createExampleDisk('/workspace')): Promise<void> {
+async function openWith(git: GitPort, clock: ManualClock, workspace = '/workspace', disk = createExampleDisk('/workspace'), context = host.createContext()): Promise<void> {
   host.setWorkspaceFolders([workspace]);
   host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-  const api = start(host.createContext(), { disk, git, clock });
+  const api = start(context, { disk, git, clock });
   await api.statusesRead();
   await api.referencesWritten();
   // The first reading of the last fetch of the repos, and the cycle that it decides.
@@ -122,6 +122,62 @@ describe('the automatic fetch, with the example data', () => {
     expect(spy.fetched).toHaveLength(6);
     await clock.advance(1);
     expect(spy.fetched).toHaveLength(12);
+  });
+});
+
+/** `inner`, with every fetch failing, as when the token of the environment reaches no repo. */
+const failingEverywhere = (inner: GitPort): GitPort => ({ ...inner, fetch: () => Promise.resolve({ kind: 'failed', detail: 'fatal: no access', output: 'fatal: no access' }) });
+
+describe('the item Busca when no repo reaches the remote, with the example data', () => {
+  it('shows the time of the last fetch that worked, going on from it, and not not fetched yet, at the end of the cycle in which all six failed', async () => {
+    const clock = createManualClock();
+    await openWith(recordingFetches(failingEverywhere(createExampleGit('/workspace')), clock), clock);
+    expect(busca().text).toBe('fetched just now');
+    await clock.advance(15 * MINUTE);
+    expect([busca().text, busca().tooltip]).toEqual(['fetched 15 min ago', 'Sync all repos']);
+    await clock.advance(MINUTE);
+    expect(busca().text).toBe('fetched 16 min ago');
+    expect(host.messages).toEqual([]);
+  });
+
+  it('keeps that time in the workspaceState: a window opened again on it shows the same time, 3 h later, and not not fetched yet', async () => {
+    const clock = createManualClock();
+    const context = host.createContext();
+    await openWith(recordingFetches(failingEverywhere(createExampleGit('/workspace')), clock), clock, '/workspace', createExampleDisk('/workspace'), context);
+    await clock.advance(15 * MINUTE);
+    expect(busca().text).toBe('fetched 15 min ago');
+
+    // The window is closed and opened 3 h later: nothing is in memory but the workspaceState, and each repo says that its last attempt failed.
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    const later = createManualClock(EXAMPLE_NOW + 3 * 60 * MINUTE);
+    const failedBefore: GitPort = { ...failingEverywhere(createExampleGit('/workspace')), readLastFetch: () => Promise.resolve({ kind: 'failed', time: EXAMPLE_NOW + 15 * MINUTE }) };
+    await openWith(failedBefore, later, '/workspace', createExampleDisk('/workspace'), host.createContext('/extension', context));
+    expect(busca().text).toBe('fetched 3 h ago');
+    await later.advance(45 * MINUTE);
+    expect(busca().text).toBe('fetched 3 h ago');
+    await later.advance(15 * MINUTE);
+    expect(busca().text).toBe('fetched 4 h ago');
+  });
+
+  it('says not fetched yet when no time was ever stored, in a window opened with every repo failed', async () => {
+    const clock = createManualClock();
+    const failedBefore: GitPort = { ...failingEverywhere(createExampleGit('/workspace')), readLastFetch: () => Promise.resolve({ kind: 'failed', time: EXAMPLE_NOW }) };
+    await openWith(failedBefore, clock);
+    expect(busca().text).toBe('not fetched yet');
+  });
+
+  it('stores the time that counts only when it changes, and shows no message when the store fails', async () => {
+    const clock = createManualClock();
+    const context = host.createContext();
+    const updates: unknown[] = [];
+    const { workspaceState } = context;
+    Object.assign(context, { workspaceState: { ...workspaceState, get: workspaceState.get.bind(workspaceState), update: (key: string, value: unknown) => (updates.push(value), Promise.reject(new Error('disk full'))) } });
+    await openWith(recordingFetches(createExampleGit('/workspace'), clock), clock, '/workspace', createExampleDisk('/workspace'), context);
+    await clock.advance(10 * MINUTE);
+    expect(updates).toEqual([EXAMPLE_NOW]);
+    expect(host.messages).toEqual([]);
+    expect(busca().text).toBe('fetched 10 min ago');
   });
 });
 

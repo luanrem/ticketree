@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createBackgroundRefresh } from './background-refresh.ts';
+import { fetchItemOf } from './fetch-item.ts';
 import type { LastFetchState } from './last-fetch-watch.ts';
 import type { FetchResult, LastFetchReading } from './ports.ts';
 import { createSyncQueue } from './sync-queue.ts';
@@ -34,6 +35,8 @@ interface Options {
   repos?: string[];
   /** The names whose fetch fails, which writes a failed time, as git does. */
   failing?: string[];
+  /** The time that the window before this one stored; none when it is not given. */
+  stored?: number;
 }
 
 /** A window with the real queue of the Sync and a git that keeps the time of each fetch by the clock of the test, as `FETCH_HEAD` does. */
@@ -50,6 +53,7 @@ function open(options: Options = {}) {
   const fetches: { name: string; at: number }[] = [];
   const states: LastFetchState[] = [];
   const clicks: number[] = [];
+  const stores: number[] = [];
   let running = 0;
   let most = 0;
   const wait = (milliseconds: number): Promise<void> => new Promise((resolve) => void clock.after(milliseconds, resolve));
@@ -86,6 +90,8 @@ function open(options: Options = {}) {
     git: { readLastFetch: (folder) => Promise.resolve(world.readings.get(nameOf(folder)) ?? { kind: 'never' }) },
     repos: () => Promise.resolve(world.repos.map(repoOf)),
     noAccess: () => new Set(),
+    stored: options.stored,
+    store: (time) => void stores.push(time),
     changed: (state) => states.push(state),
     log: () => undefined,
     queue,
@@ -100,7 +106,13 @@ function open(options: Options = {}) {
     for (const { name, at } of fetches) (starts[(at - T0) / MINUTE] ??= []).push(name);
     return starts;
   };
-  return { clock, queue, refresh, world, fetches, states, clicks, startsOf, syncAll, syncStory200, mostOpen: () => most };
+  /** What the item Busca shows now, at rest, from the newest state told. */
+  const itemText = (): string | undefined => {
+    const state = states.at(-1);
+    const item = state && fetchItemOf({ ...state, progress: undefined }, clock.now());
+    return item?.kind === 'resting' ? item.text : undefined;
+  };
+  return { clock, queue, refresh, world, fetches, states, clicks, stores, itemText, startsOf, syncAll, syncStory200, mostOpen: () => most };
 }
 
 const fetchedAt = (minutes: number): Record<string, LastFetchReading> => Object.fromEntries(NAMES.map((name) => [name, { kind: 'fetched', time: T0 + minutes * MINUTE }]));
@@ -273,6 +285,7 @@ describe('the automatic fetch', () => {
         // The first call is the reading of the time; the second, the cycle's.
         repos: () => (++calls === 2 ? hold.promise.then(() => [repoOf('web-app')]) : Promise.resolve([repoOf('web-app')])),
         noAccess: () => new Set(),
+        store: () => undefined,
         changed: () => undefined,
         log: () => undefined,
         queue,
@@ -313,6 +326,56 @@ describe('the automatic fetch', () => {
       const { clock, startsOf } = open({ failing: NAMES, fetched: Object.fromEntries(NAMES.map((name) => [name, { kind: 'failed', time: T0 - 5 * MINUTE }])) });
       await clock.advance(0);
       expect(startsOf()).toEqual({ 0: NAMES });
+    });
+  });
+
+  describe('when no repo counts and a time was stored', () => {
+    it('shows fetched 15 min ago at the end of the cycle in which all six failed, and goes on from minute 0, not from the billing-api fetched outside at minute 14', async () => {
+      const { clock, world, itemText } = open({ failing: NAMES });
+      await clock.advance(0);
+      await clock.advance(14 * MINUTE);
+      expect(itemText()).toBe('fetched 14 min ago');
+      // billing-api is fetched outside, in the terminal, at minute 14: the oldest of the six is still minute 0.
+      world.readings.set('billing-api', { kind: 'fetched', time: clock.now() });
+      await clock.advance(MINUTE);
+      expect(itemText()).toBe('fetched 15 min ago');
+      await clock.advance(MINUTE);
+      expect(itemText()).toBe('fetched 16 min ago');
+      await clock.advance(10 * MINUTE);
+      expect(itemText()).toBe('fetched 26 min ago');
+    });
+
+    it('stores minute 0 and nothing after the cycle that failed', async () => {
+      const { clock, world, stores } = open({ failing: NAMES });
+      await clock.advance(14 * MINUTE);
+      world.readings.set('billing-api', { kind: 'fetched', time: clock.now() });
+      await clock.advance(2 * MINUTE);
+      expect(stores).toEqual([T0]);
+    });
+
+    it('tries again 15 minutes after the end of the cycle that failed, and not at once, though the time that the item shows is older than 15 minutes', async () => {
+      const { clock, startsOf } = open({ failing: NAMES });
+      await clock.advance(15 * MINUTE);
+      expect(Object.keys(startsOf())).toEqual(['15']);
+      await clock.advance(15 * MINUTE - 1);
+      expect(Object.keys(startsOf())).toEqual(['15']);
+      await clock.advance(1);
+      expect(Object.keys(startsOf())).toEqual(['15', '30']);
+    });
+
+    it('shows the stored time, and not not fetched yet, when it is turned on with every repo failed, and tries at once', async () => {
+      const failed = Object.fromEntries(NAMES.map((name) => [name, { kind: 'failed', time: T0 - 5 * MINUTE } as const]));
+      const { clock, itemText, startsOf } = open({ failing: NAMES, fetched: failed, stored: T0 - 3 * HOUR });
+      await clock.advance(0);
+      expect(itemText()).toBe('fetched 3 h ago');
+      expect(startsOf()).toEqual({ 0: NAMES });
+    });
+
+    it('shows not fetched yet when no time was ever stored', async () => {
+      const failed = Object.fromEntries(NAMES.map((name) => [name, { kind: 'failed', time: T0 - 5 * MINUTE } as const]));
+      const { clock, itemText } = open({ failing: NAMES, fetched: failed });
+      await clock.advance(0);
+      expect(itemText()).toBe('not fetched yet');
     });
   });
 

@@ -38,6 +38,12 @@ describe('the item Busca', () => {
     expect(fetchItemOf({ repos: 6, progress: undefined, lastFetch }, NOW)).toEqual({ kind: 'resting', text: 'not fetched yet', tooltip: 'Sync all repos' });
   });
 
+  it('shows the stored time of the last fetch that worked, in the usual text, when no repo counts', () => {
+    expect(fetchItemOf({ repos: 6, progress: undefined, lastFetch: { kind: 'noRepoCounts', stored: NOW - 3 * HOUR } }, NOW)).toEqual({ kind: 'resting', text: 'fetched 3 h ago', tooltip: 'Sync all repos' });
+    expect(fetchItemOf({ repos: 6, progress: undefined, lastFetch: { kind: 'noRepoCounts', stored: NOW - 3 * HOUR } }, NOW + 30 * MINUTE)).toEqual({ kind: 'resting', text: 'fetched 3 h ago', tooltip: 'Sync all repos' });
+    expect(fetchItemOf({ repos: 6, progress: undefined, lastFetch: { kind: 'noRepoCounts', stored: NOW - 3 * HOUR } }, NOW + HOUR)).toEqual({ kind: 'resting', text: 'fetched 4 h ago', tooltip: 'Sync all repos' });
+  });
+
   it('shows the position and the total of the round, with the spinning icon and no tooltip, while a round goes on', () => {
     expect(fetchItemOf({ repos: 6, progress: { position: 2, total: 6 }, lastFetch: { kind: 'fetched', time: NOW } }, NOW)).toEqual({ kind: 'syncing', text: '$(sync~spin) Syncing 2 of 6' });
   });

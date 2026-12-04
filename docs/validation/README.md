@@ -108,3 +108,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 07 Restricted Mode e gravação das configurações | `docs/validation/07-restricted-mode-and-settings-save.md` | não |
 | 08 A letra do Git nos worktrees | `docs/validation/08-git-letter-in-worktrees.md` | não |
 | 09 O Sync | `docs/validation/09-sync.md` | não |
+| 10 A busca periódica | `docs/validation/10-background-refresh.md` | não |

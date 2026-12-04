@@ -44,14 +44,17 @@ export const host = {
     resetState();
   },
 
-  /** A context to pass to the extension's start function. Only the parts Ticketree uses are real. */
-  createContext(extensionPath = '/extension'): vs.ExtensionContext {
+  /**
+   * A context to pass to the extension's start function. Only the parts Ticketree uses are real. Given the context of an earlier window, it is the window opened
+   * again on the same workspace: it has the `workspaceState` of that one, as VS Code keeps it, and nothing else of it.
+   */
+  createContext(extensionPath = '/extension', reopenedFrom?: vs.ExtensionContext): vs.ExtensionContext {
     const context = {
       subscriptions: [] as Disposable[],
       extensionPath,
       extensionUri: Uri.file(extensionPath),
       extensionMode: ExtensionMode.Test,
-      workspaceState: memento(),
+      workspaceState: reopenedFrom?.workspaceState ?? memento(),
       globalState: memento(),
       secrets: secretStorage(),
     };

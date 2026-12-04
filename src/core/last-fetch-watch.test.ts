@@ -6,17 +6,19 @@ import type { SyncRepo } from './sync-repos.ts';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
 const T0 = Date.UTC(2026, 11, 3, 12, 0, 0);
 const NAMES = ['admin-tools', 'billing-api', 'docs-site', 'legacy-reports', 'shared-types', 'web-app'];
 
 const repoOf = (name: string): SyncRepo => ({ name, folder: `/workspace/${name}`, advance: true });
 
 /** A window with the six repos, each last fetched at the time `fetched` says (milliseconds since 1970); a repo it does not list was never fetched. */
-function open(fetched: Record<string, LastFetchReading> = {}, options: { noAccess?: string[]; repos?: string[]; failing?: boolean } = {}) {
+function open(fetched: Record<string, LastFetchReading> = {}, options: { noAccess?: string[]; repos?: string[]; failing?: boolean; stored?: number } = {}) {
   const clock = createManualClock(T0);
   const states: LastFetchState[] = [];
   const reads: string[] = [];
   const logged: string[] = [];
+  const stores: number[] = [];
   const world = { fetched, repos: options.repos ?? NAMES, noAccess: options.noAccess ?? [], failing: options.failing ?? false };
   const watch = createLastFetchWatch({
     clock,
@@ -28,10 +30,12 @@ function open(fetched: Record<string, LastFetchReading> = {}, options: { noAcces
     },
     repos: () => (world.failing ? Promise.reject(new Error('the folder is gone')) : Promise.resolve(world.repos.map(repoOf))),
     noAccess: () => new Set(world.noAccess),
+    stored: options.stored,
+    store: (time) => void stores.push(time),
     changed: (state) => states.push(state),
     log: (line) => logged.push(line),
   });
-  return { clock, watch, states, reads, logged, world, last: () => states.at(-1) };
+  return { clock, watch, states, reads, logged, stores, world, last: () => states.at(-1) };
 }
 
 /** Every repo last fetched `minutes` before T0. */
@@ -164,5 +168,60 @@ describe('the reading of the last fetch of the repos', () => {
     await clock.advance(10 * MINUTE);
     expect(states).toEqual([]);
     expect(reads.length).toBe(read);
+  });
+
+  describe('with the stored time', () => {
+    const STORED = T0 - 3 * HOUR;
+
+    it('asks to store the time that counts when it is turned on, and not again while it is the same', async () => {
+      const { clock, stores } = open(allFetched(4));
+      await clock.advance(0);
+      expect(stores).toEqual([T0 - 4 * MINUTE]);
+      await clock.advance(5 * MINUTE);
+      expect(stores).toEqual([T0 - 4 * MINUTE]);
+    });
+
+    it('asks to store the new time when the time that counts changes, as after a round', async () => {
+      const { clock, watch, stores, world } = open(allFetched(4));
+      await clock.advance(0);
+      world.fetched = allFetched(0);
+      await watch.reread();
+      expect(stores).toEqual([T0 - 4 * MINUTE, T0]);
+    });
+
+    it('does not ask to store what is stored already', async () => {
+      const { clock, stores } = open(allFetched(4), { stored: T0 - 4 * MINUTE });
+      await clock.advance(0);
+      expect(stores).toEqual([]);
+    });
+
+    it('gives the stored time when no repo counts, and stores nothing', async () => {
+      const failed = Object.fromEntries(NAMES.map((name) => [name, { kind: 'failed', time: T0 } satisfies LastFetchReading]));
+      const { clock, last, stores } = open(failed, { stored: STORED });
+      await clock.advance(0);
+      expect(last()).toEqual({ repos: 6, lastFetch: { kind: 'noRepoCounts', stored: STORED } });
+      expect(stores).toEqual([]);
+    });
+
+    it('goes on from the time that it stored: the repos count at minute 0, then fail, and the time is still minute 0', async () => {
+      const { clock, last, world } = open(allFetched(0));
+      await clock.advance(0);
+      world.fetched = { ...allFetched(0), 'billing-api': { kind: 'fetched', time: T0 + 14 * MINUTE } };
+      await clock.advance(14 * MINUTE);
+      world.fetched = Object.fromEntries(NAMES.map((name) => [name, { kind: 'failed', time: T0 + 15 * MINUTE } satisfies LastFetchReading]));
+      await clock.advance(MINUTE);
+      expect(last()).toEqual({ repos: 6, lastFetch: { kind: 'noRepoCounts', stored: T0 } });
+    });
+
+    it('is told again at the turn of the minute of the stored time, as for a time that counts', async () => {
+      const failed = Object.fromEntries(NAMES.map((name) => [name, { kind: 'failed', time: T0 } satisfies LastFetchReading]));
+      const { clock, states } = open(failed, { stored: T0 - 4 * MINUTE - 30 * SECOND });
+      await clock.advance(0);
+      expect(states).toHaveLength(1);
+      await clock.advance(30 * SECOND - 1);
+      expect(states).toHaveLength(1);
+      await clock.advance(1);
+      expect(states).toHaveLength(2);
+    });
   });
 });

@@ -81,6 +81,7 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - o botão `question` "Diagnose" na linha `no access` (também em `admin-tools`, que mostra `on a Sub-task branch`), abrindo o painel de saída no canal `Ticketree` com o bloco do repo no fim, escrito de novo a cada clique (passos 19 a 22 e 38), e fora da paleta de comandos (passos 23 e 24);
   - o `no access` sumindo ao recarregar a janela, porque nada dele é gravado (passo 32);
   - o vermelho de erro do `no access` na linha da Sub-task e na da Reference, nos dois temas (passos 27 a 29).
+- A busca automática num Codespace aberto por uma hora (`docs/validation/10-background-refresh.md`, passos 11 e 17 a 20, `docs/features/10-background-refresh.md`): que os ciclos rodam sozinhos a cada 15 minutos, que o token do ambiente aguenta ciclo após ciclo sem pedir senha, login nem causar bloqueio, e que nenhuma sessão do Claude Code foi atrapalhada (nenhum arquivo, branch nem commit de worktree mudou, e nenhum `index.lock` recusou um comando dela). Anotar o número de ciclos, a duração de cada um e os repos que viraram `no access`.
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.
 
 ## Pendências conhecidas do git e do ambiente
