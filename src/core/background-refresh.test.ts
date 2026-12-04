@@ -1,0 +1,333 @@
+import { describe, expect, it } from 'vitest';
+import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { createBackgroundRefresh } from './background-refresh.ts';
+import type { LastFetchState } from './last-fetch-watch.ts';
+import type { FetchResult, LastFetchReading } from './ports.ts';
+import { createSyncQueue } from './sync-queue.ts';
+import type { SyncRepo } from './sync-repos.ts';
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const T0 = Date.UTC(2026, 11, 3, 12, 0, 0);
+const NAMES = ['admin-tools', 'billing-api', 'docs-site', 'legacy-reports', 'shared-types', 'web-app'];
+const STORY_200 = ['shared-types', 'web-app'];
+
+const repoOf = (name: string): SyncRepo => ({ name, folder: `/workspace/${name}`, advance: true });
+const nameOf = (folder: string): string => folder.split('/').at(-1) ?? '';
+
+/** A promise that the test settles when it wants, to hold a fetch in the middle. */
+function gate(): { promise: Promise<void>; open: () => void } {
+  let open = (): void => undefined;
+  const promise = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+}
+
+interface Options {
+  /** What each repo says for its last fetch when the window is turned on; the six at minute 0 when it is not given. */
+  fetched?: Record<string, LastFetchReading>;
+  /** How long each fetch takes, in the time of the test. */
+  fetchMs?: number;
+  /** The names of the repos that "Sync all repos" fetches; the six when it is not given. */
+  repos?: string[];
+  /** The names whose fetch fails, which writes a failed time, as git does. */
+  failing?: string[];
+}
+
+/** A window with the real queue of the Sync and a git that keeps the time of each fetch by the clock of the test, as `FETCH_HEAD` does. */
+function open(options: Options = {}) {
+  const clock = createManualClock(T0);
+  const world = {
+    readings: new Map<string, LastFetchReading>(NAMES.map((name) => [name, { kind: 'fetched', time: T0 }])),
+    repos: options.repos ?? NAMES,
+    failing: new Set(options.failing ?? []),
+    // The first fetch waits for this, when the test sets it.
+    hold: undefined as Promise<void> | undefined,
+  };
+  for (const [name, reading] of Object.entries(options.fetched ?? {})) world.readings.set(name, reading);
+  const fetches: { name: string; at: number }[] = [];
+  const states: LastFetchState[] = [];
+  let running = 0;
+  let most = 0;
+  const wait = (milliseconds: number): Promise<void> => new Promise((resolve) => void clock.after(milliseconds, resolve));
+
+  const queue = createSyncQueue({
+    git: {
+      async fetch(folder) {
+        const name = nameOf(folder);
+        fetches.push({ name, at: clock.now() });
+        running++;
+        most = Math.max(most, running);
+        const held = world.hold;
+        world.hold = undefined;
+        await held;
+        if ((options.fetchMs ?? 0) > 0) await wait(options.fetchMs ?? 0);
+        running--;
+        const failed = world.failing.has(name);
+        world.readings.set(name, { kind: failed ? 'failed' : 'fetched', time: clock.now() });
+        const result: FetchResult = failed ? { kind: 'failed', detail: 'fatal: no access', output: 'fatal: no access' } : { kind: 'fetched' };
+        return result;
+      },
+      readReference: () => Promise.resolve({ kind: 'notARepo' }),
+      advanceReference: () => Promise.resolve({ kind: 'advanced' }),
+    },
+    repoDone: () => Promise.resolve(),
+    progress: (progress) => progress === undefined && refresh.roundEnded(),
+    log: () => undefined,
+    wait,
+  });
+
+  const refresh = createBackgroundRefresh({
+    clock,
+    git: { readLastFetch: (folder) => Promise.resolve(world.readings.get(nameOf(folder)) ?? { kind: 'never' }) },
+    repos: () => Promise.resolve(world.repos.map(repoOf)),
+    noAccess: () => new Set(),
+    changed: (state) => states.push(state),
+    log: () => undefined,
+    queue,
+  });
+
+  /** What "Sync all repos" does when the user presses it. */
+  const syncAll = (): Promise<void> => queue.request(NAMES.map(repoOf));
+  const syncStory200 = (): Promise<void> => queue.request(STORY_200.map(repoOf));
+  /** The minutes, from the start of the test, at which a fetch began, each with the names fetched then. */
+  const startsOf = (): Record<number, string[]> => {
+    const starts: Record<number, string[]> = {};
+    for (const { name, at } of fetches) (starts[(at - T0) / MINUTE] ??= []).push(name);
+    return starts;
+  };
+  return { clock, queue, refresh, world, fetches, states, startsOf, syncAll, syncStory200, mostOpen: () => most };
+}
+
+const fetchedAt = (minutes: number): Record<string, LastFetchReading> => Object.fromEntries(NAMES.map((name) => [name, { kind: 'fetched', time: T0 + minutes * MINUTE }]));
+
+describe('the automatic fetch', () => {
+  describe('when a cycle starts', () => {
+    it('fetches nothing before minute 15, and at minute 15 fetches each of the six repos once, one at a time', async () => {
+      const { clock, fetches, mostOpen } = open({ fetchMs: 10 * SECOND });
+      await clock.advance(15 * MINUTE - 1);
+      expect(fetches).toEqual([]);
+      await clock.advance(1);
+      await clock.advance(MINUTE);
+      expect(fetches.map(({ name }) => name)).toEqual(NAMES);
+      expect(fetches.map(({ at }) => (at - T0) / SECOND)).toEqual([900, 910, 920, 930, 940, 950]);
+      expect(mostOpen()).toBe(1);
+    });
+
+    it('starts the second cycle 15 minutes after the first, with nothing in between', async () => {
+      const { clock, startsOf } = open();
+      await clock.advance(15 * MINUTE);
+      await clock.advance(15 * MINUTE - 1);
+      expect(Object.keys(startsOf())).toEqual(['15']);
+      await clock.advance(1);
+      expect(startsOf()).toEqual({ 15: NAMES, 30: NAMES });
+    });
+
+    it('starts the cycle as soon as it is turned on when the last fetch was 10 hours ago', async () => {
+      const { clock, startsOf } = open({ fetched: Object.fromEntries(NAMES.map((name) => [name, { kind: 'fetched', time: T0 - 10 * HOUR }])) });
+      await clock.advance(0);
+      expect(startsOf()).toEqual({ 0: NAMES });
+    });
+
+    it('starts the cycle as soon as it is turned on when a repo was never fetched', async () => {
+      const { clock, startsOf } = open({ fetched: { 'web-app': { kind: 'never' } } });
+      await clock.advance(0);
+      expect(startsOf()).toEqual({ 0: NAMES });
+    });
+
+    it('starts the first cycle at minute 15 when it is turned on 5 minutes after a fetch, and not at minute 10', async () => {
+      const { clock, startsOf } = open({ fetched: Object.fromEntries(NAMES.map((name) => [name, { kind: 'fetched', time: T0 - 5 * MINUTE }])) });
+      await clock.advance(10 * MINUTE - 1);
+      expect(startsOf()).toEqual({});
+      await clock.advance(1);
+      expect(startsOf()).toEqual({ 10: NAMES });
+    });
+
+    it('is put off to minute 25 by a Sync all repos that ended at minute 10', async () => {
+      const { clock, startsOf, syncAll } = open();
+      await clock.advance(10 * MINUTE);
+      await syncAll();
+      expect(startsOf()).toEqual({ 10: NAMES });
+      await clock.advance(25 * MINUTE - 1 - 10 * MINUTE);
+      expect(startsOf()).toEqual({ 10: NAMES });
+      await clock.advance(1);
+      expect(startsOf()).toEqual({ 10: NAMES, 25: NAMES });
+    });
+
+    it('is not put off by a Sync this Story on the Story 200 at minute 10: it starts at minute 15, because the other repos are at minute 0', async () => {
+      const { clock, startsOf, syncStory200 } = open();
+      await clock.advance(10 * MINUTE);
+      await syncStory200();
+      await clock.advance(5 * MINUTE);
+      expect(startsOf()).toEqual({ 10: STORY_200, 15: NAMES });
+    });
+
+    it('starts at minute 15 with billing-api fetched from outside at minute 14 and the others at minute 0', async () => {
+      const { clock, world, startsOf } = open();
+      await clock.advance(14 * MINUTE);
+      world.readings.set('billing-api', { kind: 'fetched', time: clock.now() });
+      await clock.advance(MINUTE);
+      expect(startsOf()).toEqual({ 15: NAMES });
+    });
+
+    it('starts later than minute 15 when the repo that was behind is fetched from outside at minute 14, and the others are fresh too', async () => {
+      const { clock, world, startsOf } = open();
+      await clock.advance(14 * MINUTE);
+      for (const name of NAMES) world.readings.set(name, { kind: 'fetched', time: clock.now() });
+      await clock.advance(MINUTE);
+      expect(startsOf()).toEqual({});
+      await clock.advance(14 * MINUTE);
+      expect(startsOf()).toEqual({ 29: NAMES });
+    });
+
+    it('hands the queue the repos of the scope all as they are when the cycle starts, with a repo that is not on the Reference list and has a worktree', async () => {
+      const { clock, world, fetches } = open({ repos: NAMES.filter((name) => name !== 'web-app') });
+      // web-app is no clone of the list: it is fetched through its worktree, and has no advance.
+      world.repos = [...world.repos, 'web-app'];
+      await clock.advance(15 * MINUTE);
+      expect(fetches.map(({ name }) => name)).toEqual(NAMES);
+    });
+
+    it('counts a repo that is not on the Reference list: fetched at minute 0 when the others are at minute 10, the time that counts is minute 0', async () => {
+      const { clock, startsOf } = open({ fetched: { ...fetchedAt(10), 'web-app': { kind: 'fetched', time: T0 } } });
+      await clock.advance(15 * MINUTE - 1);
+      expect(startsOf()).toEqual({});
+      await clock.advance(1);
+      expect(startsOf()).toEqual({ 15: NAMES });
+    });
+
+    it('leaves out legacy-reports, whose last attempt failed, from the time that counts: the time is the oldest of the other five', async () => {
+      const { clock, startsOf } = open({ fetched: { ...fetchedAt(5), 'legacy-reports': { kind: 'failed', time: T0 - 3 * HOUR } } });
+      await clock.advance(20 * MINUTE - 1);
+      expect(startsOf()).toEqual({});
+      await clock.advance(1);
+      expect(startsOf()).toEqual({ 20: NAMES });
+    });
+
+    it('starts no cycle for no repo to fetch, however old the time is', async () => {
+      const { clock, fetches } = open({ repos: [], fetched: { 'web-app': { kind: 'never' } } });
+      await clock.advance(HOUR);
+      expect(fetches).toEqual([]);
+    });
+  });
+
+  describe('with a round that goes on', () => {
+    it('does not start a cycle at minute 15 nor at minute 16 for a Sync all repos pressed at minute 14 that ended at minute 16, and fetches each repo once', async () => {
+      const { clock, world, fetches, startsOf, syncAll, mostOpen } = open();
+      await clock.advance(14 * MINUTE);
+      const hold = gate();
+      world.hold = hold.promise;
+      const round = syncAll();
+      await clock.advance(MINUTE);
+      await clock.advance(MINUTE - 1);
+      hold.open();
+      await clock.advance(1);
+      await round;
+      await clock.advance(MINUTE);
+      // The first repo was held from minute 14 to minute 16, and the other five came right after it: no cycle fetched any of them again.
+      expect(startsOf()).toEqual({ 14: ['admin-tools'], 16: NAMES.slice(1) });
+      expect(fetches).toHaveLength(6);
+      expect(mostOpen()).toBe(1);
+    });
+
+    it('starts the cycle at minute 16, when the queue empties, and not before, for a Sync this Story on the Story 200 from minute 14 to minute 16, with never two fetches open', async () => {
+      const { clock, world, fetches, startsOf, syncStory200, mostOpen } = open();
+      await clock.advance(14 * MINUTE);
+      const hold = gate();
+      world.hold = hold.promise;
+      void syncStory200();
+      await clock.advance(MINUTE);
+      await clock.advance(MINUTE - 1);
+      // The first repo of the Story is held; nothing else was asked, not even at minute 15.
+      expect(startsOf()).toEqual({ 14: ['shared-types'] });
+      hold.open();
+      await clock.advance(1);
+      // The second repo of the Story, and then the cycle: the six repos, all after the Story at minute 16.
+      expect(startsOf()).toEqual({ 14: ['shared-types'], 16: [...STORY_200.slice(1), ...NAMES] });
+      expect(fetches).toHaveLength(8);
+      expect(mostOpen()).toBe(1);
+    });
+
+    it('asks for nothing when a press started a round while it was reading the repos', async () => {
+      // A queue that the test says is busy, and a list of repos that it can hold: the turn-on starts a cycle at once, since the repo was never fetched.
+      const requests: string[][] = [];
+      const queue = { busy: false, request: (repos: readonly SyncRepo[]) => (requests.push(repos.map(({ name }) => name)), Promise.resolve()) };
+      const hold = gate();
+      let calls = 0;
+      const refresh = createBackgroundRefresh({
+        clock: createManualClock(T0),
+        git: { readLastFetch: () => Promise.resolve({ kind: 'never' }) },
+        // The first call is the reading of the time; the second, the cycle's.
+        repos: () => (++calls === 2 ? hold.promise.then(() => [repoOf('web-app')]) : Promise.resolve([repoOf('web-app')])),
+        noAccess: () => new Set(),
+        changed: () => undefined,
+        log: () => undefined,
+        queue,
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      queue.busy = true;
+      hold.open();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(requests).toEqual([]);
+      refresh.dispose();
+    });
+  });
+
+  describe('when no repo counts', () => {
+    it('tries again 15 minutes after the end of the cycle in which all six failed, and not before', async () => {
+      const { clock, startsOf } = open({ failing: NAMES, fetchMs: 10 * SECOND });
+      await clock.advance(15 * MINUTE);
+      await clock.advance(MINUTE);
+      // The six fetches of the cycle of minute 15 ended at minute 16: the next try comes at minute 31.
+      await clock.advance(15 * MINUTE - 1);
+      expect(Object.keys(startsOf())).toHaveLength(6);
+      await clock.advance(1);
+      expect(Object.keys(startsOf())).toHaveLength(7);
+      expect(startsOf()[31]).toEqual(['admin-tools']);
+    });
+
+    it('does not start a cycle after another while the six fail: one at 15, the next 15 minutes after its end, and so on', async () => {
+      const { clock, fetches } = open({ failing: NAMES });
+      await clock.advance(15 * MINUTE);
+      expect(fetches).toHaveLength(6);
+      await clock.advance(14 * MINUTE + 59 * SECOND);
+      expect(fetches).toHaveLength(6);
+      await clock.advance(SECOND);
+      expect(fetches).toHaveLength(12);
+    });
+
+    it('tries at once when it is turned on in that state, with every repo having failed its last attempt', async () => {
+      const { clock, startsOf } = open({ failing: NAMES, fetched: Object.fromEntries(NAMES.map((name) => [name, { kind: 'failed', time: T0 - 5 * MINUTE }])) });
+      await clock.advance(0);
+      expect(startsOf()).toEqual({ 0: NAMES });
+    });
+  });
+
+  describe('when a repo enters the list after a cycle', () => {
+    it('starts a cycle at once for a repo that was never fetched, and not 15 minutes after the end of the last cycle', async () => {
+      const { clock, world, refresh, startsOf } = open({ fetched: Object.fromEntries(NAMES.map((name) => [name, { kind: 'fetched', time: T0 - 20 * MINUTE }])) });
+      await clock.advance(0);
+      expect(startsOf()).toEqual({ 0: NAMES });
+      await clock.advance(5 * MINUTE);
+      // A clone put on the Reference after the cycle: the rule is the same, it was never fetched.
+      world.repos = [...NAMES, 'new-repo'];
+      world.readings.set('new-repo', { kind: 'never' });
+      await refresh.reread();
+      await clock.advance(0);
+      expect(Object.keys(startsOf())).toEqual(['0', '5']);
+    });
+  });
+
+  describe('when it is turned off', () => {
+    it('leaves no timer of the clock, and starts no cycle', async () => {
+      const { clock, refresh, fetches } = open();
+      await clock.advance(MINUTE);
+      refresh.dispose();
+      expect(clock.pending()).toBe(0);
+      await clock.advance(HOUR);
+      expect(fetches).toEqual([]);
+    });
+  });
+});

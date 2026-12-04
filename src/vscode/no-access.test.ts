@@ -8,6 +8,7 @@ import { REFERENCE_REPOS, buildSandbox, type Sandbox } from '../../scripts/sandb
 import { findRow, readView, type RowSnapshot } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { paletteCommands } from '../../sim/host/manifest.ts';
 import { host } from '../../sim/vscode/host.ts';
@@ -365,7 +366,7 @@ describe('the repo legacy-reports, with the real adapters and the sandbox', { ti
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
     // The machine's git configuration never counts (CODING_STANDARDS.md 15).
     const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' } });
-    const api = start(host.createContext(), { disk: createNodeDisk(), git, clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
   }

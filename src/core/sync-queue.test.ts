@@ -359,6 +359,40 @@ describe('the Sync queue', () => {
   });
 });
 
+describe('whether the queue is busy', () => {
+  it('is not busy before any request, is busy from the request to the end of the round, and is not busy after it', async () => {
+    const hold = gate();
+    const { queue } = harness({ holdFetch: { 'web-app': hold.promise } });
+    expect(queue.busy).toBe(false);
+    const running = queue.request([repo('web-app')]);
+    expect(queue.busy).toBe(true);
+    await settle();
+    expect(queue.busy).toBe(true);
+    hold.open();
+    await running;
+    expect(queue.busy).toBe(false);
+  });
+
+  it('is not busy when the round is told over, so that whoever hears it can ask for the next round', async () => {
+    const busyWhenTold: boolean[] = [];
+    const queue: SyncQueue = createSyncQueue({
+      git: { fetch: () => Promise.resolve(FETCHED), readReference: () => Promise.resolve(UP_TO_DATE), advanceReference: () => Promise.resolve({ kind: 'advanced' } as AdvanceResult) },
+      repoDone: () => Promise.resolve(),
+      progress: (progress) => progress === undefined && busyWhenTold.push(queue.busy),
+      log: () => undefined,
+      wait: () => Promise.resolve(),
+    });
+    await queue.request([repo('web-app')]);
+    expect(busyWhenTold).toEqual([false]);
+  });
+
+  it('is not busy for a request that adds nothing', () => {
+    const { queue } = harness();
+    void queue.request([]);
+    expect(queue.busy).toBe(false);
+  });
+});
+
 describe('the text of the Busca item during a round', () => {
   it('is the spinning icon, Syncing, the position and the total', () => {
     expect(syncingText({ position: 2, total: 6 })).toBe('$(sync~spin) Syncing 2 of 6');

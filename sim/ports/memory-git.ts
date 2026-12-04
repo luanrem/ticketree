@@ -2,6 +2,8 @@
 
 import type { BranchReading, CommittedFileReading, FetchResult, GitPort, LastFetchReading, ReferenceReading, WorktreeGitFoldersReading, WorktreeStatus } from '../../src/core/ports.ts';
 
+import { EXAMPLE_NOW } from './manual-clock.ts';
+
 function normalize(path: string): string {
   return path.replace(/\/+$/, '');
 }
@@ -20,7 +22,7 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `committed` maps the folder of a worktree to the files of its last commit, by path relative to the repo; a text is given as its UTF-8 bytes.
  * `fetches` maps a folder to the failure that a fetch there gives; a clone or a worktree that is not there is fetched, and nothing changes in
  * what the port reads: it holds data and not a repo, so a test that wants a new commit builds a port with the new data.
- * `lastFetches` maps the folder of a clone or a worktree to what its folders of git say about its last fetch; one that is not there was never fetched.
+ * `lastFetches` maps the folder of a clone or a worktree to what its folders of git say about its last fetch; one that is not there was fetched at the time the example clock starts at (`EXAMPLE_NOW`), so that the automatic fetch of a window opened with the example data has nothing to do for 15 minutes; a test or a scenario that wants another time says it.
  */
 export function createMemoryGit(
   worktrees: Record<string, BranchReading>,
@@ -67,7 +69,7 @@ export function createMemoryGit(
     readLastFetch(folder) {
       const root = normalize(folder);
       if (!known.has(root) && !clones.has(root)) return Promise.resolve({ kind: 'unreadable', detail: NOT_A_REPO });
-      return Promise.resolve(fetchedAt.get(root) ?? { kind: 'never' });
+      return Promise.resolve(fetchedAt.get(root) ?? { kind: 'fetched', time: EXAMPLE_NOW });
     },
     advanceReference: (folder) => Promise.resolve(clones.has(normalize(folder)) ? { kind: 'advanced' } : { kind: 'failed', detail: NOT_A_REPO }),
     readWorktreeStatus(path) {

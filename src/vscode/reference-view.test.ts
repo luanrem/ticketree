@@ -11,6 +11,7 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { EXAMPLE_REFERENCES } from '../../sim/ports/example-references.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort, ReferenceReading } from '../core/ports.ts';
@@ -25,7 +26,7 @@ function open(list: unknown, git: GitPort = createExampleGit('/workspace'), disk
   host.setWorkspaceFolders(folders);
   host.setConfiguration({ 'ticketree.referenceRepos': list });
   const context = host.createContext();
-  start(context, { disk, git, clock: createManualClock() });
+  start(context, { disk, git: fetchedAt(git), clock: createManualClock() });
   return context;
 }
 

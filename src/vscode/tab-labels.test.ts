@@ -10,6 +10,7 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { createNodeDisk } from '../node/disk.ts';
@@ -39,7 +40,7 @@ const sandboxGit = (): GitPort => createNodeGit({ env: { ...process.env, GIT_CON
 /** Starts the extension and waits for its first reading of the Stories folder and of the Reference, which is when the entries are written. */
 async function open(disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace']): Promise<void> {
   host.setWorkspaceFolders(folders);
-  const api = start(host.createContext(), { disk, git, clock: createManualClock() });
+  const api = start(host.createContext(), { disk, git: fetchedAt(git), clock: createManualClock() });
   await api.storyKeys();
   await readView('ticketree.reference', manifest);
 }

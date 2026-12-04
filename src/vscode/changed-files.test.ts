@@ -13,6 +13,7 @@ import type { Row } from '../core/row.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { start } from './start.ts';
+import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 
 const VIEW = 'ticketree.stories';
@@ -40,7 +41,7 @@ beforeEach(() => {
 describe('the changed files under a Sub-task, read from the sandbox', () => {
   async function subtask(label: string): Promise<RowSnapshot | undefined> {
     host.setWorkspaceFolders([sandbox.workspace]);
-    const api = start(host.createContext(), { disk: createNodeDisk(), git, clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), clock: createManualClock() });
     await api.statusesRead();
     return findRow((await readView(VIEW, manifest)).rows, label);
   }
@@ -89,7 +90,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
 
   async function started(withGit: GitPort = git): Promise<void> {
     host.setWorkspaceFolders([sandbox.workspace]);
-    await start(host.createContext(), { disk: createNodeDisk(), git: withGit, clock: createManualClock() }).statusesRead();
+    await start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(withGit), clock: createManualClock() }).statusesRead();
   }
 
   async function snapshot(label: string): Promise<RowSnapshot> {

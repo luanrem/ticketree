@@ -37,7 +37,7 @@ describe('the file-identity scenario', () => {
         command: '',
       },
     ]);
-    // The item Busca is the one of the right side: no repo was fetched, and nothing here is about it.
-    expect(workbench.statusRight.map(({ text }) => text)).toEqual(['not fetched yet']);
+    // The item Busca is the one of the right side: the repos of the example were fetched when the page opened, and nothing here is about it.
+    expect(workbench.statusRight.map(({ text }) => text)).toEqual(['fetched just now']);
   });
 });
