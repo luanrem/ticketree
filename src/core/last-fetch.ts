@@ -19,11 +19,18 @@ export type LastFetch =
    */
   | { kind: 'noRepoCounts'; stored?: number };
 
-/** The last fetch, and the time that the caller is to keep for when no repo counts. */
+/** What the caller is to do with the stored time: keep this one, or delete it. */
+export type StoreRequest =
+  /** The time that counts, in milliseconds since 1970. */
+  | { kind: 'save'; time: number }
+  /** A repo that counts was never fetched: no time that was stored is still true. */
+  | { kind: 'clear' };
+
+/** The last fetch, and what the caller is to do with the time that it keeps for when no repo counts. */
 export interface LastFetchResult {
   lastFetch: LastFetch;
-  /** The time to store, in milliseconds since 1970, set whenever a time counts; undefined when none does, and the stored time stays. */
-  store: number | undefined;
+  /** Save whenever a time counts, clear when the last fetch is never; undefined when no repo counts, and the stored time stays. */
+  store: StoreRequest | undefined;
 }
 
 /** The time that the item shows for the last fetch, in milliseconds since 1970: the one that counts, or the stored one when no repo counts. Never fetched has none. */
@@ -36,16 +43,16 @@ export function lastFetchTime(lastFetch: LastFetch): number | undefined {
  * The time of the last fetch of the repos: the oldest among those that count, so that it says how stale the most behind repo can be. A repo with no access, one whose last
  * attempt failed (`FETCH_HEAD` is empty, which survives a reload when the window has forgotten the `no access`) and one that could not be read are left out.
  * A repo that counts and was never fetched makes it never fetched.
- * Whenever a time counts, it is the one to store. When no repo counts, the time is the stored one, the last the item showed before every repo failed, and not the most recent fetch of
+ * Whenever a time counts, it is the one to store; when the last fetch is never, the stored time is to be deleted, so that it does not come back when every repo then fails. When no repo counts, the time is the stored one, the last the item showed before every repo failed, and not the most recent fetch of
  * some repo: the text goes on from it, without going back. Without a stored time, the item says not fetched yet.
  */
 export function lastFetchOf(repos: readonly RepoLastFetch[], stored: number | undefined): LastFetchResult {
   let oldest: number | undefined;
   for (const { reading, noAccess } of repos) {
     if (noAccess || reading.kind === 'failed' || reading.kind === 'unreadable') continue;
-    if (reading.kind === 'never') return { lastFetch: { kind: 'never' }, store: undefined };
+    if (reading.kind === 'never') return { lastFetch: { kind: 'never' }, store: { kind: 'clear' } };
     oldest = oldest === undefined ? reading.time : Math.min(oldest, reading.time);
   }
-  if (oldest !== undefined) return { lastFetch: { kind: 'fetched', time: oldest }, store: oldest };
+  if (oldest !== undefined) return { lastFetch: { kind: 'fetched', time: oldest }, store: { kind: 'save', time: oldest } };
   return { lastFetch: stored === undefined ? { kind: 'noRepoCounts' } : { kind: 'noRepoCounts', stored }, store: undefined };
 }

@@ -60,9 +60,9 @@ describe('the last fetch of the repos', () => {
     const STORED = T0 - 3 * 60 * MINUTE;
 
     it('says to store the time that counts, whenever there is one, whatever was stored before', () => {
-      expect(lastFetchOf(repos(), undefined)).toEqual({ lastFetch: { kind: 'fetched', time: T0 }, store: T0 });
-      expect(lastFetchOf(repos(), STORED)).toEqual({ lastFetch: { kind: 'fetched', time: T0 }, store: T0 });
-      expect(lastFetchOf(repos(), T0 + 60 * MINUTE)).toEqual({ lastFetch: { kind: 'fetched', time: T0 }, store: T0 });
+      expect(lastFetchOf(repos(), undefined)).toEqual({ lastFetch: { kind: 'fetched', time: T0 }, store: { kind: 'save', time: T0 } });
+      expect(lastFetchOf(repos(), STORED)).toEqual({ lastFetch: { kind: 'fetched', time: T0 }, store: { kind: 'save', time: T0 } });
+      expect(lastFetchOf(repos(), T0 + 60 * MINUTE)).toEqual({ lastFetch: { kind: 'fetched', time: T0 }, store: { kind: 'save', time: T0 } });
     });
 
     it('is the stored time when no repo counts, and says to store nothing', () => {
@@ -80,8 +80,14 @@ describe('the last fetch of the repos', () => {
       expect(lastFetchTime({ kind: 'noRepoCounts' })).toBeUndefined();
     });
 
-    it('is never fetched, and stores nothing, when a repo that counts was never fetched, and it leaves the stored time as it was', () => {
-      expect(lastFetchOf(repos({ 'web-app': { kind: 'never' } }), STORED)).toEqual({ lastFetch: { kind: 'never' }, store: undefined });
+    it('is never fetched, and says to clear the stored time, when a repo that counts was never fetched', () => {
+      expect(lastFetchOf(repos({ 'web-app': { kind: 'never' } }), STORED)).toEqual({ lastFetch: { kind: 'never' }, store: { kind: 'clear' } });
+      expect(lastFetchOf(repos({ 'web-app': { kind: 'never' } }), undefined)).toEqual({ lastFetch: { kind: 'never' }, store: { kind: 'clear' } });
+    });
+
+    it('says to clear the stored time only when a repo that counts was never fetched: one that has no access, or failed, does not', () => {
+      expect(lastFetchOf(repos({ 'docs-site': { kind: 'never' } }, ['docs-site']), STORED).store).toEqual({ kind: 'save', time: T0 });
+      expect(lastFetchOf(repos({ 'docs-site': { kind: 'failed', time: T0 } }), STORED).store).toEqual({ kind: 'save', time: T0 });
     });
 
     it('gives the time that the item shows: the one that counts, the stored one when no repo counts, and none for never fetched', () => {

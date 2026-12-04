@@ -11,7 +11,7 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { recordingFetches } from '../../sim/ports/fetched-at.ts';
 import { EXAMPLE_NOW, createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
-import type { GitPort } from '../core/ports.ts';
+import type { GitPort, LastFetchReading } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { SYNC_ALL } from '../core/sync-repos.ts';
@@ -256,6 +256,31 @@ describe('the item Busca when no repo reaches the remote, with the example data'
     const clock = createManualClock();
     const failedBefore: GitPort = { ...failingEverywhere(createExampleGit('/workspace')), readLastFetch: () => Promise.resolve({ kind: 'failed', time: EXAMPLE_NOW }) };
     await openWith(failedBefore, clock);
+    expect(busca().text).toBe('not fetched yet');
+  });
+
+  it('deletes the stored time when a repo that counts was never fetched, and a window opened again on it with every repo failing says not fetched yet', async () => {
+    const clock = createManualClock();
+    const context = host.createContext();
+    let readings: 'fetched' | 'docs-site never' | 'failed' = 'fetched';
+    const reading = (folder: string): LastFetchReading => {
+      if (readings === 'failed') return { kind: 'failed', time: EXAMPLE_NOW };
+      return readings === 'docs-site never' && folder.endsWith('/docs-site') ? { kind: 'never' } : { kind: 'fetched', time: EXAMPLE_NOW };
+    };
+    const git: GitPort = { ...failingEverywhere(createExampleGit('/workspace')), readLastFetch: (folder) => Promise.resolve(reading(folder)) };
+    await openWith(git, clock, '/workspace', createExampleDisk('/workspace'), context);
+    expect(context.workspaceState.get('ticketree.lastFetch')).toBe(EXAMPLE_NOW);
+
+    readings = 'docs-site never';
+    await clock.advance(MINUTE);
+    expect(busca().text).toBe('not fetched yet');
+    expect(context.workspaceState.keys()).not.toContain('ticketree.lastFetch');
+
+    // The window is closed and opened again with the same workspaceState, and every repo failed.
+    readings = 'failed';
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    await openWith(git, createManualClock(EXAMPLE_NOW + 20 * MINUTE), '/workspace', createExampleDisk('/workspace'), host.createContext('/extension', context));
     expect(busca().text).toBe('not fetched yet');
   });
 

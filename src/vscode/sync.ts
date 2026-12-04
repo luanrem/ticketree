@@ -58,6 +58,7 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
     noAccess: () => new Set(noAccess.all().keys()),
     // The core says which time to keep and when; this only hands it to the workspaceState, and gives it back when the window is turned on.
     stored: context.workspaceState.get<number>(LAST_FETCH_KEY),
+    // An undefined time deletes the key.
     store: (time) => void context.workspaceState.update(LAST_FETCH_KEY, time).then(undefined, (error: unknown) => output.appendLine(`${LAST_FETCH_KEY}: ${error instanceof Error ? error.message : String(error)}`)),
     // What the item shows, the round and the time together, is the core's: it holds the end of a round until the time is read again.
     changed: showItem,
