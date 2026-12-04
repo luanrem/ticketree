@@ -9,6 +9,10 @@ const run = promisify(execFile);
 const FETCH_TIMEOUT_MS = 2 * 60 * 1000;
 const TIMED_OUT = 'timed out after 2 minutes';
 
+/** How long the calculation of the preview of a conflict may take (DESIGN.md C11). The text of the failure says it in seconds, whatever the limit a test gives. */
+const PREVIEW_TIMEOUT_MS = 30 * 1000;
+const PREVIEW_TIMED_OUT = 'timed out after 30 seconds';
+
 /**
  * What git says when a fetch finds the lock of another fetch in the same repo, as the autofetch of the Git of VS Code leaves it: the update of a ref fails with
  * `error: cannot lock ref '...': Unable to create '....lock': File exists.` (docs/reference/git-commands.md). The lock is in the text, and in no exit code.
@@ -88,9 +92,9 @@ function ignoreMissing<T>(fallback: T): (error: unknown) => T {
 
 /**
  * `git` on this machine. `env` is the environment git runs with: the tests pass one that leaves the machine's git configuration out.
- * `fetchTimeoutMs` is how long a fetch may take, 2 minutes unless a test makes it short.
+ * `fetchTimeoutMs` is how long a fetch may take, 2 minutes unless a test makes it short; `previewTimeoutMs` is how long the calculation of a preview may take, 30 seconds likewise.
  */
-export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number } = {}): GitPort {
+export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number; previewTimeoutMs?: number } = {}): GitPort {
   const git = (cwd: string, ...args: string[]): Promise<string> =>
     run('git', args, { cwd, env: options.env ?? process.env }).then(({ stdout }) => stdout);
 
@@ -267,11 +271,18 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
     async previewConflicts(folder, defaultBranch): Promise<ConflictPreviewResult> {
       // `merge-tree --write-tree` merges the two commits in memory: it writes objects, which no watcher listens to, and leaves the files, the stage, the branch and `HEAD` alone.
       // It exits 0 for a merge with no conflict and 1 for one with; the files in conflict come after the first line, the tree. `-z` ends each name with a NUL, so that a path with a space
-      // or an accent comes as it is, where git would quote it. Any other exit is a failure.
-      return run('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', 'HEAD', `origin/${defaultBranch}`], { cwd: folder, env: options.env ?? process.env, maxBuffer: Infinity }).then(
+      // or an accent comes as it is, where git would quote it. Any other exit is a failure. As in the fetch, git never stops to ask for a user or a password, and a calculation
+      // that does not end is stopped by the limit of time and fails: the row goes on without the preview.
+      return run('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', 'HEAD', `origin/${defaultBranch}`], {
+        cwd: folder,
+        env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
+        maxBuffer: Infinity,
+        timeout: options.previewTimeoutMs ?? PREVIEW_TIMEOUT_MS,
+      }).then(
         (): ConflictPreviewResult => ({ kind: 'clean' }),
         (error: unknown): ConflictPreviewResult => {
           const failure = error as GitFailure & { stdout?: string };
+          if (failure.killed) return { kind: 'failed', detail: PREVIEW_TIMED_OUT };
           if (failure.code !== 1) return { kind: 'failed', detail: describeFailure(error) };
           const files = (failure.stdout ?? '').split('\0').slice(1).filter((name) => name !== '');
           return files.length > 0 ? { kind: 'conflict', files } : { kind: 'failed', detail: 'git reported a conflict without naming a file' };

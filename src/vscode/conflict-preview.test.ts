@@ -17,6 +17,7 @@ import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
 const ACME_101 = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
+const ACME_201 = '/workspace/z-tickets/ACME-200/ACME-201/web-app';
 
 const subtask = async (label: string) => findRow((await readView(VIEW, manifest)).rows, label);
 
@@ -78,6 +79,41 @@ describe('the preview of a conflict on the rows of the Sub-tasks, with the examp
     await settle();
     expect(await subtask('201 web-app')).toMatchObject({ description: '↓5 ↑2', labelColor: 'list.warningForeground' });
     expect(host.messages).toEqual([]);
+  });
+
+  it('writes the failure of the calculation to the output channel, with the path of the worktree and the first line of the error, and shows ↓5 ↑2 and no message', async () => {
+    const example = createExampleGit('/workspace');
+    open({ ...example, previewConflicts: () => Promise.resolve({ kind: 'failed', detail: 'fatal: refusing to merge unrelated histories' }) });
+    await settle();
+    expect(host.outputLines('Ticketree')).toContain(`${ACME_201}: fatal: refusing to merge unrelated histories`);
+    expect((await subtask('201 web-app'))?.description).toBe('↓5 ↑2');
+    expect(host.messages).toEqual([]);
+  });
+
+  it('writes the failure with no user and no password of an address in it', async () => {
+    const example = createExampleGit('/workspace');
+    open({ ...example, previewConflicts: () => Promise.resolve({ kind: 'failed', detail: "fatal: unable to access 'https://user:token@example.test/web-app.git/': Could not resolve host" }) });
+    await settle();
+    expect(host.outputLines('Ticketree')).toContain(`${ACME_201}: fatal: unable to access 'https://example.test/web-app.git/': Could not resolve host`);
+    expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+  });
+
+  it('writes one line for each reading in which the calculation failed', async () => {
+    const example = createExampleGit('/workspace');
+    open({ ...example, previewConflicts: () => Promise.resolve({ kind: 'failed', detail: 'fatal: broken' }) });
+    await settle();
+    const lines = (): string[] => host.outputLines('Ticketree').filter((line) => line.endsWith(': fatal: broken'));
+    expect(lines()).toEqual([`${ACME_201}: fatal: broken`]);
+    host.setWindowFocused(true);
+    await settle();
+    expect(lines()).toEqual([`${ACME_201}: fatal: broken`, `${ACME_201}: fatal: broken`]);
+  });
+
+  it('writes the failure of a git of the port that throws in the calculation too', async () => {
+    const example = createExampleGit('/workspace');
+    open({ ...example, previewConflicts: () => Promise.reject(new Error('spawn git ENOENT')) });
+    await settle();
+    expect(host.outputLines('Ticketree')).toContain(`${ACME_201}: spawn git ENOENT`);
   });
 
   it('shows ↓5 ↑2 on ACME-201 when the git of the port throws in the calculation of the preview, with the rest of the row as it is', async () => {
