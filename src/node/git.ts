@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, FetchResult, GitPort, LastFetchReading, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -260,6 +260,21 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
           if ((error as GitFailure).killed) return { kind: 'failed', detail: TIMED_OUT, output: TIMED_OUT };
           const output = describeFailureInFull(error);
           return { kind: LOCKED.test(output) ? 'locked' : 'failed', detail: describeFailure(error), output };
+        },
+      );
+    },
+
+    async previewConflicts(folder, defaultBranch): Promise<ConflictPreviewResult> {
+      // `merge-tree --write-tree` merges the two commits in memory: it writes objects, which no watcher listens to, and leaves the files, the stage, the branch and `HEAD` alone.
+      // It exits 0 for a merge with no conflict and 1 for one with; the files in conflict come after the first line, the tree. `-z` ends each name with a NUL, so that a path with a space
+      // or an accent comes as it is, where git would quote it. Any other exit is a failure.
+      return run('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', 'HEAD', `origin/${defaultBranch}`], { cwd: folder, env: options.env ?? process.env, maxBuffer: Infinity }).then(
+        (): ConflictPreviewResult => ({ kind: 'clean' }),
+        (error: unknown): ConflictPreviewResult => {
+          const failure = error as GitFailure & { stdout?: string };
+          if (failure.code !== 1) return { kind: 'failed', detail: describeFailure(error) };
+          const files = (failure.stdout ?? '').split('\0').slice(1).filter((name) => name !== '');
+          return files.length > 0 ? { kind: 'conflict', files } : { kind: 'failed', detail: 'git reported a conflict without naming a file' };
         },
       );
     },

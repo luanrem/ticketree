@@ -79,11 +79,11 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     vi.useRealTimers();
   });
 
-  it('shows ↓3 ●2 on ACME-101, ↓5 ↑2 on ACME-201 and ⇣4 from remote on ACME-202, and nothing on ACME-102, which has no worktree but says so', async () => {
+  it('shows ↓3 ●2 on ACME-101, ↓5 · conflict in 2 files ↑2 on ACME-201 and ⇣4 from remote on ACME-202, and nothing on ACME-102, which has no worktree but says so', async () => {
     open(createExampleGit('/workspace'));
     await settle();
     expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●2');
-    expect((await subtask('201 web-app'))?.description).toBe('↓5 ↑2');
+    expect((await subtask('201 web-app'))?.description).toBe('↓5 · conflict in 2 files ↑2');
     expect((await subtask('202 shared-types'))?.description).toBe('⇣4 from remote');
     expect((await subtask('102 web-app'))?.description).toBe('no worktree');
   });
@@ -316,7 +316,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     it('says behind master on the tooltip of a repo whose default is master', async () => {
       open(gitWith({ [ACME_101]: read({ defaultBranch: 'master', behindDefault: 2 }) }));
       await settle();
-      expect((await subtask('101 billing-api'))?.tooltip.split('\n')).toContain('2 commits behind master');
+      expect((await subtask('101 billing-api'))?.tooltip.split('\n')).toContain('2 commits behind master, no conflicts expected');
     });
 
     it('shows no ↓, no color for it, and the unknown default line in the tooltip, for a repo with no known default', async () => {
@@ -349,7 +349,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       open(gitWith({ [ACME_101]: broken }));
       await settle();
       expect((await subtask('101 billing-api'))?.tooltip.split('\n')).toEqual(['ACME-101 [billing-api] Calculate late fees', 'In Progress, as of 2026-11-20']);
-      expect((await subtask('201 web-app'))?.description).toBe('↓5 ↑2');
+      expect((await subtask('201 web-app'))?.description).toBe('↓5 · conflict in 2 files ↑2');
       expect((await subtask('202 shared-types'))?.description).toBe('⇣4 from remote');
       expect(host.outputLines('Ticketree').filter((line) => line.includes('fatal:'))).toHaveLength(1);
     });
@@ -379,7 +379,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       host.setWindowFocused(true);
       await settle();
       expect(lines()).toHaveLength(2);
-      expect(await subtask('101 billing-api')).toMatchObject({ description: '↓3' });
+      expect(await subtask('101 billing-api')).toMatchObject({ description: '↓3 · no conflicts' });
       expect(host.messages).toEqual([]);
     });
   });

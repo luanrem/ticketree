@@ -5,6 +5,7 @@ import { keyAndSummary } from './issue-file.ts';
 import { compareNames } from './issue-key.ts';
 import type { NoAccess } from './no-access.ts';
 import type { DiskPort, GitPort, WorktreeStatus } from './ports.ts';
+import type { WorktreeState } from './worktree-state.ts';
 import type { Row } from './row.ts';
 import type { StoriesSettings } from './settings.ts';
 import { readStoriesFolder, type OtherFolder, type StoriesModel, type Story, type Subtask } from './stories.ts';
@@ -58,8 +59,8 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
   };
 }
 
-/** What the worktrees were last read to be, by the path of each. A worktree that is not here was not read yet. */
-export type WorktreeStatuses = ReadonlyMap<string, WorktreeStatus>;
+/** What the worktrees were last read to be, with the preview of a conflict that came with the reading, by the path of each. A worktree that is not here was not read yet. */
+export type WorktreeStatuses = ReadonlyMap<string, WorktreeState>;
 
 /**
  * One row for each file that the `●{n}` counts, in the order of the Explorer on the whole path. They come from the same reading as the `●`,
@@ -97,8 +98,9 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
   const withWorktree = subtask.worktree !== undefined;
   const branch = branchRow(storyKey, subtask);
   // A worktree that was not read yet, or whose reading failed, shows no indicators: the row is as it is without them.
-  const status = subtask.worktree && statuses.get(subtask.worktree.path);
-  const indicators = status ? indicatorsOf(status, subtask.worktree && noAccess.get(subtask.worktree.name)) : undefined;
+  const state = subtask.worktree && statuses.get(subtask.worktree.path);
+  const status = state?.status;
+  const indicators = state ? indicatorsOf(state.status, subtask.worktree && noAccess.get(subtask.worktree.name), state.preview) : undefined;
   const tooltip = tooltipOf(subtask.key.key, subtask.issue);
   return {
     id: `subtask:${storyKey}/${subtask.key.key}`,

@@ -63,6 +63,7 @@ function gitWithout(gone: Set<string>): GitPort {
     readCommittedFile: (worktree, path) => example.readCommittedFile(worktree, path),
     fetch: (folder) => example.fetch(folder),
     advanceReference: (folder, defaultBranch) => example.advanceReference(folder, defaultBranch),
+    previewConflicts: (folder, defaultBranch) => example.previewConflicts(folder, defaultBranch),
     readLastFetch: (folder) => example.readLastFetch(folder),
   };
 }

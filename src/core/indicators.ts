@@ -1,5 +1,5 @@
 import type { NoAccess } from './no-access.ts';
-import type { WorktreeStatus } from './ports.ts';
+import type { ConflictPreview, WorktreeStatus } from './ports.ts';
 
 /** How much a worktree needs you, from DESIGN.md C5. Only the highest one paints the label. */
 export type Severity = 'attention' | 'error';
@@ -10,7 +10,7 @@ export interface Indicators {
   description: string;
   /** Undefined for no color. */
   severity: Severity | undefined;
-  /** One line for each piece, in the order of the pieces. */
+  /** One line for each piece, in the order of the pieces; a piece that lists files has one more line below its own for each file. */
   tooltip: string[];
 }
 
@@ -25,6 +25,8 @@ interface Piece {
   /** What the description says; undefined for a line that is only in the tooltip. */
   text?: string;
   tooltip: string;
+  /** The files that the tooltip lists below its line, one for each, whole as given. */
+  files?: readonly string[];
   severity?: Severity;
 }
 
@@ -34,11 +36,21 @@ function highest(pieces: readonly Piece[]): Severity | undefined {
   return pieces.some((piece) => piece.severity === 'attention') ? 'attention' : undefined;
 }
 
+/** The ↓ piece, with the preview of a conflict when there is one: what merging the default branch would do. */
+function behindPiece(behind: number, defaultBranch: string, preview: ConflictPreview | undefined): Piece {
+  const behindText = `${plural(behind, 'commit', 'commits')} behind ${defaultBranch}`;
+  if (preview === undefined) return { text: `↓${behind}`, tooltip: behindText, severity: 'attention' };
+  if (preview.kind === 'clean') return { text: `↓${behind} · no conflicts`, tooltip: `${behindText}, no conflicts expected`, severity: 'attention' };
+  const conflict = `conflict in ${plural(preview.files.length, 'file', 'files')}`;
+  return { text: `↓${behind} · ${conflict}`, tooltip: `${behindText}, ${conflict}:`, files: preview.files, severity: 'error' };
+}
+
 /**
  * The indicators of a worktree, from what `git` said about it. A reading that failed shows none. `noAccess` is what the last fetch of the repo of the worktree
- * said, when it failed: it is the last piece, whatever else the worktree shows, shallow or not.
+ * said, when it failed: it is the last piece, whatever else the worktree shows, shallow or not. `preview` is what merging the default branch would do, when it was
+ * worked out: it goes into the ↓ piece, which stays the first one.
  */
-export function indicatorsOf(status: WorktreeStatus, noAccess?: Pick<NoAccess, 'detail'>): Indicators {
+export function indicatorsOf(status: WorktreeStatus, noAccess?: Pick<NoAccess, 'detail'>, preview?: ConflictPreview): Indicators {
   if (status.kind === 'failed') return { description: '', severity: undefined, tooltip: [] };
   const pieces: Piece[] = [];
   const onBranch = status.branch.kind === 'branch';
@@ -49,11 +61,7 @@ export function indicatorsOf(status: WorktreeStatus, noAccess?: Pick<NoAccess, '
       // No piece for it, and no severity: the Reference view already warns about a repo with no known default. The line takes the place of the ↓ one.
       pieces.push({ tooltip: 'Default branch unknown: behind count unavailable' });
     } else if (status.behindDefault > 0) {
-      pieces.push({
-        text: `↓${status.behindDefault}`,
-        tooltip: `${plural(status.behindDefault, 'commit', 'commits')} behind ${status.defaultBranch}`,
-        severity: 'attention',
-      });
+      pieces.push(behindPiece(status.behindDefault, status.defaultBranch, preview));
     }
     // With no branch (a detached HEAD) there is no remote branch to be behind of, and none that the remote lacks.
     if (onBranch && status.behindRemote > 0) {
@@ -73,6 +81,6 @@ export function indicatorsOf(status: WorktreeStatus, noAccess?: Pick<NoAccess, '
   return {
     description: pieces.flatMap((piece) => (piece.text === undefined ? [] : [piece.text])).join(' '),
     severity: highest(pieces),
-    tooltip: pieces.map((piece) => piece.tooltip),
+    tooltip: pieces.flatMap((piece) => [piece.tooltip, ...(piece.files ?? [])]),
   };
 }

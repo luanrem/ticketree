@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { WorktreeStatus } from '../core/ports.ts';
+import { readWorktreeState, type WorktreeState } from '../core/worktree-state.ts';
 import type { Ports } from './start.ts';
 
 /** How many worktrees are read at the same time. Each reading starts a few `git` processes. */
@@ -7,8 +7,8 @@ const MAX_READINGS = 4;
 
 /** What `git` last said about each worktree, and the telling of it when that changes. */
 export interface WorktreeStates {
-  /** The last status read of each worktree, by the path of its folder. A worktree that was not read yet is not here. */
-  statuses(): ReadonlyMap<string, WorktreeStatus>;
+  /** The last status read of each worktree, with the preview of a conflict that came with it, by the path of its folder. A worktree that was not read yet is not here. */
+  statuses(): ReadonlyMap<string, WorktreeState>;
   /**
    * Reads these worktrees, at most `MAX_READINGS` at a time. A worktree that is not listed loses its status. Resolves when all are read.
    * A worktree is never read twice at once: a reading that is asked while another of the same worktree goes on comes after it.
@@ -31,13 +31,14 @@ export interface WorktreeStates {
 }
 
 /**
- * Keeps the status of every worktree. It decides nothing: the core says what the statuses show. A reading that failed is a status,
+ * Keeps the status of every worktree, with its preview of a conflict, both from one reading, so that whoever listens gets them in one change. It decides nothing: the core says
+ * what the statuses show, and when the preview is worth asking. A reading that failed is a status,
  * and its detail goes to the output channel, one line for each reading, while it lasts. Everything it creates goes to `context.subscriptions`.
  */
 export function createWorktreeStates(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel): WorktreeStates {
   const changed = new vscode.EventEmitter<void>();
   const listChanged = new vscode.EventEmitter<readonly string[]>();
-  const statuses = new Map<string, WorktreeStatus>();
+  const statuses = new Map<string, WorktreeState>();
   let tracked = new Set<string>();
   let listed = false;
   let disposed = false;
@@ -71,20 +72,18 @@ export function createWorktreeStates(context: vscode.ExtensionContext, ports: Po
     const next = (queues.get(path) ?? Promise.resolve()).then(async () => {
       notStarted.delete(path);
       await acquire();
-      let status: WorktreeStatus;
+      let state: WorktreeState;
       try {
-        status = await ports.git.readWorktreeStatus(path);
-      } catch (error) {
-        status = { kind: 'failed', detail: error instanceof Error ? error.message : String(error) };
+        ({ state } = await readWorktreeState(ports.git, path));
       } finally {
         release();
       }
       // A worktree that left the Stories folder while it was read has no status to give.
       if (disposed || !tracked.has(path)) return;
-      if (status.kind === 'failed') output.appendLine(`${path}: ${status.detail}`);
+      if (state.status.kind === 'failed') output.appendLine(`${path}: ${state.status.detail}`);
       const before = statuses.get(path);
-      statuses.set(path, status);
-      if (JSON.stringify(before) !== JSON.stringify(status)) changed.fire();
+      statuses.set(path, state);
+      if (JSON.stringify(before) !== JSON.stringify(state)) changed.fire();
     });
     queues.set(path, next);
     notStarted.set(path, next);

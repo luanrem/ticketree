@@ -116,6 +116,18 @@ export type WorktreeStatus =
       shallow: boolean;
     };
 
+/** What merging `origin/<default>` into a worktree would do, worked out from what is committed: nothing is merged and nothing in the worktree changes. */
+export type ConflictPreview =
+  | { kind: 'clean' }
+  /** `files` are the paths of the files in conflict, whole and relative to the repo, in the order `git` gave them. */
+  | { kind: 'conflict'; files: string[] };
+
+/** What `git` says about the preview of a conflict in a folder. */
+export type ConflictPreviewResult =
+  | ConflictPreview
+  /** `git` did not run, or failed: `detail` is the first line of its error. */
+  | { kind: 'failed'; detail: string };
+
 /** What `git` says about where the folders of a worktree are. */
 export type WorktreeGitFoldersReading =
   /** `git` did not run, or failed on the folder. `detail` is the first line of its error. */
@@ -192,6 +204,11 @@ export interface GitPort {
    * all. It never waits for a password. A failure of `git` is a result, not an exception: the fetch of the other repos goes on.
    */
   fetch(folder: string): Promise<FetchResult>;
+  /**
+   * What merging `origin/<defaultBranch>`, as the last fetch left it, into the worktree in this folder would do, told without touching the worktree, its stage, its branch or
+   * its `HEAD`. It sees only what is committed. A failure of `git` is a result, not an exception: the other worktrees go on.
+   */
+  previewConflicts(folder: string, defaultBranch: string): Promise<ConflictPreviewResult>;
   /**
    * Takes the Reference in this folder forward to `origin/<defaultBranch>`, by fast-forward only. It changes the files of the folder, so the
    * caller asks it only of a Reference that is on the default branch with no change and no commit of its own. A refusal is a result, not an exception.

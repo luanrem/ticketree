@@ -397,6 +397,7 @@ describe('the Arquivo item of the status bar, keeping up with the Stories folder
         readCommittedFile: (worktree, path) => createMemoryGit(worktrees).readCommittedFile(worktree, path),
         fetch: (folder) => createMemoryGit(worktrees).fetch(folder),
         advanceReference: (folder, defaultBranch) => createMemoryGit(worktrees).advanceReference(folder, defaultBranch),
+        previewConflicts: (folder, defaultBranch) => createMemoryGit(worktrees).previewConflicts(folder, defaultBranch),
         readLastFetch: (folder) => createMemoryGit(worktrees).readLastFetch(folder),
       },
     };
@@ -498,11 +499,11 @@ describe('the Arquivo item of the status bar, with the indicators of the worktre
     expect(shownOnTheLeft().map((item) => [item.text, item.color, item.tooltip])).toEqual([[`${BLUE_101.text} · ↓3 ●2`, BLUE_101.color, BLUE_101.tooltip]]);
   });
 
-  it('shows ↓5 ↑2 for a file of ACME-201, which is behind and has commits not pushed', async () => {
+  it('shows ↓5 · conflict in 2 files ↑2 for a file of ACME-201, which is behind and has commits not pushed', async () => {
     open(createExampleDisk(ROOT), createExampleGit(ROOT));
     host.openTab(text(`${ACME_201}/src/invoices/filters.tsx`));
     await settle();
-    expect(shownText()).toEqual(['$(circle-filled) 201 · web-app · ↓5 ↑2']);
+    expect(shownText()).toEqual(['$(circle-filled) 201 · web-app · ↓5 · conflict in 2 files ↑2']);
   });
 
   it('ends the text at the repo for a file of a worktree that is level with everything', async () => {

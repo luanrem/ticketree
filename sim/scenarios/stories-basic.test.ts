@@ -29,7 +29,7 @@ describe('the stories-basic scenario', () => {
       '    src/late-fee.ts |  | none',
       '  102 web-app | no worktree | none',
       '200 Invoice list filters |  | expanded',
-      '  201 web-app | ↓5 ↑2 | expanded',
+      '  201 web-app | ↓5 · conflict in 2 files ↑2 | expanded',
       '    ACME-201-invoice-filters |  | none',
       '  202 shared-types | ⇣4 from remote | expanded',
       '    ACME-202-filter-types |  | none',
