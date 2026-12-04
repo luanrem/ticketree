@@ -1,5 +1,6 @@
 import type { CopyTarget } from './copy-target.ts';
 import type { FileDiff } from './file-diff.ts';
+import type { PullTarget } from './pull.ts';
 import type { SyncScope } from './sync-repos.ts';
 
 /** The kinds of row (`contextValue`) of DESIGN.md C4 that the tree has so far. */
@@ -8,6 +9,8 @@ export type RowKind =
   | 'subtask'
   /** A Sub-task with no worktree: the button "Sync this repo" can only be left out of it by the `contextValue`. */
   | 'subtask.noWorktree'
+  /** A Sub-task with a worktree on which the Pull applies (`pullApplies`): the button "Pull" can only be put on it by the `contextValue`, together with "Sync this repo". */
+  | 'subtask.behindRemote'
   | 'branch'
   | 'changedFile'
   | 'otherFolders'
@@ -47,6 +50,8 @@ export interface Row {
   copy: CopyTarget | undefined;
   /** What the button of the row syncs: the Story in a `story` row (`Sync this Story`), the Sub-task in a `subtask` row with a worktree (`Sync this repo`); undefined for any other. The thin layer then hands the row to the command of the button. */
   sync: SyncScope | undefined;
+  /** What the button `Pull` of the row needs, in a `subtask.behindRemote` row; undefined for any other. The thin layer then hands the row to the command of the button. */
+  pull: PullTarget | undefined;
   /** Undefined for no tooltip. */
   tooltip: string | undefined;
   /** `none` is a row with no arrow. */

@@ -460,6 +460,7 @@ describe('buildStoriesView, the warnings about the branch', () => {
       readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       fetch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
       advanceReference: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+      pull: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
       previewConflicts: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       readLastFetch: () => Promise.resolve({ kind: 'unreadable', detail: 'spawn git ENOENT' }),
     };
@@ -802,5 +803,79 @@ describe('buildStoriesView, the preview of a conflict', () => {
   it('gives the Sub-task with no preview ↓5 ↑2, in the color of attention', async () => {
     const view = await withStates([[webApp, { status: behind(5, 2), preview: undefined }]]);
     expect(subtaskRows(view, 1)[0]).toMatchObject({ description: '↓5 ↑2', labelColor: 'list.warningForeground' });
+  });
+});
+
+describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
+  const billing = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const sharedTypes = `${ROOT}/z-tickets/ACME-200/ACME-202/shared-types`;
+  const lost = { folder: `${ROOT}/shared-types`, detail: "fatal: 'x' does not appear to be a git repository", output: "fatal: 'x' does not appear to be a git repository" };
+
+  function read(changes: Partial<Extract<WorktreeStatus, { kind: 'read' }>> = {}): WorktreeStatus {
+    return {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-202-filter-types' },
+      defaultBranch: 'main',
+      commit: '3c2a7d9e5f1b6c0a8d4e2f9b7c5a1d3e0f6b8c42',
+      defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02',
+      behindDefault: 0,
+      behindRemote: 0,
+      unpushed: 0,
+      localOnly: false,
+      localChanges: [],
+      shallow: false,
+      ...changes,
+    };
+  }
+
+  async function withStatuses(statuses: [string, WorktreeStatus][], noAccess: [string, typeof lost][] = []): Promise<StoriesView> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], withoutPreviews(statuses), new Map(noAccess));
+  }
+
+  const row202 = (view: StoriesView): Row | undefined => subtaskRows(view, 1)[1];
+
+  it('gives the Sub-task that is behind its own remote branch the kind subtask.behindRemote and what the Pull takes: the folder of the worktree, the repo, the short key and the whole key', async () => {
+    const row = row202(await withStatuses([[sharedTypes, read({ behindRemote: 4 })]]));
+    expect(row).toMatchObject({ kind: 'subtask.behindRemote', description: '⇣4 from remote' });
+    expect(row?.pull).toEqual({ worktree: sharedTypes, repo: 'shared-types', shortKey: '202', key: 'ACME-202' });
+  });
+
+  it('keeps the button of a Sub-task that is behind and also has commits not pushed, local changes or no access', async () => {
+    const diverged = row202(await withStatuses([[sharedTypes, read({ behindRemote: 4, unpushed: 1 })]]));
+    expect([diverged?.kind, diverged?.description]).toEqual(['subtask.behindRemote', '⇣4 from remote ↑1']);
+    const changed = row202(await withStatuses([[sharedTypes, read({ behindRemote: 4, localChanges: changedFiles(1) })]]));
+    expect([changed?.kind, changed?.description]).toEqual(['subtask.behindRemote', '⇣4 from remote ●1']);
+    const lonely = row202(await withStatuses([[sharedTypes, read({ behindRemote: 4 })]], [['shared-types', lost]]));
+    expect([lonely?.kind, lonely?.description]).toEqual(['subtask.behindRemote', '⇣4 from remote no access']);
+    expect(lonely?.pull?.worktree).toBe(sharedTypes);
+  });
+
+  const failed: WorktreeStatus = { kind: 'failed', detail: 'fatal: broken' };
+
+  it.each([
+    ['level with its own remote branch', read({ behindRemote: 0 })],
+    ['behind the default only', read({ behindDefault: 3 })],
+    ['a shallow clone', read({ behindRemote: 4, shallow: true })],
+    ['a detached HEAD', read({ behindRemote: 4, branch: { kind: 'detachedHead' } })],
+    ['a reading that failed', failed],
+  ])('keeps the kind subtask and gives the Pull nothing to take for a worktree that is %s', async (_name, status) => {
+    const row = row202(await withStatuses([[sharedTypes, status]]));
+    expect(row).toMatchObject({ kind: 'subtask', pull: undefined });
+  });
+
+  it('keeps the kind subtask for a worktree that was not read yet', async () => {
+    expect(row202(await withStatuses([]))).toMatchObject({ kind: 'subtask', pull: undefined });
+  });
+
+  it('keeps the kind subtask.noWorktree for a Sub-task with no worktree, whatever the statuses say', async () => {
+    const view = await withStatuses([[`${ROOT}/z-tickets/ACME-100/ACME-102/web-app`, read({ behindRemote: 4 })]]);
+    expect(subtaskRows(view)[1]).toMatchObject({ kind: 'subtask.noWorktree', pull: undefined });
+  });
+
+  it('takes the Pull to no row but the Sub-task that has it: the Story, the branch and the changed files have none', async () => {
+    const view = await withStatuses([[billing, read({ behindRemote: 2, localChanges: changedFiles(1) })]]);
+    const walk = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...walk(row.children)]);
+    expect(walk(view.rows).filter((row) => row.pull !== undefined).map((row) => row.label)).toEqual(['101 billing-api']);
   });
 });

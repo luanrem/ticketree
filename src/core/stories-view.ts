@@ -5,6 +5,7 @@ import { keyAndSummary } from './issue-file.ts';
 import { compareNames } from './issue-key.ts';
 import type { NoAccess } from './no-access.ts';
 import type { DiskPort, GitPort, WorktreeStatus } from './ports.ts';
+import { pullApplies } from './pull.ts';
 import type { WorktreeState } from './worktree-state.ts';
 import type { Row } from './row.ts';
 import type { StoriesSettings } from './settings.ts';
@@ -53,6 +54,7 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
     diff: undefined,
     copy: undefined,
     sync: undefined,
+    pull: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
@@ -84,6 +86,7 @@ function changedFileRows(storyKey: string, subtask: Subtask, status: WorktreeSta
       diff: fileDiffOf(worktree, subtask.key.shortKey, subtask.repo, changed),
       copy: undefined,
       sync: undefined,
+      pull: undefined,
       tooltip: undefined,
       initialState: 'none',
       children: [],
@@ -102,9 +105,10 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
   const status = state?.status;
   const indicators = state ? indicatorsOf(state.status, subtask.worktree && noAccess.get(subtask.worktree.name), state.preview) : undefined;
   const tooltip = tooltipOf(subtask.key.key, subtask.issue);
+  const pull = subtask.worktree && pullApplies(status) ? { worktree: subtask.worktree.path, repo: subtask.repo, shortKey, key: subtask.key.key } : undefined;
   return {
     id: `subtask:${storyKey}/${subtask.key.key}`,
-    kind: withWorktree ? 'subtask' : 'subtask.noWorktree',
+    kind: !withWorktree ? 'subtask.noWorktree' : pull ? 'subtask.behindRemote' : 'subtask',
     label: subtask.repo === '' ? shortKey : `${shortKey} ${subtask.repo}`,
     highlights: [[0, shortKey.length]],
     description: withWorktree ? (indicators?.description ?? '') : 'no worktree',
@@ -115,6 +119,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
     diff: undefined,
     copy: undefined,
     sync: withWorktree ? { kind: 'subtask', subtask: subtask.key.key } : undefined,
+    pull,
     tooltip: [tooltip, ...(indicators?.tooltip ?? [])].join('\n'),
     // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same.
     initialState: withWorktree ? 'expanded' : 'none',
@@ -140,6 +145,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, statuse
     diff: undefined,
     copy: undefined,
     sync: { kind: 'story', story: story.key.key },
+    pull: undefined,
     tooltip: tooltipOf(story.key.key, story.issue),
     initialState: story.subtasks.length === 0 ? 'none' : hasWorktree ? 'expanded' : 'collapsed',
     children: story.subtasks.map((subtask) => subtaskRow(story.key.key, subtask, color, statuses, noAccess)),
@@ -177,6 +183,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     diff: undefined,
     copy: undefined,
     sync: undefined,
+    pull: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
@@ -197,6 +204,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     diff: undefined,
     copy: undefined,
     sync: undefined,
+    pull: undefined,
     tooltip: undefined,
     initialState: 'collapsed',
     children: folders.map(otherFolderRow),

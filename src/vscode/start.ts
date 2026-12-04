@@ -8,6 +8,7 @@ import { createIdentityReader } from './identity.ts';
 import { createNoAccessStates, registerDiagnose } from './no-access.ts';
 import { registerOpenCopy } from './open-copy.ts';
 import { registerOpenDiff } from './open-diff.ts';
+import { registerPull } from './pull.ts';
 import { registerReferenceView } from './reference-view.ts';
 import { registerStoriesView, type StoriesTestApi } from './stories-view.ts';
 import { registerSync } from './sync.ts';
@@ -72,6 +73,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): TestApi {
   const references = registerReferenceView(context, ports, output, workspaceSettings, noAccess);
   registerFileStatusBar(context, output, reader, references.reader, noAccess);
   registerSync(context, ports, output, reader, references, noAccess);
+  registerPull(context, ports, reader);
   registerDiagnose(context, output, noAccess);
   const whereAmI = registerWhereAmIView(context, ports, output, reader, references.reader);
   registerOpenDiff(context, ports.git, output);

@@ -185,6 +185,15 @@ export type AdvanceResult =
   /** `git` did not run, or refused: `detail` is the first line of its error. */
   | { kind: 'failed'; detail: string };
 
+/** What `git` says about pulling a worktree: taking its branch forward to the same branch on the remote. */
+export type PullResult =
+  | { kind: 'pulled' }
+  /**
+   * The worktree is on no branch (`detail` and `output` are `detached HEAD`), `git` did not run, or it refused: `detail` is the first line of its error that is not a
+   * `hint:`, and `output` all of it, as git said it.
+   */
+  | { kind: 'failed'; detail: string; output: string };
+
 /** `git`, as the core sees it. Paths are text, with `/` as the separator. */
 export interface GitPort {
   /** Whether `git` confirms the folder is the root of a worktree, not a folder inside one, nor a repo with no work tree, nor a folder with a fake `.git`. */
@@ -218,6 +227,13 @@ export interface GitPort {
    * caller asks it only of a Reference that is on the default branch with no change and no commit of its own. A refusal is a result, not an exception.
    */
   advanceReference(folder: string, defaultBranch: string): Promise<AdvanceResult>;
+  /**
+   * Takes the worktree in this folder forward to `origin/<branch>`, as the last fetch left it, by fast-forward only: it never merges, never rebases and never asks the
+   * remote. The branch is the one the worktree is on when this is called, which git is asked for first, and not the one of any earlier reading. It changes the files of
+   * the folder, and git refuses, with no change, a local change in the way. It never waits for a password, has no limit of time and runs the hooks of the repo. A refusal is
+   * a result, not an exception.
+   */
+  pull(folder: string): Promise<PullResult>;
   /**
    * When the repo in this folder, a clone or a worktree of it, was last fetched, by whoever fetched it: the Sync, the terminal or the Git of VS Code. It reads files and asks
    * nothing of the remote. A failure to read is a reading, not an exception.

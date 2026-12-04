@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, PullResult, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -154,21 +154,22 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
     return { root: top === here };
   };
 
+  const currentBranch = async (path: string): Promise<BranchReading> =>
+    git(path, 'branch', '--show-current').then(
+      (stdout) => {
+        const name = stdout.trim();
+        return name === '' ? { kind: 'detachedHead' } : { kind: 'branch', name };
+      },
+      (error: unknown) => ({ kind: 'failed', detail: describeFailure(error) }),
+    );
+
   /** A count that git prints alone on its line (`rev-list --count`). */
   const count = (text: string): number => Number.parseInt(text.trim(), 10);
 
   return {
     isWorktreeRoot,
 
-    async currentBranch(path): Promise<BranchReading> {
-      return git(path, 'branch', '--show-current').then(
-        (stdout) => {
-          const name = stdout.trim();
-          return name === '' ? { kind: 'detachedHead' } : { kind: 'branch', name };
-        },
-        (error: unknown) => ({ kind: 'failed', detail: describeFailure(error) }),
-      );
-    },
+    currentBranch,
 
     async readReference(path): Promise<ReferenceReading> {
       // Git is asked only about a folder that is there: a missing folder would make it fail to start, and that would read as a git that
@@ -300,6 +301,19 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
       return git(folder, 'merge', '--ff-only', `origin/${defaultBranch}`).then(
         (): AdvanceResult => ({ kind: 'advanced' }),
         (error: unknown): AdvanceResult => ({ kind: 'failed', detail: describeRefusal(error) }),
+      );
+    },
+
+    async pull(folder): Promise<PullResult> {
+      // The branch is asked now, at the click, and not taken from the last reading of the tree: the worktree may have changed since.
+      const branch = await currentBranch(folder);
+      if (branch.kind === 'detachedHead') return { kind: 'failed', detail: 'detached HEAD', output: 'detached HEAD' };
+      if (branch.kind === 'failed') return { kind: 'failed', detail: branch.detail, output: branch.detail };
+      // As in the fetch, git never stops to ask for a user or a password. There is no limit of time: a merge that is cut in the middle leaves files half written, and the hooks of the repo
+      // (`post-merge`) run as they do in a terminal. `--ff-only` makes git refuse, with no change in the folder, anything that is not a straight move forward.
+      return run('git', ['merge', '--ff-only', `origin/${branch.name}`], { cwd: folder, env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' }, maxBuffer: Infinity }).then(
+        (): PullResult => ({ kind: 'pulled' }),
+        (error: unknown): PullResult => ({ kind: 'failed', detail: describeRefusal(error), output: describeFailureInFull(error) }),
       );
     },
 

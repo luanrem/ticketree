@@ -362,6 +362,7 @@ describe('the Stories view, when a worktree has no branch to show', () => {
       readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       fetch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
       advanceReference: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
+      pull: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
       previewConflicts: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       readLastFetch: () => Promise.resolve({ kind: 'unreadable', detail: 'spawn git ENOENT' }),
     };
@@ -528,6 +529,7 @@ function openChanging(files: Record<string, string>, worktrees: Record<string, B
     readCommittedFile: (worktree, path) => createMemoryGit(worktrees).readCommittedFile(worktree, path),
     fetch: (folder) => createMemoryGit(worktrees).fetch(folder),
     advanceReference: (folder, defaultBranch) => createMemoryGit(worktrees).advanceReference(folder, defaultBranch),
+    pull: (folder) => createMemoryGit(worktrees).pull(folder),
     previewConflicts: (folder, defaultBranch) => createMemoryGit(worktrees).previewConflicts(folder, defaultBranch),
     readLastFetch: (folder) => createMemoryGit(worktrees).readLastFetch(folder),
   };

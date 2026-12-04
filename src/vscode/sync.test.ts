@@ -113,7 +113,7 @@ describe('Sync this repo, with the example data', () => {
     expect(withButton.map((row) => [row.contextValue, row.label])).toEqual([
       ['subtask', '101 billing-api'],
       ['subtask', '201 web-app'],
-      ['subtask', '202 shared-types'],
+      ['subtask.behindRemote', '202 shared-types'],
     ]);
   });
 

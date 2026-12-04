@@ -2,7 +2,7 @@
 
 Os comandos que a extensão usa, como um teste em sandbox confirmou (git 2.56.1, remoto local, clones completo, raso e com filtro de blobs). `<default>` é a default branch do repo, lida do próprio repo. Não troque um comando daqui por outro "equivalente" sem testar no sandbox: vários equivalentes falham nos casos da segunda tabela.
 
-Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido por teste neste repositório (`scripts/sandbox.test.ts`, `src/node/git.test.ts`, `src/node/git-sync.test.ts`); **documentado** = está na documentação do git e não foi rodado aqui.
+Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido por teste neste repositório (`scripts/sandbox.test.ts`, `src/node/git.test.ts`, `src/node/git-sync.test.ts`, `src/node/git-pull.test.ts`); **documentado** = está na documentação do git e não foi rodado aqui.
 
 ## Ações
 
@@ -35,7 +35,7 @@ Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido po
 | Quando foi a última busca | Nenhum comando de busca: lê a data de modificação do arquivo `FETCH_HEAD`. Primeiro `git rev-parse --path-format=absolute --git-common-dir`, rodado na pasta onde o Sync busca o repo (a Reference, ou o primeiro worktree); depois o `FETCH_HEAD` dessa pasta compartilhada e o de cada worktree (`<compartilhada>/worktrees/*/FETCH_HEAD`). Vale o de data mais recente: com conteúdo é `fetched`, vazio é `failed`, e sem nenhum é `never`. Só lê arquivos: não fala com o remoto e não muda nada na pasta do git. Ver as armadilhas de `FETCH_HEAD` abaixo | refeito |
 | Start, branch nova | `git worktree add --no-track -b <branch> <pasta> origin/<default>` | testado |
 | Start, branch existente | `git remote set-branches --add origin <branch>`, `git fetch origin <branch>`, `git worktree add <pasta> <branch>` | testado |
-| Pull | `git merge --ff-only origin/<branch>` | documentado |
+| Pull | `git branch --show-current` e, com uma branch, `git merge --ff-only origin/<branch>`, rodado na pasta do worktree, sem buscar: a branch é a que o worktree tem na hora do clique, e o `origin/<branch>` é o da última busca, de quem a fez. Roda com `GIT_TERMINAL_PROMPT=0`, sem limite de tempo e com os hooks do repo. Em HEAD solto (`--show-current` vazio) o Pull nem roda o merge. Conferido no sandbox, em `ACME-202`, 4 commits atrás do próprio remoto: sai 0, a branch vai ao commit da branch dela no remoto, os 4 commits são os únicos que entram e nenhum é de merge; uma alteração local num arquivo que eles não tocam (`src/filters.ts`) fica como estava, e a descrição vai de `⇣4 from remote ●1` a `●1`; com 2 commits a mais no remoto, buscados sem reler a árvore, o Pull leva ao sexto. As linhas das recusas entram com o ticket que as trata | refeito |
 | Update | `git merge --no-edit origin/<default>` | testado |
 | Abortar um Update em conflito | `git merge --abort` | testado |
 | Desfazer um Update concluído | `git reset --merge <sha de antes>` | testado |

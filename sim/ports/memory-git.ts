@@ -1,6 +1,6 @@
 // A GitPort that lives in memory, for tests of the core and for the simulator.
 
-import type { BranchReading, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, ReferenceReading, WorktreeGitFoldersReading, WorktreeStatus } from '../../src/core/ports.ts';
+import type { BranchReading, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, PullResult, ReferenceReading, WorktreeGitFoldersReading, WorktreeStatus } from '../../src/core/ports.ts';
 
 import { EXAMPLE_NOW } from './manual-clock.ts';
 
@@ -26,6 +26,7 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `fetches` maps a folder to the failure that a fetch there gives; a clone or a worktree that is not there is fetched, and nothing changes in
  * what the port reads: it holds data and not a repo, so a test that wants a new commit builds a port with the new data.
  * `lastFetches` maps the folder of a clone or a worktree to what its folders of git say about its last fetch; one that is not there was fetched at the time the example clock starts at (`EXAMPLE_NOW`), so that the automatic fetch of a window opened with the example data has nothing to do for 15 minutes; a test or a scenario that wants another time says it.
+ * `pull` changes what the port says about the worktree afterwards, as the one thing in it that is not data: a worktree behind its remote branch is then level with it, on another commit, with its local changes as they were.
  * `previews` maps the folder of a worktree to the preview of a conflict that git gives for it; a worktree that is not there merges clean, as one that has nothing in conflict with the default branch.
  */
 export function createMemoryGit(
@@ -83,6 +84,19 @@ export function createMemoryGit(
       return Promise.resolve(previewed.get(root) ?? { kind: 'clean' });
     },
     advanceReference: (folder) => Promise.resolve(clones.has(normalize(folder)) ? { kind: 'advanced' } : { kind: 'failed', detail: NOT_A_REPO }),
+    pull(folder): Promise<PullResult> {
+      const root = normalize(folder);
+      const branch = known.get(root);
+      if (branch === undefined) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO, output: NOT_A_REPO });
+      if (branch.kind === 'detachedHead') return Promise.resolve({ kind: 'failed', detail: 'detached HEAD', output: 'detached HEAD' });
+      if (branch.kind === 'failed') return Promise.resolve({ kind: 'failed', detail: branch.detail, output: branch.detail });
+      const status = told.get(root);
+      if (status?.kind === 'read' && status.behindRemote > 0) {
+        // The new commit is made up from the old one by changing its first digit, which is what makes it another commit and nothing else.
+        told.set(root, { ...status, behindRemote: 0, commit: (status.commit.startsWith('f') ? '0' : 'f') + status.commit.slice(1) });
+      }
+      return Promise.resolve({ kind: 'pulled' });
+    },
     readWorktreeStatus(path) {
       const given = told.get(normalize(path));
       if (given) return Promise.resolve(given);

@@ -397,6 +397,7 @@ describe('the Arquivo item of the status bar, keeping up with the Stories folder
         readCommittedFile: (worktree, path) => createMemoryGit(worktrees).readCommittedFile(worktree, path),
         fetch: (folder) => createMemoryGit(worktrees).fetch(folder),
         advanceReference: (folder, defaultBranch) => createMemoryGit(worktrees).advanceReference(folder, defaultBranch),
+        pull: (folder) => createMemoryGit(worktrees).pull(folder),
         previewConflicts: (folder, defaultBranch) => createMemoryGit(worktrees).previewConflicts(folder, defaultBranch),
         readLastFetch: (folder) => createMemoryGit(worktrees).readLastFetch(folder),
       },

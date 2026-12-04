@@ -1,5 +1,6 @@
 import type { NoAccess } from './no-access.ts';
 import type { ConflictPreview, WorktreeStatus } from './ports.ts';
+import { pullApplies } from './pull.ts';
 
 /** How much a worktree needs you, from DESIGN.md C5. Only the highest one paints the label. */
 export type Severity = 'attention' | 'error';
@@ -63,8 +64,8 @@ export function indicatorsOf(status: WorktreeStatus, noAccess?: Pick<NoAccess, '
     } else if (status.behindDefault > 0) {
       pieces.push(behindPiece(status.behindDefault, status.defaultBranch, preview));
     }
-    // With no branch (a detached HEAD) there is no remote branch to be behind of, and none that the remote lacks.
-    if (onBranch && status.behindRemote > 0) {
+    // With no branch (a detached HEAD) there is no remote branch to be behind of, and none that the remote lacks. This is also where the button Pull applies.
+    if (pullApplies(status)) {
       pieces.push({
         text: `⇣${status.behindRemote} from remote`,
         tooltip: `${plural(status.behindRemote, 'commit', 'commits')} behind its remote branch`,

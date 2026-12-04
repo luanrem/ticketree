@@ -160,6 +160,49 @@ describe('the in-memory git', () => {
     });
   });
 
+  describe('the pull of a worktree', () => {
+    const behind: WorktreeStatus = {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-2-work' },
+      defaultBranch: 'main',
+      commit: '3c2a7d9e5f1b6c0a8d4e2f9b7c5a1d3e0f6b8c42',
+      defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02',
+      behindDefault: 0,
+      behindRemote: 4,
+      unpushed: 0,
+      localOnly: false,
+      localChanges: changedFiles(1),
+      shallow: false,
+    };
+    const worktrees = { '/ws/a/shared-types': { kind: 'branch', name: 'ACME-2-work' }, '/ws/b/shared-types': { kind: 'detachedHead' } } as const;
+
+    it('takes a worktree that is behind its remote branch up to it: no ⇣, a new commit, and the local changes as they were', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/shared-types/': behind });
+      expect(await git.pull('/ws/a/shared-types')).toEqual({ kind: 'pulled' });
+      const after = await git.readWorktreeStatus('/ws/a/shared-types');
+      expect(after).toEqual({ ...behind, behindRemote: 0, commit: expect.stringMatching(/^[0-9a-f]{40}$/) as string });
+      expect(after).not.toMatchObject({ commit: behind.commit });
+    });
+
+    it('leaves a worktree that is not behind as it was, and says it pulled, as git says it is already up to date', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/shared-types': { ...behind, behindRemote: 0 } });
+      expect(await git.pull('/ws/a/shared-types')).toEqual({ kind: 'pulled' });
+      expect(await git.readWorktreeStatus('/ws/a/shared-types')).toEqual({ ...behind, behindRemote: 0 });
+      expect(await createMemoryGit(worktrees).pull('/ws/a/shared-types')).toEqual({ kind: 'pulled' });
+    });
+
+    it('fails with detached HEAD for a worktree on no branch, and changes nothing', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/b/shared-types': { ...behind, branch: { kind: 'detachedHead' } } });
+      expect(await git.pull('/ws/b/shared-types')).toEqual({ kind: 'failed', detail: 'detached HEAD', output: 'detached HEAD' });
+      expect(await git.readWorktreeStatus('/ws/b/shared-types')).toMatchObject({ behindRemote: 4 });
+    });
+
+    it('says it failed, as git does, for a folder that is no worktree', async () => {
+      const failure = 'fatal: not a git repository (or any of the parent directories): .git';
+      expect(await createMemoryGit({}).pull('/ws/missing')).toEqual({ kind: 'failed', detail: failure, output: failure });
+    });
+  });
+
   describe('the last fetch', () => {
     const clone: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
     const reading = createMemoryGit({}, { '/ws/billing-api': clone, '/ws/web-app': clone }, {}, {}, {}, {}, { '/ws/web-app/': { kind: 'never' } });
