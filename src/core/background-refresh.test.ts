@@ -61,7 +61,7 @@ function open(options: Options = {}) {
   const states: FetchItemState[] = [];
   let reads = 0;
   const clicks: number[] = [];
-  const stores: number[] = [];
+  const stores: (number | undefined)[] = [];
   let running = 0;
   let most = 0;
   const wait = (milliseconds: number): Promise<void> => new Promise((resolve) => void clock.after(milliseconds, resolve));

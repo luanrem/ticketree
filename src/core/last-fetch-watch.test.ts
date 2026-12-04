@@ -19,7 +19,7 @@ function open(fetched: Record<string, LastFetchReading> = {}, options: { noAcces
   const reads: string[] = [];
   const logged: string[] = [];
   const failures: number[] = [];
-  const stores: number[] = [];
+  const stores: (number | undefined)[] = [];
   const world = { fetched, repos: options.repos ?? NAMES, noAccess: options.noAccess ?? [], failing: options.failing ?? false, busy: false };
   const watch = createLastFetchWatch({
     clock,
@@ -223,6 +223,56 @@ describe('the reading of the last fetch of the repos', () => {
       world.busy = false;
       await watch.reread();
       expect(stores).toEqual([T0 - 4 * MINUTE, T0]);
+    });
+
+    it('asks to clear the stored time when a repo that counts was never fetched, and not again while it stays so', async () => {
+      const { clock, last, stores, world } = open(allFetched(4), { stored: STORED });
+      world.fetched = { ...allFetched(4), 'docs-site': { kind: 'never' } };
+      await clock.advance(0);
+      expect(last()?.lastFetch).toEqual({ kind: 'never' });
+      expect(stores).toEqual([undefined]);
+      await clock.advance(5 * MINUTE);
+      expect(stores).toEqual([undefined]);
+    });
+
+    it('does not ask to clear when nothing is stored', async () => {
+      const { clock, stores } = open({ ...allFetched(4), 'docs-site': { kind: 'never' } });
+      await clock.advance(0);
+      expect(stores).toEqual([]);
+    });
+
+    it('does not ask to clear the time read while a round goes on, and asks at the reading that ends it', async () => {
+      const { clock, watch, stores, world } = open(allFetched(4), { stored: STORED });
+      await clock.advance(0);
+      expect(stores).toEqual([T0 - 4 * MINUTE]);
+      world.busy = true;
+      world.fetched = { ...allFetched(4), 'docs-site': { kind: 'never' } };
+      await watch.reread();
+      expect(stores).toEqual([T0 - 4 * MINUTE]);
+      world.busy = false;
+      await watch.reread();
+      expect(stores).toEqual([T0 - 4 * MINUTE, undefined]);
+    });
+
+    it('does not bring the old time back when every repo then fails: minute 0 stored, docs-site never at minute 20, then all failing is not fetched yet', async () => {
+      const { clock, last, stores, world } = open(allFetched(0));
+      await clock.advance(0);
+      expect(stores).toEqual([T0]);
+      world.fetched = { ...allFetched(0), 'docs-site': { kind: 'never' } };
+      await clock.advance(20 * MINUTE);
+      expect(last()?.lastFetch).toEqual({ kind: 'never' });
+      expect(stores).toEqual([T0, undefined]);
+      world.fetched = Object.fromEntries(NAMES.map((name) => [name, { kind: 'failed', time: T0 + 21 * MINUTE } satisfies LastFetchReading]));
+      await clock.advance(MINUTE);
+      expect(last()).toEqual({ repos: 6, lastFetch: { kind: 'noRepoCounts' } });
+    });
+
+    it('stores a time again as soon as one counts after the clear', async () => {
+      const { clock, watch, stores, world } = open({ ...allFetched(4), 'docs-site': { kind: 'never' } }, { stored: STORED });
+      await clock.advance(0);
+      world.fetched = allFetched(0);
+      await watch.reread();
+      expect(stores).toEqual([undefined, T0]);
     });
 
     it('does not ask to store what is stored already', async () => {
