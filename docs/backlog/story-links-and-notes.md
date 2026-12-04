@@ -42,7 +42,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Jira e Doc ficam dentro da Story porque são os dois lugares para onde se vai o dia todo.
 - O link da issue é um endereço-base configurado uma vez, mais a chave. A extensão não consulta o rastreador (ADR 0006).
 - Cada Sub-task tem o próprio link do Jira. O doc é um só, o da Story.
-- O link do doc fica na state folder: é um dos três lugares em que a extensão grava (ADR 0006).
+- O link do doc fica na state folder: é um dos lugares em que a extensão grava (ADR 0009).
 - Notas ficam ao lado do worktree, nunca dentro. O que está dentro entra no stage e vai para o PR.
 - O endereço-base é configuração, não fica fixo no código: a extensão vai ser exportada.
 

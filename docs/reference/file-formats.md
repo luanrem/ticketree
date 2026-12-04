@@ -77,7 +77,7 @@ Branch, atrasos, alterações e clone raso vêm do `git`, no worktree. Número, 
 
 ## O que ela grava
 
-Três lugares, e mais nenhum (ADR 0006).
+Quatro lugares, e mais nenhum (ADR 0009).
 
 ### A state folder (`.ticketree/`, dentro da Stories folder)
 
@@ -154,3 +154,7 @@ A extensão acrescenta e retira só as entradas dela, e lembra quais são na sta
 ### O hook de sessão
 
 Um hook na configuração do usuário do Claude Code, instalado uma vez, com consentimento (ADR 0005). As entradas que ele recebe estão em `fixtures/hooks/`.
+
+### O armazenamento interno do VS Code
+
+O quarto lugar (ADR 0009): o `workspaceState` e o `globalState`, para dados, e o `secrets`, para segredos. Guarda só o que a extensão mesma calcula, ou um segredo, nunca algo que o usuário edita. Hoje só uma chave existe, a `ticketree.lastFetch` do `workspaceState`: a hora da última busca que contou, em milissegundos (`docs/reference/vscode-api.md`).

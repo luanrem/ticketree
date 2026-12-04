@@ -71,17 +71,19 @@ Esta parte precisa de algo de fora do exemplo: um Codespace com os repos de verd
 |---|---|---|
 | 17 | No Codespace, instale o pacote de teste (jeito B) e abra o workspace com os seus repos. Deixe uma sessão do Claude Code editando arquivos num worktree de uma Sub-task. No terminal desse worktree: `git status -sb` e `git rev-parse HEAD`. | O item da status bar mostra `fetched {n} min ago` ou faz uma busca ao abrir. **Anote** o estado e o commit do worktree: são os de antes. |
 | 18 | Ligue um cronômetro e deixe a janela aberta por uma hora, sem clicar no item nem em nenhum botão `sync`. Olhe o item a cada 15 minutos. | A cada 15 minutos o item vira `Syncing {i} of {n}` e volta a `fetched just now`. Nenhuma barra de progresso nas views, nenhum aviso no canto de baixo à direita e **nenhum** pedido de senha, de login ou de usuário em nenhum lugar. **Anote** quantos ciclos viu (cerca de quatro em uma hora) e quanto durou cada um. |
-| 19 | Olhe a view `Reference` e o canal `Ticketree`. | **Anote** quais repos viraram `no access` e a primeira linha do erro de cada um no canal. Os repos que o token alcança estão em dia. Nenhum aviso de erro para os que falharam, e o item continua sem mostrar erro. |
-| 20 | Volte ao terminal do worktree da sessão: `git status -sb` e `git rev-parse HEAD`. Olhe a sessão do Claude Code. | O mesmo commit do passo 17, e as alterações do estado do passo 17 intactas (mais as que a sessão fez). Nenhum erro de `index.lock` na sessão, e nenhum comando de git dela recusado nem interrompido durante os ciclos. |
+| 19 | Num dos ciclos do passo 18, olhe o item sem desviar o olhar quando ele chegar a `Syncing {n} of {n}` (o último repo), até o ciclo acabar. | O item vai de `Syncing {n} of {n}` direto para `fetched just now`, sem mostrar no meio o texto de antes do ciclo (`fetched 15 min ago`). **Anote** se viu o texto de antes, mesmo que por um instante: com repos de verdade a leitura do fim do ciclo leva um instante, e é nele que o texto de antes apareceria. Se perdeu o momento, olhe o ciclo seguinte; passada a hora do passo 18, um clique no item também serve, porque a rodada de um clique termina do mesmo jeito. |
+| 20 | Olhe a view `Reference` e o canal `Ticketree`. | **Anote** quais repos viraram `no access` e a primeira linha do erro de cada um no canal. Os repos que o token alcança estão em dia. Nenhum aviso de erro para os que falharam, e o item continua sem mostrar erro. |
+| 21 | Volte ao terminal do worktree da sessão: `git status -sb` e `git rev-parse HEAD`. Olhe a sessão do Claude Code. | O mesmo commit do passo 17, e as alterações do estado do passo 17 intactas (mais as que a sessão fez). Nenhum erro de `index.lock` na sessão, e nenhum comando de git dela recusado nem interrompido durante os ciclos. |
 
 ## Só dá para conferir aqui
 
 O que o simulador e os testes não provam. Tirado de "Só o dono testa à mão" de `docs/features/10-background-refresh.md` e de `docs/reference/manual-checks.md`:
 
 - **Os ciclos rodando sozinhos por uma hora, com a janela aberta** (passos 11 e 18): os testes usam um relógio imitado e não esperam 15 minutos de verdade.
-- **O token do ambiente aguentando** (passos 18 e 19): ciclo após ciclo, sem pedir senha nem login, e quais repos ele alcança.
-- **Nenhuma sessão do Claude Code atrapalhada** (passos 14 e 20): nenhum arquivo, branch nem commit de worktree muda, e nenhum comando de git da sessão esbarra no `index.lock`. Os agentes não têm o CLI do Claude Code com conta.
+- **O token do ambiente aguentando** (passos 18 e 20): ciclo após ciclo, sem pedir senha nem login, e quais repos ele alcança.
+- **Nenhuma sessão do Claude Code atrapalhada** (passos 14 e 21): nenhum arquivo, branch nem commit de worktree muda, e nenhum comando de git da sessão esbarra no `index.lock`. Os agentes não têm o CLI do Claude Code com conta.
 - **O item Busca na status bar de verdade** (passos 1, 2, 5, 7 e 16): do lado direito, sem cor, o tooltip `Sync all repos`, o texto mudando de minuto em minuto, nos dois temas, contra a captura `status-bar-fetched`.
+- **O fim do ciclo no item, com repos de verdade** (passo 19): o item vai de `Syncing {n} of {n}` direto para `fetched just now`, sem o texto de antes no meio. O teste prova a ordem com uma leitura que o teste segura; o instante que a leitura leva de verdade só se vê com repos de verdade.
 - **A barra de progresso nativa** (passos 1, 7 e 11): só a rodada de um clique mostra a barra nas views. O teste só prova que a extensão a pede, ou não pede.
 - **O item depois de recarregar a janela** (passo 15).
 
