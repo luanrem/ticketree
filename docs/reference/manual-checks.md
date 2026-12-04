@@ -87,6 +87,10 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - o tempo do cálculo nos repos de verdade, para saber se o limite de 30 segundos serve: anotar o repo e o tempo (passo 27);
   - sem rede, a prévia só some da linha: a descrição fica `↓{n}`, nenhum aviso no canto, nenhum pedido de senha, e uma linha `{caminho do worktree}: {primeira linha do erro}` no canal `Ticketree` (passo 28);
   - o vermelho de Erro de `list.errorForeground` na linha com conflito, distinto do amarelo de Atenção, nos dois temas (passos 1, 4, 23 e 24).
+- O Pull num VS Code de verdade (`docs/validation/12-pull.md`, `docs/features/12-pull.md`):
+  - enviar commits de um Codespace, abrir o outro, rodar o Sync e conferir que o `⇣{n} from remote` aparece e que o Pull alcança o remoto: a branch fica no mesmo commit da dela no remoto, sem aviso (passos 30 a 32). Os testes usam um remoto que é uma pasta local;
+  - num clone feito com `--filter=blob:none`, conferir que o Pull baixa o que precisa ou falha com o aviso `Pull failed in {repo} ({shortKey}). …`, sem parar pedindo senha ou login, nem em janela, nem no terminal (passo 33). Anotar o tempo, se baixou arquivos, e a linha do canal `Ticketree` quando falhou;
+  - a linha em `pulling…` com o ícone girando, sem botões, e a volta ao ícone `repo` junto com o `⇣` que some, sem nunca mostrar o `repo` com o `⇣` de antes, e o item Arquivo da status bar mudando junto (passos 19 e 20 a 23).
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.
 
 ## Pendências conhecidas do git e do ambiente

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import manifest from '../../package.json';
 import { REFERENCE_REPOS } from '../../scripts/sandbox.ts';
@@ -8,7 +8,8 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
-import type { GitPort } from '../core/ports.ts';
+import { StatusBarAlignment } from '../../sim/vscode/types.ts';
+import type { GitPort, PullResult, WorktreeStatus } from '../core/ports.ts';
 import { PULL } from '../core/pull.ts';
 import type { Row } from '../core/row.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
@@ -238,5 +239,207 @@ describe('the button Pull, with the example data', () => {
     expect(spy.pulled).toEqual([]);
     expect(spy.read).toEqual([]);
     expect(host.messages).toEqual([]);
+  });
+});
+
+describe('the row of the Sub-task while its Pull runs', () => {
+  const LEVEL_READING: WorktreeStatus = { kind: 'read', branch: { kind: 'branch', name: 'ACME-202-filter-types' }, defaultBranch: 'main', commit: '3c2a7d9e5f1b6c0a8d4e2f9b7c5a1d3e0f6b8c42', defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Lets what waits on the timers and on the promises run, as the window does between two things the user does. */
+  async function settle(ms = 10_000): Promise<void> {
+    await vi.advanceTimersByTimeAsync(ms);
+  }
+
+  /** A git whose Pull ends only when the test says so, with the result it says; and which the test can make read ACME-202 as level with its remote branch. */
+  function stalled(): { git: GitPort; finish: (result?: PullResult) => void; pulled: string[]; readsHeld: { hold: boolean; release: () => void }; level: { now: boolean } } {
+    const inner = createExampleGit('/workspace');
+    const pulled: string[] = [];
+    let finish: (result?: PullResult) => void = () => undefined;
+    const level = { now: false };
+    const readsHeld = { hold: false, release: () => undefined as void };
+    const waiting: (() => void)[] = [];
+    readsHeld.release = () => waiting.splice(0).forEach((resume) => resume());
+    const git: GitPort = {
+      ...inner,
+      pull(folder) {
+        pulled.push(folder);
+        return new Promise((resolve) => {
+          // A Pull that works takes the worktree to its remote branch in the imitation, as the git of the sandbox does; a refusal changes nothing.
+          finish = (result) => resolve(result ?? inner.pull(folder));
+        });
+      },
+      async readWorktreeStatus(path) {
+        if (readsHeld.hold && path === ACME_202) await new Promise<void>((resume) => waiting.push(resume));
+        return level.now && path === ACME_202 ? LEVEL_READING : inner.readWorktreeStatus(path);
+      },
+    };
+    return { git, finish: (result) => finish(result), pulled, readsHeld, level };
+  }
+
+  /** Opens the window with everything read, with the clock of the test. */
+  async function opened(git: GitPort): Promise<void> {
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git, clock: createManualClock() });
+    await settle();
+  }
+
+  /** The click on the button Pull, which is not waited for: the click is over when the Pull is. */
+  async function click(): Promise<{ done: Promise<void> }> {
+    const row = await rowOf('202 shared-types');
+    const done = Promise.resolve(vscode.commands.executeCommand<void>(PULL.command, row));
+    await settle(0);
+    // Boxed, because a promise returned from an async function would be waited for.
+    return { done };
+  }
+
+  const fileItemText = async (): Promise<string | undefined> => {
+    await settle(0);
+    return host.statusBarItems.find((item) => item.visible && item.alignment === StatusBarAlignment.Left)?.text;
+  };
+
+  it('shows the icon loading~spin and the description pulling…, with no button, and goes back to the icon repo when the Pull ends', async () => {
+    const pull = stalled();
+    await opened(pull.git);
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'repo', iconSpin: false, description: '⇣4 from remote' });
+
+    const { done } = await click();
+    expect(pull.pulled).toEqual([ACME_202]);
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'pulling…', contextValue: 'subtask.running' });
+    expect(await buttonsOf('202 shared-types')).toEqual([]);
+
+    pull.finish();
+    await done;
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'repo', iconSpin: false, description: '', contextValue: 'subtask' });
+  });
+
+  it('keeps the label, the color of the label, the color of the icon and the tooltip of the reading on the row in pulling…', async () => {
+    const pull = stalled();
+    await opened(pull.git);
+    const { label, labelColor, iconColor, tooltip, highlights } = await snapshot('202 shared-types');
+    await click();
+    expect(await snapshot('202 shared-types')).toMatchObject({ label, labelColor, iconColor, tooltip, highlights });
+    expect(tooltip).toContain('4 commits behind its remote branch');
+  });
+
+  it('puts no button, neither Pull nor Sync this repo, on the row in pulling…, and leaves the other rows with theirs', async () => {
+    const pull = stalled();
+    await opened(pull.git);
+    await click();
+    expect(await buttonsOf('202 shared-types')).toEqual([]);
+    expect(await buttonsOf('101 billing-api')).toEqual([[SYNC_SUBTASK.command, 'Sync this repo', 'sync']]);
+  });
+
+  it('keeps the row in pulling… when a reading of the worktree arrives during the Pull, even one that says the row is level with its remote branch', async () => {
+    const pull = stalled();
+    await opened(pull.git);
+    const { done } = await click();
+
+    pull.level.now = true;
+    host.fireWatchers('changed', `${ACME_202}/docs/filters.md`);
+    await settle(1000);
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'pulling…', contextValue: 'subtask.running' });
+
+    pull.finish();
+    await done;
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'repo', description: '' });
+  });
+
+  it('runs at once when a Sync is stopped in the middle of the fetch of shared-types, and keeps the row in pulling… when the Sync is read again during it', async () => {
+    const pull = stalled();
+    let fetching: () => void = () => undefined;
+    const fetchStarted = new Promise<void>((resolve) => (fetching = resolve));
+    const git: GitPort = { ...pull.git, fetch: () => (fetching(), new Promise(() => undefined)) };
+    await opened(git);
+    void vscode.commands.executeCommand(SYNC_SUBTASK.command, await rowOf('202 shared-types'));
+    await fetchStarted;
+
+    const { done } = await click();
+    expect(pull.pulled).toEqual([ACME_202]);
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'pulling…' });
+
+    pull.finish();
+    await done;
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'repo', description: '' });
+  });
+
+  it('does not call the port again for a second request of the same Sub-task while the first runs, and takes a new one when it is over', async () => {
+    const pull = stalled();
+    await opened(pull.git);
+    const row = await rowOf('202 shared-types');
+    const first = Promise.resolve(vscode.commands.executeCommand<void>(PULL.command, row));
+    await settle(0);
+    await vscode.commands.executeCommand(PULL.command, row);
+    expect(pull.pulled).toEqual([ACME_202]);
+
+    pull.finish();
+    await first;
+    pull.level.now = false;
+    const again = Promise.resolve(vscode.commands.executeCommand<void>(PULL.command, row));
+    await settle(0);
+    expect(pull.pulled).toEqual([ACME_202, ACME_202]);
+    pull.finish();
+    await again;
+  });
+
+  it('leaves pulling… only after the worktree is read again: no change of the tree shows the icon repo with the ⇣4 from remote of before', async () => {
+    const pull = stalled();
+    await opened(pull.git);
+    const seen: Promise<RowSnapshot | undefined>[] = [];
+    host.view(VIEW)?.provider.onDidChangeTreeData?.(() => seen.push(readView(VIEW, manifest).then(({ rows }) => findRow(rows, '202 shared-types'))));
+    const { done } = await click();
+
+    // The Pull is over for git, and the reading that follows it has not come.
+    pull.readsHeld.hold = true;
+    pull.finish();
+    await settle(0);
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'pulling…' });
+
+    pull.readsHeld.release();
+    await settle(0);
+    pull.readsHeld.hold = false;
+    await done;
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'repo', description: '' });
+    for (const row of await Promise.all(seen)) {
+      expect(row !== undefined && row.icon === 'repo' && row.description.includes('⇣'), JSON.stringify(row)).toBe(false);
+    }
+  });
+
+  it('goes back to the icon repo after a refusal, with the row as it was before, and shows the error notice', async () => {
+    const pull = stalled();
+    await opened(pull.git);
+    const { done } = await click();
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'loading', description: 'pulling…' });
+
+    pull.finish({ kind: 'failed', detail: 'fatal: Not possible to fast-forward, aborting.', output: 'fatal: Not possible to fast-forward, aborting.' });
+    await done;
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'repo', iconSpin: false, description: '⇣4 from remote', contextValue: 'subtask.behindRemote' });
+    expect(await buttonsOf('202 shared-types')).toEqual([
+      [PULL.command, 'Pull', 'repo-pull'],
+      [SYNC_SUBTASK.command, 'Sync this repo', 'sync'],
+    ]);
+    expect(host.messages.map((message) => message.text)).toEqual(['Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.']);
+  });
+
+  it('keeps the item Arquivo with ⇣4 from remote during the Pull, and without it after the Pull ends and the worktree is read again', async () => {
+    const pull = stalled();
+    host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_202}/src/types.ts`)));
+    await opened(pull.git);
+    expect(await fileItemText()).toBe('$(circle-filled) 202 · shared-types · ⇣4 from remote');
+
+    const { done } = await click();
+    expect(await fileItemText()).toBe('$(circle-filled) 202 · shared-types · ⇣4 from remote');
+
+    pull.finish();
+    await done;
+    expect(await fileItemText()).toBe('$(circle-filled) 202 · shared-types');
   });
 });

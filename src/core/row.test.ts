@@ -82,8 +82,8 @@ describe('the contextValue of a row', () => {
     expect(contextValueOf(row('changedFile', undefined))).toBe('changedFile');
   });
 
-  it('tells the three kinds of Sub-task apart, so that the menus can put the button Pull only on the one that is behind its remote branch', () => {
-    expect(['subtask', 'subtask.behindRemote', 'subtask.noWorktree'].map((kind) => contextValueOf(row(kind as Row['kind'], undefined)))).toEqual(['subtask', 'subtask.behindRemote', 'subtask.noWorktree']);
+  it('tells the four kinds of Sub-task apart, so that the menus can put the button Pull only on the one that is behind its remote branch, and no button on the one with an action running', () => {
+    expect(['subtask', 'subtask.behindRemote', 'subtask.running', 'subtask.noWorktree'].map((kind) => contextValueOf(row(kind as Row['kind'], undefined)))).toEqual(['subtask', 'subtask.behindRemote', 'subtask.running', 'subtask.noWorktree']);
   });
 
   it('is the kind of a copy of a Sub-task that has the copy of the Reference to compare with', () => {
