@@ -3,6 +3,8 @@ export interface Warning {
   text: string;
   button: string;
   outputLine: string;
+  /** More lines for the output channel, written in order after `outputLine`: the whole error of git, for example. A notice with only the one line leaves it out. */
+  moreOutputLines?: readonly string[];
 }
 
 /** The button of every error notice: it opens the output channel `Ticketree`. */

@@ -73,7 +73,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): TestApi {
   const references = registerReferenceView(context, ports, output, workspaceSettings, noAccess);
   registerFileStatusBar(context, output, reader, references.reader, noAccess);
   registerSync(context, ports, output, reader, references, noAccess);
-  registerPull(context, ports, reader);
+  registerPull(context, ports, output, reader);
   registerDiagnose(context, output, noAccess);
   const whereAmI = registerWhereAmIView(context, ports, output, reader, references.reader);
   registerOpenDiff(context, ports.git, output);

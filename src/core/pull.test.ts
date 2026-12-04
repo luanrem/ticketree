@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { indicatorsOf } from './indicators.ts';
 import type { WorktreeStatus } from './ports.ts';
-import { pullApplies } from './pull.ts';
+import { pullApplies, pullRefused, type PullTarget } from './pull.ts';
 
 type Read = Extract<WorktreeStatus, { kind: 'read' }>;
 
@@ -53,5 +53,85 @@ describe('when the Pull applies to a worktree', () => {
     const behind = status({ behindRemote: 4 });
     expect(indicatorsOf(behind, { detail: 'fatal: nope' }).description).toBe('⇣4 from remote no access');
     expect(pullApplies(behind)).toBe(true);
+  });
+});
+
+const TARGET: PullTarget = { worktree: '/workspace/z-tickets/ACME-200/ACME-202/shared-types', repo: 'shared-types', shortKey: '202', key: 'ACME-202' };
+
+const FAST_FORWARD_HINTS = [
+  "hint: Diverging branches can't be fast-forwarded, you need to either:",
+  'hint:',
+  'hint: \tgit merge --no-ff',
+  'hint:',
+  'hint: or:',
+  'hint:',
+  'hint: \tgit rebase',
+  'hint:',
+  'hint: Disable this message with "git config advice.diverging false"',
+].join('\n');
+
+const REFUSALS: [string, string, string, string[]][] = [
+  ['a local commit that the remote does not have, with the hints before the error', `${FAST_FORWARD_HINTS}\nfatal: Not possible to fast-forward, aborting.`, 'fatal: Not possible to fast-forward, aborting.', ['fatal: Not possible to fast-forward, aborting.']],
+  [
+    'a file that was created and not added, with the files in the lines below',
+    'error: The following untracked working tree files would be overwritten by merge:\n\tdocs/filters.md\nPlease move or remove them before you merge.\nAborting',
+    'error: The following untracked working tree files would be overwritten by merge:',
+    ['error: The following untracked working tree files would be overwritten by merge:', '\tdocs/filters.md', 'Please move or remove them before you merge.', 'Aborting'],
+  ],
+  [
+    'a file in the stage, with the files in the lines below',
+    'error: Your local changes to the following files would be overwritten by merge:\n\tdocs/filters.md\nPlease commit your changes or stash them before you merge.\nAborting\n',
+    'error: Your local changes to the following files would be overwritten by merge:',
+    ['error: Your local changes to the following files would be overwritten by merge:', '\tdocs/filters.md', 'Please commit your changes or stash them before you merge.', 'Aborting'],
+  ],
+  ['a worktree on no branch', 'detached HEAD', 'detached HEAD', ['detached HEAD']],
+  [
+    'an error with a user and a password in an address',
+    "fatal: unable to access 'https://usuario:segredo@host/r.git/': Could not resolve host: host\nfatal: could not read Password for 'https://usuario:segredo@host': terminal prompts disabled",
+    "fatal: unable to access 'https://host/r.git/': Could not resolve host: host",
+    ["fatal: unable to access 'https://host/r.git/': Could not resolve host: host", "fatal: could not read Password for 'https://host': terminal prompts disabled"],
+  ],
+];
+
+describe('the notice of a Pull that git refused', () => {
+  it.each(REFUSALS)('says Pull failed in the repo and the short key, and the first line that is not a hint, for %s', (_name, output, first) => {
+    const warning = pullRefused(TARGET, { detail: first, output });
+    expect(warning.text).toBe(`Pull failed in shared-types (202). ${first}`);
+    expect(warning.button).toBe('Show output');
+  });
+
+  it('gives a local commit the text Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.', () => {
+    const warning = pullRefused(TARGET, { detail: 'fatal: Not possible to fast-forward, aborting.', output: `${FAST_FORWARD_HINTS}\nfatal: Not possible to fast-forward, aborting.` });
+    expect(warning.text).toBe('Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.');
+  });
+
+  it.each(REFUSALS)(
+    'writes the folder and the first line, and then the whole error with no hint, one line each, for %s',
+    (_name, output, first, lines) => {
+      const warning = pullRefused(TARGET, { detail: first, output });
+      expect(warning.outputLine).toBe(`${TARGET.worktree}: ${first}`);
+      expect(warning.moreOutputLines).toEqual(lines);
+    },
+  );
+
+  it('keeps the files that blocked the Pull in the lines of the output channel', () => {
+    const warning = pullRefused(TARGET, {
+      detail: 'error: Your local changes to the following files would be overwritten by merge:',
+      output: 'error: Your local changes to the following files would be overwritten by merge:\n\tdocs/filters.md\nPlease commit your changes or stash them before you merge.\nAborting',
+    });
+    expect(warning.moreOutputLines?.some((line) => line.includes('docs/filters.md'))).toBe(true);
+  });
+
+  it('takes the user and the password of an address out of the text and of every line of the output channel', () => {
+    const warning = pullRefused(TARGET, { detail: 'fatal: unable to access https://usuario:segredo@host/r.git', output: 'fatal: unable to access https://usuario:segredo@host/r.git' });
+    expect(warning.text).toBe('Pull failed in shared-types (202). fatal: unable to access https://host/r.git');
+    expect([warning.text, warning.outputLine, ...(warning.moreOutputLines ?? [])].join('\n')).not.toMatch(/usuario|segredo/);
+  });
+
+  it('keeps the detail when the whole error says nothing but hints or nothing at all', () => {
+    const warning = pullRefused(TARGET, { detail: 'git failed', output: '  \n' });
+    expect(warning.text).toBe('Pull failed in shared-types (202). git failed');
+    expect(warning.moreOutputLines).toEqual(['git failed']);
+    expect(pullRefused(TARGET, { detail: 'hint: one', output: 'hint: one\nhint: two' }).moreOutputLines).toEqual(['hint: one']);
   });
 });
