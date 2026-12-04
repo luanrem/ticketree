@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FetchResult, ReferenceReading, WorktreeStatus } from '../../src/core/ports.ts';
 import { changedFiles } from './changed-files.ts';
+import { EXAMPLE_NOW } from './manual-clock.ts';
 import { createMemoryGit } from './memory-git.ts';
 
 describe('the in-memory git', () => {
@@ -149,6 +150,20 @@ describe('the in-memory git', () => {
     it('advances a clone, and says it failed for a folder that is none', async () => {
       expect(await fetching.advanceReference('/ws/billing-api/', 'main')).toEqual({ kind: 'advanced' });
       expect(await fetching.advanceReference('/ws/missing', 'main')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
+    });
+  });
+
+  describe('the last fetch', () => {
+    const clone: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
+    const reading = createMemoryGit({}, { '/ws/billing-api': clone, '/ws/web-app': clone }, {}, {}, {}, {}, { '/ws/web-app/': { kind: 'never' } });
+
+    it('says a clone was fetched when the example clock starts, unless it was given another reading, with or without a slash at the end', async () => {
+      expect(await reading.readLastFetch('/ws/billing-api')).toEqual({ kind: 'fetched', time: EXAMPLE_NOW });
+      expect(await reading.readLastFetch('/ws/web-app')).toEqual({ kind: 'never' });
+    });
+
+    it('says it could not read a folder that is no clone and no worktree', async () => {
+      expect(await reading.readLastFetch('/ws/missing')).toEqual({ kind: 'unreadable', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
     });
   });
 });

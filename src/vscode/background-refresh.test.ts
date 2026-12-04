@@ -8,7 +8,7 @@ import { REFERENCE_REPOS, buildSandbox, type Sandbox } from '../../scripts/sandb
 import { findRow, readView } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
-import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { recordingFetches } from '../../sim/ports/fetched-at.ts';
 import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { GitPort } from '../core/ports.ts';
@@ -30,11 +30,6 @@ const busca = (): (typeof host.statusBarItems)[number] => {
   if (!item) throw new Error('no item on the right side');
   return item;
 };
-
-/** `inner` as if no repo had ever been fetched, with a time that no fetch changes. */
-function neverFetched(inner: GitPort): GitPort {
-  return { ...inner, readLastFetch: () => Promise.resolve({ kind: 'never' }) };
-}
 
 /** `inner` that tells the folders it fetched, and what the item Busca and the views showed when each fetch started. */
 function watching(inner: GitPort): { git: GitPort; fetched: string[]; seen: { text: string; tooltip: unknown }[] } {
@@ -64,15 +59,15 @@ async function openWith(git: GitPort, clock: ManualClock, workspace = '/workspac
 describe('the automatic fetch, with the example data', () => {
   it('shows the item Busca from Syncing 1 of 6 to Syncing 6 of 6, with no tooltip, in the cycle that starts when the window is turned on for repos that were never fetched', async () => {
     const clock = createManualClock();
-    const watch = watching(neverFetched(createExampleGit('/workspace')));
+    const watch = watching(recordingFetches(createExampleGit('/workspace'), clock, { kind: 'never' }));
     await openWith(watch.git, clock);
     expect(watch.seen).toEqual([1, 2, 3, 4, 5, 6].map((position) => ({ text: `$(sync~spin) Syncing ${position} of 6`, tooltip: undefined })));
-    expect([busca().text, busca().tooltip]).toEqual(['not fetched yet', 'Sync all repos']);
+    expect([busca().text, busca().tooltip]).toEqual(['fetched just now', 'Sync all repos']);
   });
 
   it('fetches nothing before minute 15, and at minute 15 fetches each of the six repos once, in its Reference, one at a time', async () => {
     const clock = createManualClock();
-    const spy = watching(fetchedAt(createExampleGit('/workspace')));
+    const spy = watching(recordingFetches(createExampleGit('/workspace'), clock));
     let running = 0;
     let most = 0;
     const git: GitPort = {
@@ -98,7 +93,7 @@ describe('the automatic fetch, with the example data', () => {
   it('runs the cycle in the same way with the window out of focus', async () => {
     host.setWindowFocused(false);
     const clock = createManualClock();
-    const spy = watching(fetchedAt(createExampleGit('/workspace')));
+    const spy = watching(recordingFetches(createExampleGit('/workspace'), clock));
     await openWith(spy.git, clock);
     await clock.advance(15 * MINUTE);
     expect(spy.fetched).toHaveLength(6);
@@ -107,7 +102,7 @@ describe('the automatic fetch, with the example data', () => {
 
   it('goes on to the other five repos when the fetch of legacy-reports fails, and shows no message', async () => {
     const clock = createManualClock();
-    const spy = watching(fetchedAt(createExampleGit('/workspace')));
+    const spy = watching(recordingFetches(createExampleGit('/workspace'), clock));
     await openWith(spy.git, clock);
     await clock.advance(15 * MINUTE);
     expect(spy.fetched).toContain('/workspace/legacy-reports');
@@ -118,18 +113,7 @@ describe('the automatic fetch, with the example data', () => {
 
   it('fetches again 15 minutes after the first cycle, and not before', async () => {
     const clock = createManualClock();
-    let now = clock.now();
-    // A git that keeps the time of each fetch at the time of the clock, as FETCH_HEAD does.
-    const inner = createExampleGit('/workspace');
-    const spy = watching({
-      ...inner,
-      async fetch(folder) {
-        const result = await inner.fetch(folder);
-        now = clock.now();
-        return result;
-      },
-      readLastFetch: () => Promise.resolve({ kind: 'fetched', time: now }),
-    });
+    const spy = watching(recordingFetches(createExampleGit('/workspace'), clock));
     const git = spy.git;
     await openWith(git, clock);
     await clock.advance(15 * MINUTE);
@@ -178,10 +162,12 @@ describe('the automatic fetch, with the real adapters and the sandbox', { timeou
   const acme101 = (): string => sandbox.worktree('ACME-100', 'ACME-101', 'billing-api');
   const acme202 = (): string => sandbox.worktree('ACME-200', 'ACME-202', 'shared-types');
 
-  async function stateOf(): Promise<{ description101: string; staged: string; contents: string[]; branch101: string; head101: string; description202: string; branch202: string; head202: string }> {
+  async function stateOf(): Promise<{ description101: string; staged: string; index: string; contents: string[]; branch101: string; head101: string; description202: string; branch202: string; head202: string }> {
     return {
       description101: await descriptionOf('101 billing-api'),
       staged: await sandbox.git(acme101(), 'diff', '--cached', '--name-only'),
+      // The mode, the blob and the stage of every entry of the index: what is staged, byte for byte.
+      index: await sandbox.git(acme101(), 'ls-files', '--stage'),
       contents: await Promise.all(['src/late-fee.ts', 'src/late-fee.test.ts'].map((file) => readFile(join(acme101(), file), 'utf8'))),
       branch101: await sandbox.git(acme101(), 'branch', '--show-current'),
       head101: await sandbox.git(acme101(), 'rev-parse', 'HEAD'),
@@ -203,7 +189,7 @@ describe('the automatic fetch, with the real adapters and the sandbox', { timeou
       host.reset();
       host.loadConfigurationDefaults(manifest);
       const clock = createManualClock();
-      const spy = watching(fetchedAt(git));
+      const spy = watching(recordingFetches(git, clock));
       fetched = spy.fetched;
       await openWith(spy.git, clock, sandbox.workspace, createNodeDisk());
       before = await stateOf();
@@ -230,6 +216,8 @@ describe('the automatic fetch, with the real adapters and the sandbox', { timeou
 
     it('leaves the two files of ACME-101 staged, with the same contents, and its branch at the same commit', () => {
       expect(after.staged).toBe('src/late-fee.test.ts\nsrc/late-fee.ts');
+      expect(before.index).toContain('src/late-fee.ts');
+      expect(after.index).toBe(before.index);
       expect(after.contents).toEqual(before.contents);
       expect([after.branch101, after.head101]).toEqual([before.branch101, before.head101]);
     });

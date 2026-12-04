@@ -34,8 +34,6 @@ interface Options {
   repos?: string[];
   /** The names whose fetch fails, which writes a failed time, as git does. */
   failing?: string[];
-  /** The names whose fetch works and leaves the time as it was: a fetch that did not write `FETCH_HEAD`. */
-  unchanged?: string[];
 }
 
 /** A window with the real queue of the Sync and a git that keeps the time of each fetch by the clock of the test, as `FETCH_HEAD` does. */
@@ -68,7 +66,7 @@ function open(options: Options = {}) {
         if ((options.fetchMs ?? 0) > 0) await wait(options.fetchMs ?? 0);
         running--;
         const failed = world.failing.has(name);
-        if (!options.unchanged?.includes(name)) world.readings.set(name, { kind: failed ? 'failed' : 'fetched', time: clock.now() });
+        world.readings.set(name, { kind: failed ? 'failed' : 'fetched', time: clock.now() });
         const result: FetchResult = failed ? { kind: 'failed', detail: 'fatal: no access', output: 'fatal: no access' } : { kind: 'fetched' };
         return result;
       },
@@ -307,35 +305,18 @@ describe('the automatic fetch', () => {
     });
   });
 
-  describe('when a cycle leaves the time as it was', () => {
-    it('does not start a cycle after another at once for a repo that stays never fetched: the next is 15 minutes after the end of the cycle', async () => {
-      const { clock, startsOf } = open({ fetched: { 'web-app': { kind: 'never' } }, unchanged: ['web-app'], fetchMs: 10 * SECOND });
+  describe('when a repo enters the list after a cycle', () => {
+    it('starts a cycle at once for a repo that was never fetched, and not 15 minutes after the end of the last cycle', async () => {
+      const { clock, world, refresh, startsOf } = open({ fetched: Object.fromEntries(NAMES.map((name) => [name, { kind: 'fetched', time: T0 - 20 * MINUTE }])) });
       await clock.advance(0);
-      await clock.advance(MINUTE);
-      expect(Object.keys(startsOf())).toHaveLength(6);
-      // The six fetches ended at second 60: the next cycle is at second 960.
-      await clock.advance(15 * MINUTE - 1);
-      expect(Object.keys(startsOf())).toHaveLength(6);
-      await clock.advance(1);
-      expect(Object.keys(startsOf())).toHaveLength(7);
-    });
-
-    it('does not start a cycle after another at once for a repo that stays 20 minutes old: the next is 15 minutes after the end of the cycle', async () => {
-      const { clock, fetches } = open({ fetched: { 'billing-api': { kind: 'fetched', time: T0 - 20 * MINUTE } }, unchanged: ['billing-api'] });
-      await clock.advance(0);
-      await clock.advance(14 * MINUTE + 59 * SECOND);
-      expect(fetches).toHaveLength(6);
-      await clock.advance(SECOND);
-      expect(fetches).toHaveLength(12);
-    });
-
-    it('goes back to the time of the repos when the cycle did change it: the next cycle is 15 minutes after the oldest fetch of the cycle', async () => {
-      const { clock, startsOf } = open({ fetched: Object.fromEntries(NAMES.map((name) => [name, { kind: 'fetched', time: T0 - HOUR }])) });
-      await clock.advance(0);
-      await clock.advance(15 * MINUTE - 1);
       expect(startsOf()).toEqual({ 0: NAMES });
-      await clock.advance(1);
-      expect(startsOf()).toEqual({ 0: NAMES, 15: NAMES });
+      await clock.advance(5 * MINUTE);
+      // A clone put on the Reference after the cycle: the rule is the same, it was never fetched.
+      world.repos = [...NAMES, 'new-repo'];
+      world.readings.set('new-repo', { kind: 'never' });
+      await refresh.reread();
+      await clock.advance(0);
+      expect(Object.keys(startsOf())).toEqual(['0', '5']);
     });
   });
 
