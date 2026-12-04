@@ -7,6 +7,7 @@ Uma decisão por arquivo, só para o que é difícil de reverter. Cada uma diz o
 - `0003-three-layers.md`: núcleo puro, adaptadores e camada fina.
 - `0004-sessions-are-cli-terminals.md`: as sessões são o CLI do Claude Code em terminais, dividindo o worktree.
 - `0005-one-user-level-hook.md`: um hook único, no nível do usuário, para o estado das sessões e para a cerca.
-- `0006-read-what-skills-write.md`: a extensão lê o que as skills gravam, não fala com o rastreador e grava em três lugares.
+- `0006-read-what-skills-write.md`: a extensão lê o que as skills gravam, não fala com o rastreador e grava em três lugares. O item 4 (os lugares) foi substituído pelo 0009.
 - `0007-merge-never-rebase.md`: atualizar com merge, sem force-push; commit e push só por ação do usuário.
 - `0008-git-and-gh-by-command-line.md`: `git` e `gh` por linha de comando, com o token do ambiente.
+- `0009-four-places-the-extension-writes.md`: a extensão grava em quatro lugares; o quarto é o armazenamento interno do VS Code, só para o que ela mesma calcula ou para um segredo. Substitui o item 4 do 0006.

@@ -40,7 +40,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Fechar a aba encerra a sessão, e ela continua na árvore como `ended`, com "Resume". Está no desenho.
 - `ended` cobre os dois casos, aba fechada e ambiente que dormiu, porque a extensão não consegue distingui-los e a saída é a mesma.
 - O nome da sessão começa como um número e dá para renomear.
-- A lista de sessões fica na state folder, um dos três lugares em que a extensão grava (ADR 0006).
+- A lista de sessões fica na state folder, um dos lugares em que a extensão grava (ADR 0009).
 - As sessões são o CLI em terminais (ADR 0004); retomar é reabrir o CLI na mesma pasta.
 
 ## Testing Decisions

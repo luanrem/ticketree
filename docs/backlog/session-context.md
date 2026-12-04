@@ -70,7 +70,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - A sessão lê a família inteira: a lista traz o issue file da Story e o de cada Sub-task que existe.
 - A Reference, os worktrees das outras Sub-tasks e os PRs são somente leitura para a sessão (ADR 0001).
 - A sessão nunca comita, dá push nem faz merge. Quem faz é o usuário (ADR 0007).
-- O contexto fica na state folder, um dos três lugares em que a extensão grava (ADR 0006), e chega pelo CLI, não por um arquivo de instruções dentro das pastas das Stories.
+- O contexto fica na state folder, um dos lugares em que a extensão grava (ADR 0009), e chega pelo CLI, não por um arquivo de instruções dentro das pastas das Stories.
 
 ## Testing Decisions
 

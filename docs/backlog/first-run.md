@@ -44,7 +44,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - A Stories folder e a lista de Reference são configuração, porque são convenção de quem usa (ver `docs/reference/settings.md`).
 - A extensão diz se o CLI existe. No ambiente do autor ele não estava instalado, e sem ele não há sessão.
 - As sessões são o CLI em terminais; a extensão não instala o CLI (ADR 0004).
-- O que o primeiro uso grava vai para as configurações do workspace, um dos três lugares permitidos (ADR 0006).
+- O que o primeiro uso grava vai para as configurações do workspace, um dos lugares permitidos (ADR 0009).
 - O hook de sessão só é instalado com consentimento, e esse pedido não é daqui (ADR 0005).
 - O workspace root é a pasta aberta no VS Code, onde os repos ficam lado a lado (ADR 0001).
 

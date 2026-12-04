@@ -9,7 +9,7 @@ Com worktrees, o mesmo arquivo existe na Reference e em cada Sub-task que usa aq
 - O menu "More…" da linha `story` tem o item que liga o filtro para aquela Story. Com o filtro ligado nela, o item passa a ser o que desliga.
 - Ligado, a busca do editor deixa de devolver arquivos das outras Stories e das pastas de "Other folders". A Story escolhida, com notas, planos e worktrees, e os repos de Reference continuam na busca.
 - Só uma Story tem o filtro por vez. Ligar em outra troca.
-- O filtro vale por gravar exclusões de busca nas configurações do workspace, que é um dos três lugares em que a extensão grava.
+- O filtro vale por gravar exclusões de busca nas configurações do workspace, que é um dos lugares em que a extensão grava (ADR 0009).
 - A extensão só remove o que ela mesma gravou. Exclusão que o usuário já tinha fica como está, ligando ou desligando.
 - Enquanto o filtro está ligado, o cabeçalho da view `Stories` diz em qual Story, para ninguém esquecer que a busca está restrita. O lugar é a recomendação do item 2 de "Em aberto".
 - Uma Story ou pasta que aparece depois, com o filtro ligado, entra nas exclusões sozinha.
@@ -41,7 +41,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - O filtro é opcional e vem desligado. O usuário pediu o filtro, mas achou estranho um modo de foco ligado por padrão.
 - Fica no menu da Story, junto de "Update…" e "Close Story", como no desenho.
 - A Reference continua na busca. Ela existe para ler e buscar (ADR 0001).
-- A extensão grava só em três lugares; as configurações do workspace são um deles (ADR 0006).
+- A extensão grava só em quatro lugares; as configurações do workspace são um deles (ADR 0009).
 - Não há API para filtrar o Explorer nem a busca. O único caminho é gravar exclusões, e elas ficam persistidas mesmo se a extensão parar: por isso a conferência ao ativar.
 - Abas não são fechadas nem reabertas por Story. Ficou fora da primeira versão.
 
