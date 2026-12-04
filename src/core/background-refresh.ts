@@ -26,7 +26,9 @@ export interface BackgroundRefresh extends LastFetchWatch {
  * Starts a cycle of the automatic fetch when the time of the last fetch that counts is 15 minutes old or more, or when it is never fetched, also when it is turned on: the only
  * rule. A cycle is the Sync of all repos, asked of the queue by the clock, with no confirmation and only when the queue is empty, so a round that goes on is never joined; at the
  * end of the round the time is read again and the rule is applied. When no repo counts, the time says nothing, and the next try is 15 minutes after the end of the round, or at once
- * when no round has ended since it was turned on. It never throws, as the reading does not.
+ * when no round has ended since it was turned on. When the round that the clock started ends with a repo that counts still never fetched, the next cycle also waits 15 minutes after the
+ * end of that round, so that a repo that no fetch records never makes it start one cycle after another; after a round that a press started, and when it is turned on, a repo never fetched
+ * starts the cycle at once. It never throws, as the reading does not.
  * It tells the item Busca what to show, round and time together: a round that starts before the first reading shows too, and the end of the round shows the last position of the round until the first reading
  * made after the end is told, so the text of before the round is never between them. If that reading fails, the item goes on with the text of before the round and the reading of the next minute corrects it.
  * The list of repos changing in the middle of a round is not a reason to read: the end of the round reads. It does not know what the time says on the screen.
@@ -35,6 +37,13 @@ export function createBackgroundRefresh(options: BackgroundRefreshOptions): Back
   const { clock, queue } = options;
   let timer: Timer | undefined;
   let lastRoundEnd: number | undefined;
+  // Set from the moment the clock asks until the round it starts ends: a press that joins the round does not change who started it.
+  let startedByClock = false;
+  // Whether the last round to end was one the clock started, and its end is waiting for the first reading made after it.
+  let clockEnded = false;
+  let awaitingEndReading = false;
+  // Whether the reading made at the end of a round that the clock started said `never`: the next cycle then waits, as it does when no repo counts.
+  let waitAfterClock = false;
   // Set from the decision to ask until the request is made, the time it takes to read which repos to ask for.
   let asking = false;
   let disposed = false;
@@ -51,7 +60,8 @@ export function createBackgroundRefresh(options: BackgroundRefreshOptions): Back
   /** When the next cycle is due, in milliseconds since 1970; a time that has passed is due now. */
   const dueOf = ({ lastFetch }: LastFetchState): number => {
     if (lastFetch.kind === 'noRepoCounts') return lastRoundEnd === undefined ? clock.now() : lastRoundEnd + REFRESH_INTERVAL_MS;
-    return lastFetch.kind === 'never' ? clock.now() : lastFetch.time + REFRESH_INTERVAL_MS;
+    if (lastFetch.kind === 'never') return waitAfterClock && lastRoundEnd !== undefined ? lastRoundEnd + REFRESH_INTERVAL_MS : clock.now();
+    return lastFetch.time + REFRESH_INTERVAL_MS;
   };
 
   const ask = async (): Promise<void> => {
@@ -60,7 +70,11 @@ export function createBackgroundRefresh(options: BackgroundRefreshOptions): Back
       const repos = await options.repos();
       // A press may have started a round while the repos were read: the clock never joins a round that goes on, and the end of that round reads again.
       if (disposed || queue.busy) return;
-      queue.request(repos, 'clock').catch((error: unknown) => options.log(error instanceof Error ? error.message : String(error)));
+      startedByClock = true;
+      const round = queue.request(repos, 'clock');
+      // A request that puts no repo in the queue starts no round.
+      if (!queue.busy) startedByClock = false;
+      round.catch((error: unknown) => options.log(error instanceof Error ? error.message : String(error)));
     } catch (error) {
       options.log(error instanceof Error ? error.message : String(error));
     } finally {
@@ -85,6 +99,13 @@ export function createBackgroundRefresh(options: BackgroundRefreshOptions): Back
     changed(state) {
       // Any reading told after the end of a round was made after it: the one that was running then was overtaken by the one the end started.
       reading = state;
+      // The first reading after the end of a round says whether that round left a repo never fetched; any later one that is not `never` ends the wait.
+      if (awaitingEndReading) {
+        awaitingEndReading = false;
+        waitAfterClock = clockEnded && state.lastFetch.kind === 'never';
+      } else if (state.lastFetch.kind !== 'never') {
+        waitAfterClock = false;
+      }
       if (holding) {
         holding = false;
         shown = undefined;
@@ -111,6 +132,9 @@ export function createBackgroundRefresh(options: BackgroundRefreshOptions): Back
         return;
       }
       lastRoundEnd = clock.now();
+      clockEnded = startedByClock;
+      startedByClock = false;
+      awaitingEndReading = true;
       holding = shown !== undefined;
       void watch.reread();
     },
