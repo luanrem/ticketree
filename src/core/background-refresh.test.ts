@@ -36,6 +36,8 @@ interface Options {
   failing?: string[];
   /** The time that the window before this one stored; none when it is not given. */
   stored?: number;
+  /** The names whose fetch works but whose reading does not change, so they stay as the test set them: `never`, with a repo that leaves no `FETCH_HEAD`. */
+  stuck?: string[];
 }
 
 /** A window with the real queue of the Sync and a git that keeps the time of each fetch by the clock of the test, as `FETCH_HEAD` does. */
@@ -77,7 +79,7 @@ function open(options: Options = {}) {
         if ((options.fetchMs ?? 0) > 0) await wait(options.fetchMs ?? 0);
         running--;
         const failed = world.failing.has(name);
-        world.readings.set(name, { kind: failed ? 'failed' : 'fetched', time: clock.now() });
+        if (!(options.stuck ?? []).includes(name)) world.readings.set(name, { kind: failed ? 'failed' : 'fetched', time: clock.now() });
         const result: FetchResult = failed ? { kind: 'failed', detail: 'fatal: no access', output: 'fatal: no access' } : { kind: 'fetched' };
         return result;
       },
@@ -354,6 +356,47 @@ describe('the automatic fetch', () => {
       const { clock, startsOf } = open({ failing: NAMES, fetched: Object.fromEntries(NAMES.map((name) => [name, { kind: 'failed', time: T0 - 5 * MINUTE }])) });
       await clock.advance(0);
       expect(startsOf()).toEqual({ 0: NAMES });
+    });
+  });
+
+  describe('after a cycle that leaves a repo never fetched', () => {
+    const stuck = { fetched: { 'docs-site': { kind: 'never' } } as Record<string, LastFetchReading>, stuck: ['docs-site'], fetchMs: 10 * SECOND };
+    const cyclesOf = (fetches: { name: string; at: number }[]): number[] => fetches.filter(({ name }) => name === 'admin-tools').map(({ at }) => (at - T0) / MINUTE);
+
+    it('starts the cycle as soon as it is turned on, and the next one 15 minutes after the end of that one, and not before', async () => {
+      const { clock, fetches } = open(stuck);
+      await clock.advance(0);
+      expect(cyclesOf(fetches)).toEqual([0]);
+      // The six fetches of the cycle end at minute 1: nothing starts before minute 16.
+      await clock.advance(16 * MINUTE - 1);
+      expect(cyclesOf(fetches)).toEqual([0]);
+      await clock.advance(1);
+      expect(cyclesOf(fetches)).toEqual([0, 16]);
+    });
+
+    it('goes on with 15 minutes between the end of a cycle and the start of the next, cycle after cycle', async () => {
+      const { clock, fetches } = open(stuck);
+      await clock.advance(0);
+      await clock.advance(47 * MINUTE);
+      // Cycles start at minutes 0, 16 and 32, each ending a minute later.
+      expect(cyclesOf(fetches)).toEqual([0, 16, 32]);
+    });
+
+    it('starts a cycle right after a Sync all repos pressed at minute 5 that ends with the repo still never fetched, and then waits 15 minutes after the end of that cycle', async () => {
+      const { clock, fetches, syncAll } = open(stuck);
+      await clock.advance(0);
+      await clock.advance(5 * MINUTE);
+      expect(cyclesOf(fetches)).toEqual([0]);
+      void syncAll();
+      // Lets the first fetch of the press begin and set its wait, as a timer must exist for the clock to move through.
+      await clock.advance(0);
+      await clock.advance(MINUTE);
+      // The press fetched at minutes 5 to 6; the cycle of the clock came at once, as before, from minute 6 to 7.
+      expect(cyclesOf(fetches)).toEqual([0, 5, 6]);
+      await clock.advance(MINUTE + 15 * MINUTE - 1);
+      expect(cyclesOf(fetches)).toEqual([0, 5, 6]);
+      await clock.advance(1);
+      expect(cyclesOf(fetches)).toEqual([0, 5, 6, 22]);
     });
   });
 
