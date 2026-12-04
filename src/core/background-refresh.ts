@@ -5,7 +5,7 @@ import type { SyncQueue } from './sync-queue.ts';
 /** How long after the time of the last fetch the next cycle starts. It is not set by the user (docs/features/10-background-refresh.md). */
 export const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 
-export interface BackgroundRefreshOptions extends LastFetchWatchOptions {
+export interface BackgroundRefreshOptions extends Omit<LastFetchWatchOptions, 'busy'> {
   /** The only queue of fetches of the window. The cycle asks it only when it is not busy, as the clock: the round it starts has no click. */
   queue: Pick<SyncQueue, 'busy' | 'request'>;
 }
@@ -64,6 +64,7 @@ export function createBackgroundRefresh(options: BackgroundRefreshOptions): Back
 
   const watch = createLastFetchWatch({
     ...options,
+    busy: () => queue.busy,
     changed(state) {
       options.changed(state);
       decide(state);

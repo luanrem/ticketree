@@ -1,4 +1,4 @@
-import type { LastFetch } from './last-fetch.ts';
+import { lastFetchTime, type LastFetch } from './last-fetch.ts';
 import { syncingText, type SyncProgress } from './sync-queue.ts';
 import { SYNC_ALL } from './sync-repos.ts';
 
@@ -34,6 +34,7 @@ function agoText(time: number, now: number): string {
 export function fetchItemOf(state: FetchItemState, now: number): FetchItem {
   if (state.repos === 0) return { kind: 'hidden' };
   if (state.progress) return { kind: 'syncing', text: syncingText(state.progress) };
-  const text = state.lastFetch.kind === 'fetched' ? agoText(state.lastFetch.time, now) : 'not fetched yet';
+  const time = lastFetchTime(state.lastFetch);
+  const text = time === undefined ? 'not fetched yet' : agoText(time, now);
   return { kind: 'resting', text, tooltip: SYNC_ALL.title };
 }

@@ -13,11 +13,14 @@ import type { Ports } from './start.ts';
 /** The views the Sync changes, which show the bar of progress during a round (DESIGN.md C2). `Where am I` is not one of them. */
 const PROGRESS_VIEWS = ['ticketree.stories', 'ticketree.reference'];
 
+/** Where the workspaceState keeps the time of the last fetch that counted, in milliseconds since 1970: it is what the item shows when no repo reaches the remote. */
+const LAST_FETCH_KEY = 'ticketree.lastFetch';
+
 /**
  * Registers the commands of the buttons `Sync this repo`, `Sync this Story` and `Sync all repos`. They hand the repos the core picks to the one queue of the window, and the queue
  * fetches them one at a time; a request in the middle of another only adds the repos that are not in the round yet. When a repo is done, the Reference and the worktrees of that repo are read again, so the screen changes repo by repo.
  * It decides nothing, and it asks for no confirmation: a Sync changes only what nobody edits. A fetch that fails shows no message: the repo has no access, the output channel gets one line, and the others go on. During a round, the item Busca of the status bar says where the round is, and the views
- * `Stories` and `Reference` show the bar of progress from the first request of a click in the round to its end: a round that only the automatic fetch started has none. Out of a round, the item says how long ago the last fetch was, which the core reads from the repos again at the start, every minute and at the end of each round.
+ * `Stories` and `Reference` show the bar of progress from the first request of a click in the round to its end: a round that only the automatic fetch started has none. Out of a round, the item says how long ago the last fetch was, which the core reads from the repos again at the start, every minute and at the end of each round. The time that counted last is kept in the `workspaceState`, for the item to show when no repo reaches the remote, also after the window is opened again.
  * Everything it creates goes to `context.subscriptions`.
  */
 export function registerSync(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, references: ReferenceViewApi, noAccess: NoAccessStates): void {
@@ -57,6 +60,9 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
     git: ports.git,
     repos: () => reposOf({ kind: 'all' }),
     noAccess: () => new Set(noAccess.all().keys()),
+    // The core says which time to keep and when; this only hands it to the workspaceState, and gives it back when the window is turned on.
+    stored: context.workspaceState.get<number>(LAST_FETCH_KEY),
+    store: (time) => void context.workspaceState.update(LAST_FETCH_KEY, time).then(undefined, (error: unknown) => output.appendLine(`${LAST_FETCH_KEY}: ${error instanceof Error ? error.message : String(error)}`)),
     changed(state) {
       reading = state;
       showItem();
