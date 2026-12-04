@@ -406,12 +406,12 @@ describe('the item Busca at rest, with the example data', () => {
     return item;
   };
 
-  it('says not fetched yet, with the tooltip Sync all repos, when a repo was never fetched and no round goes on', async () => {
-    // This git keeps no time: after the cycle that the window starts at once for a repo that was never fetched, the repos are as never fetched as before.
+  it('says not fetched yet, with the tooltip Sync all repos, when no repo has a fetch that counts and no round goes on', async () => {
+    // Every last attempt failed: no repo counts, so the cycle that the window starts at once is the only one for the next 15 minutes, and the item is at rest after it.
     const clock = createManualClock();
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    const git: GitPort = { ...createExampleGit('/workspace'), readLastFetch: () => Promise.resolve({ kind: 'never' }) };
+    const git: GitPort = { ...createExampleGit('/workspace'), readLastFetch: () => Promise.resolve({ kind: 'failed', time: clock.now() }) };
     const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, clock });
     await api.statusesRead();
     await api.referencesWritten();
@@ -441,7 +441,8 @@ describe('the item Busca at rest, with the example data', () => {
 
   it('counts a fetch that someone else made, as in the terminal, the next time the item reads: at the turn of the minute', async () => {
     const clock = createManualClock();
-    let outside: LastFetchReading = { kind: 'never' };
+    // The last attempt failed, so that no repo counts and the window starts one cycle at once and then waits.
+    let outside: LastFetchReading = { kind: 'failed', time: clock.now() };
     const git: GitPort = { ...createExampleGit('/workspace'), readLastFetch: () => Promise.resolve(outside) };
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
