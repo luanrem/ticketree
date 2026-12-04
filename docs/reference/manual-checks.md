@@ -86,7 +86,7 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - num clone feito com `--filter=blob:none`, o cálculo precisa de rede e de credencial para baixar o que falta: se a prévia aparece, e quanto demora (passos 27 e 28);
   - o tempo do cálculo nos repos de verdade, para saber se o limite de 30 segundos serve: anotar o repo e o tempo (passo 27);
   - sem rede, a prévia só some da linha: a descrição fica `↓{n}`, nenhum aviso no canto, nenhum pedido de senha, e uma linha `{caminho do worktree}: {primeira linha do erro}` no canal `Ticketree` (passo 28);
-  - o vermelho de Erro de `list.errorForeground` na linha com conflito, distinto do amarelo de Atenção, nos dois temas (passos 1, 17 e 23).
+  - o vermelho de Erro de `list.errorForeground` na linha com conflito, distinto do amarelo de Atenção, nos dois temas (passos 1, 4, 23 e 24).
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.
 
 ## Pendências conhecidas do git e do ambiente

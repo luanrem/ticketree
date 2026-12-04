@@ -40,7 +40,9 @@ describe('the conflict-preview scenario', () => {
     await conflictPreview.setup();
     const rows = await stories();
     expect(findRow(rows, '201 web-app')?.tooltip).toContain('conflict in 2 files:\nsrc/invoices/filters.tsx\nsrc/invoices/list.tsx');
-    expect(findRow(rows, '101 billing-api')?.tooltip).toContain('no conflicts expected');
+    const tooltip101 = findRow(rows, '101 billing-api')?.tooltip;
+    expect(tooltip101).toContain('no conflicts expected');
+    expect(tooltip101).not.toMatch(/\.(ts|tsx)\b/);
   });
 
   it('shows 101 with its files committed: no changed file under its branch', async () => {

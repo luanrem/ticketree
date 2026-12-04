@@ -4,13 +4,13 @@ Validado pelo dono: não
 
 ## Preparar
 
-As partes 1 a 6 usam o jeito A ou o B de `docs/validation/README.md`, com o workspace de exemplo. A parte 7 precisa de algo de fora dele: um Codespace com os seus repos de verdade, entre eles um clone feito com `--filter=blob:none`.
+As partes 1 a 5 usam o jeito A ou o B de `docs/validation/README.md`, com o workspace de exemplo. A parte 6 precisa de algo de fora dele: um Codespace com os seus repos de verdade, entre eles um clone feito com `--filter=blob:none`.
 
-- **Terminal:** os comandos partem da raiz do workspace de exemplo (`.sandbox/workspace`, ou `~/ticketree-sandbox/workspace` no exemplo fora do repositório). Abra por Terminal, New Terminal. Os remotos ficam em `../remotes`, e os comandos abaixo valem sem mudar. O terminal das partes 2 a 5 é o **integrado do VS Code**.
+- **Terminal:** os comandos partem da raiz do workspace de exemplo (`.sandbox/workspace`, ou `~/ticketree-sandbox/workspace` no exemplo fora do repositório). Abra por Terminal, New Terminal. Os remotos ficam em `../remotes`, e os comandos abaixo valem sem mudar. O terminal das partes 2 a 4 é o **integrado do VS Code**.
 - **O que o exemplo tem:** `ACME-101` (`billing-api`) está 3 commits atrás da `main`, com 2 arquivos staged, e não conflita com a `main` depois de comitada. `ACME-201` (`web-app`) está 5 commits atrás, com 2 commits que o remoto não tem, e conflita com a `main` em `src/invoices/filters.tsx` e `src/invoices/list.tsx`. `ACME-202` (`shared-types`) não está atrás da `main`.
-- **Temas:** a parte 6 pede o `Light Modern`. Troque em File, Preferences, Theme, Color Theme (ou `Ctrl+K Ctrl+T`). Comece em `Dark Modern`.
+- **Temas:** a parte 5 pede o `Light Modern`. Troque em File, Preferences, Theme, Color Theme (ou `Ctrl+K Ctrl+T`). Comece em `Dark Modern`.
 - **O canal de saída:** View, Output, e escolha `Ticketree` na lista do canto.
-- **Para refazer:** as partes 2 a 5 mudam os repos do exemplo. Para voltar ao começo, use **Ticketree on a fresh sandbox** (jeito A) ou monte o exemplo de novo (`node scripts/sandbox.ts ~/ticketree-sandbox`).
+- **Para refazer:** as partes 2 a 4 mudam os repos do exemplo. Para voltar ao começo, use **Ticketree on a fresh sandbox** (jeito A) ou monte o exemplo de novo (`node scripts/sandbox.ts ~/ticketree-sandbox`).
 
 ## Passos
 
@@ -37,27 +37,22 @@ Os dois arquivos staged de `ACME-101` são o `late-fee.ts` e o `late-fee.test.ts
 | 10 | No terminal: `git -C z-tickets/ACME-100/ACME-101/billing-api reset --soft HEAD~1`. | Em cerca de 1 segundo: `↓3 ●2` de novo, sem prévia, e a status bar `101 · billing-api · ↓3 ●2`. |
 | 11 | No terminal, comite de novo: `git -C z-tickets/ACME-100/ACME-101/billing-api -c user.name=Ana -c user.email=ana@example.com commit -q -m "Note the late fee"`. | Em cerca de 1 segundo: `↓3 · no conflicts ↑1` outra vez. É o estado de partida da parte 3. |
 
-### Parte 3: calcular a prévia não muda nada (tema `Dark Modern`)
-
-| # | Faça | Deve aparecer |
-|---|---|---|
-| 12 | No terminal: `git -C z-tickets/ACME-200/ACME-201/web-app rev-parse HEAD`, `git -C z-tickets/ACME-200/ACME-201/web-app status -sb` e `ls z-tickets/ACME-200/ACME-201/web-app`. | Um commit, `## ACME-201-invoice-filters...origin/ACME-201-invoice-filters [ahead 2]` sem nenhum arquivo alterado, e a lista de arquivos do worktree. **Anote** o commit e a lista: são os de antes. |
-| 13 | Na view `Stories`, passe o mouse sobre `201 web-app` e clique no botão `sync` ("Sync this repo"). Espere a linha voltar ao normal. | A linha continua `↓5 · conflict in 2 files ↑2`: a prévia foi calculada de novo depois do Sync. |
-| 14 | Repita os três comandos do passo 12 e, em seguida: `test ! -e "$(git -C z-tickets/ACME-200/ACME-201/web-app rev-parse --absolute-git-dir)/MERGE_HEAD" && echo "no merge"`. | O mesmo commit, o mesmo `status -sb` e a mesma lista do passo 12, e a linha `no merge`: nenhum merge em andamento, nenhum arquivo alterado. |
-
-### Parte 4: um commit novo na `main` e o Sync fazem surgir um conflito (tema `Dark Modern`)
+### Parte 3: um commit novo na `main` e o Sync fazem surgir um conflito (tema `Dark Modern`)
 
 Parte do estado do passo 11: `101` com `↓3 · no conflicts ↑1`.
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 15 | No terminal: `git clone -q ../remotes/billing-api.git /tmp/ticketree-owner-push` e depois `cd /tmp/ticketree-owner-push`. | Nenhuma saída. |
-| 16 | No mesmo terminal: `printf 'export function lateFee(): number {\n  return 1;\n}\n' > src/late-fee.ts && git -c user.name=Owner -c user.email=owner@example.test commit -qam "Charge a flat fee" && git push -q origin HEAD:main`. Depois volte à raiz do workspace de exemplo (`cd -` ou abra um terminal novo). | Nenhuma saída. Na view `Stories`, `101 billing-api` continua `↓3 · no conflicts ↑1`: ninguém buscou ainda. |
-| 17 | Passe o mouse sobre `101 billing-api` e clique no botão `sync` ("Sync this repo"). Espere a rodada acabar. | Em cerca de 1 segundo depois do fim: a descrição de `101` vira `↓4 · conflict in 1 file ↑1`, no singular. O rótulo passa de amarelo a vermelho. Nenhum aviso no canto de baixo à direita. |
-| 18 | Passe o mouse sobre `101 billing-api`. | O tooltip tem, nesta ordem: `4 commits behind main, conflict in 1 file:`, `src/late-fee.ts` e `1 commit not pushed`. |
-| 19 | No terminal: `git -C z-tickets/ACME-100/ACME-101/billing-api merge-tree --write-tree --name-only --no-messages HEAD origin/main; echo "saída $?"`. | O código de uma árvore, `src/late-fee.ts` e `saída 1`. |
+| 12 | Na view `Stories`, passe o mouse sobre `201 web-app` e clique no botão `sync` ("Sync this repo"). Espere a linha voltar ao normal. | A linha continua `↓5 · conflict in 2 files ↑2`: o Sync não trouxe commit novo à `main`, então a linha mostra a prévia lembrada, sem calcular de novo. Que o git não rode outra vez, só os testes provam. |
+| 13 | No terminal: `git -C z-tickets/ACME-100/ACME-101/billing-api rev-parse HEAD`, `git -C z-tickets/ACME-100/ACME-101/billing-api status -sb` e `ls z-tickets/ACME-100/ACME-101/billing-api`. | Um commit, `## ACME-101-late-fee...origin/ACME-101-late-fee [ahead 1]` sem nenhum arquivo alterado, e a lista de arquivos do worktree. **Anote** o commit e a lista: são os de antes do cálculo. |
+| 14 | No terminal: `rm -rf /tmp/ticketree-owner-push && git clone -q ../remotes/billing-api.git /tmp/ticketree-owner-push` e depois `cd /tmp/ticketree-owner-push`. | Nenhuma saída. |
+| 15 | No mesmo terminal: `printf 'export function lateFee(): number {\n  return 1;\n}\n' > src/late-fee.ts && git -c user.name=Owner -c user.email=owner@example.test commit -qam "Charge a flat fee" && git push -q origin HEAD:main`. Depois volte à raiz do workspace de exemplo (`cd -` ou abra um terminal novo). | Nenhuma saída. Na view `Stories`, `101 billing-api` continua `↓3 · no conflicts ↑1`: ninguém buscou ainda. |
+| 16 | Passe o mouse sobre `101 billing-api` e clique no botão `sync` ("Sync this repo"). Espere a rodada acabar. | Em cerca de 1 segundo depois do fim: a descrição de `101` vira `↓4 · conflict in 1 file ↑1`, no singular. É um par novo de commits, então a prévia foi calculada de verdade. O rótulo passa de amarelo a vermelho. Nenhum aviso no canto de baixo à direita. |
+| 17 | Passe o mouse sobre `101 billing-api`. | O tooltip tem, nesta ordem: `4 commits behind main, conflict in 1 file:`, `src/late-fee.ts` e `1 commit not pushed`. |
+| 18 | No terminal: `git -C z-tickets/ACME-100/ACME-101/billing-api merge-tree --write-tree --name-only --no-messages HEAD origin/main; echo "saída $?"`. | O código de uma árvore, `src/late-fee.ts` e `saída 1`. |
+| 19 | Repita os três comandos do passo 13 e, em seguida: `test ! -e "$(git -C z-tickets/ACME-100/ACME-101/billing-api rev-parse --absolute-git-dir)/MERGE_HEAD" && echo "no merge"`. | O mesmo commit, o mesmo `status -sb` e a mesma lista do passo 13, e a linha `no merge`: o cálculo que acabou de rodar não deixou merge em andamento nem arquivo alterado no worktree. |
 
-### Parte 5: alteração local esconde a prévia (tema `Dark Modern`)
+### Parte 4: alteração local esconde a prévia (tema `Dark Modern`)
 
 | # | Faça | Deve aparecer |
 |---|---|---|
@@ -65,15 +60,15 @@ Parte do estado do passo 11: `101` com `↓3 · no conflicts ↑1`.
 | 21 | No terminal: `git -C z-tickets/ACME-200/ACME-201/web-app checkout -- src/invoices/page.tsx`. | Em cerca de 1 segundo: `↓5 · conflict in 2 files ↑2` de novo, em vermelho, com o tooltip do passo 2. |
 | 22 | Olhe `202 shared-types` durante toda a parte. | Sempre `⇣4 from remote`, sem `no conflicts` nem `conflict in`: a Sub-task não está atrás da `main`. |
 
-### Parte 6: tema claro
+### Parte 5: tema claro
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 23 | Troque para `Light Modern` e olhe a view `Stories` e a status bar com a aba de `ACME-201` ativa. | O mesmo texto da parte 5: `201` com `↓5 · conflict in 2 files ↑2`, `101` com `↓4 · conflict in 1 file ↑1`. O rótulo de `201` e o de `101` no vermelho de Erro do tema claro, o de `202` no amarelo de Atenção; todos legíveis sobre o fundo claro, o vermelho distinto do amarelo. |
-| 24 | Compare com as capturas do simulador: `shots/conflict-preview.dark.png` e `shots/conflict-preview.light.png`, que o `pnpm shot` grava (ou o cenário `Conflict preview` na página do simulador). | A mesma ordem e o mesmo texto das linhas `101 billing-api ↓3 · no conflicts ↑1` e `201 web-app ↓5 · conflict in 2 files ↑2`. As cores do VS Code de verdade podem diferir um pouco das da captura. **Anote** a diferença, se houver. |
-| 25 | Volte para `Dark Modern`. | Tudo como na parte 5. |
+| 23 | Troque para `Light Modern` e olhe a view `Stories` e a status bar com a aba de `ACME-201` ativa. | O mesmo texto da parte 4: `201` com `↓5 · conflict in 2 files ↑2`, `101` com `↓4 · conflict in 1 file ↑1`. O rótulo de `201` e o de `101` no vermelho de Erro do tema claro, o de `202` no amarelo de Atenção; todos legíveis sobre o fundo claro, o vermelho distinto do amarelo. |
+| 24 | Compare com as capturas do simulador: `shots/conflict-preview.dark.png` e `shots/conflict-preview.light.png`, que o `pnpm shot` grava (ou o cenário `Conflict preview` na página do simulador). | A linha de `101` vem antes da de `201`, como na captura, e a de `201` tem o mesmo texto: `201 web-app ↓5 · conflict in 2 files ↑2`. A de `101` difere da captura de propósito: a captura mostra `↓3 · no conflicts ↑1` em amarelo, e aqui, por causa da parte 3, ela mostra `↓4 · conflict in 1 file ↑1` em vermelho. As cores do VS Code de verdade podem diferir um pouco das da captura. **Anote** a diferença, se houver. |
+| 25 | Volte para `Dark Modern`. | Tudo como na parte 4. |
 
-### Parte 7: os seus repos de verdade, no Codespace
+### Parte 6: os seus repos de verdade, no Codespace
 
 Esta parte precisa de algo de fora do exemplo: um Codespace com os repos de verdade clonados na pasta do workspace, o token que o ambiente entrega ao git e, entre os repos, um clone feito com `git clone --filter=blob:none`. Não use o exemplo aqui.
 
@@ -92,8 +87,8 @@ O que o simulador e os testes não provam. Tirado de "Só o dono testa à mão" 
 - **O tempo do cálculo nos repos de verdade** (passo 27): o limite de 30 segundos foi escolhido sem medir. Anotar o tempo e o repo.
 - **A prévia sem rede só some da linha** (passo 28): sem aviso, e com a linha no canal `Ticketree`. Os testes provam que a extensão não avisa e escreve a linha; que o git de um clone de verdade falhe assim, sem pedir senha, só aqui.
 - **A linha e a status bar no VS Code de verdade, nos dois temas** (passos 1, 4, 23 e 24): a captura do simulador usa as cores do `DESIGN.md`, não as do VS Code; só aqui se vê se o `list.errorForeground` e o `list.warningForeground` do tema ficam legíveis e distintos.
-- **A linha mudando uma vez só e em cerca de 1 segundo** (passos 7, 10, 11, 17, 20 e 21): o aviso do VS Code para mudanças dentro de `.git` e fora do workspace é o de `docs/validation/04-worktree-status.md`.
+- **A linha mudando uma vez só e em cerca de 1 segundo** (passos 7, 10, 11, 16, 20 e 21): o aviso do VS Code para mudanças dentro de `.git` e fora do workspace é o de `docs/validation/04-worktree-status.md`.
 
 ## Se algo estiver errado
 
-Anote o número do passo, o que apareceu no lugar do que devia aparecer, o tema em uso, e uma captura da tela. Cole também a saída de `git status --short --branch` e do `git merge-tree` do worktree, e as linhas do canal `Ticketree` (View, Output). Nos passos 7, 10, 11, 17, 20 e 21, anote se a linha mudou sozinha ou só quando a janela voltou a ter foco.
+Anote o número do passo, o que apareceu no lugar do que devia aparecer, o tema em uso, e uma captura da tela. Cole também a saída de `git status --short --branch` e do `git merge-tree` do worktree, e as linhas do canal `Ticketree` (View, Output). Nos passos 7, 10, 11, 16, 20 e 21, anote se a linha mudou sozinha ou só quando a janela voltou a ter foco.
