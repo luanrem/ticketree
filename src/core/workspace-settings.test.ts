@@ -183,6 +183,12 @@ describe('syncWorkspaceSettings', () => {
     expect(await disk.readText(REGISTRY)).toBe(text);
   });
 
+  it('puts only the first line with text of the JSON error in the output line of both notices, when the file holds invalid JSON of two lines', async () => {
+    const { disk } = recordingDisk({ [REGISTRY]: 'x \r\nmore' });
+    const warnings = await sync(disk, recordingSaver());
+    expect(warnings.map((warning) => warning.outputLine)).toEqual(Array(2).fill(`${REGISTRY}: not valid JSON: Unexpected token 'x', "x`));
+  });
+
   it('warns that it could not read the tab labels and the Reference locks when the disk cannot read the file, and touches nothing', async () => {
     // A folder where the file should be cannot be read as text.
     const { disk, calls } = recordingDisk({ [`${REGISTRY}/x`]: '' });

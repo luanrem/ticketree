@@ -18,12 +18,19 @@ describe('the first line of an error', () => {
     expect([firstLineOf(new Error('')), firstLineOf(new Error(' \n\r\n\t'))]).toEqual(['', '']);
   });
 
-  it('gives the first line of the text of a value that is not an Error', () => {
-    expect([firstLineOf('plain text\nmore'), firstLineOf(42), firstLineOf(undefined), firstLineOf({ toString: () => '\n  from toString \nmore' })]).toEqual([
-      'plain text',
-      '42',
-      'undefined',
-      'from toString',
-    ]);
+  it('gives the first line of the text of a string', () => {
+    expect(firstLineOf('plain text\nmore')).toBe('plain text');
+  });
+
+  it('gives the text of a number', () => {
+    expect(firstLineOf(42)).toBe('42');
+  });
+
+  it('gives the text of undefined', () => {
+    expect(firstLineOf(undefined)).toBe('undefined');
+  });
+
+  it('gives the first line of the text an object gives for itself', () => {
+    expect(firstLineOf({ toString: () => '\n  from toString \nmore' })).toBe('from toString');
   });
 });
