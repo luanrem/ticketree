@@ -245,6 +245,25 @@ describe('Sync this repo, with the example data', () => {
   });
 });
 
+/**
+ * A git that keeps, for each folder, the time of its last fetch by the clock of the test: a fetch that works writes the time, one that fails writes a failed one, as git does.
+ * `inner` says the rest.
+ */
+function keepingTheTime(inner: GitPort, clock: ManualClock): GitPort {
+  // Every repo was fetched when the test began, so that the automatic fetch comes only 15 minutes later; the fetches of the test change the time of the repo they fetch.
+  const start = clock.now();
+  const readings = new Map<string, LastFetchReading>();
+  return {
+    ...inner,
+    async fetch(folder) {
+      const result = await inner.fetch(folder);
+      readings.set(folder, result.kind === 'fetched' ? { kind: 'fetched', time: clock.now() } : { kind: 'failed', time: clock.now() });
+      return result;
+    },
+    readLastFetch: (folder) => Promise.resolve(readings.get(folder) ?? { kind: 'fetched', time: start }),
+  };
+}
+
 describe('the progress of the Sync, with the example data', () => {
   async function open(git: GitPort): Promise<void> {
     host.setWorkspaceFolders(['/workspace']);
@@ -368,28 +387,92 @@ describe('the progress of the Sync, with the example data', () => {
     await pressAll();
     expect([busca().text, host.viewInProgress('ticketree.stories'), host.viewInProgress('ticketree.reference')]).toEqual(['fetched just now', false, false]);
   });
+
+  describe('with the automatic fetch', () => {
+    /** A window whose repos were all fetched when it opened, so that the clock asks for the first cycle 15 minutes later. */
+    async function openCycle(git: GitPort): Promise<ManualClock> {
+      host.setWorkspaceFolders(['/workspace']);
+      host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+      const clock = createManualClock();
+      const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: keepingTheTime(git, clock), clock });
+      await api.statusesRead();
+      await api.referencesWritten();
+      await clock.advance(0);
+      return clock;
+    }
+
+    it('asks for no bar in any view during a cycle of 6 repos that the clock started, and the item turns', async () => {
+      const watch = watching(createExampleGit('/workspace'));
+      const clock = await openCycle(watch.git);
+      await clock.advance(15 * 60_000);
+      expect(watch.seen.map(({ text }) => text)).toEqual([1, 2, 3, 4, 5, 6].map((position) => `$(sync~spin) Syncing ${position} of 6`));
+      expect(watch.seen.flatMap(({ bars }) => bars)).toEqual([]);
+      expect(host.progressRequests).toEqual([]);
+    });
+
+    it('asks for the bar in Stories and Reference, and not in Where am I, from the press of Sync this Story on the Story 200 in a cycle at Syncing 2 of 6, until the round ends', async () => {
+      const spy = spyOn(createExampleGit('/workspace'));
+      let press: Promise<void> | undefined;
+      const watch = watching(spy.git, async (_folder, seen) => {
+        if (seen.length !== 2) return;
+        // The second fetch of the cycle: the item says 2 of 6 and no bar is on.
+        expect([busca().text, host.progressRequests]).toEqual(['$(sync~spin) Syncing 2 of 6', []]);
+        press = pressStory('200 Invoice list filters');
+        await Promise.resolve();
+      });
+      const clock = await openCycle(watch.git);
+      await clock.advance(15 * 60_000);
+      await press;
+      const bars = ['ticketree.stories', 'ticketree.reference'];
+      expect(watch.seen.map((one) => one.bars)).toEqual([[], [], bars, bars, bars, bars]);
+      expect(host.progressRequests).toEqual([
+        { viewId: 'ticketree.stories', open: false },
+        { viewId: 'ticketree.reference', open: false },
+      ]);
+      expect(host.viewInProgress('ticketree.whereAmI')).toBe(false);
+      expect(spy.fetched).toHaveLength(6);
+    });
+
+    it('asks for the bar from the click on the item Busca in the middle of a cycle', async () => {
+      let click: Promise<void> | undefined;
+      const watch = watching(createExampleGit('/workspace'), (_folder, seen) => {
+        if (seen.length === 3) click = clickBusca();
+        return Promise.resolve();
+      });
+      const clock = await openCycle(watch.git);
+      await clock.advance(15 * 60_000);
+      await click;
+      expect(watch.seen.map(({ bars }) => bars.length)).toEqual([0, 0, 0, 2, 2, 2]);
+    });
+
+    it('asks for no bar for a press that fetches nothing in the middle of a cycle', async () => {
+      let press: Promise<void> | undefined;
+      const watch = watching(createExampleGit('/workspace'), (_folder, seen) => {
+        if (seen.length === 2) press = pressStory('300 Export invoices to CSV');
+        return Promise.resolve();
+      });
+      const clock = await openCycle(watch.git);
+      await clock.advance(15 * 60_000);
+      await press;
+      expect(host.progressRequests).toEqual([]);
+    });
+
+    it('asks for the bar from the start to the end of a round that a press started, and the cycle after it has none', async () => {
+      const watch = watching(createExampleGit('/workspace'));
+      const clock = await openCycle(watch.git);
+      await pressAll();
+      expect(watch.seen.map(({ bars }) => bars)).toEqual(Array.from({ length: 6 }, () => ['ticketree.stories', 'ticketree.reference']));
+      expect(host.progressRequests).toHaveLength(2);
+      watch.seen.length = 0;
+      await clock.advance(15 * 60_000);
+      expect(watch.seen).toHaveLength(6);
+      expect(watch.seen.flatMap(({ bars }) => bars)).toEqual([]);
+      expect(host.progressRequests).toHaveLength(2);
+    });
+  });
 });
 
 describe('the item Busca at rest, with the example data', () => {
-  /**
-   * A git that keeps, for each folder, the time of its last fetch by the clock of the test: a fetch that works writes the time, one that fails writes a failed one, as git does.
-   * `inner` says the rest.
-   */
-  function keepingTheTime(inner: GitPort, clock: ManualClock): GitPort {
-    // Every repo was fetched when the test began, so that the automatic fetch comes only 15 minutes later; the fetches of the test change the time of the repo they fetch.
-    const start = clock.now();
-    const readings = new Map<string, LastFetchReading>();
-    return {
-      ...inner,
-      async fetch(folder) {
-        const result = await inner.fetch(folder);
-        readings.set(folder, result.kind === 'fetched' ? { kind: 'fetched', time: clock.now() } : { kind: 'failed', time: clock.now() });
-        return result;
-      },
-      readLastFetch: (folder) => Promise.resolve(readings.get(folder) ?? { kind: 'fetched', time: start }),
-    };
-  }
-
   async function open(git: GitPort = createExampleGit('/workspace'), clock = createManualClock(), disk: DiskPort = createExampleDisk('/workspace')): Promise<ManualClock> {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });

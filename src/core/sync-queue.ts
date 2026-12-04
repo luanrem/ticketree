@@ -15,6 +15,9 @@ export function syncingText({ position, total }: SyncProgress): string {
   return `$(sync~spin) Syncing ${position} of ${total}`;
 }
 
+/** Who asked: the user, by a click or a command, or the clock, for the automatic fetch. A round that only the clock asked for shows no bar of progress in the views (DESIGN.md C2). */
+export type SyncOrigin = 'click' | 'clock';
+
 /** How long a fetch that found the lock of another fetch waits before it is tried again, once. */
 export const LOCK_RETRY_MS = 5000;
 
@@ -33,6 +36,8 @@ export interface SyncQueueOptions {
   repoDone(repo: SyncRepo, outcome: SyncOutcome): Promise<void>;
   /** Tells where the round is each time that changes; undefined when the round is over. */
   progress?(progress: SyncProgress | undefined): void;
+  /** Tells that a request of a click entered the round, once in each round: the first one, which may be the one that started it. */
+  clicked?(): void;
   /** A line for the output channel. */
   log(line: string): void;
   /** Resolves after this many milliseconds. The core reads no clock: this is how it waits. */
@@ -43,11 +48,14 @@ export interface SyncQueueOptions {
 export interface SyncQueue {
   /** Whether a round goes on: from the first request that puts a repo in the queue until the queue is empty. It is already false when the end of the round is told. */
   readonly busy: boolean;
+  /** Whether a request of a click entered the round that goes on. It is false out of a round and in one that only the clock asked for. */
+  readonly clicked: boolean;
   /**
    * Puts the repos at the end of the queue, in alphabetical order ignoring case, less those that are already in the round: they wait, are being fetched, or were fetched in it.
    * Resolves when the queue is empty, which is when the round the request is in is over.
+   * A request of a click puts the round in the state of having a click, even when all its repos are in the round already; one for no repo is no request. A request with no origin is a click.
    */
-  request(repos: readonly SyncRepo[]): Promise<void>;
+  request(repos: readonly SyncRepo[], origin?: SyncOrigin): Promise<void>;
 }
 
 function describe(error: unknown): string {
@@ -59,6 +67,8 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
   const waiting: SyncRepo[] = [];
   // A round goes from the queue leaving empty to its being empty again. The position and the total are counted in it.
   let active = false;
+  // Whether a request of a click entered the round.
+  let clicked = false;
   // The names of the repos that entered the round, whether they wait, are being fetched or are over: each is fetched once per round, and counted once in the total.
   const entered = new Set<string>();
   let finished = 0;
@@ -110,6 +120,7 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
       }
     } finally {
       active = false;
+      clicked = false;
       entered.clear();
       finished = 0;
       total = 0;
@@ -121,16 +132,32 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
     get busy() {
       return active;
     },
-    request(repos) {
+    get clicked() {
+      return clicked;
+    },
+    request(repos, origin = 'click') {
       const fresh = new Map<string, SyncRepo>();
       for (const repo of repos) if (!entered.has(repo.name) && !fresh.has(repo.name)) fresh.set(repo.name, repo);
-      if (fresh.size === 0) return drained;
+      // A click counts even when every repo it asks for is in the round already: the user asked, and the bar of progress follows the user.
+      const tellClick = (): void => {
+        if (origin !== 'click' || repos.length === 0 || !active || clicked) return;
+        clicked = true;
+        options.clicked?.();
+      };
+      if (fresh.size === 0) {
+        tellClick();
+        return drained;
+      }
       for (const name of fresh.keys()) entered.add(name);
       waiting.push(...[...fresh.values()].sort((a, b) => compareNames(a.name, b.name)));
       total += fresh.size;
-      if (active) options.progress?.({ position: finished + 1, total });
-      else {
+      if (active) {
+        options.progress?.({ position: finished + 1, total });
+        tellClick();
+      } else {
         active = true;
+        // Told before the first fetch of the round, so that the bar of progress is there from its start.
+        tellClick();
         drained = run();
       }
       return drained;

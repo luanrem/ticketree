@@ -49,6 +49,7 @@ function open(options: Options = {}) {
   for (const [name, reading] of Object.entries(options.fetched ?? {})) world.readings.set(name, reading);
   const fetches: { name: string; at: number }[] = [];
   const states: LastFetchState[] = [];
+  const clicks: number[] = [];
   let running = 0;
   let most = 0;
   const wait = (milliseconds: number): Promise<void> => new Promise((resolve) => void clock.after(milliseconds, resolve));
@@ -75,6 +76,7 @@ function open(options: Options = {}) {
     },
     repoDone: () => Promise.resolve(),
     progress: (progress) => progress === undefined && refresh.roundEnded(),
+    clicked: () => void clicks.push(clock.now()),
     log: () => undefined,
     wait,
   });
@@ -98,7 +100,7 @@ function open(options: Options = {}) {
     for (const { name, at } of fetches) (starts[(at - T0) / MINUTE] ??= []).push(name);
     return starts;
   };
-  return { clock, queue, refresh, world, fetches, states, startsOf, syncAll, syncStory200, mostOpen: () => most };
+  return { clock, queue, refresh, world, fetches, states, clicks, startsOf, syncAll, syncStory200, mostOpen: () => most };
 }
 
 const fetchedAt = (minutes: number): Record<string, LastFetchReading> => Object.fromEntries(NAMES.map((name) => [name, { kind: 'fetched', time: T0 + minutes * MINUTE }]));
@@ -114,6 +116,15 @@ describe('the automatic fetch', () => {
       expect(fetches.map(({ name }) => name)).toEqual(NAMES);
       expect(fetches.map(({ at }) => (at - T0) / SECOND)).toEqual([900, 910, 920, 930, 940, 950]);
       expect(mostOpen()).toBe(1);
+    });
+
+    it('asks the queue as the clock, so that the round it starts has no click, and a press in that round is the first click', async () => {
+      const { clock, queue, clicks, syncAll } = open({ fetchMs: 10 * SECOND });
+      await clock.advance(15 * MINUTE + 5 * SECOND);
+      expect([queue.busy, queue.clicked, clicks]).toEqual([true, false, []]);
+      void syncAll();
+      expect([queue.clicked, clicks]).toEqual([true, [clock.now()]]);
+      await clock.advance(MINUTE);
     });
 
     it('starts the second cycle 15 minutes after the first, with nothing in between', async () => {
