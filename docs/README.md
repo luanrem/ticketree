@@ -17,7 +17,7 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/09-sync.md`: o Sync nos três alcances: busca em fila, avanço da Reference e recálculo dos estados. Estado: entregue.
 - `docs/features/10-background-refresh.md`: a busca periódica e o "fetched N min ago" na status bar. Estado: entregue.
 - `docs/features/11-conflict-preview.md`: a prévia de conflito na linha, antes de qualquer Update. Estado: entregue.
-- `docs/features/12-pull.md`: o Pull, que avança a branch até o próprio remoto por fast-forward. Estado: em implementação.
+- `docs/features/12-pull.md`: o Pull, que avança a branch até o próprio remoto por fast-forward. Estado: entregue.
 
 ## Backlog
 
