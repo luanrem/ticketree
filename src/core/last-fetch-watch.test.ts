@@ -18,6 +18,7 @@ function open(fetched: Record<string, LastFetchReading> = {}, options: { noAcces
   const states: LastFetchState[] = [];
   const reads: string[] = [];
   const logged: string[] = [];
+  const failures: number[] = [];
   const stores: number[] = [];
   const world = { fetched, repos: options.repos ?? NAMES, noAccess: options.noAccess ?? [], failing: options.failing ?? false, busy: false };
   const watch = createLastFetchWatch({
@@ -34,9 +35,10 @@ function open(fetched: Record<string, LastFetchReading> = {}, options: { noAcces
     stored: options.stored,
     store: (time) => void stores.push(time),
     changed: (state) => states.push(state),
+    failed: () => void failures.push(clock.now()),
     log: (line) => logged.push(line),
   });
-  return { clock, watch, states, reads, logged, stores, world, last: () => states.at(-1) };
+  return { clock, watch, states, reads, logged, failures, stores, world, last: () => states.at(-1) };
 }
 
 /** Every repo last fetched `minutes` before T0. */
@@ -155,6 +157,26 @@ describe('the reading of the last fetch of the repos', () => {
     world.fetched = allFetched(4);
     await clock.advance(MINUTE);
     expect(logged).toHaveLength(2);
+  });
+
+  it('tells that a reading failed, once, when nothing newer overtook it, and tells no state for it', async () => {
+    const { clock, world, states, failures, logged } = open(allFetched(4));
+    await clock.advance(0);
+    states.length = 0;
+    world.failing = true;
+    await clock.advance(MINUTE);
+    expect([failures, states, logged]).toEqual([[T0 + MINUTE], [], ['the folder is gone']]);
+  });
+
+  it('tells no failure for a reading that a newer one overtook', async () => {
+    const { clock, watch, world, failures } = open(allFetched(4));
+    await clock.advance(0);
+    world.failing = true;
+    const failing = watch.reread();
+    world.failing = false;
+    await watch.reread();
+    await failing;
+    expect(failures).toEqual([]);
   });
 
   it('stops for good when it is disposed: no timer left, and a reading still going tells nothing', async () => {

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createBackgroundRefresh } from './background-refresh.ts';
-import { fetchItemOf } from './fetch-item.ts';
-import type { LastFetchState } from './last-fetch-watch.ts';
+import { fetchItemOf, type FetchItemState } from './fetch-item.ts';
 import type { FetchResult, LastFetchReading } from './ports.ts';
 import { createSyncQueue } from './sync-queue.ts';
 import type { SyncRepo } from './sync-repos.ts';
@@ -48,10 +47,17 @@ function open(options: Options = {}) {
     failing: new Set(options.failing ?? []),
     // The first fetch waits for this, when the test sets it.
     hold: undefined as Promise<void> | undefined,
+    // The next reading of a last fetch waits for this, when the test sets it; and every reading fails while this is set.
+    holdRead: undefined as Promise<void> | undefined,
+    failReads: false,
+    // What the first reading made after the end of the next round waits for, or does: set before the round, because a reading of the minute may fall at the end of it.
+    holdAtEnd: undefined as Promise<void> | undefined,
+    failAtEnd: false,
   };
   for (const [name, reading] of Object.entries(options.fetched ?? {})) world.readings.set(name, reading);
   const fetches: { name: string; at: number }[] = [];
-  const states: LastFetchState[] = [];
+  const states: FetchItemState[] = [];
+  let reads = 0;
   const clicks: number[] = [];
   const stores: number[] = [];
   let running = 0;
@@ -79,7 +85,14 @@ function open(options: Options = {}) {
       advanceReference: () => Promise.resolve({ kind: 'advanced' }),
     },
     repoDone: () => Promise.resolve(),
-    progress: (progress) => progress === undefined && refresh.roundEnded(),
+    progress(progress) {
+      if (progress === undefined) {
+        world.holdRead = world.holdAtEnd;
+        world.holdAtEnd = undefined;
+        world.failReads = world.failReads || world.failAtEnd;
+      }
+      refresh.progress(progress);
+    },
     clicked: () => void clicks.push(clock.now()),
     log: () => undefined,
     wait,
@@ -87,7 +100,16 @@ function open(options: Options = {}) {
 
   const refresh = createBackgroundRefresh({
     clock,
-    git: { readLastFetch: (folder) => Promise.resolve(world.readings.get(nameOf(folder)) ?? { kind: 'never' }) },
+    git: {
+      async readLastFetch(folder) {
+        reads++;
+        const held = world.holdRead;
+        world.holdRead = undefined;
+        await held;
+        if (world.failReads) throw new Error('cannot read FETCH_HEAD');
+        return world.readings.get(nameOf(folder)) ?? { kind: 'never' };
+      },
+    },
     repos: () => Promise.resolve(world.repos.map(repoOf)),
     noAccess: () => new Set(),
     stored: options.stored,
@@ -109,10 +131,16 @@ function open(options: Options = {}) {
   /** What the item Busca shows now, at rest, from the newest state told. */
   const itemText = (): string | undefined => {
     const state = states.at(-1);
-    const item = state && fetchItemOf({ ...state, progress: undefined }, clock.now());
+    const item = state && fetchItemOf(state, clock.now());
     return item?.kind === 'resting' ? item.text : undefined;
   };
-  return { clock, queue, refresh, world, fetches, states, clicks, stores, itemText, startsOf, syncAll, syncStory200, mostOpen: () => most };
+  /** What the item Busca shows now, of any kind, from the newest state told. */
+  const itemNow = (): string => {
+    const state = states.at(-1);
+    const item = state && fetchItemOf(state, clock.now());
+    return item && item.kind !== 'hidden' ? item.text : 'hidden';
+  };
+  return { clock, queue, refresh, world, fetches, states, clicks, stores, itemText, itemNow, reads: () => reads, startsOf, syncAll, syncStory200, mostOpen: () => most };
 }
 
 const fetchedAt = (minutes: number): Record<string, LastFetchReading> => Object.fromEntries(NAMES.map((name) => [name, { kind: 'fetched', time: T0 + minutes * MINUTE }]));
@@ -359,9 +387,10 @@ describe('the automatic fetch', () => {
       expect(itemText()).toBe('fetched 14 min ago');
       // web-app is the last in the order: while the cycle goes on, the five before it leave the count one by one, and it is left alone with minute 14.
       world.readings.set('web-app', { kind: 'fetched', time: clock.now() });
-      await clock.advance(30 * MINUTE);
+      // The cycle of minute 15 ends at 24, the next at 48: at 52 the item is at rest again.
+      await clock.advance(38 * MINUTE);
       expect(stores).toEqual([T0]);
-      expect(itemText()).toBe('fetched 44 min ago');
+      expect(itemText()).toBe('fetched 52 min ago');
     });
 
     it('tries again 15 minutes after the end of the cycle that failed, and not at once, though the time that the item shows is older than 15 minutes', async () => {
@@ -402,6 +431,120 @@ describe('the automatic fetch', () => {
       await refresh.reread();
       await clock.advance(0);
       expect(Object.keys(startsOf())).toEqual(['0', '5']);
+    });
+  });
+
+  describe('the item Busca at the start and at the end of a round', () => {
+    it('shows Syncing 1 of 6 for a round that starts before the first reading of the last fetch', () => {
+      const { syncAll, itemNow } = open();
+      void syncAll();
+      expect(itemNow()).toBe('$(sync~spin) Syncing 1 of 6');
+    });
+
+    it('goes from Syncing 6 of 6 straight to the text of the reading made after the end of the round, with that reading held', async () => {
+      const { clock, world, syncAll, itemNow } = open({ fetchMs: 10 * SECOND });
+      await clock.advance(10 * MINUTE);
+      expect(itemNow()).toBe('fetched 10 min ago');
+      const held = gate();
+      world.holdAtEnd = held.promise;
+      void syncAll();
+      await clock.advance(0);
+      await clock.advance(55 * SECOND);
+      expect(itemNow()).toBe('$(sync~spin) Syncing 6 of 6');
+      await clock.advance(5 * SECOND);
+      // The round is over, and its reading waits for the disk.
+      expect(itemNow()).toBe('$(sync~spin) Syncing 6 of 6');
+      held.open();
+      await clock.advance(0);
+      expect(itemNow()).toBe('fetched just now');
+    });
+
+    it('goes from Syncing 6 of 6 straight to fetched just now at the end of a cycle of the clock, with the reading held', async () => {
+      const { clock, world, itemNow } = open({ fetchMs: 10 * SECOND });
+      const held = gate();
+      world.holdAtEnd = held.promise;
+      await clock.advance(15 * MINUTE);
+      await clock.advance(55 * SECOND);
+      expect(itemNow()).toBe('$(sync~spin) Syncing 6 of 6');
+      await clock.advance(5 * SECOND);
+      expect(itemNow()).toBe('$(sync~spin) Syncing 6 of 6');
+      held.open();
+      await clock.advance(0);
+      expect(itemNow()).toBe('fetched just now');
+    });
+
+    it('does not count a reading that a newer one overtook: the newer one ends the Syncing, and the older tells nothing', async () => {
+      const { clock, world, refresh, states, syncAll, itemNow } = open({ fetchMs: 10 * SECOND });
+      await clock.advance(10 * MINUTE);
+      const held = gate();
+      world.holdAtEnd = held.promise;
+      void syncAll();
+      await clock.advance(0);
+      await clock.advance(60 * SECOND);
+      expect(itemNow()).toBe('$(sync~spin) Syncing 6 of 6');
+      // The list of repos changes after the round: a newer reading, which the older one's end does not wait for.
+      await refresh.reread();
+      expect(itemNow()).toBe('fetched just now');
+      const told = states.length;
+      held.open();
+      await clock.advance(0);
+      expect(states).toHaveLength(told);
+    });
+
+    it('leaves Syncing with the text of before the round when the reading of the end fails, and the reading of the next minute shows the new time', async () => {
+      const { clock, world, syncAll, itemNow } = open({ fetchMs: 10 * SECOND });
+      await clock.advance(10 * MINUTE);
+      world.failAtEnd = true;
+      void syncAll();
+      await clock.advance(0);
+      await clock.advance(55 * SECOND);
+      expect(itemNow()).toBe('$(sync~spin) Syncing 6 of 6');
+      await clock.advance(5 * SECOND);
+      expect(itemNow()).toBe('fetched 11 min ago');
+      world.failReads = false;
+      await clock.advance(MINUTE);
+      expect(itemNow()).toBe('fetched 1 min ago');
+    });
+
+    it('shows the round again for one that begins while the reading of the end of the one before is held, and the old reading does not end it', async () => {
+      const { clock, world, syncAll, itemNow } = open({ fetchMs: 10 * SECOND });
+      await clock.advance(10 * MINUTE);
+      const held = gate();
+      world.holdAtEnd = held.promise;
+      void syncAll();
+      await clock.advance(0);
+      await clock.advance(60 * SECOND);
+      expect(itemNow()).toBe('$(sync~spin) Syncing 6 of 6');
+      void syncAll();
+      expect(itemNow()).toBe('$(sync~spin) Syncing 1 of 6');
+      held.open();
+      await clock.advance(0);
+      expect(itemNow()).toBe('$(sync~spin) Syncing 1 of 6');
+      await clock.advance(MINUTE);
+      expect(itemNow()).toBe('fetched just now');
+    });
+  });
+
+  describe('when the list of repos changes', () => {
+    it('reads nothing and counts nothing for a notice in the middle of a round, and reads once at the end of the round', async () => {
+      const { clock, refresh, states, reads, itemNow } = open({ fetchMs: 10 * SECOND });
+      await clock.advance(15 * MINUTE);
+      await clock.advance(5 * SECOND);
+      expect(itemNow()).toBe('$(sync~spin) Syncing 1 of 6');
+      const [readsBefore, told] = [reads(), states.length];
+      await refresh.reread();
+      expect([reads(), states.length]).toEqual([readsBefore, told]);
+      await clock.advance(55 * SECOND);
+      expect(itemNow()).toBe('fetched just now');
+      expect(reads()).toBeGreaterThan(readsBefore);
+    });
+
+    it('reads again for a notice out of a round', async () => {
+      const { clock, refresh, reads } = open();
+      await clock.advance(5 * MINUTE);
+      const before = reads();
+      await refresh.reread();
+      expect(reads()).toBeGreaterThan(before);
     });
   });
 

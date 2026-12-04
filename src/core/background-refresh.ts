@@ -1,19 +1,25 @@
 import type { Timer } from './clock.ts';
+import type { FetchItemState } from './fetch-item.ts';
 import { createLastFetchWatch, type LastFetchState, type LastFetchWatch, type LastFetchWatchOptions } from './last-fetch-watch.ts';
-import type { SyncQueue } from './sync-queue.ts';
+import type { SyncProgress, SyncQueue } from './sync-queue.ts';
 
 /** How long after the time of the last fetch the next cycle starts. It is not set by the user (docs/features/10-background-refresh.md). */
 export const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 
-export interface BackgroundRefreshOptions extends Omit<LastFetchWatchOptions, 'busy'> {
+export interface BackgroundRefreshOptions extends Omit<LastFetchWatchOptions, 'busy' | 'changed' | 'failed'> {
+  /** Called with everything the item Busca shows, each time it may change, even when it says what the one before said: the time that passes changes the text. The round is in it, and so is the end of the round, until the first reading made after it. */
+  changed(state: FetchItemState): void;
   /** The only queue of fetches of the window. The cycle asks it only when it is not busy, as the clock: the round it starts has no click. */
   queue: Pick<SyncQueue, 'busy' | 'request'>;
 }
 
 /** The reading of the last fetch of the repos, with the automatic fetch that it decides. */
 export interface BackgroundRefresh extends LastFetchWatch {
-  /** Tells that the queue is empty again, which the caller does at the end of each round: the time is read again and the rule applied. */
-  roundEnded(): void;
+  /**
+   * Tells where the round is, which the caller does each time the queue does; undefined is the end of the round: the time is read again and the rule applied, and the item
+   * stays in the last position of the round until that reading is told, or fails.
+   */
+  progress(progress: SyncProgress | undefined): void;
 }
 
 /**
@@ -21,7 +27,9 @@ export interface BackgroundRefresh extends LastFetchWatch {
  * rule. A cycle is the Sync of all repos, asked of the queue by the clock, with no confirmation and only when the queue is empty, so a round that goes on is never joined; at the
  * end of the round the time is read again and the rule is applied. When no repo counts, the time says nothing, and the next try is 15 minutes after the end of the round, or at once
  * when no round has ended since it was turned on. It never throws, as the reading does not.
- * It does not know what the time says on the screen.
+ * It tells the item Busca what to show, round and time together: a round that starts before the first reading shows too, and the end of the round shows the last position of the round until the first reading
+ * made after the end is told, so the text of before the round is never between them. If that reading fails, the item goes on with the text of before the round and the reading of the next minute corrects it.
+ * The list of repos changing in the middle of a round is not a reason to read: the end of the round reads. It does not know what the time says on the screen.
  */
 export function createBackgroundRefresh(options: BackgroundRefreshOptions): BackgroundRefresh {
   const { clock, queue } = options;
@@ -30,6 +38,15 @@ export function createBackgroundRefresh(options: BackgroundRefreshOptions): Back
   // Set from the decision to ask until the request is made, the time it takes to read which repos to ask for.
   let asking = false;
   let disposed = false;
+  // What the readings said last, before any: no repo, so nothing but a round shows.
+  let reading: LastFetchState = { repos: 0, lastFetch: { kind: 'noRepoCounts' } };
+  // Where the round is, or was when it ended and the reading made after its end was not told yet.
+  let shown: SyncProgress | undefined;
+  let holding = false;
+
+  const tell = (): void => {
+    if (!disposed) options.changed({ ...reading, progress: shown });
+  };
 
   /** When the next cycle is due, in milliseconds since 1970; a time that has passed is due now. */
   const dueOf = ({ lastFetch }: LastFetchState): number => {
@@ -66,15 +83,35 @@ export function createBackgroundRefresh(options: BackgroundRefreshOptions): Back
     ...options,
     busy: () => queue.busy,
     changed(state) {
-      options.changed(state);
+      // Any reading told after the end of a round was made after it: the one that was running then was overtaken by the one the end started.
+      reading = state;
+      if (holding) {
+        holding = false;
+        shown = undefined;
+      }
+      tell();
       decide(state);
+    },
+    failed() {
+      if (!holding) return;
+      holding = false;
+      shown = undefined;
+      tell();
     },
   });
 
   return {
-    reread: () => watch.reread(),
-    roundEnded() {
+    // The round reads at its end, so a notice in the middle of one is dropped.
+    reread: () => (queue.busy ? Promise.resolve() : watch.reread()),
+    progress(next) {
+      if (next) {
+        shown = next;
+        holding = false;
+        tell();
+        return;
+      }
       lastRoundEnd = clock.now();
+      holding = shown !== undefined;
       void watch.reread();
     },
     dispose() {

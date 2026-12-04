@@ -4,9 +4,9 @@ import { SYNC_ALL } from './sync-repos.ts';
 
 /** What the item Busca knows: how many repos the Sync of all repos would fetch, where the round is, and the time of the last fetch. */
 export interface FetchItemState {
-  /** The repos that "Sync all repos" fetches. With none, the item is not there. */
+  /** The repos that "Sync all repos" fetches. With none and no round, the item is not there. */
   repos: number;
-  /** Where the round is; undefined with no round going on. */
+  /** Where the round is, or where it was until the reading after its end is told; undefined with no round and none to hold. */
   progress: SyncProgress | undefined;
   lastFetch: LastFetch;
 }
@@ -30,10 +30,10 @@ function agoText(time: number, now: number): string {
   return `fetched ${Math.floor(age / HOUR_MS)} h ago`;
 }
 
-/** What the item Busca shows now, in this order: nothing without repos to fetch, the round when there is one, else the time of the last fetch. `now` is in milliseconds since 1970. */
+/** What the item Busca shows now, in this order: the round when there is one, even before it is known how many repos "Sync all repos" fetches; nothing without repos to fetch; else the time of the last fetch. `now` is in milliseconds since 1970. */
 export function fetchItemOf(state: FetchItemState, now: number): FetchItem {
-  if (state.repos === 0) return { kind: 'hidden' };
   if (state.progress) return { kind: 'syncing', text: syncingText(state.progress) };
+  if (state.repos === 0) return { kind: 'hidden' };
   const time = lastFetchTime(state.lastFetch);
   const text = time === undefined ? 'not fetched yet' : agoText(time, now);
   return { kind: 'resting', text, tooltip: SYNC_ALL.title };
