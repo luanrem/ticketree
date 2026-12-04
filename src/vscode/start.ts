@@ -74,7 +74,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): TestApi {
   registerFileDecorations(context, ports, output, reader);
   const api = registerStoriesView(context, reader);
   const references = registerReferenceView(context, ports, output, workspaceSettings, noAccess);
-  registerFileStatusBar(context, output, reader, references.reader, noAccess);
+  registerFileStatusBar(context, output, reader, references.reader, noAccess, pulling);
   registerSync(context, ports, output, reader, references, noAccess);
   registerPull(context, ports, output, reader, pulling);
   registerDiagnose(context, output, noAccess);

@@ -353,7 +353,7 @@ describe('the row of the Sub-task while its Pull runs', () => {
     expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'repo', description: '' });
   });
 
-  it('runs at once when a Sync is stopped in the middle of the fetch of shared-types, and keeps the row in pulling… when the Sync is read again during it', async () => {
+  it('runs at once when a Sync is stopped in the middle of the fetch of shared-types, and does not wait for the queue of the Sync', async () => {
     const pull = stalled();
     let fetching: () => void = () => undefined;
     const fetchStarted = new Promise<void>((resolve) => (fetching = resolve));
@@ -440,6 +440,32 @@ describe('the row of the Sub-task while its Pull runs', () => {
 
     pull.finish();
     await done;
+    expect(await fileItemText()).toBe('$(circle-filled) 202 · shared-types');
+  });
+
+  it('keeps the item Arquivo with ⇣4 from remote when a reading of the worktree that says it is level arrives during the Pull, and changes it after the Pull ends', async () => {
+    const pull = stalled();
+    host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_202}/src/types.ts`)));
+    await opened(pull.git);
+    const { done } = await click();
+
+    pull.level.now = true;
+    host.fireWatchers('changed', `${ACME_202}/docs/filters.md`);
+    await settle(1000);
+    expect(await snapshot('202 shared-types')).toMatchObject({ description: 'pulling…' });
+    expect(await fileItemText()).toBe('$(circle-filled) 202 · shared-types · ⇣4 from remote');
+
+    // The Pull is over for git, and the reading that follows it has not come: the row and the item are both as they were.
+    pull.readsHeld.hold = true;
+    pull.finish();
+    await settle(0);
+    expect(await fileItemText()).toBe('$(circle-filled) 202 · shared-types · ⇣4 from remote');
+
+    pull.readsHeld.release();
+    await settle(0);
+    pull.readsHeld.hold = false;
+    await done;
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'repo', description: '' });
     expect(await fileItemText()).toBe('$(circle-filled) 202 · shared-types');
   });
 });
