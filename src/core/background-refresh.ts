@@ -6,7 +6,7 @@ import type { SyncQueue } from './sync-queue.ts';
 export const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 
 export interface BackgroundRefreshOptions extends LastFetchWatchOptions {
-  /** The only queue of fetches of the window. The cycle asks it only when it is not busy. */
+  /** The only queue of fetches of the window. The cycle asks it only when it is not busy, as the clock: the round it starts has no click. */
   queue: Pick<SyncQueue, 'busy' | 'request'>;
 }
 
@@ -43,7 +43,7 @@ export function createBackgroundRefresh(options: BackgroundRefreshOptions): Back
       const repos = await options.repos();
       // A press may have started a round while the repos were read: the clock never joins a round that goes on, and the end of that round reads again.
       if (disposed || queue.busy) return;
-      queue.request(repos).catch((error: unknown) => options.log(error instanceof Error ? error.message : String(error)));
+      queue.request(repos, 'clock').catch((error: unknown) => options.log(error instanceof Error ? error.message : String(error)));
     } catch (error) {
       options.log(error instanceof Error ? error.message : String(error));
     } finally {

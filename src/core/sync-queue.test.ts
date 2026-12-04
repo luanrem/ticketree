@@ -27,6 +27,10 @@ interface Harness {
   /** What happened, in order: `fetch:name`, `fetched:name`, `read:name`, `advance:name`, `repo done:name` and `reread:name`. */
   events: string[];
   progress: (SyncProgress | undefined)[];
+  /** How many times the progress had been told when each click entered the round, in order. */
+  clicks: number[];
+  /** How many events had happened when each click entered the round, in order. */
+  clickEvents: number[];
   log: string[];
   outcomes: Map<string, SyncOutcome>;
   /** How many fetches were open at the most. */
@@ -50,6 +54,8 @@ interface Behavior {
 function harness(behavior: Behavior = {}): Harness {
   const events: string[] = [];
   const progress: (SyncProgress | undefined)[] = [];
+  const clicks: number[] = [];
+  const clickEvents: number[] = [];
   const log: string[] = [];
   const outcomes = new Map<string, SyncOutcome>();
   let open = 0;
@@ -86,13 +92,14 @@ function harness(behavior: Behavior = {}): Harness {
       events.push(`reread:${done.name}`);
     },
     progress: (value) => progress.push(value),
+    clicked: () => (clicks.push(progress.length), clickEvents.push(events.length)),
     log: (line) => log.push(line),
     wait(milliseconds) {
       events.push(`wait:${milliseconds}`);
       return behavior.holdWait ?? Promise.resolve();
     },
   });
-  return { queue, events, progress, log, outcomes, maxOpen: () => most };
+  return { queue, events, progress, clicks, clickEvents, log, outcomes, maxOpen: () => most };
 }
 
 const fetched = (events: string[]): string[] => events.filter((event) => event.startsWith('fetch:')).map((event) => event.slice('fetch:'.length));
@@ -301,6 +308,93 @@ describe('the Sync queue', () => {
     const { queue, progress } = harness();
     await queue.request([]);
     expect(progress).toEqual([]);
+  });
+
+  describe('the origin of a request', () => {
+    it('says no click for a round that only the clock asked for, and tells no click', async () => {
+      const hold = gate();
+      const { queue, clicks } = harness({ holdFetch: { 'web-app': hold.promise } });
+      const round = queue.request(SIX.map((name) => repo(name)), 'clock');
+      await settle();
+      expect(queue.clicked).toBe(false);
+      hold.open();
+      await round;
+      expect(clicks).toEqual([]);
+    });
+
+    it('tells the click once, before the first fetch and the first progress, for a round that a click started, which has it until the end', async () => {
+      const hold = gate();
+      const { queue, clicks, clickEvents } = harness({ holdFetch: { 'admin-tools': hold.promise } });
+      const round = queue.request(SIX.map((name) => repo(name)), 'click');
+      await settle();
+      expect([queue.clicked, clicks, clickEvents]).toEqual([true, [0], [0]]);
+      hold.open();
+      await round;
+      expect([queue.clicked, clicks]).toEqual([false, [0]]);
+    });
+
+    it('takes a request with no origin as a click', async () => {
+      const { queue, clicks } = harness();
+      await queue.request([repo('web-app')]);
+      expect(clicks).toEqual([0]);
+    });
+
+    it('tells the first click that enters a round of the clock, with the position of that moment, and only that one', async () => {
+      const hold = gate();
+      const { queue, progress, clicks } = harness({ holdFetch: { 'docs-site': hold.promise } });
+      const round = queue.request(SIX.map((name) => repo(name)), 'clock');
+      await settle();
+      expect(progress.at(-1)).toEqual({ position: 3, total: 6 });
+      void queue.request([repo('web-app')], 'click');
+      void queue.request([repo('shared-types')], 'click');
+      expect([queue.clicked, clicks]).toEqual([true, [progress.length]]);
+      hold.open();
+      await round;
+      expect(clicks).toHaveLength(1);
+    });
+
+    it('tells the click of a request whose repos are all in the round already, as the click on the item does for a cycle', async () => {
+      const hold = gate();
+      const { queue, clicks } = harness({ holdFetch: { 'docs-site': hold.promise } });
+      const round = queue.request(SIX.map((name) => repo(name)), 'clock');
+      await settle();
+      const click = queue.request(SIX.map((name) => repo(name)), 'click');
+      expect([queue.clicked, clicks.length]).toEqual([true, 1]);
+      hold.open();
+      await Promise.all([round, click]);
+    });
+
+    it('does not take a request for no repo as a click, in a round or out of it', async () => {
+      const hold = gate();
+      const { queue, clicks } = harness({ holdFetch: { 'web-app': hold.promise } });
+      await queue.request([], 'click');
+      const round = queue.request([repo('web-app')], 'clock');
+      await settle();
+      void queue.request([], 'click');
+      expect([queue.clicked, clicks]).toEqual([false, []]);
+      hold.open();
+      await round;
+    });
+
+    it('does not take a request of the clock in a round of a click as a new click, and does not tell it again', async () => {
+      const hold = gate();
+      const { queue, clicks } = harness({ holdFetch: { 'admin-tools': hold.promise } });
+      const round = queue.request([repo('admin-tools')], 'click');
+      await settle();
+      void queue.request([repo('web-app')], 'clock');
+      expect(clicks).toEqual([0]);
+      hold.open();
+      await round;
+    });
+
+    it('starts the next round with no click, so that a round of the clock after a round of a click has none', async () => {
+      const { queue, clicks } = harness();
+      await queue.request([repo('web-app')], 'click');
+      const next = queue.request([repo('billing-api')], 'clock');
+      expect(queue.clicked).toBe(false);
+      await next;
+      expect(clicks).toEqual([0]);
+    });
   });
 
   describe('advancing the Reference', () => {
