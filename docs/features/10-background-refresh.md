@@ -11,8 +11,10 @@ Sem você pedir, a extensão busca as novidades dos repos a cada 15 minutos e mo
 - O ciclo só muda o que ninguém edita. Nunca faz Pull nem Update, e nunca troca o commit de um worktree.
 - Um ciclo começa quando a última busca tem 15 minutos ou mais (ou nunca houve busca), inclusive ao abrir a janela. A hora da última busca vem do próprio repo (`FETCH_HEAD`), então a busca manual, a do terminal e a do Git do VS Code também contam. Com repos buscados em horas diferentes, vale a mais antiga.
 - Uma falha num repo não interrompe o ciclo e não gera aviso. O repo fica `no access`, como no Sync, e é tentado de novo no ciclo seguinte. Um repo `no access`, ou cuja última tentativa falhou, fica fora da hora.
-- O item Busca (C8) fica no lado direito da status bar, sem cor. Em repouso mostra `fetched just now`, `fetched {n} min ago` ou `fetched {h} h ago`, e o tooltip `Sync all repos`. Se nunca houve busca, mostra `not fetched yet`. Durante um ciclo, mostra `$(sync~spin) Syncing {i} of {n}`, sem tooltip. Sem nenhum repo para buscar, o item some.
+- O item Busca (C8) fica no lado direito da status bar, sem cor. Em repouso mostra `fetched just now`, `fetched {n} min ago` ou `fetched {h} h ago`, e o tooltip `Sync all repos`. Se nunca houve busca, mostra `not fetched yet`. Durante um ciclo, mostra `$(sync~spin) Syncing {i} of {n}`, sem tooltip, mesmo antes da primeira leitura da hora. Quando o último repo da rodada termina, o item continua no último `Syncing {n} of {n}` até a hora nova ser lida (correção 1). Sem nenhum repo para buscar e sem rodada, o item some.
 - Quando nenhum repo alcança o remoto, o item continua na hora da última busca que deu certo, que a extensão guarda no `workspaceState`, e a próxima tentativa vem 15 minutos depois.
+- Quando algum repo que conta nunca foi buscado, o item mostra `not fetched yet`. A hora guardada é apagada (a chave `ticketree.lastFetch` do `workspaceState`): se depois todos os repos passarem a falhar, o item continua em `not fetched yet` até uma busca dar certo, também depois de reabrir a janela (correção 2).
+- Depois de uma busca automática que deixa um repo que conta nunca buscado, a seguinte espera 15 minutos depois do fim dela. Depois de uma rodada que um clique começou, e ao ligar a extensão, um repo nunca buscado dispara o ciclo na hora (correção 3).
 - O texto de repouso é atualizado a cada minuto.
 - O clique no item roda o Sync de todos os repos.
 - A busca automática sozinha não mostra a barra de progresso nas views. Um Sync pedido por clique, no meio dela ou não, mostra a barra a partir do clique.
@@ -99,6 +101,19 @@ Consequências diretas das respostas:
 - Os 15 minutos contam a partir da busca mais antiga do "Sync all repos", não do fim dele; com o relógio imitado as duas coincidem.
 - "Sem nenhum repo para buscar" quer dizer que o "Sync all repos" não buscaria nada: lista sem clone confirmado e nenhum worktree.
 - Os textos de tela entraram no `DESIGN.md` (C2 "Carregando" e C8), os comandos e as armadilhas do `FETCH_HEAD` em `docs/reference/git-commands.md`, o `workspaceState` em `docs/reference/vscode-api.md` e os termos no `GLOSSARY.md`: Última busca, Item Busca, Busca automática e Relógio.
+
+## Mudanças da correção da feature 10
+
+Os achados da revisão da feature 10 viraram a feature de correções SOF-162, que não tem documento próprio: o que ela mudou fica aqui. Spec e tickets estão nas issues SOF-162 e SOF-169 a SOF-172. O dono decidiu em 2026-12-04, num cartão, com 10 respostas, todas na recomendação. Estão aqui as decisões que mudam o que a feature faz, com a numeração da spec; as outras (5, 8, 9 e 10) são de documento, de lugar de código, de teste e de andamento.
+
+1. **Um repo que continua "nunca buscado" depois de uma busca automática:** a seguinte espera 15 minutos depois do fim da rodada. Só depois de uma busca automática, mesmo que um clique tenha entrado nela; depois de um Sync clicado, a busca automática vem na hora, como antes. Com o git 2.47.3, uma busca num repo com a pasta `.git` somente leitura falha e o repo vira `no access`, então o caso não leva a busca sem fim: a espera é um seguro (`docs/reference/git-commands.md`).
+2. **A hora guardada quando o item mostra `not fetched yet` por um repo nunca buscado:** é apagada, na memória e no `workspaceState`. O item fica em `not fetched yet` até uma busca dar certo, também depois de reabrir a janela. Como a gravação, o apagar só acontece fora de uma rodada, porque a leitura no meio de uma rodada pode dizer o que o item nunca mostrou.
+3. **"Sync this Story" numa Story sem repo (`ACME-300`), durante a busca automática ou fora dela:** continua sem barra, porque nada foi buscado. A exceção está escrita no C2 do `DESIGN.md`.
+4. **O armazenamento interno do VS Code:** é o quarto lugar onde a extensão grava (ADR 0009, que substitui o item 4 do ADR 0006). Só para o que a extensão calcula, ou um segredo; nunca para algo que o usuário edita. Hoje só a hora da última busca vai nele.
+6. **O fim de uma rodada:** o item continua em `Syncing {n} of {n}` até a primeira leitura da hora feita depois do fim da rodada, e então mostra o texto dela (`fetched just now`). Uma leitura que outra mais nova ultrapassou não conta. Se a leitura falha, o item sai do `Syncing` com o texto de antes da rodada e a leitura do minuto seguinte corrige. A regra mora no núcleo, e a camada fina só repassa.
+7. **Uma rodada antes da primeira leitura da hora:** aparece no item como `Syncing {i} of {n}`, como qualquer outra. Um Sync pedido logo ao abrir a janela não fica mais sem o item.
+
+Também mudaram, sem decisão nova: o aviso de que a lista de repos mudou, no meio de uma rodada, não faz releitura da hora (o fim da rodada relê), e a regra é do núcleo; e os roteiros de validação da 09 e da 10 foram corrigidos (`docs/validation/09-sync.md` conta com a busca que a janela faz ao abrir; o passo 19 do da 10 confere o fim do ciclo, no Codespace).
 
 ## Em aberto
 
