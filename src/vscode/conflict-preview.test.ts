@@ -100,6 +100,15 @@ describe('the preview of a conflict on the rows of the Sub-tasks, with the examp
     expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
   });
 
+  it('writes the reading of a worktree that failed in one line, with the first line of the error and no user and no password of an address in it', async () => {
+    const example = createExampleGit('/workspace');
+    open({ ...example, readWorktreeStatus: (path) => (path === ACME_201 ? Promise.reject(new Error("fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: second line")) : example.readWorktreeStatus(path)) });
+    await settle();
+    expect(host.outputLines('Ticketree')).toContain(`${ACME_201}: fatal: unable to access 'https://example.test/web-app.git/'`);
+    expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+    expect(host.outputLines('Ticketree').join('\n')).not.toContain('second line');
+  });
+
   it('writes one line for each reading in which the calculation failed', async () => {
     const example = createExampleGit('/workspace');
     open({ ...example, previewConflicts: () => Promise.resolve({ kind: 'failed', detail: 'fatal: broken' }) });

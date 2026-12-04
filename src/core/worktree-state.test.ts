@@ -106,6 +106,11 @@ describe('the reading of a worktree with the preview of its conflict', () => {
       expect(reading.state.status).toEqual(await readStatus(ACME_201));
     });
 
+    it('takes the first line of the error that a git port throws in the calculation', async () => {
+      const { git } = gitWith({}, new Error('\nfatal: not a git repository\nmore'));
+      expect((await readWorktreeState(git, ACME_201, createRememberedPreviews())).previewFailure).toBe('fatal: not a git repository');
+    });
+
     it('takes a git port that throws for a failure of the calculation, and not for a failure of the reading', async () => {
       const { git } = gitWith({}, new Error('spawn git ENOENT'));
       const reading = await readWorktreeState(git, ACME_201, createRememberedPreviews());
@@ -120,6 +125,11 @@ describe('the reading of a worktree with the preview of its conflict', () => {
       const { git, previews } = gitWith({ [ACME_201]: { kind: 'failed', detail: 'fatal: broken' } });
       expect(await readWorktreeState(git, ACME_201, createRememberedPreviews())).toEqual({ state: { status: { kind: 'failed', detail: 'fatal: broken' }, preview: undefined }, previewFailure: undefined });
       expect(previews).toEqual([]);
+    });
+
+    it('takes the first line of the error that a git port throws in the reading', async () => {
+      const { git } = gitWith({ [ACME_201]: new Error('\nfatal: not a git repository\nmore') });
+      expect((await readWorktreeState(git, ACME_201, createRememberedPreviews())).state.status).toEqual({ kind: 'failed', detail: 'fatal: not a git repository' });
     });
 
     it('takes a git port that throws for a status that failed, with the message of the error', async () => {
