@@ -71,6 +71,7 @@ describe('the contextValue of a row', () => {
     diff: undefined,
     copy: { file: '/ws/a.ts', lineCount: 1, compare },
     sync: undefined,
+    pull: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
@@ -79,6 +80,10 @@ describe('the contextValue of a row', () => {
   it('is the kind of the row', () => {
     expect(contextValueOf(row('copyReference', undefined))).toBe('copyReference');
     expect(contextValueOf(row('changedFile', undefined))).toBe('changedFile');
+  });
+
+  it('tells the three kinds of Sub-task apart, so that the menus can put the button Pull only on the one that is behind its remote branch', () => {
+    expect(['subtask', 'subtask.behindRemote', 'subtask.noWorktree'].map((kind) => contextValueOf(row(kind as Row['kind'], undefined)))).toEqual(['subtask', 'subtask.behindRemote', 'subtask.noWorktree']);
   });
 
   it('is the kind of a copy of a Sub-task that has the copy of the Reference to compare with', () => {

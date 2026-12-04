@@ -58,6 +58,7 @@ async function openChanging(): Promise<ReturnType<typeof start>> {
     readCommittedFile: (worktree, path) => now().readCommittedFile(worktree, path),
     fetch: (folder) => now().fetch(folder),
     advanceReference: (folder, defaultBranch) => now().advanceReference(folder, defaultBranch),
+    pull: (folder) => now().pull(folder),
     previewConflicts: (folder, defaultBranch) => now().previewConflicts(folder, defaultBranch),
     readLastFetch: (folder) => now().readLastFetch(folder),
   };

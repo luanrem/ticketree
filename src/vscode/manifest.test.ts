@@ -3,6 +3,7 @@ import manifest from '../../package.json';
 import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY } from '../core/copy-target.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
 import { DIAGNOSE } from '../core/no-access.ts';
+import { PULL } from '../core/pull.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
 import { STORY_COLORS, storyColorId } from '../core/story-colors.ts';
 import { SYNC_ALL, SYNC_STORY, SYNC_SUBTASK } from '../core/sync-repos.ts';
@@ -121,13 +122,14 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Sync this repo, Sync this Story and Sync all repos, all with sync, and Diagnose with question, and no other command', () => {
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Pull with repo-pull, then Sync this repo, Sync this Story and Sync all repos, all with sync, and Diagnose with question, and no other command', () => {
     expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
       { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)' },
       { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)' },
       { command: 'ticketree.compareCopy', title: 'Compare with Reference', icon: '$(diff)' },
       { command: 'ticketree.openInReference', title: 'Open in Reference', icon: '$(go-to-file)' },
       { command: 'ticketree.compareWithReference', title: 'Compare with Reference', icon: '$(diff)' },
+      { command: 'ticketree.pull', title: 'Pull', icon: '$(repo-pull)' },
       { command: 'ticketree.syncSubtask', title: 'Sync this repo', icon: '$(sync)' },
       { command: 'ticketree.syncStory', title: 'Sync this Story', icon: '$(sync)' },
       { command: 'ticketree.syncAll', title: 'Sync all repos', icon: '$(sync)' },
@@ -137,15 +139,23 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, PULL, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.openDiff')).toEqual([{ command: 'ticketree.openDiff', when: 'view == ticketree.stories && viewItem == changedFile', group: 'inline' }]);
   });
 
-  it('puts Sync this repo as the button of a subtask row, the kind of a Sub-task with a worktree, in the Stories view, and as the last of its buttons', () => {
-    expect(buttons().filter((item) => item.command === 'ticketree.syncSubtask')).toEqual([{ command: 'ticketree.syncSubtask', when: 'view == ticketree.stories && viewItem == subtask', group: 'inline@11' }]);
+  it('puts Sync this repo as the button of the two kinds of Sub-task with a worktree, subtask and subtask.behindRemote, and not of subtask.noWorktree, in the Stories view, and as the last of its buttons', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.syncSubtask')).toEqual([
+      { command: 'ticketree.syncSubtask', when: 'view == ticketree.stories && (viewItem == subtask || viewItem == subtask.behindRemote)', group: 'inline@11' },
+    ]);
+  });
+
+  it('puts Pull as the button of a subtask.behindRemote row, the kind of a Sub-task behind its remote branch, in the Stories view, before Sync this repo', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.pull')).toEqual([{ command: 'ticketree.pull', when: 'view == ticketree.stories && viewItem == subtask.behindRemote', group: 'inline@6' }]);
+    const group = (command: string): number => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]);
+    expect(group('ticketree.pull')).toBeLessThan(group('ticketree.syncSubtask'));
   });
 
   it('puts Sync this Story as the first button of a story row in the Stories view', () => {
@@ -174,6 +184,7 @@ describe('the manifest', () => {
       { command: 'ticketree.openDiff', when: 'false' },
       { command: 'ticketree.openCopy', when: 'false' },
       { command: 'ticketree.compareCopy', when: 'false' },
+      { command: 'ticketree.pull', when: 'false' },
       { command: 'ticketree.syncSubtask', when: 'false' },
       { command: 'ticketree.syncStory', when: 'false' },
       { command: 'ticketree.diagnose', when: 'false' },

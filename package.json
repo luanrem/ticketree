@@ -82,6 +82,11 @@
         "icon": "$(diff)"
       },
       {
+        "command": "ticketree.pull",
+        "title": "Pull",
+        "icon": "$(repo-pull)"
+      },
+      {
         "command": "ticketree.syncSubtask",
         "title": "Sync this repo",
         "icon": "$(sync)"
@@ -120,8 +125,13 @@
           "group": "inline@2"
         },
         {
+          "command": "ticketree.pull",
+          "when": "view == ticketree.stories && viewItem == subtask.behindRemote",
+          "group": "inline@6"
+        },
+        {
           "command": "ticketree.syncSubtask",
-          "when": "view == ticketree.stories && viewItem == subtask",
+          "when": "view == ticketree.stories && (viewItem == subtask || viewItem == subtask.behindRemote)",
           "group": "inline@11"
         },
         {
@@ -153,6 +163,10 @@
         },
         {
           "command": "ticketree.compareCopy",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.pull",
           "when": "false"
         },
         {
