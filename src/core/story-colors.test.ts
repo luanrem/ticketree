@@ -223,6 +223,12 @@ describe('resolveStoryColors', () => {
       expect(warnings).toEqual([{ text: 'Could not save the Story colors.', button: 'Show output', outputLine: `${FILE}: EACCES: permission denied, open` }]);
     });
 
+    it('writes the first line with text of the error, with no space at its ends', async () => {
+      const blank: DiskPort = { ...failing(), writeText: () => Promise.reject(new Error('\n  EACCES: permission denied  \r\nmore detail')) };
+      const { warnings } = await resolveStoryColors(blank, ROOT, KEYS, new Map());
+      expect(warnings.map((warning) => warning.outputLine)).toEqual([`${FILE}: EACCES: permission denied`]);
+    });
+
     it('gives the same colors on the next reading, with the file still missing', async () => {
       const disk = failing();
       const first = await resolveStoryColors(disk, ROOT, KEYS, new Map());

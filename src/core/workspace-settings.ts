@@ -1,3 +1,4 @@
+import { firstLineOf } from './first-line.ts';
 import type { DiskPort } from './ports.ts';
 import { planReferenceLocks, READONLY_INCLUDE_SETTING } from './reference-locks.ts';
 import type { ReferenceFindings } from './reference-repos.ts';
@@ -52,10 +53,6 @@ export function shouldWriteSettings(state: { waiting: boolean; trigger: Settings
   return !(state.waiting && state.fileUnsaved);
 }
 
-function firstLine(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
-}
-
 const notRead = (path: string, detail: string): Warning[] => [
   { text: 'Could not read the tab labels.', button: SHOW_OUTPUT, outputLine: `${path}: ${detail}` },
   { text: 'Could not read the Reference locks.', button: SHOW_OUTPUT, outputLine: `${path}: ${detail}` },
@@ -63,8 +60,8 @@ const notRead = (path: string, detail: string): Warning[] => [
 
 const unsavedSettings = (file: string): Warning => ({ text: 'Could not save the workspace settings. Save .vscode/settings.json and Ticketree tries again.', button: SHOW_OUTPUT, outputLine: `${file}: unsaved changes` });
 
-const notSavedLabels = (what: string, error: unknown): Warning => ({ text: 'Could not save the tab labels.', button: SHOW_OUTPUT, outputLine: `${what}: ${firstLine(error)}` });
-const notSavedLocks = (what: string, error: unknown): Warning => ({ text: 'Could not save the Reference locks.', button: SHOW_OUTPUT, outputLine: `${what}: ${firstLine(error)}` });
+const notSavedLabels = (what: string, error: unknown): Warning => ({ text: 'Could not save the tab labels.', button: SHOW_OUTPUT, outputLine: `${what}: ${firstLineOf(error)}` });
+const notSavedLocks = (what: string, error: unknown): Warning => ({ text: 'Could not save the Reference locks.', button: SHOW_OUTPUT, outputLine: `${what}: ${firstLineOf(error)}` });
 
 /**
  * Gives each worktree and each Reference its entries in the two settings (tab labels and locks) and takes out the entries of what is

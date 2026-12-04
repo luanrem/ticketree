@@ -1,3 +1,5 @@
+import { firstLineOf } from './first-line.ts';
+
 /** The file of what the extension wrote in the settings of VS Code, inside the state folder. */
 export const VSCODE_SETTINGS_FILE = 'vscode-settings.json';
 const FILE_VERSION = 1;
@@ -16,7 +18,7 @@ export function parseVscodeSettings(text: string): VscodeSettingsReading {
   try {
     data = JSON.parse(text);
   } catch (error) {
-    return { kind: 'unreadable', detail: `not valid JSON: ${((error instanceof Error ? error.message : String(error)).split('\n')[0]) ?? ''}` };
+    return { kind: 'unreadable', detail: `not valid JSON: ${firstLineOf(error)}` };
   }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return { kind: 'unreadable', detail: 'not a JSON object' };
   const { version, customLabels, readonlyInclude } = data as { version?: unknown; customLabels?: unknown; readonlyInclude?: unknown };

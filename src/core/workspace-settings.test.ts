@@ -203,6 +203,13 @@ describe('syncWorkspaceSettings', () => {
     ]);
   });
 
+  it('writes the first line with text of the error when the settings cannot be saved, for the labels and for the locks', async () => {
+    const { disk } = recordingDisk();
+    const blank: SettingsSaver = { ...recordingSaver(), saveLabels: () => Promise.reject(new Error('\n  settings.json is read-only  \r\nmore')), saveLocks: () => Promise.reject(new Error('\n  files are read-only  \r\nmore')) };
+    const warnings = await sync(disk, blank);
+    expect(warnings.map((warning) => warning.outputLine)).toEqual(['workbench.editor.customLabels.patterns: settings.json is read-only', 'files.readonlyInclude: files are read-only']);
+  });
+
   it('warns that it could not save the tab labels and the Reference locks, with the first line of the error, when the registry cannot be written, and writes neither setting', async () => {
     const { disk } = recordingDisk({}, 'vscode-settings.json');
     const saver = recordingSaver();

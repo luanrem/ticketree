@@ -111,6 +111,10 @@ describe('the line of the output channel for a request that failed', () => {
     );
   });
 
+  it('gives the first line with text of the error, with no space at its ends', () => {
+    expect(openFailureLine(C, { kind: 'error', error: new Error('\r\n  Cannot open it. \r\nsecond line') })).toBe(`Could not open ${C} in the Git of VS Code: Cannot open it.`);
+  });
+
   it('gives the text of an error that is not an Error, and its first line', () => {
     expect(openFailureLine(A, { kind: 'error', error: 'plain text\nmore' })).toBe(`Could not open ${A} in the Git of VS Code: plain text`);
   });

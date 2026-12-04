@@ -1,3 +1,5 @@
+import { firstLineOf } from './first-line.ts';
+
 /**
  * What the window knows about the requests to the VS Code Git to open the repository of a worktree. Requests are by the path of the
  * worktree folder, as the list of worktrees gives it.
@@ -53,6 +55,5 @@ export function openFailureLine(path: string, failure: OpenFailure): string {
 function reason(failure: OpenFailure): string {
   if (failure.kind === 'off') return 'the Git extension is off';
   if (failure.kind === 'not-opened') return 'it did not open the repository';
-  const text = failure.error instanceof Error ? failure.error.message : String(failure.error);
-  return text.split('\n')[0]?.trim() ?? '';
+  return firstLineOf(failure.error);
 }
