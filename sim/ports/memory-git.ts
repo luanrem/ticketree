@@ -78,6 +78,7 @@ export function createMemoryGit(
       if (!known.has(root) && !clones.has(root)) return Promise.resolve({ kind: 'unreadable', detail: NOT_A_REPO });
       return Promise.resolve(fetchedAt.get(root) ?? { kind: 'fetched', time: EXAMPLE_NOW });
     },
+    // The answer is the one given for the worktree, whichever pair of commits is asked: the example worktrees have one preview each.
     previewConflicts(folder): Promise<ConflictPreviewResult> {
       const root = normalize(folder);
       if (!known.has(root)) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO });

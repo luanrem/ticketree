@@ -120,6 +120,12 @@ export type WorktreeStatus =
       shallow: boolean;
     };
 
+/** The two commits a preview of a conflict is a preview of: the one the worktree is on and the one of `origin/<default>`, as one reading of the worktree gave them. */
+export interface CommitPair {
+  commit: string;
+  defaultCommit: string;
+}
+
 /** What merging `origin/<default>` into a worktree would do, worked out from what is committed: nothing is merged and nothing in the worktree changes. */
 export type ConflictPreview =
   | { kind: 'clean' }
@@ -218,10 +224,11 @@ export interface GitPort {
    */
   fetch(folder: string): Promise<FetchResult>;
   /**
-   * What merging `origin/<defaultBranch>`, as the last fetch left it, into the worktree in this folder would do, told without touching the worktree, its stage, its branch or
-   * its `HEAD`. It sees only what is committed. A failure of `git` is a result, not an exception: the other worktrees go on.
+   * What merging the commit of the default branch of the pair into the commit of the worktree of the pair would do, told without touching the worktree, its stage, its branch
+   * or its `HEAD`. The folder only says which repo to ask; the answer depends on the two commits and on nothing else, so it is the answer for the pair that was read, whatever the
+   * worktree is on by then. It sees only what is committed. A failure of `git` is a result, not an exception: the other worktrees go on.
    */
-  previewConflicts(folder: string, defaultBranch: string): Promise<ConflictPreviewResult>;
+  previewConflicts(folder: string, pair: CommitPair): Promise<ConflictPreviewResult>;
   /**
    * Takes the Reference in this folder forward to `origin/<defaultBranch>`, by fast-forward only. It changes the files of the folder, so the
    * caller asks it only of a Reference that is on the default branch with no change and no commit of its own. A refusal is a result, not an exception.

@@ -1,10 +1,4 @@
-import type { ConflictPreview, ConflictPreviewResult } from './ports.ts';
-
-/** The two commits a preview of a conflict is a preview of: the one the worktree is on and the one of `origin/<default>`. */
-export interface CommitPair {
-  commit: string;
-  defaultCommit: string;
-}
+import type { CommitPair, ConflictPreview, ConflictPreviewResult } from './ports.ts';
 
 /** What the window remembers of the previews it calculated, by the pair of commits. It lives in memory and nothing is written: a new window remembers nothing. */
 export interface RememberedPreviews {

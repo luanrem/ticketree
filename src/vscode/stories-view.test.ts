@@ -530,7 +530,7 @@ function openChanging(files: Record<string, string>, worktrees: Record<string, B
     fetch: (folder) => createMemoryGit(worktrees).fetch(folder),
     advanceReference: (folder, defaultBranch) => createMemoryGit(worktrees).advanceReference(folder, defaultBranch),
     pull: (folder) => createMemoryGit(worktrees).pull(folder),
-    previewConflicts: (folder, defaultBranch) => createMemoryGit(worktrees).previewConflicts(folder, defaultBranch),
+    previewConflicts: (folder, pair) => createMemoryGit(worktrees).previewConflicts(folder, pair),
     readLastFetch: (folder) => createMemoryGit(worktrees).readLastFetch(folder),
   };
   return open(disk, ['/workspace'], git);

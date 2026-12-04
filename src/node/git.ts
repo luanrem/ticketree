@@ -274,12 +274,13 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
       );
     },
 
-    async previewConflicts(folder, defaultBranch): Promise<ConflictPreviewResult> {
+    async previewConflicts(folder, { commit, defaultCommit }): Promise<ConflictPreviewResult> {
+      // The two commits are the ones the reading of the worktree gave, so the answer is the one of that pair even if the worktree has moved since: `HEAD` and `origin/<default>` are not asked again.
       // `merge-tree --write-tree` merges the two commits in memory: it writes objects, which no watcher listens to, and leaves the files, the stage, the branch and `HEAD` alone.
       // It exits 0 for a merge with no conflict and 1 for one with; the files in conflict come after the first line, the tree. `-z` ends each name with a NUL, so that a path with a space
       // or an accent comes as it is, where git would quote it. Any other exit is a failure. As in the fetch, git never stops to ask for a user or a password, and a calculation
       // that does not end is stopped by the limit of time and fails: the row goes on without the preview.
-      return run('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', 'HEAD', `origin/${defaultBranch}`], {
+      return run('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', commit, defaultCommit], {
         cwd: folder,
         env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
         maxBuffer: Infinity,
@@ -291,7 +292,9 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
           if (failure.killed) return { kind: 'failed', detail: PREVIEW_TIMED_OUT };
           if (failure.code !== 1) return { kind: 'failed', detail: describeFailure(error) };
           const files = (failure.stdout ?? '').split('\0').slice(1).filter((name) => name !== '');
-          return files.length > 0 ? { kind: 'conflict', files } : { kind: 'failed', detail: 'git reported a conflict without naming a file' };
+          if (files.length > 0) return { kind: 'conflict', files };
+          // A commit that the clone does not have also ends with exit code 1, with nothing on the output and the error on stderr.
+          return { kind: 'failed', detail: firstLine(failure.stderr) || 'git reported a conflict without naming a file' };
         },
       );
     },

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import { SEVERITY_COLORS, indicatorsOf } from '../core/indicators.ts';
-import type { GitPort } from '../core/ports.ts';
+import type { CommitPair, GitPort } from '../core/ports.ts';
 import { createRememberedPreviews } from '../core/remembered-previews.ts';
 import { readWorktreeState } from '../core/worktree-state.ts';
 import { worktreesToRead } from '../core/worktree-watch.ts';
@@ -24,6 +24,11 @@ describe('what the git adapter says about the conflict that merging the default 
   const acme201 = (): string => sandbox.worktree('ACME-200', 'ACME-201', 'web-app');
   const acme202 = (): string => sandbox.worktree('ACME-200', 'ACME-202', 'shared-types');
 
+  /** The two commits the preview of a worktree is a preview of: the one it is on and the one of `origin/<default>`, as the last fetch left it, which is what the reading of the worktree gives. */
+  async function pairOf(path: string, defaultBranch = 'main'): Promise<CommitPair> {
+    return { commit: await sandbox.git(path, 'rev-parse', 'HEAD'), defaultCommit: await sandbox.git(path, 'rev-parse', `origin/${defaultBranch}`) };
+  }
+
   /** What the row of the worktree shows, as the core makes it from one reading with the preview: the description and the color of the label. */
   async function rowOf(path: string, port: GitPort = git): Promise<{ description: string; color: string | undefined }> {
     const { state } = await readWorktreeState(port, path, createRememberedPreviews());
@@ -34,7 +39,7 @@ describe('what the git adapter says about the conflict that merging the default 
   /** A git port that is the real one and counts the previews asked of it. */
   function counting(): { port: GitPort; asked: string[] } {
     const asked: string[] = [];
-    return { port: { ...git, previewConflicts: (path, defaultBranch) => (asked.push(path), git.previewConflicts(path, defaultBranch)) }, asked };
+    return { port: { ...git, previewConflicts: (path, pair) => (asked.push(path), git.previewConflicts(path, pair)) }, asked };
   }
 
   /** Each file below the folder with its size and modification time, the objects of git among them, to see what a command wrote. */
@@ -78,7 +83,7 @@ describe('what the git adapter says about the conflict that merging the default 
 
   describe('the preview itself', () => {
     it('says the two files of ACME-201 in conflict with main, with the whole path of each, in the order git gives them', async () => {
-      expect(await git.previewConflicts(acme201(), 'main')).toEqual({ kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] });
+      expect(await git.previewConflicts(acme201(), await pairOf(acme201()))).toEqual({ kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] });
     });
 
     it('says the preview of the example worktrees of the simulator, ACME-201 in conflict and ACME-101 clean once its files are committed', async () => {
@@ -86,7 +91,8 @@ describe('what the git adapter says about the conflict that merging the default 
       try {
         for (const { path, preview } of EXAMPLE_WORKTREES.filter(({ path }) => !path.includes('ACME-202'))) {
           const [, story, subtask, repo] = path.split('/');
-          expect(await git.previewConflicts(sandbox.worktree(story ?? '', subtask ?? '', repo ?? ''), 'main'), path).toEqual(preview);
+          const worktree = sandbox.worktree(story ?? '', subtask ?? '', repo ?? '');
+          expect(await git.previewConflicts(worktree, await pairOf(worktree)), path).toEqual(preview);
         }
       } finally {
         await undo();
@@ -94,24 +100,29 @@ describe('what the git adapter says about the conflict that merging the default 
     });
 
     it('says clean for a branch that merges main with nothing in conflict, ACME-202, even though main has nothing for it', async () => {
-      expect(await git.previewConflicts(acme202(), 'main')).toEqual({ kind: 'clean' });
+      expect(await git.previewConflicts(acme202(), await pairOf(acme202()))).toEqual({ kind: 'clean' });
     });
 
-    it('says failed, with the first line of the error, for a default branch that the clone does not have', async () => {
-      const result = await git.previewConflicts(acme201(), 'no-such-branch');
-      expect(result).toEqual({ kind: 'failed', detail: expect.stringMatching(/^\S/) as string });
-      expect((result as { detail: string }).detail).not.toContain('\n');
+    it('merges the two commits it is given and not the HEAD of the folder: main with itself, asked in the folder of ACME-201, is clean', async () => {
+      const { defaultCommit } = await pairOf(acme201());
+      expect(await git.previewConflicts(acme201(), { commit: defaultCommit, defaultCommit })).toEqual({ kind: 'clean' });
+    });
+
+    it('says failed, with the first line of the error, for a commit that the clone does not have', async () => {
+      const result = await git.previewConflicts(acme201(), { ...(await pairOf(acme201())), defaultCommit: 'd'.repeat(40) });
+      // Git says it with exit code 1, as it does for a conflict, and says nothing on the output: the detail is what it wrote as the error, not the text for a conflict with no file.
+      expect(result).toEqual({ kind: 'failed', detail: `merge-tree: ${'d'.repeat(40)} - not something we can merge` });
     });
 
     it('says failed, with the first line of the error, for a folder that is no repo', async () => {
       const outside = join(folder, 'not-a-repo');
       await mkdir(outside, { recursive: true });
-      expect(await git.previewConflicts(outside, 'main')).toEqual({ kind: 'failed', detail: expect.stringMatching(/^fatal: /) as string });
+      expect(await git.previewConflicts(outside, await pairOf(acme201()))).toEqual({ kind: 'failed', detail: expect.stringMatching(/^fatal: /) as string });
     });
 
     it('says failed, and does not throw, when git cannot run at all', async () => {
       const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
-      expect(await without.previewConflicts(acme201(), 'main')).toEqual({ kind: 'failed', detail: expect.stringMatching(/\S/) as string });
+      expect(await without.previewConflicts(acme201(), await pairOf(acme201()))).toEqual({ kind: 'failed', detail: expect.stringMatching(/\S/) as string });
     });
 
     /** A folder with a `git` of its own, a script that does what `body` says, to put first in the PATH of the adapter: git that does not end, or that tells what it was given. */
@@ -127,19 +138,19 @@ describe('what the git adapter says about the conflict that merging the default 
       // A git that sleeps: `exec` makes the sleep the process that the limit stops.
       const quick = createNodeGit({ env: await fakeGit('exec sleep 30'), previewTimeoutMs: 400 });
       const started = Date.now();
-      expect(await quick.previewConflicts(acme201(), 'main')).toEqual({ kind: 'failed', detail: 'timed out after 30 seconds' });
+      expect(await quick.previewConflicts(acme201(), await pairOf(acme201()))).toEqual({ kind: 'failed', detail: 'timed out after 30 seconds' });
       // It does not wait for the sleeping git: the limit was 0.4 s.
       expect(Date.now() - started).toBeLessThan(10_000);
     });
 
     it('does not stop a calculation that ends before the limit of time', async () => {
       const slowly = createNodeGit({ env: hermetic, previewTimeoutMs: 60_000 });
-      expect(await slowly.previewConflicts(acme201(), 'main')).toMatchObject({ kind: 'conflict' });
+      expect(await slowly.previewConflicts(acme201(), await pairOf(acme201()))).toMatchObject({ kind: 'conflict' });
     });
 
     it('runs the calculation with GIT_TERMINAL_PROMPT=0, so that git never stops to ask for a password, whatever the environment it was given', async () => {
       const { GIT_TERMINAL_PROMPT: _asked, ...without } = await fakeGit('echo "prompt=$GIT_TERMINAL_PROMPT" >&2; exit 128');
-      expect(await createNodeGit({ env: without }).previewConflicts(acme201(), 'main')).toEqual({ kind: 'failed', detail: 'prompt=0' });
+      expect(await createNodeGit({ env: without }).previewConflicts(acme201(), await pairOf(acme201()))).toEqual({ kind: 'failed', detail: 'prompt=0' });
     });
 
     it('lists a path with a space and an accent as it is, with no quotes', async () => {
@@ -159,7 +170,7 @@ describe('what the git adapter says about the conflict that merging the default 
       await sandbox.git(other, 'commit', '--quiet', '-m', 'Add the fee note too');
       await sandbox.git(other, 'push', '--quiet', 'origin', 'HEAD:refs/heads/accent-main');
       await sandbox.git(path, 'fetch', '--quiet', 'origin', 'accent-main:refs/remotes/origin/accent-main');
-      expect(await git.previewConflicts(path, 'accent-main')).toEqual({ kind: 'conflict', files: [file] });
+      expect(await git.previewConflicts(path, await pairOf(path, 'accent-main'))).toEqual({ kind: 'conflict', files: [file] });
     });
   });
 
@@ -236,7 +247,7 @@ describe('what the git adapter says about the conflict that merging the default 
         await readFile(join(tree, 'src/invoices/list.tsx'), 'utf8'),
       ];
       const before = await state();
-      expect(await git.previewConflicts(tree, 'main')).toMatchObject({ kind: 'conflict' });
+      expect(await git.previewConflicts(tree, await pairOf(tree))).toMatchObject({ kind: 'conflict' });
       expect(await state()).toEqual(before);
       const gitDir = await sandbox.git(tree, 'rev-parse', '--absolute-git-dir');
       await expect(stat(join(gitDir, 'MERGE_HEAD'))).rejects.toMatchObject({ code: 'ENOENT' });
@@ -249,7 +260,7 @@ describe('what the git adapter says about the conflict that merging the default 
       if (reading.kind !== 'folders') throw new Error(reading.detail);
       const folders = [{ path: tree, gitDir: reading.gitDir, commonDir: reading.commonDir }];
       const [ownBefore, sharedBefore] = [await snapshot(reading.gitDir), await snapshot(reading.commonDir)];
-      expect(await git.previewConflicts(tree, 'main')).toMatchObject({ kind: 'conflict' });
+      expect(await git.previewConflicts(tree, await pairOf(tree))).toMatchObject({ kind: 'conflict' });
       const [ownAfter, sharedAfter] = [await snapshot(reading.gitDir), await snapshot(reading.commonDir)];
       const changed = [...ownAfter, ...sharedAfter].filter(([path, mark]) => (ownBefore.get(path) ?? sharedBefore.get(path)) !== mark).map(([path]) => path);
       // The calculation writes the tree it merges as objects, and git folders have nothing else of it: none of what it wrote is one the core reads a worktree for.
