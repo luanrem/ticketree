@@ -1,4 +1,5 @@
 import { needsConflictPreview } from './conflict-preview.ts';
+import { firstLineOf } from './first-line.ts';
 import type { ConflictPreview, GitPort, WorktreeStatus } from './ports.ts';
 import type { RememberedPreviews } from './remembered-previews.ts';
 
@@ -16,10 +17,6 @@ export interface WorktreeStateReading {
   previewFailure: string | undefined;
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /**
  * Reads the worktree in this folder and, when the preview of a conflict is worth having for what was read, gets it before giving anything back, so that the
  * line of the worktree changes once and with everything. The preview is the one remembered for the commit of the worktree and the one of the default branch, and `git` is
@@ -31,11 +28,11 @@ export async function readWorktreeState(git: GitPort, path: string, previews: Re
   try {
     status = await git.readWorktreeStatus(path);
   } catch (error) {
-    return { state: { status: { kind: 'failed', detail: messageOf(error) }, preview: undefined }, previewFailure: undefined };
+    return { state: { status: { kind: 'failed', detail: firstLineOf(error) }, preview: undefined }, previewFailure: undefined };
   }
   if (!needsConflictPreview(status)) return { state: { status, preview: undefined }, previewFailure: undefined };
   const { commit, defaultCommit, defaultBranch } = status;
-  const result = await previews.of({ commit, defaultCommit }, () => git.previewConflicts(path, defaultBranch).catch((error: unknown) => ({ kind: 'failed' as const, detail: messageOf(error) })));
+  const result = await previews.of({ commit, defaultCommit }, () => git.previewConflicts(path, defaultBranch).catch((error: unknown) => ({ kind: 'failed' as const, detail: firstLineOf(error) })));
   if (result.kind === 'failed') return { state: { status, preview: undefined }, previewFailure: result.detail };
   return { state: { status, preview: result }, previewFailure: undefined };
 }

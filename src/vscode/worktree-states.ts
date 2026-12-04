@@ -35,7 +35,7 @@ export interface WorktreeStates {
 /**
  * Keeps the status of every worktree, with its preview of a conflict, both from one reading, so that whoever listens gets them in one change. It decides nothing: the core says
  * what the statuses show, and when the preview is worth asking. A reading that failed is a status,
- * and its detail goes to the output channel, one line for each reading, while it lasts; so does the failure of the calculation of a preview, with no secret in it. Everything it creates goes to `context.subscriptions`.
+ * and its detail goes to the output channel, one line for each reading, while it lasts; so does the failure of the calculation of a preview, both with no secret in them. Everything it creates goes to `context.subscriptions`.
  */
 export function createWorktreeStates(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel): WorktreeStates {
   const changed = new vscode.EventEmitter<void>();
@@ -85,8 +85,8 @@ export function createWorktreeStates(context: vscode.ExtensionContext, ports: Po
       }
       // A worktree that left the Stories folder while it was read has no status to give.
       if (disposed || !tracked.has(path)) return;
-      if (state.status.kind === 'failed') output.appendLine(`${path}: ${state.status.detail}`);
-      // The preview that failed is no warning: the row is only without it, and this line is for whoever wants to know why. A remote may be named in the error with its user and password.
+      if (state.status.kind === 'failed') output.appendLine(`${path}: ${withoutSecret(state.status.detail)}`);
+      // The preview that failed is no warning: the row is only without it, and this line is for whoever wants to know why. A remote may be named in the error with its user and password, in the reading as in the preview.
       if (previewFailure !== undefined) output.appendLine(`${path}: ${withoutSecret(previewFailure)}`);
       const before = statuses.get(path);
       statuses.set(path, state);
