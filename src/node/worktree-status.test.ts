@@ -12,6 +12,8 @@ import { createNodeGit } from './git.ts';
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
 const hermetic = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
 
+const WHOLE_COMMIT = /^[0-9a-f]{40}$/;
+
 describe('what the git adapter says about a worktree', () => {
   let folder: string;
   let sandbox: Sandbox;
@@ -60,7 +62,8 @@ describe('what the git adapter says about a worktree', () => {
     it('reads the three worktrees as the example git of the simulator has them', async () => {
       for (const { path, status } of EXAMPLE_WORKTREES) {
         const [, story, subtask, repo] = path.split('/');
-        expect(await git.readWorktreeStatus(sandbox.worktree(story ?? '', subtask ?? '', repo ?? '')), path).toEqual(status);
+        // The commits of the sandbox change with each build, so what is told is that they are two whole commits, as the example has; "the facts it reads" tells which ones.
+        expect(await git.readWorktreeStatus(sandbox.worktree(story ?? '', subtask ?? '', repo ?? '')), path).toEqual({ ...status, commit: expect.stringMatching(WHOLE_COMMIT) as string, defaultCommit: expect.stringMatching(WHOLE_COMMIT) as string });
       }
     });
 
@@ -94,6 +97,8 @@ describe('what the git adapter says about a worktree', () => {
         kind: 'read',
         branch: { kind: 'branch', name: 'ACME-101-late-fee' },
         defaultBranch: 'main',
+        commit: await sandbox.git(acme101(), 'rev-parse', 'HEAD'),
+        defaultCommit: await sandbox.git(acme101(), 'rev-parse', 'origin/main'),
         behindDefault: 3,
         behindRemote: 0,
         unpushed: 0,
@@ -112,6 +117,69 @@ describe('what the git adapter says about a worktree', () => {
 
     it('says local only for a branch that the remote has not got, with no new commit, and no commit not pushed', async () => {
       expect(await git.readWorktreeStatus(await scratchWorktree())).toMatchObject({ localOnly: true, unpushed: 0, behindRemote: 0 });
+    });
+  });
+
+  describe('the commits that name what a preview of a conflict is a preview of', () => {
+    it('says the commit of ACME-201 and the one of origin/main, with the remotes gone from the disk, because nothing asks the remote', async () => {
+      const [commit, defaultCommit] = [await sandbox.git(acme201(), 'rev-parse', 'HEAD'), await sandbox.git(acme201(), 'rev-parse', 'origin/main')];
+      expect(commit).toMatch(WHOLE_COMMIT);
+      expect(defaultCommit).toMatch(WHOLE_COMMIT);
+      expect(commit).not.toBe(defaultCommit);
+      const gone = `${sandbox.remotes}-gone`;
+      await rename(sandbox.remotes, gone);
+      try {
+        expect(await git.readWorktreeStatus(acme201())).toMatchObject({ commit, defaultCommit });
+      } finally {
+        await rename(gone, sandbox.remotes);
+      }
+    });
+
+    it('says another commit for ACME-101 once the test commits its two files, and the same commit of origin/main', async () => {
+      const before = await git.readWorktreeStatus(acme101());
+      if (before.kind !== 'read') throw new Error(before.detail);
+      await sandbox.git(acme101(), 'commit', '--quiet', '-m', 'Add the late fee');
+      try {
+        const after = await git.readWorktreeStatus(acme101());
+        if (after.kind !== 'read') throw new Error(after.detail);
+        expect(after.commit).toBe(await sandbox.git(acme101(), 'rev-parse', 'HEAD'));
+        expect(after.commit).not.toBe(before.commit);
+        expect(after.defaultCommit).toBe(before.defaultCommit);
+      } finally {
+        await sandbox.git(acme101(), 'reset', '--quiet', '--soft', 'HEAD~1');
+      }
+    });
+
+    it('says another commit of origin/main for ACME-101 once the remote of billing-api gets a commit on main and the Sync fetches it, and the same commit of the worktree', async () => {
+      const reference = sandbox.reference('billing-api');
+      const before = await git.readWorktreeStatus(acme101());
+      if (before.kind !== 'read') throw new Error(before.detail);
+      const previous = await sandbox.git(reference, 'rev-parse', 'origin/main');
+      try {
+        const other = join(folder, `billing-api-other-${++scratchCount}`);
+        await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'billing-api.git'), other);
+        await writeFile(join(other, 'src/late-fee.ts'), 'export function lateFee(): number {\n  return 10;\n}\n');
+        await sandbox.git(other, 'commit', '--quiet', '-am', 'Charge a flat late fee');
+        await sandbox.git(other, 'push', '--quiet', 'origin', 'HEAD:main');
+        // Until the fetch, the last one is what the worktree says, however much the remote has moved.
+        expect(await git.readWorktreeStatus(acme101())).toMatchObject({ defaultCommit: before.defaultCommit });
+        expect(await git.fetch(reference)).toEqual({ kind: 'fetched' });
+        const after = await git.readWorktreeStatus(acme101());
+        if (after.kind !== 'read') throw new Error(after.detail);
+        expect(after.defaultCommit).toBe(await sandbox.git(other, 'rev-parse', 'HEAD'));
+        expect(after.defaultCommit).not.toBe(before.defaultCommit);
+        expect(after.commit).toBe(before.commit);
+      } finally {
+        await sandbox.git(reference, 'update-ref', 'refs/remotes/origin/main', previous);
+      }
+    });
+
+    it('says the commit of the worktree and no commit of the default branch for a clone that does not know its default branch', async () => {
+      const target = join(folder, `no-default-${++scratchCount}`);
+      await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'web-app.git'), target);
+      await sandbox.git(target, 'remote', 'set-head', 'origin', '--delete');
+      await sandbox.git(target, 'update-ref', '-d', 'refs/remotes/origin/main');
+      expect(await git.readWorktreeStatus(target)).toMatchObject({ kind: 'read', commit: await sandbox.git(target, 'rev-parse', 'HEAD'), defaultCommit: undefined });
     });
   });
 

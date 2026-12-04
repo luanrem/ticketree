@@ -11,6 +11,8 @@ function behind(changes: Partial<Read> = {}): WorktreeStatus {
     kind: 'read',
     branch: { kind: 'branch', name: 'ACME-201-invoice-filters' },
     defaultBranch: 'main',
+    commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01',
+    defaultCommit: '6f2b0d4c8e3a5b7d9f1c2e4a6b8d0f3c5e7a9b12',
     behindDefault: 5,
     behindRemote: 0,
     unpushed: 2,
@@ -48,7 +50,7 @@ describe('when a worktree asks for the preview of a conflict', () => {
   });
 
   it('does not ask for a worktree whose default branch is unknown', () => {
-    expect(needsConflictPreview(behind({ defaultBranch: undefined, behindDefault: 0 }))).toBe(false);
+    expect(needsConflictPreview(behind({ defaultBranch: undefined, defaultCommit: undefined, behindDefault: 0 }))).toBe(false);
   });
 
   it('does not ask for a reading that failed', () => {

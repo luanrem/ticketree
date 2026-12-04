@@ -2,9 +2,14 @@
 // src/node/worktree-status.test.ts checks that the real git reads the same from the sandbox, so this list cannot drift from it.
 import type { BranchReading, ConflictPreview, WorktreeStatus } from '../../src/core/ports.ts';
 
-/** What git says about a worktree on a branch of the sandbox that the remote has, level with `main`, with the counts that differ. */
-function status(branch: string, counts: Partial<Extract<WorktreeStatus, { kind: 'read' }>>): WorktreeStatus {
-  return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, ...counts };
+type Read = Extract<WorktreeStatus, { kind: 'read' }>;
+
+/**
+ * What git says about a worktree on a branch of the sandbox that the remote has, level with `main`, with the counts that differ. The commits are made up: the real ones change
+ * with each build of the sandbox, and src/node/worktree-status.test.ts checks that the real ones are two whole commits, as these are, and that they differ as these do.
+ */
+function status(branch: string, commits: Pick<Read, 'commit' | 'defaultCommit'>, counts: Partial<Read>): WorktreeStatus {
+  return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', ...commits, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, ...counts };
 }
 
 /**
@@ -17,7 +22,7 @@ export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; status: W
   {
     path: 'z-tickets/ACME-100/ACME-101/billing-api',
     branch: { kind: 'branch', name: 'ACME-101-late-fee' },
-    status: status('ACME-101-late-fee', {
+    status: status('ACME-101-late-fee', { commit: '1a0e5b7c3d9f4a8e6b2c0d1f7a3e9b5c8d4f2a60', defaultCommit: '9c1d3e5f7a2b4c6d8e0f1a3b5c7d9e1f2a4b6c80' }, {
       behindDefault: 3,
       localChanges: [
         { path: 'src/late-fee.test.ts', oldPath: undefined, code: 'A ' },
@@ -32,7 +37,7 @@ export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; status: W
   {
     path: 'z-tickets/ACME-200/ACME-201/web-app',
     branch: { kind: 'branch', name: 'ACME-201-invoice-filters' },
-    status: status('ACME-201-invoice-filters', { behindDefault: 5, unpushed: 2 }),
+    status: status('ACME-201-invoice-filters', { commit: '2b1f6c8d4e0a5b9f7c3d1e8a6b4f0c2d9e5a7b31', defaultCommit: '8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f3a5b7c9d91' }, { behindDefault: 5, unpushed: 2 }),
     file: 'src/invoices/filters.tsx',
     gitFolders: { gitDir: 'web-app/.git/worktrees/web-app', commonDir: 'web-app/.git' },
     committed: {},
@@ -41,10 +46,17 @@ export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; status: W
   {
     path: 'z-tickets/ACME-200/ACME-202/shared-types',
     branch: { kind: 'branch', name: 'ACME-202-filter-types' },
-    status: status('ACME-202-filter-types', { behindRemote: 4 }),
+    status: status('ACME-202-filter-types', { commit: '3c2a7d9e5f1b6c0a8d4e2f9b7c5a1d3e0f6b8c42', defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02' }, { behindRemote: 4 }),
     file: 'src/filters.ts',
     gitFolders: { gitDir: 'shared-types/.git/worktrees/shared-types', commonDir: 'shared-types/.git' },
     committed: {},
     preview: { kind: 'clean' },
   },
 ];
+
+/** What git says about a worktree once its local changes are committed: nothing local, one more commit that no remote branch has, and the new commit that holds it. */
+export function afterCommit(status: Read): Read {
+  // The new commit is made up from the old one by changing its first digit, which is what makes it another commit and nothing else.
+  const first = status.commit.startsWith('f') ? '0' : 'f';
+  return { ...status, commit: first + status.commit.slice(1), localChanges: [], unpushed: status.unpushed + 1 };
+}

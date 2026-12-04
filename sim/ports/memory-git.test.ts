@@ -55,6 +55,8 @@ describe('the in-memory git', () => {
       kind: 'read',
       branch: { kind: 'branch', name: 'ACME-1-work' },
       defaultBranch: 'main',
+      commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01',
+      defaultCommit: '6f2b0d4c8e3a5b7d9f1c2e4a6b8d0f3c5e7a9b12',
       behindDefault: 3,
       behindRemote: 0,
       unpushed: 0,
@@ -69,11 +71,16 @@ describe('the in-memory git', () => {
     });
 
     it('says a worktree it was given no status for is level with everything, on its branch', async () => {
-      expect(await createMemoryGit({ '/ws/a/billing-api': { kind: 'branch', name: 'ACME-1-work' } }).readWorktreeStatus('/ws/a/billing-api')).toEqual({
+      const status = await createMemoryGit({ '/ws/a/billing-api': { kind: 'branch', name: 'ACME-1-work' } }).readWorktreeStatus('/ws/a/billing-api');
+      expect(status).toEqual({
         ...given,
+        commit: expect.stringMatching(/^[0-9a-f]{40}$/) as string,
+        defaultCommit: expect.stringMatching(/^[0-9a-f]{40}$/) as string,
         behindDefault: 0,
         localChanges: [],
       });
+      // Level with the default branch is on the commit of the default branch.
+      expect(status).toMatchObject({ commit: (status as { defaultCommit: string }).defaultCommit });
     });
 
     it('says a worktree with no branch is level with everything and on no branch', async () => {

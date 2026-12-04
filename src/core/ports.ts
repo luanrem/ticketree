@@ -103,6 +103,10 @@ export type WorktreeStatus =
       branch: Exclude<BranchReading, { kind: 'failed' }>;
       /** The branch `origin` points to, as the clone says, else `main` or `master` as for a Reference; undefined when there is none. */
       defaultBranch: string | undefined;
+      /** The commit the worktree is on (`HEAD`), whole, as git says it. */
+      commit: string;
+      /** The commit of `origin/<default>`, as the last fetch left it, whole; undefined when the default is unknown. Together with `commit` it names what a preview of a conflict is a preview of. */
+      defaultCommit: string | undefined;
       /** The commits of the default branch of the remote that the worktree does not have; 0 when the default is unknown. */
       behindDefault: number;
       /** The commits of the branch of the worktree on the remote that the worktree does not have; 0 when there is no such branch. */

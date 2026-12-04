@@ -6,6 +6,7 @@ import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import { SEVERITY_COLORS, indicatorsOf } from '../core/indicators.ts';
 import type { GitPort } from '../core/ports.ts';
+import { createRememberedPreviews } from '../core/remembered-previews.ts';
 import { readWorktreeState } from '../core/worktree-state.ts';
 import { worktreesToRead } from '../core/worktree-watch.ts';
 import { createNodeGit } from './git.ts';
@@ -25,7 +26,7 @@ describe('what the git adapter says about the conflict that merging the default 
 
   /** What the row of the worktree shows, as the core makes it from one reading with the preview: the description and the color of the label. */
   async function rowOf(path: string, port: GitPort = git): Promise<{ description: string; color: string | undefined }> {
-    const { state } = await readWorktreeState(port, path);
+    const { state } = await readWorktreeState(port, path, createRememberedPreviews());
     const { description, severity } = indicatorsOf(state.status, undefined, state.preview);
     return { description, color: severity && SEVERITY_COLORS[severity] };
   }
