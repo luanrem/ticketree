@@ -6,30 +6,53 @@ Quando você enviou commits daquela branch de outro lugar, a Sub-task aparece at
 
 ## Como deve ser
 
-- O botão `repo-pull` "Pull" aparece na linha `subtask` só quando ela tem `⇣`, ou seja, quando está atrás do próprio remoto.
-- O Pull só avança por fast-forward. Nunca cria commit de merge e nunca faz rebase.
+- O botão `repo-pull` "Pull" aparece na linha `subtask` só quando ela tem `⇣`: leitura que deu certo, na branch, fora de clone raso e atrás da própria branch no remoto. É a mesma regra do pedaço `⇣`, e os dois não discordam. Aparece também com `↑` junto (branch divergente) e com o repo em `no access`. Fica antes do "Sync this repo".
+- O Pull só avança por fast-forward, até o `origin/<branch>` como a última busca o deixou, de quem quer que a tenha feito. Nunca cria commit de merge, nunca faz rebase e nunca busca no remoto.
+- A branch é a que o worktree tem na hora do clique, lida pelo git. Em HEAD solto na hora do clique, o Pull falha com `detached HEAD`, sem mudar nada.
 - Alteração local que não toca nos arquivos que vão mudar continua lá, intacta.
-- Se uma alteração local está no caminho, o Pull recusa: nada muda, e um aviso de erro (C11) explica, com o botão `Show output`.
-- Se a branch local tem commit que o remoto não tem, o fast-forward é impossível e o Pull recusa do mesmo jeito.
-- O Pull não pede confirmação.
-- Enquanto roda, a linha mostra o estado Carregando do C3: ícone `loading~spin` e descrição `pulling…`.
-- Depois de um Pull que deu certo, o `⇣` some e os indicadores da linha são recalculados.
+- Se uma alteração local está no caminho (arquivo novo e não adicionado, ou no stage), o Pull recusa: nada muda, e aparece o aviso de erro (C11) `Pull failed in {repo} ({shortKey}).` seguido da primeira linha do erro do git que não é `hint:`, com o botão `Show output`. O canal de saída `Ticketree` recebe `{caminho do worktree}: {primeira linha}` e, embaixo, o erro inteiro, sem as linhas `hint:` e sem segredo.
+- Se a branch local tem commit que o remoto não tem, o fast-forward é impossível e o Pull recusa do mesmo jeito, sem oferecer merge nem rebase.
+- O Pull não pede confirmação, e um Pull que deu certo não mostra aviso.
+- Enquanto roda, a linha mostra o estado Carregando do C3: ícone `loading~spin`, descrição `pulling…` e nenhum botão. Uma releitura do worktree que chega no meio (a do vigia, a do Sync) não tira a linha desse estado: ela só sai depois da releitura do fim.
+- Depois de um Pull que deu certo, o `⇣` some e os indicadores da linha são recalculados de uma vez.
+- O Pull roda na hora, mesmo com um Sync em andamento: a busca não mexe nos arquivos do worktree.
+- O Pull nunca pede senha (`GIT_TERMINAL_PROMPT=0`), não tem tempo limite e roda os hooks do repo, como `post-merge`.
+- O item Arquivo da status bar mantém os indicadores durante o Pull e muda junto com a linha, no fim.
 - O Pull só acontece com o seu clique. Nada em segundo plano faz Pull.
 
 ## Critérios de aceitação
 
-Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada critério é verificado por teste, do núcleo ou da camada fina, com os dados de exemplo. A captura do simulador serve de apoio a quem revisa.
+Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada critério é verificado por teste, do núcleo, do adaptador ou da camada fina, com os dados de exemplo. A captura do simulador serve de apoio a quem revisa.
 
-- [ ] A linha da Sub-task `ACME-202`, com `⇣4 from remote`, tem o botão `repo-pull` com o tooltip `Pull`. A linha da Sub-task `ACME-101`, sem `⇣`, não tem esse botão. (teste da camada fina)
-- [ ] Depois do Pull em `ACME-202`, a branch local está no mesmo commit da branch dela no remoto, e a descrição da linha fica vazia. (teste do adaptador, com o sandbox)
-- [ ] Depois desse Pull, o último commit da branch é o último commit do remoto: nenhum commit novo foi criado. (teste do adaptador, com o sandbox)
-- [ ] O Pull não abre nenhuma confirmação. (teste da camada fina)
-- [ ] Com uma alteração local num arquivo que os 4 commits não tocam, o Pull dá certo, a alteração continua igual e a descrição passa a ser `●1`. (teste do adaptador, com o sandbox)
-- [ ] Com uma alteração local num arquivo que os 4 commits tocam, o Pull recusa: a branch fica no mesmo commit, a alteração continua igual, e aparece um aviso de erro com o botão `Show output`. (teste do adaptador, com o sandbox)
-- [ ] Com um commit local que o remoto não tem, o Pull recusa: a branch fica no mesmo commit, sem merge e sem rebase, e aparece o aviso de erro. (teste do adaptador, com o sandbox)
-- [ ] Enquanto o Pull roda, a linha tem o ícone `loading~spin` e a descrição `pulling…`. Ao terminar, volta ao ícone `repo`. (teste da camada fina)
-- [ ] Um worktree de repo raso não tem o botão "Pull", porque não tem `⇣`. (teste do núcleo)
-- [ ] O simulador tem o cenário `pull-available`, e `pnpm shot` grava as duas imagens dele, com o botão visível na linha de `ACME-202`. (captura do simulador)
+- [x] A linha da Sub-task `ACME-202`, com `⇣4 from remote`, tem o botão `repo-pull` com o tooltip `Pull`. A linha da Sub-task `ACME-101`, sem `⇣`, não tem esse botão. (teste da camada fina)
+- [x] Depois do Pull em `ACME-202`, a branch local está no mesmo commit da branch dela no remoto, e a descrição da linha fica vazia. (teste do adaptador, com o sandbox)
+- [x] Depois desse Pull, o último commit da branch é o último commit do remoto: nenhum commit novo foi criado. (teste do adaptador, com o sandbox)
+- [x] O Pull não abre nenhuma confirmação. (teste da camada fina)
+- [x] Com uma alteração local num arquivo que os 4 commits não tocam, o Pull dá certo, a alteração continua igual e a descrição passa a ser `●1`. (teste do adaptador, com o sandbox)
+- [x] Com uma alteração local num arquivo que os 4 commits tocam, o Pull recusa: a branch fica no mesmo commit, a alteração continua igual, e aparece um aviso de erro com o botão `Show output`. (teste do adaptador, com o sandbox)
+- [x] Com um commit local que o remoto não tem, o Pull recusa: a branch fica no mesmo commit, sem merge e sem rebase, e aparece o aviso de erro. (teste do adaptador, com o sandbox)
+- [x] Enquanto o Pull roda, a linha tem o ícone `loading~spin` e a descrição `pulling…`. Ao terminar, volta ao ícone `repo`. (teste da camada fina)
+- [x] Um worktree de repo raso não tem o botão "Pull", porque não tem `⇣`. (teste do núcleo)
+- [x] O simulador tem o cenário `pull-available`, e `pnpm shot` grava as duas imagens dele, com o botão visível na linha de `ACME-202`. (captura do simulador)
+- [x] Quando o botão vale, por tabela: leitura que deu certo, na branch, fora de clone raso e com `behindRemote > 0` vale; com `↑` junto vale; com o repo em `no access` vale; com `behindRemote` 0, em clone raso, em HEAD solto, com a leitura que falhou ou ainda não chegou, e sem worktree, não vale. (teste do núcleo)
+- [x] O Pull não busca: com o git imitado que conta as chamadas, um clique no Pull de `ACME-202` não chama a busca. (teste da camada fina)
+- [x] Com o remoto andado depois da leitura: o teste envia mais 2 commits à branch de `ACME-202` no remoto e busca, sem reler a árvore; o Pull leva a branch ao commit mais novo do remoto, o sexto, e a linha relida não tem `⇣`. (teste do adaptador, com o sandbox)
+- [x] O Pull vai até a branch em que o worktree está na hora do clique, lida pelo git antes do avanço; num worktree em HEAD solto na hora do clique, o Pull falha com `detached HEAD`, sem mudar nada. (teste do adaptador, com o sandbox)
+- [x] A linha de `ACME-202` com o repo `shared-types` em `no access` (`⇣4 from remote no access`) tem o botão Pull. (teste da camada fina)
+- [x] A linha de `ACME-202` com `⇣` tem também o botão "Sync this repo", depois do Pull. A linha de `ACME-101` tem só o "Sync this repo". A linha em `pulling…` não tem nenhum botão. Uma Sub-task sem worktree continua sem botão. (teste da camada fina, com o manifesto)
+- [x] Com `docs/filters.md` criado em `ACME-202` e não adicionado, o Pull recusa: a branch fica no mesmo commit e o arquivo fica igual. (teste do adaptador, com o sandbox)
+- [x] Com `docs/filters.md` criado em `ACME-202` e posto no stage, o Pull recusa: a branch fica no mesmo commit, e o arquivo, no disco e no stage, fica igual. (teste do adaptador, com o sandbox)
+- [x] Na recusa, o texto do aviso é `Pull failed in {repo} ({shortKey}).`, um espaço, e a primeira linha do erro do git que não começa com `hint:`, limpa de segredo: com o commit local, `Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.`. O aviso é de erro e tem só o botão `Show output`, que abre o canal `Ticketree`. (teste do núcleo, para o texto; teste da camada fina, para o aviso e o botão)
+- [x] Na recusa, o canal de saída `Ticketree` recebe `{caminho do worktree}: {primeira linha do erro}` e, nas linhas de baixo, o erro inteiro do git, uma linha do canal por linha do erro, sem as linhas `hint:` e limpo de segredo. Na recusa por `docs/filters.md`, o canal tem a linha com `docs/filters.md`. (teste do núcleo, para as linhas; teste do adaptador, com o sandbox, para o erro inteiro)
+- [x] Um endereço com usuário e senha no erro do git (`https://usuario:segredo@host/r.git`) aparece no aviso e no canal sem a parte antes do `@`. (teste do núcleo)
+- [x] Depois de um Pull que deu certo, nenhum aviso aparece, nem de informação nem de erro. (teste da camada fina)
+- [x] O Pull roda com `GIT_TERMINAL_PROMPT=0` e roda os hooks do repo: com um hook `post-merge` instalado pelo teste no clone de `shared-types`, que grava num arquivo o valor de `GIT_TERMINAL_PROMPT`, depois do Pull o arquivo existe e diz `0`. (teste do adaptador, com o sandbox)
+- [x] O Pull não tem tempo limite: com o tempo limite da busca encurtado pelo teste e um hook `post-merge` que demora mais do que ele, o Pull termina e dá certo. (teste do adaptador, com o sandbox)
+- [x] Com um Sync parado no meio da busca de `shared-types` (o git imitado não termina a busca), um clique no Pull de `ACME-202` chama o avanço na hora, e a linha fica em `pulling…`. Uma releitura do worktree que chega durante o Pull não tira a linha de `pulling…`. (teste da camada fina)
+- [x] Com um arquivo de `ACME-202` aberto, o item Arquivo da status bar continua com `⇣4 from remote` durante o Pull, e fica sem ele depois que o Pull termina e o worktree é relido. (teste da camada fina)
+- [x] A linha só sai de `pulling…` depois da releitura do worktree: nenhuma mudança da árvore mostra a linha com o ícone `repo` e ainda com `⇣4 from remote` depois de um Pull que deu certo. (teste da camada fina)
+- [x] Os comandos dos botões Pull ficam fora da paleta de comandos (C3). (teste da camada fina, com o manifesto)
+- [x] O simulador tem o cenário `pull-running`, e `pnpm shot` grava as duas imagens dele, com a linha de `ACME-202` em `pulling…` e o ícone `loading~spin`, sem botões. (captura do simulador, com teste do cenário)
 
 ## Decisões já tomadas
 
@@ -43,27 +66,65 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 ## Testing Decisions
 
-- **Quando o botão vale (núcleo):** função pura sobre o estado do worktree. Testada por tabela.
-- **O avanço e as duas recusas (adaptador):** testados contra o sandbox, com `ACME-202`, que nasce 4 commits atrás do próprio remoto. As alterações locais e o commit local de cada caso são criados pelo teste.
-- **Botão, estado Carregando e aviso (camada fina):** testados com a imitação do `vscode`.
-- **Não se testa:** a rede. O remoto do sandbox é uma pasta local.
-- **Só o dono testa à mão:** enviar commits de um Codespace, abrir o outro e conferir que o `⇣` aparece depois do Sync e que o Pull alcança o remoto.
+- **Quando o botão vale (núcleo):** função pura sobre a leitura do worktree (`pullApplies`), testada por tabela, com a conferência de que vale exatamente quando o `indicatorsOf` mostra o `⇣`.
+- **A linha, o tipo e o aviso (núcleo):** a linha de `ACME-202` tem o tipo `subtask.behindRemote` e leva o que o comando precisa (`PullTarget`); a de `ACME-101` tem `subtask`; a linha com o Pull rodando tem `loading~spin`, `pulling…` e o tipo `subtask.running`. O aviso da recusa (`pullRefused`) é testado por tabela: com dicas antes do `fatal:`, por alteração local, com usuário e senha num endereço.
+- **O avanço e as recusas (adaptador):** testados contra o sandbox, com `ACME-202`, que nasce 4 commits atrás do próprio remoto. As alterações locais, o commit local, os 2 commits a mais no remoto, o HEAD solto e os hooks de cada caso são criados pelo teste, numa pasta temporária, e desfeitos no fim (`fixtures/README.md`, "O que o sandbox não traz").
+- **Botão, estado Carregando, aviso e status bar (camada fina):** testados com a imitação do `vscode` e o git imitado, inclusive o Pull durante um Sync parado, a releitura no meio e a volta ao `repo` só depois da releitura.
+- **Simulador:** os cenários `pull-available` e `pull-running`, cada um com teste do cenário e nas duas imagens de tema. É apoio a quem revisa.
+- **Não se testa:** a rede (o remoto do sandbox é uma pasta local) e nada dentro de um VS Code de verdade: o dono confirmou que cada critério é verificado onde o documento diz.
+- **Só o dono testa à mão:** enviar commits de um Codespace, abrir o outro, rodar o Sync, conferir que o `⇣` aparece e que o Pull alcança o remoto; e, num clone com `--filter=blob:none`, conferir que o Pull baixa o que precisa ou falha com o aviso, sem parar pedindo senha. O roteiro está em `docs/validation/12-pull.md` e a pendência em `docs/reference/manual-checks.md`.
 
-## Em aberto (para o grill)
+## Decisões do planejamento
 
-1. **O Pull busca no remoto antes de avançar?** Recomendação: não. Avança até o ponto da última busca, que é o que o `⇣{n}` da tela mostra. Assim o número que você viu é o que acontece.
-2. **Com uma sessão trabalhando naquela Sub-task, o Pull fica disponível?** A conversa só fixou isso para o Update. Recomendação: a mesma regra do Update, desabilitado enquanto houver sessão em `working` ali.
-3. **Com a branch divergente, o botão aparece?** Recomendação: aparece e recusa com a explicação, sem oferecer merge nem rebase.
-4. **Texto da recusa.** O C11 manda mostrar a primeira linha do erro do git. Recomendação: manter, sem redação própria.
+O planejamento (SOF-122) respondeu os quatro itens que estavam em aberto e as escolhas que o documento não fazia. O dono decidiu num cartão de 17 perguntas em 2026-12-04. Todas seguiram a recomendação.
+
+1. **Buscar antes:** o Pull não busca no remoto. Avança até o ponto da última busca, que é o que o `⇣{n}` mostra, e funciona também sem rede.
+2. **O remoto andou entre a leitura e o clique:** o Pull vai até o `origin/<branch>` da hora do clique, e a linha se recalcula ao terminar.
+3. **Sessão trabalhando:** o Pull segue a regra do Update. Com uma sessão em `working` naquela Sub-task, o botão some e o tooltip ganha `Pull unavailable: a session is working here`. Só vale quando as sessões existirem na árvore: a regra está em `docs/backlog/session-state.md` e o texto, no C4 do `DESIGN.md`. Esta feature não o implementa.
+4. **Branch divergente (`⇣` e `↑`):** o botão aparece e o clique recusa com o aviso, sem oferecer merge nem rebase.
+5. **Repo em `no access`:** o botão continua, porque o Pull não usa a rede.
+6. **Texto da recusa:** `Pull failed in {repo} ({shortKey}).` seguido da primeira linha do erro do git que não é `hint:`.
+7. **Canal de saída:** recebe `{caminho do worktree}: {primeira linha}` e, embaixo, o erro inteiro do git sem as linhas de dica, com os arquivos que travaram, sem segredo.
+8. **Sucesso:** um Pull que deu certo não mostra aviso.
+9. **Senha e tempo:** o Pull nunca pede senha e não tem tempo limite.
+10. **Hooks:** os hooks do repo (como o `post-merge`) rodam no Pull, como no terminal.
+11. **Pull durante um Sync:** roda na hora, e uma releitura do Sync no meio não tira a linha de `pulling…`.
+12. **Status bar:** o item Arquivo mantém os indicadores durante o Pull e se atualiza no fim.
+13. **Recusa por arquivo no caminho:** dois casos em `ACME-202`, `docs/filters.md` criado e não adicionado, e o mesmo arquivo no stage.
+14. **Simulador:** dois cenários, `pull-available` (o botão) e `pull-running` (o Carregando).
+15. **Tipos da linha:** a linha ganha tipos novos, para o Pull aparecer só com `⇣` e nenhum botão aparecer em `pulling…`; o "Sync this repo" continua onde aparece hoje. São `subtask.behindRemote` e `subtask.running`.
+16. **Onde testar:** onde o documento diz, sem teste dentro de um VS Code de verdade.
+17. **Quando escrever:** a spec saiu primeiro e os tickets só quando a feature 11 terminou.
+
+Consequências diretas das respostas:
+
+- Ir até o remoto da hora do clique faz o Pull ler a branch do worktree pelo git na hora, e não confiar na última leitura. Em HEAD solto na hora do clique ele falha com `detached HEAD`, o mesmo texto que o canal já usa para o erro da branch (C11), e mostra o aviso da recusa.
+- O aviso com a linha do git e o canal com o erro inteiro fazem o `Warning` aceitar mais de uma linha de canal. Os avisos que já existiam continuam com uma.
+- Sem tempo limite, o Pull não reaproveita o da busca; o teste confirma com o tempo da busca encurtado. Com os hooks rodando, a linha fica em `pulling…` também enquanto o hook roda.
+- A linha só sai de `pulling…` depois da releitura do fim, para nunca mostrar o ícone `repo` com o `⇣` velho no meio. O conjunto das Sub-tasks com o Pull rodando (`PullingStates`) entra onde as linhas da árvore são montadas, do mesmo jeito que o `no access`.
+- O arquivo novo e não adicionado no caminho dá uma primeira linha do git diferente da do arquivo no stage (`error: The following untracked working tree files would be overwritten by merge:` e `error: Your local changes to the following files would be overwritten by merge:`). As duas, e a do commit local, foram confirmadas no sandbox e estão em `docs/reference/git-commands.md`.
+- Os textos de tela entraram no `DESIGN.md` (C3, C4 e C11), o comando e as armadilhas em `docs/reference/git-commands.md` e os termos no `GLOSSARY.md`: Pull, Row e Git port.
+
+## Em aberto
+
+Os quatro itens do grill foram respondidos (ver "Decisões do planejamento"). Sobra só a conferência que depende do VS Code de verdade e do dono, em `docs/validation/12-pull.md` e `docs/reference/manual-checks.md`: o Pull depois de enviar commits de um Codespace e o Pull num clone com `--filter=blob:none`.
 
 ## Fora do escopo
 
 - Trazer a default para a branch (`update.md`).
-- Buscar no remoto (`09-sync`).
-- Resolver divergência entre a branch local e a do remoto.
+- Buscar no remoto (`09-sync`), inclusive antes do Pull.
+- Resolver divergência entre a branch local e a do remoto: nada de merge, rebase ou oferta de um deles.
 - Enviar commits (`push-and-create-pr.md`).
+- O Pull de várias Sub-tasks de uma vez, ou da Story.
+- Esconder o botão com uma sessão trabalhando: só a regra ficou escrita, para a feature das sessões (`session-state.md`).
+- Aviso de sucesso.
+- Tempo limite do Pull.
+- Desligar os hooks do repo.
+- Teste dentro do VS Code de verdade.
 
 ## Depende de
 
 - `04-worktree-status`: o indicador `⇣` e o recálculo.
-- `09-sync`: para o `⇣` refletir o remoto de agora.
+- `09-sync`: para o `⇣` refletir o remoto de agora, e também a gravidade Erro, o `no access`, a releitura dos worktrees e a limpeza de segredo.
+- `10-background-refresh`: só a premissa de que a busca automática nunca faz Pull.
+- `11-conflict-preview`: só a premissa de que a leitura de um worktree traz a prévia junto; o Pull relê pelo mesmo caminho.
