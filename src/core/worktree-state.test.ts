@@ -25,13 +25,18 @@ function gitWith(told: Record<string, WorktreeStatus | Error>, preview?: Conflic
       if (given instanceof Error) throw given;
       return given ?? base.readWorktreeStatus(path);
     },
-    async previewConflicts(folder, defaultBranch) {
-      previews.push(`${folder} against ${defaultBranch}`);
+    async previewConflicts(folder, pair) {
+      previews.push(`${folder} between ${pair.commit} and ${pair.defaultCommit}`);
       if (preview instanceof Error) throw preview;
-      return preview ?? base.previewConflicts(folder, defaultBranch);
+      return preview ?? base.previewConflicts(folder, pair);
     },
   };
   return { git, previews };
+}
+
+/** The line `gitWith` keeps for a preview asked of git, from what the status of the worktree says of its two commits. */
+function askedFor(path: string, status: Read): string {
+  return `${path} between ${status.commit} and ${status.defaultCommit ?? ''}`;
 }
 
 async function readStatus(path: string): Promise<Read> {
@@ -46,7 +51,7 @@ describe('the reading of a worktree with the preview of its conflict', () => {
     const reading = await readWorktreeState(git, ACME_201, createRememberedPreviews());
     expect(reading.state).toEqual({ status: await readStatus(ACME_201), preview: { kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] } });
     expect(reading.previewFailure).toBeUndefined();
-    expect(previews).toEqual([`${ACME_201} against main`]);
+    expect(previews).toEqual([askedFor(ACME_201, await readStatus(ACME_201))]);
   });
 
   it('gives a clean preview for a clean worktree that is behind with nothing in conflict', async () => {
@@ -80,15 +85,15 @@ describe('the reading of a worktree with the preview of its conflict', () => {
     const behind = { ...(await readStatus(ACME_101)), branch: { kind: 'detachedHead' } as const, localChanges: [] };
     const { git, previews } = gitWith({ [ACME_101]: behind });
     const { state } = await readWorktreeState(git, ACME_101, createRememberedPreviews());
-    expect(previews).toEqual([`${ACME_101} against main`]);
+    expect(previews).toEqual([askedFor(ACME_101, behind)]);
     expect(indicatorsOf(state.status, undefined, state.preview).description).toBe('↓3 · no conflicts');
   });
 
-  it('asks git against the default branch the clone says, not against main', async () => {
+  it('asks git for the preview with the commit of the worktree and the one of the default branch that the reading gave, whichever the default branch is called', async () => {
     const behind = { ...(await readStatus(ACME_201)), defaultBranch: 'trunk' };
     const { git, previews } = gitWith({ [ACME_201]: behind });
     await readWorktreeState(git, ACME_201, createRememberedPreviews());
-    expect(previews).toEqual([`${ACME_201} against trunk`]);
+    expect(previews).toEqual([askedFor(ACME_201, behind)]);
   });
 
   it('leaves ACME-201 with two changed files with no preview', async () => {
@@ -144,7 +149,7 @@ describe('the reading of a worktree with the preview of its conflict', () => {
       const remembered = createRememberedPreviews();
       const first = await readWorktreeState(git, ACME_201, remembered);
       const second = await readWorktreeState(git, ACME_201, remembered);
-      expect(previews).toEqual([`${ACME_201} against main`]);
+      expect(previews).toEqual([askedFor(ACME_201, await readStatus(ACME_201))]);
       expect(second.state).toEqual(first.state);
       expect(second.state.preview).toEqual({ kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] });
     });
@@ -201,12 +206,56 @@ describe('the reading of a worktree with the preview of its conflict', () => {
     });
   });
 
+  describe('when the commit of the worktree moves between the reading and the calculation', () => {
+    /** A git whose worktree is read at the commit it is on and moves to the next one right after, as a commit or a reset made in that time does; each commit has a preview of its own, and the preview is the one of the commit it is asked for. */
+    function movingGit(commits: string[], previewOf: Record<string, ConflictPreviewResult>): { git: GitPort; asked: string[] } {
+      const base = createExampleGit(ROOT);
+      const asked: string[] = [];
+      let now = 0;
+      const git: GitPort = {
+        ...base,
+        async readWorktreeStatus(path) {
+          const status = await readStatus(path);
+          const read = { ...status, commit: commits[now] ?? '' };
+          now = Math.min(now + 1, commits.length - 1);
+          return read;
+        },
+        previewConflicts(_folder, pair) {
+          asked.push(pair.commit);
+          return Promise.resolve(previewOf[pair.commit] ?? { kind: 'failed', detail: `no preview for ${pair.commit}` });
+        },
+      };
+      return { git, asked };
+    }
+    const FIRST = 'a'.repeat(40);
+    const SECOND = 'b'.repeat(40);
+    const CONFLICT: ConflictPreviewResult = { kind: 'conflict', files: ['src/invoices/list.tsx'] };
+
+    it('gives and remembers the preview of the commit that was read, and calculates the next reading of the new commit again', async () => {
+      const { git, asked } = movingGit([FIRST, SECOND, SECOND], { [FIRST]: CONFLICT, [SECOND]: { kind: 'clean' } });
+      const remembered = createRememberedPreviews();
+      expect((await readWorktreeState(git, ACME_201, remembered)).state.preview).toEqual(CONFLICT);
+      expect((await readWorktreeState(git, ACME_201, remembered)).state.preview).toEqual({ kind: 'clean' });
+      expect((await readWorktreeState(git, ACME_201, remembered)).state.preview).toEqual({ kind: 'clean' });
+      expect(asked).toEqual([FIRST, SECOND]);
+    });
+
+    it('shows the preview of the old commit, and not one of another moment, when the worktree goes back to it', async () => {
+      const { git, asked } = movingGit([FIRST, SECOND, FIRST], { [FIRST]: CONFLICT, [SECOND]: { kind: 'clean' } });
+      const remembered = createRememberedPreviews();
+      await readWorktreeState(git, ACME_201, remembered);
+      await readWorktreeState(git, ACME_201, remembered);
+      expect((await readWorktreeState(git, ACME_201, remembered)).state.preview).toEqual(CONFLICT);
+      expect(asked).toEqual([FIRST, SECOND]);
+    });
+  });
+
   describe('when the calculation fails', () => {
     it('does not remember the failure: the next reading asks git again, and remembers what it says', async () => {
       const base = createExampleGit(ROOT);
       const answers: ConflictPreviewResult[] = [{ kind: 'failed', detail: 'fatal: unable to access the remote' }];
       let asked = 0;
-      const git: GitPort = { ...base, previewConflicts: (folder, defaultBranch) => (asked++, Promise.resolve(answers.shift() ?? base.previewConflicts(folder, defaultBranch))) };
+      const git: GitPort = { ...base, previewConflicts: (folder, pair) => (asked++, Promise.resolve(answers.shift() ?? base.previewConflicts(folder, pair))) };
       const remembered = createRememberedPreviews();
       const failed = await readWorktreeState(git, ACME_201, remembered);
       expect(failed.state.preview).toBeUndefined();
@@ -221,7 +270,7 @@ describe('the reading of a worktree with the preview of its conflict', () => {
     it('does not remember a git port that throws either', async () => {
       const base = createExampleGit(ROOT);
       let asked = 0;
-      const git: GitPort = { ...base, previewConflicts: (folder, defaultBranch) => (asked++ === 0 ? Promise.reject(new Error('spawn git ENOENT')) : base.previewConflicts(folder, defaultBranch)) };
+      const git: GitPort = { ...base, previewConflicts: (folder, pair) => (asked++ === 0 ? Promise.reject(new Error('spawn git ENOENT')) : base.previewConflicts(folder, pair)) };
       const remembered = createRememberedPreviews();
       expect((await readWorktreeState(git, ACME_201, remembered)).previewFailure).toBe('spawn git ENOENT');
       expect((await readWorktreeState(git, ACME_201, remembered)).state.preview).toMatchObject({ kind: 'conflict' });

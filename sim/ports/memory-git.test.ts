@@ -218,20 +218,21 @@ describe('the in-memory git', () => {
   });
 
   describe('the preview of a conflict', () => {
+    const pair = { commit: '1'.repeat(40), defaultCommit: '2'.repeat(40) };
     const conflict: ConflictPreviewResult = { kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] };
     const previewing = createMemoryGit({ '/ws/a/web-app': { kind: 'branch', name: 'ACME-2-work' }, '/ws/b/billing-api': { kind: 'branch', name: 'ACME-1-work' } }, {}, {}, {}, {}, {}, {}, { '/ws/a/web-app/': conflict });
 
     it('gives the result it was given for a worktree, with or without a slash at the end', async () => {
-      expect(await previewing.previewConflicts('/ws/a/web-app', 'main')).toEqual(conflict);
-      expect(await previewing.previewConflicts('/ws/a/web-app/', 'main')).toEqual(conflict);
+      expect(await previewing.previewConflicts('/ws/a/web-app', pair)).toEqual(conflict);
+      expect(await previewing.previewConflicts('/ws/a/web-app/', pair)).toEqual(conflict);
     });
 
     it('says a worktree it was given no result for merges clean', async () => {
-      expect(await previewing.previewConflicts('/ws/b/billing-api', 'main')).toEqual({ kind: 'clean' });
+      expect(await previewing.previewConflicts('/ws/b/billing-api', pair)).toEqual({ kind: 'clean' });
     });
 
     it('says it failed, as git does, for a folder that is no worktree', async () => {
-      expect(await previewing.previewConflicts('/ws/missing', 'main')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
+      expect(await previewing.previewConflicts('/ws/missing', pair)).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
     });
   });
 });

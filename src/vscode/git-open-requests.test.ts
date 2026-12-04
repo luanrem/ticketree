@@ -59,7 +59,7 @@ async function openChanging(): Promise<ReturnType<typeof start>> {
     fetch: (folder) => now().fetch(folder),
     advanceReference: (folder, defaultBranch) => now().advanceReference(folder, defaultBranch),
     pull: (folder) => now().pull(folder),
-    previewConflicts: (folder, defaultBranch) => now().previewConflicts(folder, defaultBranch),
+    previewConflicts: (folder, pair) => now().previewConflicts(folder, pair),
     readLastFetch: (folder) => now().readLastFetch(folder),
   };
   host.setWorkspaceFolders(['/workspace']);
