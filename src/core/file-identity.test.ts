@@ -4,7 +4,8 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { changedFiles } from '../../sim/ports/changed-files.ts';
-import { decorateFile, decorationKey, fileItemOf, ownerOfFile, type FileOwner, type StoriesIdentity } from './file-identity.ts';
+import { decorateFile, decorationKey, fileItemOf, ownerOfFile, type FileOwner, type HeldReading, type StoriesIdentity } from './file-identity.ts';
+import type { NoAccess } from './no-access.ts';
 import type { ReferenceClone } from './reference-view.ts';
 import type { ConflictPreview, DiskPort, GitPort, WorktreeStatus } from './ports.ts';
 import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
@@ -21,6 +22,7 @@ function withoutPreviews(statuses: ReadonlyMap<string, WorktreeStatus>): Map<str
 const STORIES = `${ROOT}/z-tickets`;
 const ACME_101 = `${STORIES}/ACME-100/ACME-101/billing-api`;
 const ACME_201 = `${STORIES}/ACME-200/ACME-201/web-app`;
+const ACME_202 = `${STORIES}/ACME-200/ACME-202/shared-types`;
 
 async function identityOf(disk: DiskPort, git: GitPort, known: ReadonlyMap<string, StoryColor> = new Map()): Promise<StoriesIdentity> {
   const model = await readStoriesFolder(disk, git, ROOT, DEFAULT_STORIES_SETTINGS);
@@ -448,9 +450,9 @@ describe('decorationKey', () => {
 });
 
 describe('fileItemOf, for a Sub-task whose Pull is running', () => {
-  const read = (behindRemote: number): WorktreeStatus => ({
+  const read = (key: string, behindRemote: number): WorktreeStatus => ({
     kind: 'read',
-    branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+    branch: { kind: 'branch', name: `${key}-late-fee` },
     defaultBranch: 'main',
     commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01',
     defaultCommit: '6f2b0d4c8e3a5b7d9f1c2e4a6b8d0f3c5e7a9b12',
@@ -461,17 +463,35 @@ describe('fileItemOf, for a Sub-task whose Pull is running', () => {
     localChanges: [],
     shallow: false,
   });
-  const before = { status: read(4), preview: undefined };
-  const level = withoutPreviews(new Map([[ACME_101, read(0)]]));
-  const of101 = async (statuses: ReadonlyMap<string, WorktreeState>, held: ReadonlyMap<string, WorktreeState>) =>
-    fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], statuses, new Map(), held);
+  const error: NoAccess = { folder: '/workspace/shared-types', detail: 'fatal: nope', output: 'fatal: nope' };
+  const clicked = { state: { status: read('ACME-202', 4), preview: undefined }, noAccess: undefined };
+  const level = withoutPreviews(new Map([[ACME_202, read('ACME-202', 0)]]));
+  const of202 = async (statuses: ReadonlyMap<string, WorktreeState>, noAccess: ReadonlyMap<string, NoAccess>, held: ReadonlyMap<string, HeldReading>) =>
+    fileItemOf(await exampleIdentity(), file(`${ACME_202}/src/types.ts`), [], statuses, noAccess, held);
 
   it('shows the indicators the worktree had when the Pull started, whatever the last reading says', async () => {
-    expect((await of101(level, new Map([['ACME-101', before]])))?.text).toBe('$(circle-filled) 101 · billing-api · ⇣4 from remote');
+    expect((await of202(level, new Map(), new Map([['ACME-202', clicked]])))?.text).toBe('$(circle-filled) 202 · shared-types · ⇣4 from remote');
   });
 
-  it('shows the last reading for a Sub-task that is not in the held ones', async () => {
-    expect((await of101(level, new Map([['ACME-999', before]])))?.text).toBe('$(circle-filled) 101 · billing-api');
-    expect((await of101(level, new Map()))?.text).toBe('$(circle-filled) 101 · billing-api');
+  it('shows no no access when there was none at the click, even if the repo has it now', async () => {
+    const shown = await of202(level, new Map([['shared-types', error]]), new Map([['ACME-202', clicked]]));
+    expect(shown?.text).toBe('$(circle-filled) 202 · shared-types · ⇣4 from remote');
+  });
+
+  it('keeps the no access the repo had at the click, even if it has none now', async () => {
+    const shown = await of202(level, new Map(), new Map([['ACME-202', { ...clicked, noAccess: error }]]));
+    expect(shown?.text).toBe('$(circle-filled) 202 · shared-types · ⇣4 from remote no access');
+  });
+
+  it('shows the last reading and the no access of now for a Sub-task that is not in the held ones', async () => {
+    const now = new Map([['shared-types', error]]);
+    expect((await of202(level, now, new Map([['ACME-999', clicked]])))?.text).toBe('$(circle-filled) 202 · shared-types · no access');
+    expect((await of202(level, now, new Map()))?.text).toBe('$(circle-filled) 202 · shared-types · no access');
+  });
+
+  it('shows the no access of now for a file of a Sub-task that is not pulling, while another one is held', async () => {
+    const statuses = withoutPreviews(new Map([[ACME_201, read('ACME-201', 0)]]));
+    const shown = fileItemOf(await exampleIdentity(), file(`${ACME_201}/src/invoices/filters.tsx`), [], statuses, new Map([['web-app', error]]), new Map([['ACME-202', clicked]]));
+    expect(shown?.text).toBe('$(circle-filled) 201 · web-app · no access');
   });
 });

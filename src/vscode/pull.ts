@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { PULL, pullRefused } from '../core/pull.ts';
 import type { Row } from '../core/row.ts';
 import type { IdentityReader } from './identity.ts';
+import type { NoAccessStates } from './no-access.ts';
 import type { PullingStates } from './pulling.ts';
 import type { Ports } from './start.ts';
 import { showWarning } from './warning.ts';
@@ -9,14 +10,16 @@ import { showWarning } from './warning.ts';
 /**
  * Registers the command of the button `Pull`. It takes the worktree of the row forward to its branch on the remote, by fast-forward only, and reads the worktree again, which is
  * when the `⇣` goes. It decides nothing, asks for no confirmation, fetches nothing and does not wait for the queue of the Sync: the Pull changes the files of the worktree and a fetch
- * does not. The Sub-task is in `pulling` from before the Pull to after the reading, so its row says `pulling…` all that time, and no reading in the middle takes it out; the Arquivo item keeps what the worktree had read when the Pull started, for as long. It shows no message when it works, because the row already shows the result; a refusal has the error notice of the core, and the worktree is read again either way. Everything it creates goes to `context.subscriptions`.
+ * does not. The Sub-task is in `pulling` from before the Pull to after the reading, so its row says `pulling…` all that time, and no reading in the middle takes it out; the Arquivo item keeps what the worktree had read, and the `no access` its repo had, when the Pull started, for as long. It shows no message when it works, because the row already shows the result; a refusal has the error notice of the core, and the worktree is read again either way. Everything it creates goes to `context.subscriptions`.
  */
-export function registerPull(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, pulling: PullingStates): void {
+export function registerPull(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, pulling: PullingStates, noAccess: NoAccessStates): void {
   context.subscriptions.push(
     // A row that has nothing to pull, or no row, does nothing; neither does a row of a Sub-task that is already being pulled, which a row from before the click may still be.
     vscode.commands.registerCommand(PULL.command, async (row?: Row) => {
-      if (row?.pull === undefined || !pulling.start(row.pull.key, reader.statuses().get(row.pull.worktree))) return;
+      if (row?.pull === undefined) return;
       const { pull } = row;
+      const state = reader.statuses().get(pull.worktree);
+      if (!pulling.start(pull.key, state && { state, noAccess: noAccess.all().get(pull.repo) })) return;
       try {
         const result = await ports.git.pull(pull.worktree);
         if (result.kind === 'failed') showWarning(pullRefused(pull, result), output);
