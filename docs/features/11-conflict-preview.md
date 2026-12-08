@@ -106,7 +106,17 @@ Os achados da revisão da feature 11 viraram a feature de correções SOF-164, q
 
 Também mudou, sem decisão nova: o comentário de `EXAMPLE_WORKTREES` (`sim/ports/example-worktrees.ts`) aponta para `src/node/conflict-preview.test.ts`, que confere a prévia com o git de verdade.
 
-Ficaram de fora, como achados: a leitura das pastas do git de um worktree, que manda a falha ao canal de saída sem limpar segredo e com todas as linhas (SOF-168), e o adaptador do disco, que ainda tem a sua cópia da primeira linha de um erro (SOF-178).
+Ficaram de fora, como achados: a leitura das pastas do git de um worktree, que manda a falha ao canal de saída sem limpar segredo e com todas as linhas (SOF-168), e o adaptador do disco, que ainda tem a sua cópia da primeira linha de um erro (SOF-178). Os dois foram tratados na feature seguinte, abaixo.
+
+## Mudanças das correções das correções da feature 11
+
+Os dois achados que a correção acima deixou de fora viraram a feature de correções SOF-187, que também não tem documento próprio. Spec e tickets estão nas issues SOF-187, SOF-205 (PR #81) e SOF-206 (PR #82). O dono decidiu em 2026-12-04, no grill da SOF-188. Nada muda na tela, no `DESIGN.md` nem no glossário.
+
+1. **A linha do canal de saída da falha das pastas do git de um worktree é limpa como a da leitura que falhou** (SOF-168). Quando a porta do git lança, a primeira linha do erro vem da peça do núcleo (`firstLineOf`), e não mais a mensagem inteira. Lance ou responda que falhou, usuário e senha de um endereço de remoto saem na camada fina, com `withoutSecret`, logo antes de escrever no canal. A linha fica `{caminho do worktree}: {primeira linha do erro}`, o formato de C5 ("Leitura que falhou") e de C11 no `DESIGN.md`. O worktree continua ouvido pelos seus arquivos, e as pastas do git são perguntadas de novo quando a lista muda, como antes. Nenhuma peça nova no núcleo.
+2. **O adaptador do disco perdeu a sua cópia da primeira linha de um erro** (SOF-178). O detalhe de um arquivo que existe e não se lê, nas leituras de texto e de bytes, vem de `firstLineOf`, no mesmo molde do resto do Ticketree: a primeira linha com texto, sem os espaços das pontas. No máximo muda um espaço no fim numa linha do canal de saída (C4, "Cópia que não se lê").
+3. **Só a linha do achado foi corrigida, e só a cópia do disco foi trocada.** As outras duas linhas de erro do mesmo arquivo dos vigias (`Could not read the worktree {caminho}: {erro}` e `Could not watch the worktrees: {erro}`) e as outras onze linhas da camada fina com o mesmo problema ficaram no achado SOF-189, para uma triagem futura. A cópia da primeira linha no adaptador do git também ficou: ela lê o que o git escreve e já dá o mesmo resultado da regra.
+4. **A troca no disco é provada pelos testes de hoje do adaptador, com o disco de verdade, e pela revisão.** Não há teste que finja o disco: o disco de verdade só dá erros de uma linha, e a regra já é testada no núcleo. A falha das pastas do git tem dois testes da camada fina com o git imitado (a porta lança um erro de duas linhas com usuário e senha no endereço; a porta responde que falhou com o mesmo endereço), que conferem a linha exata do canal.
+5. **Sem roteiro de validação novo**, como nas correções da 11. O roteiro da feature 11 continua valendo como está.
 
 ## Em aberto
 
