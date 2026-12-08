@@ -398,6 +398,27 @@ describe('the automatic fetch', () => {
       await clock.advance(1);
       expect(cyclesOf(fetches)).toEqual([0, 5, 6, 22]);
     });
+
+    it('does not start a cycle at once after a round of the clock that a Sync all repos pressed at 30 seconds joined: the next one comes at minute 16', async () => {
+      const { clock, queue, fetches, clicks, syncAll } = open(stuck);
+      await clock.advance(0);
+      await clock.advance(30 * SECOND);
+      expect(queue.busy).toBe(true);
+      expect(queue.clicked).toBe(false);
+      void syncAll();
+      await clock.advance(0);
+      // The press entered the round that the clock started, and told it once, at 30 seconds.
+      expect(queue.busy).toBe(true);
+      expect(queue.clicked).toBe(true);
+      expect(clicks).toEqual([T0 + 30 * SECOND]);
+      await clock.advance(30 * SECOND);
+      // The round ended at minute 1 with docs-site still never fetched; the press that joined it did not make it a round of a click, so no cycle follows at once, and no repo was fetched twice.
+      expect(fetches.map(({ name }) => name).sort()).toEqual(NAMES);
+      await clock.advance(15 * MINUTE - 1);
+      expect(cyclesOf(fetches)).toEqual([0]);
+      await clock.advance(1);
+      expect(cyclesOf(fetches)).toEqual([0, 16]);
+    });
   });
 
   describe('when no repo counts and a time was stored', () => {
