@@ -201,6 +201,14 @@ describe('the manifest', () => {
     ]);
   });
 
+  it('keeps every command that is a button of a row out of the command palette, so that a new button that forgets the rule breaks this test', () => {
+    const menus = (manifest.contributes as { menus?: Record<string, { command: string; when?: string }[]> }).menus;
+    const hidden = new Set((menus?.commandPalette ?? []).filter((entry) => entry.when === 'false').map((entry) => entry.command));
+    const buttonCommands = [...new Set(buttons().map((item) => item.command))];
+    expect(buttonCommands.length).toBeGreaterThan(0);
+    expect(buttonCommands.filter((command) => !hidden.has(command))).toEqual([]);
+  });
+
   it('puts Open in Reference and then Compare with Reference at the top of the editor, in the group navigation, when the context key says the active file is in the Reference', () => {
     const menus = (manifest.contributes as { menus?: Record<string, { command: string; when?: string; group?: string }[]> }).menus;
     expect(menus?.['editor/title']).toEqual([
