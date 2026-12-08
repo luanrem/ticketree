@@ -84,13 +84,13 @@ export function createMemoryGit(
       if (!known.has(root)) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO });
       return Promise.resolve(previewed.get(root) ?? { kind: 'clean' });
     },
-    advanceReference: (folder) => Promise.resolve(clones.has(normalize(folder)) ? { kind: 'advanced' } : { kind: 'failed', detail: NOT_A_REPO }),
+    advanceReference: (folder) => Promise.resolve(clones.has(normalize(folder)) ? { kind: 'advanced' } : { kind: 'failed', output: NOT_A_REPO }),
     pull(folder): Promise<PullResult> {
       const root = normalize(folder);
       const branch = known.get(root);
-      if (branch === undefined) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO, output: NOT_A_REPO });
-      if (branch.kind === 'detachedHead') return Promise.resolve({ kind: 'failed', detail: 'detached HEAD', output: 'detached HEAD' });
-      if (branch.kind === 'failed') return Promise.resolve({ kind: 'failed', detail: branch.detail, output: branch.detail });
+      if (branch === undefined) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      if (branch.kind === 'detachedHead') return Promise.resolve({ kind: 'failed', output: 'detached HEAD' });
+      if (branch.kind === 'failed') return Promise.resolve({ kind: 'failed', output: branch.detail });
       const status = told.get(root);
       if (status?.kind === 'read' && status.behindRemote > 0) {
         // The new commit is made up from the old one by changing its first digit, which is what makes it another commit and nothing else.

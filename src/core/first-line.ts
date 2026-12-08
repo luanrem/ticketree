@@ -1,3 +1,5 @@
+import { withoutSecret } from './no-access.ts';
+
 /**
  * The first line of an error that has text, with no space at its ends: what every notice and every line of the output channel shows of
  * an error. It reads the message of an `Error` and the text of any other value; a message with no text gives an empty text. A line
@@ -6,4 +8,17 @@
 export function firstLineOf(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   return message.split(/\r?\n/).map((line) => line.trim()).find((line) => line !== '') ?? '';
+}
+
+/** What a refusal of git says when it says nothing a person can read: no line, or only lines of advice. */
+export const GIT_FAILED = 'git failed';
+
+/**
+ * The line that says what a refusal of git was, which is what the notice and the output channel show of it. Git opens a refusal to fast-forward with lines of advice
+ * (`hint: Diverging branches can't be fast-forwarded, you need to either:`) and says the error itself, `fatal: Not possible to fast-forward, aborting.`, after them. So it is the
+ * first line with text that does not start with `hint:`, with no space at its ends, whose lines end at `\n` or `\r\n`, of the error with no user and no password in an address;
+ * an error with no such line is `git failed`.
+ */
+export function firstLineOfRefusal(output: string): string {
+  return withoutSecret(output).split(/\r?\n/).map((line) => line.trim()).find((line) => line !== '' && !line.startsWith('hint:')) ?? GIT_FAILED;
 }

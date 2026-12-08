@@ -194,11 +194,11 @@ describe('the Sync queue', () => {
   });
 
   it('takes the secret out of the error of an advance that failed, in the log and in the outcome', async () => {
-    const refusal: AdvanceResult = { kind: 'failed', detail: 'fatal: refused by https://x:segredo@host/r.git' };
+    const refusal: AdvanceResult = { kind: 'failed', output: 'fatal: refused by https://x:segredo@host/r.git' };
     const { queue, log, outcomes } = harness({ advanceResult: () => refusal });
     await queue.request([repo('billing-api')]);
     expect(log).toEqual(['/ws/billing-api: fatal: refused by https://host/r.git']);
-    expect(outcomes.get('billing-api')?.advance).toEqual({ kind: 'failed', detail: 'fatal: refused by https://host/r.git' });
+    expect(outcomes.get('billing-api')?.advance).toEqual({ kind: 'failed', output: 'fatal: refused by https://host/r.git' });
   });
 
   describe('a fetch that finds the lock of another fetch in the same repo', () => {
@@ -437,12 +437,29 @@ describe('the Sync queue', () => {
     });
 
     it('writes the folder and the first line of the error in the log when the advance fails, and goes on', async () => {
-      const refusal: AdvanceResult = { kind: 'failed', detail: 'fatal: Not possible to fast-forward, aborting.' };
+      const refusal: AdvanceResult = { kind: 'failed', output: 'fatal: Not possible to fast-forward, aborting.' };
       const { queue, events, log, outcomes } = harness({ advanceResult: (name) => (name === 'billing-api' ? refusal : { kind: 'advanced' }) });
       await queue.request([repo('billing-api'), repo('web-app')]);
       expect(log).toEqual(['/ws/billing-api: fatal: Not possible to fast-forward, aborting.']);
       expect(outcomes.get('billing-api')?.advance).toEqual(refusal);
       expect(events).toContain('advance:web-app:main');
+    });
+
+    it('writes the first line that is not a hint in the log when git put its advice before the error of the advance', async () => {
+      const output = "hint: Diverging branches can't be fast-forwarded, you need to either:\nhint:\nhint: \tgit merge --no-ff\nhint:\nfatal: Not possible to fast-forward, aborting.";
+      const { queue, log, outcomes } = harness({ advanceResult: () => ({ kind: 'failed', output }) });
+      await queue.request([repo('billing-api')]);
+      expect(log).toEqual(['/ws/billing-api: fatal: Not possible to fast-forward, aborting.']);
+      expect(outcomes.get('billing-api')?.advance).toEqual({ kind: 'failed', output });
+    });
+
+    it.each([
+      ['nothing but hints', 'hint: one\nhint:\nhint: two'],
+      ['nothing at all', ''],
+    ])('writes git failed in the log when the whole error of the advance is %s', async (_name, output) => {
+      const { queue, log } = harness({ advanceResult: () => ({ kind: 'failed', output }) });
+      await queue.request([repo('billing-api')]);
+      expect(log).toEqual(['/ws/billing-api: git failed']);
     });
 
     it('never advances a Reference when its fetch failed', async () => {

@@ -1,3 +1,4 @@
+import { firstLineOfRefusal } from './first-line.ts';
 import { compareNames } from './issue-key.ts';
 import { withoutSecret } from './no-access.ts';
 import type { AdvanceResult, FetchResult, GitPort } from './ports.ts';
@@ -95,8 +96,8 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
     if (status.kind !== 'upToDate') return undefined;
     const result = await git.advanceReference(repo.folder, status.defaultBranch);
     if (result.kind === 'advanced') return result;
-    const clean: AdvanceResult = { kind: 'failed', detail: withoutSecret(result.detail) };
-    options.log(`${repo.folder}: ${clean.detail}`);
+    const clean: AdvanceResult = { kind: 'failed', output: withoutSecret(result.output) };
+    options.log(`${repo.folder}: ${firstLineOfRefusal(clean.output)}`);
     return clean;
   };
 

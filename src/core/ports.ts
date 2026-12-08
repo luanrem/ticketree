@@ -188,17 +188,17 @@ export type LastFetchReading =
 /** What `git` says about taking a Reference forward to the default branch of the remote. */
 export type AdvanceResult =
   | { kind: 'advanced' }
-  /** `git` did not run, or refused: `detail` is the first line of its error. */
-  | { kind: 'failed'; detail: string };
+  /** `git` did not run, or refused: `output` is all of its error, as git said it. The line to show of it is chosen by the core (`firstLineOfRefusal`). */
+  | { kind: 'failed'; output: string };
 
 /** What `git` says about pulling a worktree: taking its branch forward to the same branch on the remote. */
 export type PullResult =
   | { kind: 'pulled' }
   /**
-   * The worktree is on no branch (`detail` and `output` are `detached HEAD`), `git` did not run, or it refused: `detail` is the first line of its error that is not a
-   * `hint:`, and `output` all of it, as git said it.
+   * The worktree is on no branch (`output` is `detached HEAD`), `git` did not run, or it refused: `output` is all of its error, as git said it. The line to show of it is chosen
+   * by the core (`firstLineOfRefusal`).
    */
-  | { kind: 'failed'; detail: string; output: string };
+  | { kind: 'failed'; output: string };
 
 /** `git`, as the core sees it. Paths are text, with `/` as the separator. */
 export interface GitPort {

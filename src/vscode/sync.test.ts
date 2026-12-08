@@ -223,7 +223,7 @@ describe('Sync this repo, with the example data', () => {
   });
 
   it('writes the failure of the advance, the folder and the first line of the error, only in the output channel, with no message, and goes on', async () => {
-    const spy = spyOn(createExampleGit('/workspace'), { advanceReference: () => Promise.resolve({ kind: 'failed', detail: 'fatal: Not possible to fast-forward, aborting.' }) });
+    const spy = spyOn(createExampleGit('/workspace'), { advanceReference: () => Promise.resolve({ kind: 'failed', output: 'fatal: Not possible to fast-forward, aborting.' }) });
     await open(spy.git);
     await press('101 billing-api');
     expect(host.outputLines('Ticketree')).toContain('/workspace/billing-api: fatal: Not possible to fast-forward, aborting.');
