@@ -140,10 +140,10 @@ describe('the button Pull, with the example data', () => {
   describe('when git refuses', () => {
     const HINTS = "hint: Diverging branches can't be fast-forwarded, you need to either:\nhint:\nhint: \tgit merge --no-ff\nhint:\nhint: or:\nhint:\nhint: \tgit rebase";
     const REFUSED = `${HINTS}\nfatal: Not possible to fast-forward, aborting.`;
-    const refusing = (output: string, detail: string): GitPort => spyOn(createExampleGit('/workspace'), { pull: () => Promise.resolve({ kind: 'failed', detail, output }) }).git;
+    const refusing = (output: string): GitPort => spyOn(createExampleGit('/workspace'), { pull: () => Promise.resolve({ kind: 'failed', output }) }).git;
 
     it('reads the worktree again, changes nothing on the row, and shows one error notice with the text of the first line that is not a hint and the button Show output', async () => {
-      const spy = spyOn(createExampleGit('/workspace'), { pull: () => Promise.resolve({ kind: 'failed', detail: 'fatal: Not possible to fast-forward, aborting.', output: REFUSED }) });
+      const spy = spyOn(createExampleGit('/workspace'), { pull: () => Promise.resolve({ kind: 'failed', output: REFUSED }) });
       await open(spy.git);
       spy.read.length = 0;
       await pressPull('202 shared-types');
@@ -155,7 +155,7 @@ describe('the button Pull, with the example data', () => {
     });
 
     it('writes the folder and the first line to the output channel Ticketree, and then the whole error with no hint, in order', async () => {
-      await open(refusing(REFUSED, 'fatal: Not possible to fast-forward, aborting.'));
+      await open(refusing(REFUSED));
       await pressPull('202 shared-types');
       const lines = host.outputLines('Ticketree');
       const at = lines.indexOf(`${ACME_202}: fatal: Not possible to fast-forward, aborting.`);
@@ -165,7 +165,7 @@ describe('the button Pull, with the example data', () => {
 
     it('writes the files that blocked the Pull to the output channel', async () => {
       const output = 'error: The following untracked working tree files would be overwritten by merge:\n\tdocs/filters.md\nPlease move or remove them before you merge.\nAborting';
-      await open(refusing(output, 'error: The following untracked working tree files would be overwritten by merge:'));
+      await open(refusing(output));
       await pressPull('202 shared-types');
       expect(host.outputLines('Ticketree').slice(-5)).toEqual([
         `${ACME_202}: error: The following untracked working tree files would be overwritten by merge:`,
@@ -177,21 +177,21 @@ describe('the button Pull, with the example data', () => {
     });
 
     it('says detached HEAD when the worktree is on no branch at the click', async () => {
-      await open(refusing('detached HEAD', 'detached HEAD'));
+      await open(refusing('detached HEAD'));
       await pressPull('202 shared-types');
       expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Pull failed in shared-types (202). detached HEAD', ['Show output']]]);
     });
 
     it('takes the user and the password of an address out of the notice and of the output channel', async () => {
       const output = "fatal: unable to access 'https://usuario:segredo@host/r.git/': The requested URL returned error: 401";
-      await open(refusing(output, output));
+      await open(refusing(output));
       await pressPull('202 shared-types');
       expect(host.messages.map((message) => message.text)).toEqual(["Pull failed in shared-types (202). fatal: unable to access 'https://host/r.git/': The requested URL returned error: 401"]);
       expect(host.outputLines('Ticketree').join('\n')).not.toMatch(/usuario|segredo/);
     });
 
     it('opens the output channel when the user picks Show output', async () => {
-      await open(refusing(REFUSED, 'fatal: Not possible to fast-forward, aborting.'));
+      await open(refusing(REFUSED));
       await pressPull('202 shared-types');
       const [message] = host.openMessages;
       if (!message) throw new Error('no notice');
@@ -202,7 +202,7 @@ describe('the button Pull, with the example data', () => {
     });
 
     it('shows one notice for each click that failed', async () => {
-      await open(refusing(REFUSED, 'fatal: Not possible to fast-forward, aborting.'));
+      await open(refusing(REFUSED));
       await pressPull('202 shared-types');
       await pressPull('202 shared-types');
       expect(host.messages.map((message) => message.text)).toEqual(Array(2).fill('Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.'));
@@ -419,7 +419,7 @@ describe('the row of the Sub-task while its Pull runs', () => {
     const { done } = await click();
     expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'loading', description: 'pulling…' });
 
-    pull.finish({ kind: 'failed', detail: 'fatal: Not possible to fast-forward, aborting.', output: 'fatal: Not possible to fast-forward, aborting.' });
+    pull.finish({ kind: 'failed', output: 'fatal: Not possible to fast-forward, aborting.' });
     await done;
     expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'repo', iconSpin: false, description: '⇣4 from remote', contextValue: 'subtask.behindRemote' });
     expect(await buttonsOf('202 shared-types')).toEqual([

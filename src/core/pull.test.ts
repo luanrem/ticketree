@@ -95,20 +95,20 @@ const REFUSALS: [string, string, string, string[]][] = [
 
 describe('the notice of a Pull that git refused', () => {
   it.each(REFUSALS)('says Pull failed in the repo and the short key, and the first line that is not a hint, for %s', (_name, output, first) => {
-    const warning = pullRefused(TARGET, { detail: first, output });
+    const warning = pullRefused(TARGET, { output });
     expect(warning.text).toBe(`Pull failed in shared-types (202). ${first}`);
     expect(warning.button).toBe('Show output');
   });
 
   it('gives a local commit the text Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.', () => {
-    const warning = pullRefused(TARGET, { detail: 'fatal: Not possible to fast-forward, aborting.', output: `${FAST_FORWARD_HINTS}\nfatal: Not possible to fast-forward, aborting.` });
+    const warning = pullRefused(TARGET, { output: `${FAST_FORWARD_HINTS}\nfatal: Not possible to fast-forward, aborting.` });
     expect(warning.text).toBe('Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.');
   });
 
   it.each(REFUSALS)(
     'writes the folder and the first line, and then the whole error with no hint, one line each, for %s',
     (_name, output, first, lines) => {
-      const warning = pullRefused(TARGET, { detail: first, output });
+      const warning = pullRefused(TARGET, { output });
       expect(warning.outputLine).toBe(`${TARGET.worktree}: ${first}`);
       expect(warning.moreOutputLines).toEqual(lines);
     },
@@ -116,22 +116,36 @@ describe('the notice of a Pull that git refused', () => {
 
   it('keeps the files that blocked the Pull in the lines of the output channel', () => {
     const warning = pullRefused(TARGET, {
-      detail: 'error: Your local changes to the following files would be overwritten by merge:',
       output: 'error: Your local changes to the following files would be overwritten by merge:\n\tdocs/filters.md\nPlease commit your changes or stash them before you merge.\nAborting',
     });
     expect(warning.moreOutputLines?.some((line) => line.includes('docs/filters.md'))).toBe(true);
   });
 
   it('takes the user and the password of an address out of the text and of every line of the output channel', () => {
-    const warning = pullRefused(TARGET, { detail: 'fatal: unable to access https://usuario:segredo@host/r.git', output: 'fatal: unable to access https://usuario:segredo@host/r.git' });
+    const warning = pullRefused(TARGET, { output: 'fatal: unable to access https://usuario:segredo@host/r.git' });
     expect(warning.text).toBe('Pull failed in shared-types (202). fatal: unable to access https://host/r.git');
     expect([warning.text, warning.outputLine, ...(warning.moreOutputLines ?? [])].join('\n')).not.toMatch(/usuario|segredo/);
   });
 
-  it('keeps the detail when the whole error says nothing but hints or nothing at all', () => {
-    const warning = pullRefused(TARGET, { detail: 'git failed', output: '  \n' });
+  it.each([
+    ['nothing but hints', 'hint: one\nhint:\nhint: two'],
+    ['nothing at all', ''],
+    ['nothing but blank lines', '  \n\r\n'],
+  ])('says git failed and writes nothing under the folder line when the whole error is %s', (_name, output) => {
+    const warning = pullRefused(TARGET, { output });
     expect(warning.text).toBe('Pull failed in shared-types (202). git failed');
-    expect(warning.moreOutputLines).toEqual(['git failed']);
-    expect(pullRefused(TARGET, { detail: 'hint: one', output: 'hint: one\nhint: two' }).moreOutputLines).toEqual(['hint: one']);
+    expect(warning.outputLine).toBe(`${TARGET.worktree}: git failed`);
+    expect(warning.moreOutputLines).toEqual([]);
+  });
+
+  it('leaves the hints and the blank lines at the ends of the error out of the lines of the output channel', () => {
+    const warning = pullRefused(TARGET, { output: `\n  \nhint: one\nfatal: refused\n\nAborting\n\n` });
+    expect(warning.moreOutputLines).toEqual(['fatal: refused', '', 'Aborting']);
+  });
+
+  it('reads an error whose lines end at a carriage return and a line feed, and a hint that has a space before it', () => {
+    const warning = pullRefused(TARGET, { output: '  hint: one\r\nfatal: refused\r\nAborting\r\n' });
+    expect(warning.text).toBe('Pull failed in shared-types (202). fatal: refused');
+    expect(warning.moreOutputLines).toEqual(['fatal: refused', 'Aborting']);
   });
 });

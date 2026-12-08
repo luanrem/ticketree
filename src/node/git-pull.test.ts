@@ -139,12 +139,12 @@ describe('what the git adapter does to pull a worktree', () => {
     await git.fetch(path);
     await sandbox.git(path, 'switch', '--quiet', '--detach');
     const before = await refOf(path, 'HEAD');
-    expect(await git.pull(path)).toEqual({ kind: 'failed', detail: 'detached HEAD', output: 'detached HEAD' });
+    expect(await git.pull(path)).toEqual({ kind: 'failed', output: 'detached HEAD' });
     expect(await refOf(path, 'HEAD')).toBe(before);
   });
 
   describe('a Pull that git refuses', () => {
-    const failed = async (path: string): Promise<{ detail: string; output: string }> => {
+    const failed = async (path: string): Promise<{ output: string }> => {
       const result = await git.pull(path);
       if (result.kind !== 'failed') throw new Error('the Pull was expected to fail');
       return result;
@@ -159,7 +159,8 @@ describe('what the git adapter does to pull a worktree', () => {
       await writeFile(join(worktree, 'docs/filters.md'), 'mine\n');
       try {
         const refusal = await failed(worktree);
-        expect(refusal.detail).toBe('error: The following untracked working tree files would be overwritten by merge:');
+        // The whole error, as git said it, and no line chosen: the first line and the file are both in it.
+        expect(refusal.output.split('\n')[0]).toBe('error: The following untracked working tree files would be overwritten by merge:');
         expect(refusal.output.split('\n')).toContain('\tdocs/filters.md');
         expect(await refOf(worktree, 'HEAD')).toBe(before);
         expect(await readFile(join(worktree, 'docs/filters.md'), 'utf8')).toBe('mine\n');
@@ -179,7 +180,7 @@ describe('what the git adapter does to pull a worktree', () => {
       try {
         const refusal = await failed(worktree);
         // Git writes this one differently from the file that was not added.
-        expect(refusal.detail).toBe('error: Your local changes to the following files would be overwritten by merge:');
+        expect(refusal.output.split('\n')[0]).toBe('error: Your local changes to the following files would be overwritten by merge:');
         expect(refusal.output.split('\n')).toContain('\tdocs/filters.md');
         expect(await refOf(worktree, 'HEAD')).toBe(before);
         expect(await readFile(join(worktree, 'docs/filters.md'), 'utf8')).toBe('mine\n');
@@ -201,7 +202,6 @@ describe('what the git adapter does to pull a worktree', () => {
       const before = await refOf(worktree, 'HEAD');
       try {
         const refusal = await failed(worktree);
-        expect(refusal.detail).toBe('fatal: Not possible to fast-forward, aborting.');
         expect(refusal.output.startsWith('hint:')).toBe(true);
         expect(refusal.output.endsWith('fatal: Not possible to fast-forward, aborting.')).toBe(true);
         expect(await refOf(worktree, 'HEAD')).toBe(before);
@@ -292,11 +292,11 @@ describe('what the git adapter does to pull a worktree', () => {
     await writeFile(join(bin, 'git'), '#!/bin/sh\ncase "$1" in\n  branch) echo "ACME-202-filter-types" ;;\n  *) echo "prompt=$GIT_TERMINAL_PROMPT cwd=${PWD##*/} args=$*" >&2; exit 1 ;;\nesac\n');
     await chmod(join(bin, 'git'), 0o755);
     const asked = createNodeGit({ env: { ...hermetic, PATH: bin, GIT_TERMINAL_PROMPT: '1' } });
-    expect(await asked.pull(acme202())).toMatchObject({ kind: 'failed', detail: 'prompt=0 cwd=shared-types args=merge --ff-only origin/ACME-202-filter-types' });
+    expect(await asked.pull(acme202())).toMatchObject({ kind: 'failed', output: 'prompt=0 cwd=shared-types args=merge --ff-only origin/ACME-202-filter-types' });
   });
 
   it('fails, and does not throw, when git cannot run at all', async () => {
     const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
-    expect(await without.pull(acme202())).toEqual({ kind: 'failed', detail: expect.stringMatching(/\S/) as string, output: expect.stringMatching(/\S/) as string });
+    expect(await without.pull(acme202())).toEqual({ kind: 'failed', output: expect.stringMatching(/\S/) as string });
   });
 });

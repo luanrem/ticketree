@@ -156,7 +156,7 @@ describe('the in-memory git', () => {
 
     it('advances a clone, and says it failed for a folder that is none', async () => {
       expect(await fetching.advanceReference('/ws/billing-api/', 'main')).toEqual({ kind: 'advanced' });
-      expect(await fetching.advanceReference('/ws/missing', 'main')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
+      expect(await fetching.advanceReference('/ws/missing', 'main')).toEqual({ kind: 'failed', output: 'fatal: not a git repository (or any of the parent directories): .git' });
     });
   });
 
@@ -193,13 +193,13 @@ describe('the in-memory git', () => {
 
     it('fails with detached HEAD for a worktree on no branch, and changes nothing', async () => {
       const git = createMemoryGit(worktrees, {}, { '/ws/b/shared-types': { ...behind, branch: { kind: 'detachedHead' } } });
-      expect(await git.pull('/ws/b/shared-types')).toEqual({ kind: 'failed', detail: 'detached HEAD', output: 'detached HEAD' });
+      expect(await git.pull('/ws/b/shared-types')).toEqual({ kind: 'failed', output: 'detached HEAD' });
       expect(await git.readWorktreeStatus('/ws/b/shared-types')).toMatchObject({ behindRemote: 4 });
     });
 
     it('says it failed, as git does, for a folder that is no worktree', async () => {
       const failure = 'fatal: not a git repository (or any of the parent directories): .git';
-      expect(await createMemoryGit({}).pull('/ws/missing')).toEqual({ kind: 'failed', detail: failure, output: failure });
+      expect(await createMemoryGit({}).pull('/ws/missing')).toEqual({ kind: 'failed', output: failure });
     });
   });
 

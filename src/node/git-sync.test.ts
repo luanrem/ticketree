@@ -168,7 +168,7 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       expect(await readFile(join(reference, 'new-page.md'), 'utf8')).toBe('# New\n');
     });
 
-    it('refuses a Reference with a commit of its own, with the first line of the error, and leaves it where it was', async () => {
+    it('refuses a Reference with a commit of its own, with the whole error as git said it, and leaves it where it was', async () => {
       const reference = join(folder, 'web-app-with-commit');
       await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'web-app.git'), reference);
       await writeFile(join(reference, 'mine.md'), 'mine\n');
@@ -178,7 +178,9 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       await pushToRemote('web-app', 'main', 'theirs.md', 'theirs\n');
       await git.fetch(reference);
       const result = await git.advanceReference(reference, 'main');
-      expect(result).toEqual({ kind: 'failed', detail: expect.stringMatching(/^fatal: Not possible to fast-forward, aborting\.$/) as string });
+      if (result.kind !== 'failed') throw new Error('the advance was expected to fail');
+      expect(result.output.startsWith('hint:')).toBe(true);
+      expect(result.output.endsWith('fatal: Not possible to fast-forward, aborting.')).toBe(true);
       expect(await refOf(reference, 'HEAD')).toBe(mine);
     });
 
@@ -189,7 +191,7 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       const before = await refOf(reference, 'HEAD');
       await writeFile(join(reference, 'src/filters.ts'), '// my change\n');
       try {
-        expect(await git.advanceReference(reference, 'main')).toMatchObject({ kind: 'failed', detail: expect.stringMatching(/^error: Your local changes to the following files would be overwritten by merge:$/) as string });
+        expect(await git.advanceReference(reference, 'main')).toMatchObject({ kind: 'failed', output: expect.stringMatching(/^error: Your local changes to the following files would be overwritten by merge:\n\tsrc\/filters\.ts\n/) as string });
         expect(await refOf(reference, 'HEAD')).toBe(before);
         expect(await readFile(join(reference, 'src/filters.ts'), 'utf8')).toBe('// my change\n');
       } finally {
@@ -199,7 +201,7 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
 
     it('fails, and does not throw, when git cannot run at all', async () => {
       const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
-      expect(await without.advanceReference(sandbox.reference('billing-api'), 'main')).toEqual({ kind: 'failed', detail: expect.stringMatching(/\S/) as string });
+      expect(await without.advanceReference(sandbox.reference('billing-api'), 'main')).toEqual({ kind: 'failed', output: expect.stringMatching(/\S/) as string });
     });
   });
 });

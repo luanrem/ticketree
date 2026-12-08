@@ -1,3 +1,4 @@
+import { firstLineOfRefusal } from './first-line.ts';
 import { withoutSecret } from './no-access.ts';
 import type { WorktreeStatus } from './ports.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
@@ -27,18 +28,17 @@ export function pullApplies(status: WorktreeStatus | undefined): boolean {
 }
 
 /**
- * The error notice (DESIGN.md C11) of a Pull that git refused, or that did not run: `Pull failed in {repo} ({shortKey}). {first line}`, where the first line is the first
- * one of the error that is not a `hint:` (git opens a refusal to fast-forward with advice). The output channel gets `{folder}: {first line}` and then the whole error, with no
- * `hint:` line, one line of the channel for each line of the error, so that the files that blocked the Pull are there. Every line is cleaned of the user and the password of an address.
+ * The error notice (DESIGN.md C11) of a Pull that git refused, or that did not run: `Pull failed in {repo} ({shortKey}). {line}`, where the line is the one `firstLineOfRefusal` chooses
+ * from the error as git said it. The output channel gets `{folder}: {line}` and then the whole error, with no `hint:` line and no blank line at its ends, one line of the channel for
+ * each line of the error, so that the files that blocked the Pull are there. An error of nothing but hints, or of nothing at all, has no line under the first. Every line is cleaned of
+ * the user and the password of an address.
  */
-export function pullRefused(target: PullTarget, failure: { detail: string; output: string }): Warning {
+export function pullRefused(target: PullTarget, failure: { output: string }): Warning {
   const lines = withoutSecret(failure.output)
     .split(/\r?\n/)
     .filter((line) => !line.trim().startsWith('hint:'));
   while (lines[0]?.trim() === '') lines.shift();
   while (lines.at(-1)?.trim() === '') lines.pop();
-  // An error that is all hints, or empty, still says something: what the adapter took as its first line.
-  const error = lines.length > 0 ? lines : [withoutSecret(failure.detail)];
-  const first = error[0]?.trim() ?? '';
-  return { text: `Pull failed in ${target.repo} (${target.shortKey}). ${first}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${first}`, moreOutputLines: error };
+  const line = firstLineOfRefusal(failure.output);
+  return { text: `Pull failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: lines };
 }

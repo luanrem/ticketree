@@ -37,15 +37,6 @@ function describeFailure(error: unknown): string {
   return firstLine(failure.stderr) || firstLine(failure.message) || 'git failed';
 }
 
-/**
- * The first line of the error of a merge that git refused. Git opens a refusal to fast-forward with lines of advice (`hint: Diverging branches
- * can't be fast-forwarded, you need to either:`) and says the error itself, `fatal: Not possible to fast-forward, aborting.`, after them.
- */
-function describeRefusal(error: unknown): string {
-  const lines = ((error as GitFailure).stderr ?? '').split(/\r?\n/).map((line) => line.trim());
-  return lines.find((line) => line !== '' && !line.startsWith('hint:')) ?? describeFailure(error);
-}
-
 /** All of what git said when it failed, trimmed; when it said nothing, the message of the failure itself. */
 function describeFailureInFull(error: unknown): string {
   const failure = error as GitFailure;
@@ -112,10 +103,6 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
     }
   };
 
-  /**
-   * The default branch of a clone. The clone says it itself (`origin/HEAD`); when it does not, it is `main` if the clone kept
-   * `origin/main` from its last fetch, else `master` if it kept `origin/master`, and else none. Nothing here asks the remote.
-   */
   /** Runs a git command that says "no" by exiting 1. Any other failure is a real one and goes up. */
   const gitOrExit1 = async (cwd: string, ...args: string[]): Promise<string | undefined> => {
     try {
@@ -126,6 +113,10 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
     }
   };
 
+  /**
+   * The default branch of a clone. The clone says it itself (`origin/HEAD`); when it does not, it is `main` if the clone kept
+   * `origin/main` from its last fetch, else `master` if it kept `origin/master`, and else none. Nothing here asks the remote.
+   */
   const readDefaultBranch = async (cwd: string): Promise<string | undefined> => {
     // `-q` makes a missing or not symbolic `origin/HEAD` exit 1 with no message; without it the exit is 128, like a real failure.
     const head = await gitOrExit1(cwd, 'symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD');
@@ -303,20 +294,20 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
       // `--ff-only` makes git refuse, with no change in the folder, anything that is not a straight move forward.
       return git(folder, 'merge', '--ff-only', `origin/${defaultBranch}`).then(
         (): AdvanceResult => ({ kind: 'advanced' }),
-        (error: unknown): AdvanceResult => ({ kind: 'failed', detail: describeRefusal(error) }),
+        (error: unknown): AdvanceResult => ({ kind: 'failed', output: describeFailureInFull(error) }),
       );
     },
 
     async pull(folder): Promise<PullResult> {
       // The branch is asked now, at the click, and not taken from the last reading of the tree: the worktree may have changed since.
       const branch = await currentBranch(folder);
-      if (branch.kind === 'detachedHead') return { kind: 'failed', detail: 'detached HEAD', output: 'detached HEAD' };
-      if (branch.kind === 'failed') return { kind: 'failed', detail: branch.detail, output: branch.detail };
+      if (branch.kind === 'detachedHead') return { kind: 'failed', output: 'detached HEAD' };
+      if (branch.kind === 'failed') return { kind: 'failed', output: branch.detail };
       // As in the fetch, git never stops to ask for a user or a password. There is no limit of time: a merge that is cut in the middle leaves files half written, and the hooks of the repo
       // (`post-merge`) run as they do in a terminal. `--ff-only` makes git refuse, with no change in the folder, anything that is not a straight move forward.
       return run('git', ['merge', '--ff-only', `origin/${branch.name}`], { cwd: folder, env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' }, maxBuffer: Infinity }).then(
         (): PullResult => ({ kind: 'pulled' }),
-        (error: unknown): PullResult => ({ kind: 'failed', detail: describeRefusal(error), output: describeFailureInFull(error) }),
+        (error: unknown): PullResult => ({ kind: 'failed', output: describeFailureInFull(error) }),
       );
     },
 
