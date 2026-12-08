@@ -16,6 +16,8 @@ Depois desta feature, o Pull e o avanço da Reference recusam do mesmo jeito qua
 
 Fatos de 2026-12-08, no commit `d868965`, no Mac do dono, com git 2.56.1 e Node 24. Cada fato diz de onde vem: de um experimento, da leitura do código, ou da leitura que três agentes fizeram dos testes. O que veio dos agentes e não foi refeito está marcado como achado da leitura.
 
+Três features de correção entram antes desta na fila. Elas existem só no Paperclip, sem documento em `docs/`: a SOF-183 (correções das correções da 10), a SOF-187 (correções das correções da 11) e a SOF-165 (correções da 12). A SOF-165 muda a linha do erro do Pull e do avanço da Reference, no mesmo trecho de `src/node/git.ts` que esta feature toca. As linhas de código citadas aqui são do commit `d868965`: quem planeja relê o código depois das três.
+
 **O Pull e `merge.autoStash`.** Experimento numa pasta temporária, fora do sandbox, com a configuração de git isolada: um clone um commit atrás do remoto, e um arquivo com versão, alterado e fora do stage, que o commit que chega também altera.
 
 - Sem a configuração, `git merge --ff-only origin/main` recusa com `error: Your local changes to the following files would be overwritten by merge:`. O commit e o arquivo ficam como estavam. É o que a feature 12 espera.
@@ -51,7 +53,6 @@ Fatos de 2026-12-08, no commit `d868965`, no Mac do dono, com git 2.56.1 e Node 
 - Achado da leitura: `docs/features/09-sync.md:63` aponta `src/node/git-sync.test.ts` e `scripts/sandbox.test.ts` para critérios que são conferidos em `src/vscode/sync.test.ts`.
 - Achado da leitura: o C8 do `DESIGN.md` não traz o que as correções 2, 6 e 7 da feature 10 mudaram no item Busca.
 - Achado da leitura: quatro linhas que o canal de saída recebe não estão no `DESIGN.md`: `ticketree.lastFetch: {error}`, `{viewId}: {error}`, `git reported a conflict without naming a file` e `git failed`.
-- Dois achados que a correção da feature 11 deixou de fora, registrados no documento dela: `src/vscode/worktree-watchers.ts:60` manda o erro de leitura ao canal de saída sem tirar o segredo (SOF-168), e `src/node/disk.ts:22` tem uma cópia própria de `firstLine` (SOF-178).
 
 **Testes que não provam o critério.** Achados da leitura, um por critério, para quem planeja confirmar.
 
@@ -94,7 +95,6 @@ Nada aqui muda o que as capturas do simulador mostram. Cada critério diz onde �
 - [ ] Nenhum teste apaga a pasta do sandbox com a extensão ainda ligada: os cinco arquivos de teste citados desligam o contexto antes. (leitura do código, no pull request)
 - [ ] O ADR 0009 diz o que o Sync e o Pull mudam nos repos, pelo git, além dos quatro lugares. (leitura do documento)
 - [ ] O `DESIGN.md` e a `12-pull` não dizem mais que o Pull não usa a rede sem a ressalva do clone com `--filter=blob:none`. (leitura do documento)
-- [ ] O erro de leitura que `src/vscode/worktree-watchers.ts` manda ao canal de saída sai sem a parte antes do `@` de um endereço com usuário e senha. (teste da camada fina)
 - [ ] Cada um dos nove testes da lista tem um teste que falha quando a regra do critério é retirada, ou uma linha em "Decisões do planejamento" que diz por que ficou como está. (os testes; leitura do documento)
 
 ## Decisões já tomadas
@@ -123,10 +123,9 @@ Nada aqui muda o que as capturas do simulador mostram. Cada critério diz onde �
 5. **Que outras configurações do usuário mudam o merge.** Por exemplo `branch.<nome>.mergeOptions` e `merge.ff`. Recomendação: quem planeja lista as que mudam um `merge --ff-only` e decide caso a caso; o que não for barrado fica escrito em `docs/reference/git-commands.md`.
 6. **Como saber que o teste do Mac ficou bom.** A verificação do GitHub não roda em macOS, e o repositório é privado, onde esse tipo de máquina custa mais. Recomendação: corrigir pela causa (desligar e esperar antes de apagar), o dono roda `pnpm test` 10 vezes no Mac, e nenhuma máquina macOS entra na verificação.
 7. **A causa da falha é mesmo a prévia de conflito?** É suspeita. Recomendação: o primeiro ticket confirma, fazendo a falha acontecer sempre (por exemplo, com uma prévia lenta), antes de corrigir.
-8. **O ADR 0009.** Emendar o ADR 0009 ou escrever um novo sobre o que a extensão muda nos repos. Recomendação: emendar. Os quatro lugares continuam sendo os únicos onde a extensão grava dado dela; o que o Sync e o Pull mudam é feito pelo git, a pedido do usuário ou da fila, e ganha um parágrafo próprio com a lista.
+8. **O ADR 0009.** Emendar o ADR 0009 ou escrever um novo sobre o que a extensão muda nos repos. Recomendação: emendar. Os quatro lugares continuam sendo os únicos onde a extensão grava dado dela; o que o Sync e o Pull mudam é feito pelo git, a pedido do usuário ou da fila, e ganha um parágrafo próprio com a lista. Vizinho deste item: a SOF-183 corrige a frase do backlog `add-existing-subtask` que chama a state folder de único lugar de dados da extensão (SOF-175).
 9. **Os nove testes.** Recomendação: quem planeja confirma cada um lendo o teste. O que for confirmado ganha teste; o que não for sai da lista com o motivo.
 10. **Os documentos das features 09 e 12.** As linhas velhas são de features entregues. Recomendação: corrigir a linha e deixar uma nota curta com a feature que mudou o comportamento, como as seções "Mudanças da correção" já fazem.
-11. **Os dois achados SOF-168 e SOF-178.** Recomendação: o SOF-168 entra, porque é segredo no canal de saída. O SOF-178 entra só se o ticket já mexer em `src/node/disk.ts`.
 
 ## Fora do escopo
 
@@ -136,12 +135,13 @@ Nada aqui muda o que as capturas do simulador mostram. Cada critério diz onde �
 - Os objetos soltos que a prévia de conflito grava no clone. São inofensivos.
 - Rodar a verificação do GitHub em macOS.
 - A validação do dono das features 04 a 12, que continua pendente em `docs/validation/README.md`.
+- Os achados SOF-168 (o erro de leitura das pastas do git de um worktree vai ao canal de saída sem tirar o segredo) e SOF-178 (a cópia de `firstLine` em `src/node/disk.ts`). Já estão na feature de correções SOF-187, que tem spec.
 - O Update e o unshallow, que continuam no backlog.
 
 ## Depende de
 
 - `09-sync`: a fila e o avanço da Reference.
 - `10-background-refresh`: a busca periódica, que também avança a Reference.
-- `11-conflict-preview`: a prévia, suspeita da falha do teste, e os dois achados que ela deixou.
+- `11-conflict-preview`: a prévia, suspeita da falha do teste.
 - `12-pull`: o Pull.
 - `08-git-letter-in-worktrees`: três dos nove testes.
