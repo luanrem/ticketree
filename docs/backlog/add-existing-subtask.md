@@ -64,7 +64,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Criar a Sub-task no rastreador.
 - Criar o worktree (`start-subtask.md`).
 - Gravar o issue file ou o plano da Sub-task.
-- Mostrar o PR na árvore (`pr-status.md`).
+- Mostrar o PR na árvore (`16-pr-status`).
 - Entrar por um PR de outra pessoa só para revisar.
 
 ## Depende de

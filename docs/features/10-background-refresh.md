@@ -121,7 +121,7 @@ Os quatro itens do grill foram respondidos (ver "Decisões do planejamento"). So
 
 ## Fora do escopo
 
-- O estado de PR e de CI a cada 5 minutos (`pr-status.md`).
+- O estado de PR e de CI a cada 5 minutos (`16-pr-status`).
 - O recálculo do estado local quando um arquivo muda (`04-worktree-status`).
 - Aviso do sistema ou no celular.
 - Qualquer mudança em worktree.

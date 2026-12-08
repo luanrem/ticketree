@@ -9,11 +9,11 @@ Tudo o que é convenção do autor é configuração, com o valor dele como padr
 | `ticketree.storiesFolder` | texto | `z-tickets` | A Stories folder, relativa ao workspace root. | `01-stories-tree` |
 | `ticketree.storyIssueTypes` | lista de textos | `["Story"]` | Os tipos de issue que contam como Story, como estão no issue file. A comparação ignora maiúsculas e minúsculas. | `01-stories-tree` |
 | `ticketree.referenceRepos` | lista de textos | `[]` | Os repos que são Reference: nomes de pastas do workspace root. | `03-reference` |
-| `ticketree.issueUrlBase` | texto | vazio | O endereço-base de uma issue; a chave vai no fim. Vazio: sem link. | `story-links-and-notes.md` |
+| `ticketree.issueUrlBase` | texto | vazio | O endereço-base de uma issue; a chave vai no fim. Vazio: sem link. | `14-story-links-and-notes` |
 | `ticketree.plan.folder` | texto | `tickets` | A pasta dos plan tickets, dentro da Sub-task. | `01-stories-tree` |
 | `ticketree.plan.repoMarker` | texto | `**Repo:**` | A linha do plan ticket que diz o repo. | `01-stories-tree` |
-| `ticketree.plan.doneMarker` | texto | `**Done:**` | A linha que marca o plan ticket como feito. | `plan-progress.md` |
-| `ticketree.plan.blockedByMarker` | texto | `**Blocked by:**` | A linha que diz o que trava o plan ticket. | `plan-progress.md` |
+| `ticketree.plan.doneMarker` | texto | `**Done:**` | A linha que marca o plan ticket como feito. | `15-plan-progress` |
+| `ticketree.plan.blockedByMarker` | texto | `**Blocked by:**` | A linha que diz o que trava o plan ticket. | `15-plan-progress` |
 | `ticketree.branchNameTemplate` | texto | `{key}-{slug}` | O nome de uma branch nova. | `start-subtask.md` |
 | `ticketree.commitMessageTemplate` | texto | `{subtaskKey}: {message}` | A mensagem de commit sugerida. | `commit.md` |
 | `ticketree.useOwnGitHubLogin` | sim ou não | não | As chamadas da própria extensão usam o login do usuário no `gh`, em vez do token do ambiente. | `own-github-login.md` |
