@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { firstLineOf } from '../core/first-line.ts';
 import type { DiskEntry, DiskPort } from '../core/ports.ts';
 
 async function kindOf(parent: string, entry: { name: string; isDirectory(): boolean; isSymbolicLink(): boolean }): Promise<DiskEntry['kind']> {
@@ -17,10 +18,6 @@ async function kindOf(parent: string, entry: { name: string; isDirectory(): bool
 function isMissing(error: unknown): boolean {
   const code = (error as NodeJS.ErrnoException).code;
   return code === 'ENOENT' || code === 'ENOTDIR';
-}
-
-function firstLine(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
 }
 
 export function createNodeDisk(): DiskPort {
@@ -50,14 +47,14 @@ export function createNodeDisk(): DiskPort {
     async tryReadText(path) {
       return readFile(path, 'utf8').then(
         (text) => ({ kind: 'text', text }) as const,
-        (error: unknown) => (isMissing(error) ? ({ kind: 'missing' } as const) : ({ kind: 'failed', detail: firstLine(error) } as const)),
+        (error: unknown) => (isMissing(error) ? ({ kind: 'missing' } as const) : ({ kind: 'failed', detail: firstLineOf(error) } as const)),
       );
     },
     async tryReadBytes(path) {
       return readFile(path).then(
         // A view of the same bytes: the Buffer of Node is a Uint8Array, and a plain one is what the core promises.
         (buffer) => ({ kind: 'bytes', bytes: new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength) }) as const,
-        (error: unknown) => (isMissing(error) ? ({ kind: 'missing' } as const) : ({ kind: 'failed', detail: firstLine(error) } as const)),
+        (error: unknown) => (isMissing(error) ? ({ kind: 'missing' } as const) : ({ kind: 'failed', detail: firstLineOf(error) } as const)),
       );
     },
     async writeText(path, text) {
