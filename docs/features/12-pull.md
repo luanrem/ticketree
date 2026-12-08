@@ -10,14 +10,14 @@ Quando você enviou commits daquela branch de outro lugar, a Sub-task aparece at
 - O Pull só avança por fast-forward, até o `origin/<branch>` como a última busca o deixou, de quem quer que a tenha feito. Nunca cria commit de merge, nunca faz rebase e nunca busca no remoto.
 - A branch é a que o worktree tem na hora do clique, lida pelo git. Em HEAD solto na hora do clique, o Pull falha com `detached HEAD`, sem mudar nada.
 - Alteração local que não toca nos arquivos que vão mudar continua lá, intacta.
-- Se uma alteração local está no caminho (arquivo novo e não adicionado, ou no stage), o Pull recusa: nada muda, e aparece o aviso de erro (C11) `Pull failed in {repo} ({shortKey}).` seguido da primeira linha do erro do git que não é `hint:`, com o botão `Show output`. O canal de saída `Ticketree` recebe `{caminho do worktree}: {primeira linha}` e, embaixo, o erro inteiro, sem as linhas `hint:` e sem segredo.
+- Se uma alteração local está no caminho (arquivo novo e não adicionado, ou no stage), o Pull recusa: nada muda, e aparece o aviso de erro (C11) `Pull failed in {repo} ({shortKey}).` seguido da primeira linha do erro do git que não é `hint:`, com o botão `Show output`. Um erro feito só de dicas, ou vazio, mostra `git failed` no lugar da linha. O canal de saída `Ticketree` recebe `{caminho do worktree}: {primeira linha}` e, embaixo, o erro inteiro, sem as linhas `hint:` e sem segredo; no caso só de dicas, só a linha da pasta, `{caminho do worktree}: git failed`.
 - Se a branch local tem commit que o remoto não tem, o fast-forward é impossível e o Pull recusa do mesmo jeito, sem oferecer merge nem rebase.
 - O Pull não pede confirmação, e um Pull que deu certo não mostra aviso.
 - Enquanto roda, a linha mostra o estado Carregando do C3: ícone `loading~spin`, descrição `pulling…` e nenhum botão. Uma releitura do worktree que chega no meio (a do vigia, a do Sync) não tira a linha desse estado: ela só sai depois da releitura do fim.
 - Depois de um Pull que deu certo, o `⇣` some e os indicadores da linha são recalculados de uma vez.
 - O Pull roda na hora, mesmo com um Sync em andamento: a busca não mexe nos arquivos do worktree.
 - O Pull nunca pede senha (`GIT_TERMINAL_PROMPT=0`), não tem tempo limite e roda os hooks do repo, como `post-merge`.
-- O item Arquivo da status bar mantém os indicadores durante o Pull e muda junto com a linha, no fim.
+- O item Arquivo da status bar fica inteiro como estava no clique durante o Pull, com o `⇣` e com ou sem o `no access` do repo que havia na hora, e muda de uma vez junto com a linha, no fim. O item de outra Sub-task, que não está em Pull, continua mudando na hora.
 - O Pull só acontece com o seu clique. Nada em segundo plano faz Pull.
 
 ## Critérios de aceitação
@@ -42,8 +42,8 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - [x] A linha de `ACME-202` com `⇣` tem também o botão "Sync this repo", depois do Pull. A linha de `ACME-101` tem só o "Sync this repo". A linha em `pulling…` não tem nenhum botão. Uma Sub-task sem worktree continua sem botão. (teste da camada fina, com o manifesto)
 - [x] Com `docs/filters.md` criado em `ACME-202` e não adicionado, o Pull recusa: a branch fica no mesmo commit e o arquivo fica igual. (teste do adaptador, com o sandbox)
 - [x] Com `docs/filters.md` criado em `ACME-202` e posto no stage, o Pull recusa: a branch fica no mesmo commit, e o arquivo, no disco e no stage, fica igual. (teste do adaptador, com o sandbox)
-- [x] Na recusa, o texto do aviso é `Pull failed in {repo} ({shortKey}).`, um espaço, e a primeira linha do erro do git que não começa com `hint:`, limpa de segredo: com o commit local, `Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.`. O aviso é de erro e tem só o botão `Show output`, que abre o canal `Ticketree`. (teste do núcleo, para o texto; teste da camada fina, para o aviso e o botão)
-- [x] Na recusa, o canal de saída `Ticketree` recebe `{caminho do worktree}: {primeira linha do erro}` e, nas linhas de baixo, o erro inteiro do git, uma linha do canal por linha do erro, sem as linhas `hint:` e limpo de segredo. Na recusa por `docs/filters.md`, o canal tem a linha com `docs/filters.md`. (teste do núcleo, para as linhas; teste do adaptador, com o sandbox, para o erro inteiro)
+- [x] Na recusa, o texto do aviso é `Pull failed in {repo} ({shortKey}).`, um espaço, e a primeira linha do erro do git que não começa com `hint:`, limpa de segredo: com o commit local, `Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.`; num erro feito só de dicas, ou vazio, `Pull failed in shared-types (202). git failed`. O aviso é de erro e tem só o botão `Show output`, que abre o canal `Ticketree`. (teste do núcleo, para o texto; teste da camada fina, para o aviso e o botão)
+- [x] Na recusa, o canal de saída `Ticketree` recebe `{caminho do worktree}: {primeira linha do erro}` e, nas linhas de baixo, o erro inteiro do git, uma linha do canal por linha do erro, sem as linhas `hint:` e limpo de segredo. Na recusa por `docs/filters.md`, o canal tem a linha com `docs/filters.md`. Num erro só de dicas, o canal tem só a linha `{caminho do worktree}: git failed`. (teste do núcleo, para as linhas; teste do adaptador, com o sandbox, para o erro inteiro)
 - [x] Um endereço com usuário e senha no erro do git (`https://usuario:segredo@host/r.git`) aparece no aviso e no canal sem a parte antes do `@`. (teste do núcleo)
 - [x] Depois de um Pull que deu certo, nenhum aviso aparece, nem de informação nem de erro. (teste da camada fina)
 - [x] O Pull roda com `GIT_TERMINAL_PROMPT=0` e roda os hooks do repo: com um hook `post-merge` instalado pelo teste no clone de `shared-types`, que grava num arquivo o valor de `GIT_TERMINAL_PROMPT`, depois do Pull o arquivo existe e diz `0`. (teste do adaptador, com o sandbox)
@@ -67,7 +67,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Testing Decisions
 
 - **Quando o botão vale (núcleo):** função pura sobre a leitura do worktree (`pullApplies`), testada por tabela, com a conferência de que vale exatamente quando o `indicatorsOf` mostra o `⇣`.
-- **A linha, o tipo e o aviso (núcleo):** a linha de `ACME-202` tem o tipo `subtask.behindRemote` e leva o que o comando precisa (`PullTarget`); a de `ACME-101` tem `subtask`; a linha com o Pull rodando tem `loading~spin`, `pulling…` e o tipo `subtask.running`. O aviso da recusa (`pullRefused`) é testado por tabela: com dicas antes do `fatal:`, por alteração local, com usuário e senha num endereço.
+- **A linha, o tipo e o aviso (núcleo):** a linha de `ACME-202` tem o tipo `subtask.behindRemote` e leva o que o comando precisa (`PullTarget`); a de `ACME-101` tem `subtask`; a linha com o Pull rodando tem `loading~spin`, `pulling…` e o tipo `subtask.running`. O aviso da recusa (`pullRefused`) é testado por tabela: com dicas antes do `fatal:`, por alteração local, com usuário e senha num endereço, só com dicas e vazio.
 - **O avanço e as recusas (adaptador):** testados contra o sandbox, com `ACME-202`, que nasce 4 commits atrás do próprio remoto. As alterações locais, o commit local, os 2 commits a mais no remoto, o HEAD solto e os hooks de cada caso são criados pelo teste, numa pasta temporária, e desfeitos no fim (`fixtures/README.md`, "O que o sandbox não traz").
 - **Botão, estado Carregando, aviso e status bar (camada fina):** testados com a imitação do `vscode` e o git imitado, inclusive o Pull durante um Sync parado, a releitura no meio e a volta ao `repo` só depois da releitura.
 - **Simulador:** os cenários `pull-available` e `pull-running`, cada um com teste do cenário e nas duas imagens de tema. É apoio a quem revisa.
@@ -83,13 +83,13 @@ O planejamento (SOF-122) respondeu os quatro itens que estavam em aberto e as es
 3. **Sessão trabalhando:** o Pull segue a regra do Update. Com uma sessão em `working` naquela Sub-task, o botão some e o tooltip ganha `Pull unavailable: a session is working here`. Só vale quando as sessões existirem na árvore: a regra está em `docs/backlog/session-state.md` e o texto, no C4 do `DESIGN.md`. Esta feature não o implementa.
 4. **Branch divergente (`⇣` e `↑`):** o botão aparece e o clique recusa com o aviso, sem oferecer merge nem rebase.
 5. **Repo em `no access`:** o botão continua, porque o Pull não usa a rede.
-6. **Texto da recusa:** `Pull failed in {repo} ({shortKey}).` seguido da primeira linha do erro do git que não é `hint:`.
+6. **Texto da recusa:** `Pull failed in {repo} ({shortKey}).` seguido da primeira linha do erro do git que não é `hint:`; com um erro só de dicas, ou vazio, `git failed` (decidido nas correções, abaixo).
 7. **Canal de saída:** recebe `{caminho do worktree}: {primeira linha}` e, embaixo, o erro inteiro do git sem as linhas de dica, com os arquivos que travaram, sem segredo.
 8. **Sucesso:** um Pull que deu certo não mostra aviso.
 9. **Senha e tempo:** o Pull nunca pede senha e não tem tempo limite.
 10. **Hooks:** os hooks do repo (como o `post-merge`) rodam no Pull, como no terminal.
 11. **Pull durante um Sync:** roda na hora, e uma releitura do Sync no meio não tira a linha de `pulling…`.
-12. **Status bar:** o item Arquivo mantém os indicadores durante o Pull e se atualiza no fim.
+12. **Status bar:** o item Arquivo mantém os indicadores durante o Pull e se atualiza no fim. As correções (abaixo) incluíram nisso o `no access` do repo: ele também fica como estava no clique.
 13. **Recusa por arquivo no caminho:** dois casos em `ACME-202`, `docs/filters.md` criado e não adicionado, e o mesmo arquivo no stage.
 14. **Simulador:** dois cenários, `pull-available` (o botão) e `pull-running` (o Carregando).
 15. **Tipos da linha:** a linha ganha tipos novos, para o Pull aparecer só com `⇣` e nenhum botão aparecer em `pulling…`; o "Sync this repo" continua onde aparece hoje. São `subtask.behindRemote` e `subtask.running`.
@@ -104,6 +104,32 @@ Consequências diretas das respostas:
 - A linha só sai de `pulling…` depois da releitura do fim, para nunca mostrar o ícone `repo` com o `⇣` velho no meio. O conjunto das Sub-tasks com o Pull rodando (`PullingStates`) entra onde as linhas da árvore são montadas, do mesmo jeito que o `no access`.
 - O arquivo novo e não adicionado no caminho dá uma primeira linha do git diferente da do arquivo no stage (`error: The following untracked working tree files would be overwritten by merge:` e `error: Your local changes to the following files would be overwritten by merge:`). As duas, e a do commit local, foram confirmadas no sandbox e estão em `docs/reference/git-commands.md`.
 - Os textos de tela entraram no `DESIGN.md` (C3, C4 e C11), o comando e as armadilhas em `docs/reference/git-commands.md` e os termos no `GLOSSARY.md`: Pull, Row e Git port.
+
+## Correções da rodada de 2026-12 (SOF-165)
+
+A revisão deixou seis defeitos pequenos no Pull. O dono decidiu em 2026-12-04 ([SOF-167](/SOF/issues/SOF-167)) e a rodada foi entregue em cinco pull requests (#85 a #89). Esta rodada não tem roteiro de validação nem linha nova no índice: o roteiro de `docs/validation/12-pull.md` continua como está.
+
+Decisões:
+
+1. **Item Arquivo inteiro como no clique.** Durante o Pull, o item Arquivo de um arquivo da Sub-task em Pull usa a leitura do worktree e o `no access` do repo guardados no clique, inclusive a falta de `no access`, e os dois são soltos juntos no fim, quando o item é refeito com os de agora. Uma busca do repo que falha ou volta a dar certo no meio do Pull não muda o item. A regra do texto do item continua só no núcleo; a camada fina guarda e solta. (C4)
+2. **A linha do erro num lugar só.** Uma regra do núcleo, `firstLineOfRefusal`, tira de um erro de `git merge --ff-only` a linha que o usuário lê: limpo de segredo, partido em linhas, cada uma aparada, sem as vazias e sem as `hint:`, a primeira que sobra, ou `git failed`. Vale para o aviso do Pull e para a linha do canal do avanço da Reference feito pelo Sync. A porta do git e o adaptador devolvem o erro inteiro, como o git o deu, e o adaptador não tem mais regra de `hint:`. (C11, `docs/reference/git-commands.md`)
+3. **Só dicas, ou vazio, é `git failed`.** No aviso do Pull (`Pull failed in shared-types (202). git failed`), no canal, que fica só com a linha da pasta, e na linha do canal do avanço da Reference (`{caminho da Reference}: git failed`). O sandbox nunca deu um erro assim.
+4. **A imitação do git recusa a branch divergente.** O Pull, na imitação dos testes e do simulador, de um worktree com `⇣` e `↑` falha com o erro completo do git de verdade (as nove linhas `hint:` e `fatal: Not possible to fast-forward, aborting.`) e não muda nada; só com `⇣`, avança como antes.
+5. **Uma função só para achar uma linha da árvore pelo rótulo,** `treeRow(viewId, label)`, em `sim/host/snapshot.ts`, ao lado de `findRow`. Falha com `no row {rótulo}`. Os testes e o cenário `pull-running` usam ela; ela não entra na extensão.
+6. **A regra da paleta vale para todo botão de linha.** O C3 não tem mais lista de nomes, e um teste do manifesto confere que todo comando de `view/item/context` tem a entrada com `when: false` em `menus.commandPalette`. Os botões do título do editor (C7) não são botões de linha e ficam na paleta.
+7. **O comentário de `readDefaultBranch`** voltou para cima dela, no adaptador do git.
+
+Critérios de aceitação da rodada:
+
+- [x] Com um arquivo de `ACME-202`, leitura guardada `⇣4 from remote` sem `no access` e `no access` atual no `shared-types`, o texto do item termina em `⇣4 from remote`; com `no access` guardado e sem `no access` agora, mantém o `· no access`; um arquivo de `ACME-201`, fora de Pull, mostra o `no access` atual. (teste do núcleo)
+- [x] Com um arquivo de `ACME-202` aberto e uma busca do `shared-types` que falha durante o Pull, o item Arquivo fica com o texto do clique, sem `· no access`, até o Pull terminar; depois da releitura do fim mostra a leitura nova e o `· no access`. (teste da camada fina)
+- [x] A linha do erro é a primeira que não é vazia nem `hint:`, limpa de segredo, e `git failed` quando nenhuma sobra, por tabela: dicas antes do erro, erro sem dicas, só dicas, vazio, espaço antes do `hint:`, `\r\n`, endereço com usuário e senha. O aviso, a linha do canal e o erro inteiro do Pull, e a linha do canal do avanço da Reference seguem a regra. (teste do núcleo, e o da fila do Sync para a Reference)
+- [x] O resultado de um Pull e o de um avanço da Reference que falharam trazem o erro inteiro da porta do git; o adaptador não tem regra de `hint:`, e as recusas do sandbox chegam inteiras. (teste do adaptador, com o sandbox)
+- [x] O Pull da imitação num worktree com `⇣` e `↑` falha com o erro completo e não muda a leitura; com `⇣` e sem `↑`, avança. No VS Code de mentira, o clique em `Pull` em `ACME-202` com `⇣4 from remote` e um commit próprio dá `Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.`, o canal sem linha `hint:` e a linha como estava. (teste da imitação; teste da camada fina)
+- [x] Todo comando de `view/item/context` do manifesto tem, em `menus.commandPalette`, a entrada com `when: false`. (teste do manifesto)
+- [x] `DESIGN.md` (C3, C4, C11), `docs/reference/git-commands.md`, a função `treeRow` e o comentário de `readDefaultBranch` conferidos na revisão.
+
+Ficaram de fora: [SOF-158](/SOF/issues/SOF-158) (no backlog da triagem), a função `rowOf` do teste da prévia de conflito, que não acha uma linha da árvore, e a primeira linha dos outros erros do adaptador (`describeFailure`), que não têm dicas.
 
 ## Em aberto
 
