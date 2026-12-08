@@ -4,26 +4,13 @@
 import * as vscode from 'vscode';
 import type { GitPort } from '../../src/core/ports.ts';
 import { PULL } from '../../src/core/pull.ts';
-import type { Row } from '../../src/core/row.ts';
 import { start } from '../../src/vscode/start.ts';
+import { treeRow } from '../host/snapshot.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
 import { createExampleGit } from '../ports/example-git.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
-
-/** The row of the Stories view with this label, at any depth. */
-async function rowOf(label: string): Promise<Row | undefined> {
-  const walk = async (parent: Row | undefined): Promise<Row | undefined> => {
-    for (const row of ((await host.view('ticketree.stories')?.provider.getChildren(parent)) ?? []) as Row[]) {
-      if (row.label === label) return row;
-      const inside = await walk(row);
-      if (inside) return inside;
-    }
-    return undefined;
-  };
-  return walk(undefined);
-}
 
 export const pullRunning: Scenario = {
   id: 'pull-running',
@@ -45,8 +32,7 @@ export const pullRunning: Scenario = {
     };
     const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, clock: createManualClock() });
     await api.statusesRead();
-    const row = await rowOf('202 shared-types');
-    if (!row) throw new Error('no row 202 shared-types');
+    const row = await treeRow('ticketree.stories', '202 shared-types');
     void vscode.commands.executeCommand(PULL.command, row);
     await reached;
     // The row is made again after the click, and the page draws when setup is over.

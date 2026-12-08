@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import * as vscode from 'vscode';
 import manifest from '../../package.json';
 import { REFERENCE_REPOS, buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
-import { findRow, readView, type RowSnapshot } from '../../sim/host/snapshot.ts';
+import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/snapshot.ts';
 import { paletteCommands } from '../../sim/host/manifest.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
@@ -15,7 +15,6 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort, LastFetchReading } from '../core/ports.ts';
-import type { Row } from '../core/row.ts';
 import { SYNC_ALL, SYNC_STORY, SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
@@ -24,28 +23,14 @@ import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
 
-async function rowOf(label: string): Promise<Row> {
-  const walk = async (parent: Row | undefined): Promise<Row | undefined> => {
-    for (const row of (await host.view(VIEW)?.provider.getChildren(parent)) ?? []) {
-      if ((row as Row).label === label) return row as Row;
-      const inside = await walk(row as Row);
-      if (inside) return inside;
-    }
-    return undefined;
-  };
-  const found = await walk(undefined);
-  if (!found) throw new Error(`no row ${label}`);
-  return found;
-}
-
 /** Acts as the user pressing the button of the row: the command of the button, with the row as the only argument. */
 async function press(label: string): Promise<void> {
-  await vscode.commands.executeCommand(SYNC_SUBTASK.command, await rowOf(label));
+  await vscode.commands.executeCommand(SYNC_SUBTASK.command, await treeRow(VIEW, label));
 }
 
 /** Acts as the user pressing the button of the row of a Story. */
 async function pressStory(label: string): Promise<void> {
-  await vscode.commands.executeCommand(SYNC_STORY.command, await rowOf(label));
+  await vscode.commands.executeCommand(SYNC_STORY.command, await treeRow(VIEW, label));
 }
 
 /** Acts as the user pressing the button of the title of the Stories view, or choosing the command in the palette: nothing is handed over. */
@@ -202,8 +187,8 @@ describe('Sync this repo, with the example data', () => {
     const spy = spyOn(createExampleGit('/workspace'));
     await open(spy.git);
     await vscode.commands.executeCommand(SYNC_STORY.command);
-    await vscode.commands.executeCommand(SYNC_STORY.command, await rowOf('101 billing-api'));
-    await vscode.commands.executeCommand(SYNC_SUBTASK.command, await rowOf('100 Late fees on invoices'));
+    await vscode.commands.executeCommand(SYNC_STORY.command, await treeRow(VIEW, '101 billing-api'));
+    await vscode.commands.executeCommand(SYNC_SUBTASK.command, await treeRow(VIEW, '100 Late fees on invoices'));
     expect(spy.fetched).toEqual([]);
   });
 
