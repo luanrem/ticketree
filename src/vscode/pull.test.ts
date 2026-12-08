@@ -4,6 +4,7 @@ import manifest from '../../package.json';
 import { REFERENCE_REPOS } from '../../scripts/sandbox.ts';
 import { findRow, readView, type RowSnapshot } from '../../sim/host/snapshot.ts';
 import { paletteCommands } from '../../sim/host/manifest.ts';
+import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
@@ -152,6 +153,19 @@ describe('the button Pull, with the example data', () => {
         ['error', 'Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.', ['Show output'], false],
       ]);
       expect(await snapshot('202 shared-types')).toMatchObject({ contextValue: 'subtask.behindRemote', description: '⇣4 from remote' });
+    });
+
+    it('is refused by the git of the imitation for ACME-202 with a commit of its own, with the warning and the channel of a git that gives nine lines of hints: no hint in either, and the row as it was', async () => {
+      const worktrees = EXAMPLE_WORKTREES.map((worktree) => {
+        if (!worktree.path.endsWith('/ACME-202/shared-types') || worktree.status.kind !== 'read') return worktree;
+        return { ...worktree, status: { ...worktree.status, unpushed: 1 } };
+      });
+      await open(createExampleGit('/workspace', worktrees));
+      expect(await snapshot('202 shared-types')).toMatchObject({ contextValue: 'subtask.behindRemote', description: '⇣4 from remote ↑1' });
+      await pressPull('202 shared-types');
+      expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.', ['Show output']]]);
+      expect(host.outputLines('Ticketree').filter((line) => line.startsWith('hint:'))).toEqual([]);
+      expect(await snapshot('202 shared-types')).toMatchObject({ contextValue: 'subtask.behindRemote', description: '⇣4 from remote ↑1' });
     });
 
     it('writes the folder and the first line to the output channel Ticketree, and then the whole error with no hint, in order', async () => {

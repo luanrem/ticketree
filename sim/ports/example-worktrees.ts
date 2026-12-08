@@ -12,13 +12,15 @@ function status(branch: string, commits: Pick<Read, 'commit' | 'defaultCommit'>,
   return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', ...commits, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, ...counts };
 }
 
+export type ExampleWorktree = { path: string; branch: BranchReading; status: WorktreeStatus; file: string; gitFolders: { gitDir: string; commonDir: string }; committed: Record<string, string>; preview: ConflictPreview };
+
 /**
  * Where each worktree is, relative to the workspace root, the branch it is on, what git says about it, one of its files, relative to the worktree,
  * its folders of git, relative to the workspace root (the clone is the Reference next to the Stories folder), and the files of its last commit that the
  * status changes, by path relative to the repo: the new file is not there, as in the real last commit. `preview` is what merging `main` would do once the worktree has nothing
  * to commit, as src/node/conflict-preview.test.ts checks with the real git: ACME-101 is in conflict with nothing after its two files are committed, and ACME-201 is in conflict in two files.
  */
-export const EXAMPLE_WORKTREES: { path: string; branch: BranchReading; status: WorktreeStatus; file: string; gitFolders: { gitDir: string; commonDir: string }; committed: Record<string, string>; preview: ConflictPreview }[] = [
+export const EXAMPLE_WORKTREES: ExampleWorktree[] = [
   {
     path: 'z-tickets/ACME-100/ACME-101/billing-api',
     branch: { kind: 'branch', name: 'ACME-101-late-fee' },
