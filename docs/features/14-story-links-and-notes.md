@@ -1,4 +1,4 @@
-# Story links and notes
+# 14: Story links and notes
 
 ## O que é
 
@@ -67,7 +67,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Criar, renomear ou apagar notas pela extensão.
 - Ler o título, o status ou qualquer dado ao vivo do rastreador ou do doc.
 - Mais de um doc por Story.
-- O link do PR (é do `pr-status.md`).
+- O link do PR (é do `16-pr-status`).
 
 ## Depende de
 

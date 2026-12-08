@@ -114,7 +114,7 @@ Os três itens do grill foram respondidos (ver "Decisões do planejamento"). Sob
 ## Fora do escopo
 
 - A busca automática e o texto `fetched {n} min ago` (`10-background-refresh`).
-- A prévia de conflito e o estado do PR, que se penduram neste recálculo (`11-conflict-preview`, `pr-status.md`).
+- A prévia de conflito e o estado do PR, que se penduram neste recálculo (`11-conflict-preview`, `16-pr-status`).
 - Pull e Update, que mexem em worktree.
 - Trocar as chamadas da extensão para o login do usuário (`own-github-login.md`).
 - Completar clone raso (`unshallow.md`).

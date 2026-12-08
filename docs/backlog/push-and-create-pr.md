@@ -69,11 +69,11 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Criar o PR sem passar pelo navegador, ou preencher título e descrição.
 - Mesclar, fechar ou comentar o PR.
 - Saber se o pacote alpha foi mesmo publicado.
-- Mostrar o estado do PR e do CI (`pr-status.md`).
+- Mostrar o estado do PR e do CI (`16-pr-status`).
 
 ## Depende de
 
 - `01-stories-tree`: a linha `subtask`.
 - `04-worktree-status`: `↑{n}` e `local only`.
-- `pr-status.md`: a linha `pr` e o estado "sem PR".
+- `16-pr-status`: a linha `pr` e o estado "sem PR".
 - `commit.md` não é obrigatória, mas é de onde vêm os commits no fluxo normal.

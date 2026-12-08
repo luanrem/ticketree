@@ -91,7 +91,7 @@ Nada.
 ## Fora do escopo
 
 - Arquivos da Reference: rótulo `REF/{repo}`, cadeado e item da status bar (feature 03).
-- Os indicadores do git no item Arquivo (`04-worktree-status`) e o PR (`pr-status.md`).
+- Os indicadores do git no item Arquivo (`04-worktree-status`) e o PR (`16-pr-status`).
 - A view "Where am I" e os botões de comparar (`06-where-am-i`).
 - O rótulo `{shortKey}/{repo}` de um segundo repo na mesma Sub-task (`extra-repo.md`).
 - O clique no item Arquivo.

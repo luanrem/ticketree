@@ -18,6 +18,10 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/10-background-refresh.md`: a busca periódica e o "fetched N min ago" na status bar. Estado: entregue.
 - `docs/features/11-conflict-preview.md`: a prévia de conflito na linha, antes de qualquer Update. Estado: entregue.
 - `docs/features/12-pull.md`: o Pull, que avança a branch até o próprio remoto por fast-forward. Estado: entregue.
+- `docs/features/13-sync-and-pull-corrections.md`: corrigir o que a auditoria de 2026-12-08 achou nas features 08 a 12: o Pull que não recusa com `merge.autoStash` ligado, o avanço da Reference sem as guardas da busca, o teste que falha no Mac e os documentos que não batem com o código. Estado: rascunho.
+- `docs/features/14-story-links-and-notes.md`: os links do Jira e do doc e as notas, dentro da Story. Estado: rascunho.
+- `docs/features/15-plan-progress.md`: o progresso do plano de cada Sub-task e o próximo arquivo liberado. Estado: rascunho.
+- `docs/features/16-pr-status.md`: o PR de cada Sub-task, com estado e CI. Estado: rascunho.
 
 ## Backlog
 
@@ -26,9 +30,6 @@ Na ordem em que entrariam na fila. Ao promover um, ele ganha o próximo número 
 - `docs/backlog/update.md`: o Update de uma Sub-task com a default, com Abort, Finish e Undo.
 - `docs/backlog/update-picker.md`: o "Update…" da Story, que deixa escolher quais worktrees atualizar.
 - `docs/backlog/unshallow.md`: completar um clone raso e liberar o que ele desabilita.
-- `docs/backlog/story-links-and-notes.md`: os links do Jira e do doc e as notas, dentro da Story.
-- `docs/backlog/plan-progress.md`: o progresso do plano de cada Sub-task e o próximo arquivo liberado.
-- `docs/backlog/pr-status.md`: o PR de cada Sub-task, com estado e CI.
 - `docs/backlog/sessions-open.md`: abrir um Claude na pasta certa, numa aba de terminal na coluna da direita.
 - `docs/backlog/session-context.md`: o contexto que cada sessão recebe ao nascer.
 - `docs/backlog/session-state.md`: o hook de sessão e os cinco estados na árvore.
