@@ -40,7 +40,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - A aba do repo extra diz short key e repo. Só o número deixaria duas abas iguais para arquivos de repos diferentes.
 - O worktree extra fica dentro da pasta da Sub-task, como o principal (ADR 0001).
 - A cor é da Story e a sigla é da Sub-task, então não mudam com o repo.
-- O registro de qual repo é o principal fica na state folder (ADR 0006).
+- O registro de qual repo é o principal fica na state folder, um dos lugares em que a extensão grava (ADR 0009).
 - As sessões da Sub-task continuam dividindo a mesma pasta, agora com dois worktrees dentro (ADR 0004).
 
 ## Testing Decisions

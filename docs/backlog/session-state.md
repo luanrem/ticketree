@@ -48,7 +48,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - O hook só é instalado com o OK do usuário, uma vez.
 - Os estados são os que os hooks conseguem saber: `working`, `needs permission`, `your turn`, `idle`, `ended`. "Precisa de você" e "terminou" não se distinguem, então viram um estado só.
 - `your turn` fica marcado até o usuário abrir a sessão, como o estado "done" do Herdr.
-- A extensão grava o estado das sessões só na state folder (ADR 0006).
+- O estado das sessões fica só na state folder, um dos lugares em que a extensão grava (ADR 0009).
 - O Pull segue a regra do Update: com uma sessão em `working` naquela Sub-task, o botão `repo-pull` some e o tooltip da linha ganha `Pull unavailable: a session is working here`, para os arquivos não mudarem debaixo do agente. Foi decidido na feature 12 (SOF-122), e o texto já está no C4 do `DESIGN.md`. A feature 12 não o implementa: entra com as sessões na árvore.
 
 ## Testing Decisions

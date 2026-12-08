@@ -36,7 +36,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 - Vários Claudes no mesmo repo dividem a mesma pasta. Não há cópia isolada por sessão (ADR 0004).
 - Quando duas sessões tocam no mesmo arquivo, a extensão marca, não impede.
-- Quem registra os arquivos editados é o hook único de sessão (ADR 0005), e o registro fica na state folder (ADR 0006).
+- Quem registra os arquivos editados é o hook único de sessão (ADR 0005), e o registro fica na state folder, um dos lugares em que a extensão grava (ADR 0009).
 - Um `/implement` por Sub-task é a regra de uso: dois pegariam o mesmo plan ticket e misturariam o stage. As outras sessões da Sub-task analisam ou revisam.
 
 ## Testing Decisions
