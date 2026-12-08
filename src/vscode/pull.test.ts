@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import manifest from '../../package.json';
 import { REFERENCE_REPOS } from '../../scripts/sandbox.ts';
-import { findRow, readView, type RowSnapshot } from '../../sim/host/snapshot.ts';
+import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/snapshot.ts';
 import { paletteCommands } from '../../sim/host/manifest.ts';
 import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
@@ -12,30 +12,15 @@ import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
 import type { GitPort, PullResult, WorktreeStatus } from '../core/ports.ts';
 import { PULL } from '../core/pull.ts';
-import type { Row } from '../core/row.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
 const ACME_202 = '/workspace/z-tickets/ACME-200/ACME-202/shared-types';
 
-async function rowOf(label: string): Promise<Row> {
-  const walk = async (parent: Row | undefined): Promise<Row | undefined> => {
-    for (const row of (await host.view(VIEW)?.provider.getChildren(parent)) ?? []) {
-      if ((row as Row).label === label) return row as Row;
-      const inside = await walk(row as Row);
-      if (inside) return inside;
-    }
-    return undefined;
-  };
-  const found = await walk(undefined);
-  if (!found) throw new Error(`no row ${label}`);
-  return found;
-}
-
 /** Acts as the user pressing the button Pull of the row: the command of the button, with the row as the only argument. */
 async function pressPull(label: string): Promise<void> {
-  await vscode.commands.executeCommand(PULL.command, await rowOf(label));
+  await vscode.commands.executeCommand(PULL.command, await treeRow(VIEW, label));
 }
 
 async function snapshot(label: string): Promise<RowSnapshot> {
@@ -109,7 +94,7 @@ describe('the button Pull, with the example data', () => {
   it('keeps the button Pull on the row of ACME-202 when its repo has no access: ⇣4 from remote no access', async () => {
     const failing = spyOn(createExampleGit('/workspace'), { fetch: () => Promise.resolve({ kind: 'failed', detail: 'fatal: nope', output: 'fatal: nope' }) });
     await open(failing.git);
-    await vscode.commands.executeCommand(SYNC_SUBTASK.command, await rowOf('202 shared-types'));
+    await vscode.commands.executeCommand(SYNC_SUBTASK.command, await treeRow(VIEW, '202 shared-types'));
     expect(await snapshot('202 shared-types')).toMatchObject({ description: '⇣4 from remote no access', labelColor: 'list.errorForeground' });
     expect((await buttonsOf('202 shared-types')).map(([command]) => command)).toEqual([PULL.command, SYNC_SUBTASK.command]);
   });
@@ -235,7 +220,7 @@ describe('the button Pull, with the example data', () => {
     const fetching = new Promise<void>((resolve) => (stopped = resolve));
     const spy = spyOn(createExampleGit('/workspace'), { fetch: () => (stopped(), new Promise(() => undefined)) });
     await open(spy.git);
-    void vscode.commands.executeCommand(SYNC_SUBTASK.command, await rowOf('202 shared-types'));
+    void vscode.commands.executeCommand(SYNC_SUBTASK.command, await treeRow(VIEW, '202 shared-types'));
     await fetching;
     await pressPull('202 shared-types');
     expect(spy.pulled).toEqual([ACME_202]);
@@ -247,9 +232,9 @@ describe('the button Pull, with the example data', () => {
     await open(spy.git);
     spy.read.length = 0;
     await vscode.commands.executeCommand(PULL.command);
-    await vscode.commands.executeCommand(PULL.command, await rowOf('101 billing-api'));
-    await vscode.commands.executeCommand(PULL.command, await rowOf('102 web-app'));
-    await vscode.commands.executeCommand(PULL.command, await rowOf('200 Invoice list filters'));
+    await vscode.commands.executeCommand(PULL.command, await treeRow(VIEW, '101 billing-api'));
+    await vscode.commands.executeCommand(PULL.command, await treeRow(VIEW, '102 web-app'));
+    await vscode.commands.executeCommand(PULL.command, await treeRow(VIEW, '200 Invoice list filters'));
     expect(spy.pulled).toEqual([]);
     expect(spy.read).toEqual([]);
     expect(host.messages).toEqual([]);
@@ -308,7 +293,7 @@ describe('the row of the Sub-task while its Pull runs', () => {
 
   /** The click on the button Pull, which is not waited for: the click is over when the Pull is. */
   async function click(): Promise<{ done: Promise<void> }> {
-    const row = await rowOf('202 shared-types');
+    const row = await treeRow(VIEW, '202 shared-types');
     const done = Promise.resolve(vscode.commands.executeCommand<void>(PULL.command, row));
     await settle(0);
     // Boxed, because a promise returned from an async function would be waited for.
@@ -373,7 +358,7 @@ describe('the row of the Sub-task while its Pull runs', () => {
     const fetchStarted = new Promise<void>((resolve) => (fetching = resolve));
     const git: GitPort = { ...pull.git, fetch: () => (fetching(), new Promise(() => undefined)) };
     await opened(git);
-    void vscode.commands.executeCommand(SYNC_SUBTASK.command, await rowOf('202 shared-types'));
+    void vscode.commands.executeCommand(SYNC_SUBTASK.command, await treeRow(VIEW, '202 shared-types'));
     await fetchStarted;
 
     const { done } = await click();
@@ -388,7 +373,7 @@ describe('the row of the Sub-task while its Pull runs', () => {
   it('does not call the port again for a second request of the same Sub-task while the first runs, and takes a new one when it is over', async () => {
     const pull = stalled();
     await opened(pull.git);
-    const row = await rowOf('202 shared-types');
+    const row = await treeRow(VIEW, '202 shared-types');
     const first = Promise.resolve(vscode.commands.executeCommand<void>(PULL.command, row));
     await settle(0);
     await vscode.commands.executeCommand(PULL.command, row);
@@ -466,7 +451,7 @@ describe('the row of the Sub-task while its Pull runs', () => {
     const { done } = await click();
 
     pull.level.now = true;
-    await vscode.commands.executeCommand(SYNC_SUBTASK.command, await rowOf('202 shared-types'));
+    await vscode.commands.executeCommand(SYNC_SUBTASK.command, await treeRow(VIEW, '202 shared-types'));
     await settle(1000);
     expect(await snapshot('202 shared-types')).toMatchObject({ description: 'pulling…' });
     expect(await fileItemText()).toBe('$(circle-filled) 202 · shared-types · ⇣4 from remote');

@@ -2,6 +2,7 @@
 // asserts on and the page draws. If it is not in the snapshot, it is not on the screen.
 
 import type * as vs from 'vscode';
+import type { Row } from '../../src/core/row.ts';
 import { isReadonlyPath } from '../vscode/readonly.ts';
 import { contextKeyValues, state, viewInProgress, type FakeTreeView } from '../vscode/state.ts';
 import {
@@ -298,4 +299,19 @@ export function findRow(rows: RowSnapshot[], label: string): RowSnapshot | undef
     if (inside) return inside;
   }
   return undefined;
+}
+
+/** The row of this view with this label, at any depth, as the view hands it to the command of its button: the Row, whole. Throws when there is none. */
+export async function treeRow(viewId: string, label: string): Promise<Row> {
+  const walk = async (parent: Row | undefined): Promise<Row | undefined> => {
+    for (const row of ((await state.treeViews.get(viewId)?.provider.getChildren(parent)) ?? []) as Row[]) {
+      if (row.label === label) return row;
+      const inside = await walk(row);
+      if (inside) return inside;
+    }
+    return undefined;
+  };
+  const found = await walk(undefined);
+  if (!found) throw new Error(`no row ${label}`);
+  return found;
 }

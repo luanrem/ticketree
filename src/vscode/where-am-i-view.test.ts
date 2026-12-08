@@ -6,7 +6,7 @@ import * as vscode from 'vscode';
 import manifest from '../../package.json';
 import { buildSandbox, REFERENCE_REPOS, type Sandbox } from '../../scripts/sandbox.ts';
 import { editorTitleActions, paletteCommands } from '../../sim/host/manifest.ts';
-import { findRow, readView, type RowSnapshot, type ViewSnapshot } from '../../sim/host/snapshot.ts';
+import { findRow, readView, treeRow, type RowSnapshot, type ViewSnapshot } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { EXAMPLE_FILES } from '../../sim/ports/example-files.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
@@ -622,24 +622,9 @@ describe('the buttons and the click of the copies', () => {
     return found;
   }
 
-  /** The row as the tree gave it to VS Code, which is what a button and a click hand to the command. */
-  async function rowOf(label: string): Promise<Row> {
-    const walk = async (parent: Row | undefined): Promise<Row | undefined> => {
-      for (const row of ((await host.view(VIEW)?.provider.getChildren(parent)) ?? []) as Row[]) {
-        if (row.label === label) return row;
-        const inside = await walk(row);
-        if (inside) return inside;
-      }
-      return undefined;
-    };
-    const found = await walk(undefined);
-    if (!found) throw new Error(`no row ${label}`);
-    return found;
-  }
-
   /** Acts as the user pressing a button of the row: its command, with the row as the only argument. */
   async function press(button: { command: string }, label: string): Promise<void> {
-    await vscode.commands.executeCommand(button.command, await rowOf(label));
+    await vscode.commands.executeCommand(button.command, await treeRow(VIEW, label));
   }
 
   /** Acts as the user clicking the row. */
@@ -726,7 +711,7 @@ describe('the buttons and the click of the copies', () => {
       open();
       for (const label of ['101', 'REF']) {
         const row = await snapshot(label);
-        expect([row.command, row.commandArguments]).toEqual([OPEN_COPY.command, [await rowOf(label)]]);
+        expect([row.command, row.commandArguments]).toEqual([OPEN_COPY.command, [await treeRow(VIEW, label)]]);
       }
     });
 

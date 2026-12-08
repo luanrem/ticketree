@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import * as vscode from 'vscode';
 import manifest from '../../package.json';
 import { REFERENCE_REPOS, buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
-import { findRow, readView, type RowSnapshot } from '../../sim/host/snapshot.ts';
+import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
@@ -14,7 +14,6 @@ import { paletteCommands } from '../../sim/host/manifest.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { DIAGNOSE } from '../core/no-access.ts';
 import type { FetchResult, GitPort } from '../core/ports.ts';
-import type { Row } from '../core/row.ts';
 import { SYNC_ALL } from '../core/sync-repos.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
@@ -152,21 +151,6 @@ describe('a repo whose fetch failed, with the example data', () => {
   describe('the button Diagnose', () => {
     const buttons = async (label: string) => (findRow((await referenceView()).rows, label)?.actions ?? []).map(({ command, title, icon }) => [command, title, icon]);
 
-    /** The row as the view hands it to the command of its button: the Row, whole. */
-    async function referenceRow(label: string): Promise<Row> {
-      const walk = async (parent: Row | undefined): Promise<Row | undefined> => {
-        for (const row of (await host.view('ticketree.reference')?.provider.getChildren(parent)) ?? []) {
-          if ((row as Row).label === label) return row as Row;
-          const inside = await walk(row as Row);
-          if (inside) return inside;
-        }
-        return undefined;
-      };
-      const found = await walk(undefined);
-      if (!found) throw new Error(`no row ${label}`);
-      return found;
-    }
-
     it('is on the row of legacy-reports after the Sync, with the icon question, and on no row of a repo with access', async () => {
       await open(createExampleGit(ROOT));
       await pressAll();
@@ -196,7 +180,7 @@ describe('a repo whose fetch failed, with the example data', () => {
       await pressAll();
       const before = [...host.outputLines('Ticketree')];
       expect(host.outputShown('Ticketree')).toBe(false);
-      await vscode.commands.executeCommand(DIAGNOSE.command, await referenceRow('legacy-reports'));
+      await vscode.commands.executeCommand(DIAGNOSE.command, await treeRow('ticketree.reference', 'legacy-reports'));
       expect(host.outputLines('Ticketree')).toEqual([
         ...before,
         'Diagnose legacy-reports',
@@ -211,8 +195,8 @@ describe('a repo whose fetch failed, with the example data', () => {
     it('writes the block again at each click, and the block of admin-tools with the folder where its fetch ran', async () => {
       await open(fetching({ [`${ROOT}/admin-tools`]: () => failure(MISSING) }));
       await pressAll();
-      await vscode.commands.executeCommand(DIAGNOSE.command, await referenceRow('admin-tools'));
-      await vscode.commands.executeCommand(DIAGNOSE.command, await referenceRow('admin-tools'));
+      await vscode.commands.executeCommand(DIAGNOSE.command, await treeRow('ticketree.reference', 'admin-tools'));
+      await vscode.commands.executeCommand(DIAGNOSE.command, await treeRow('ticketree.reference', 'admin-tools'));
       expect(host.outputLines('Ticketree').filter((line) => line === 'Diagnose admin-tools')).toHaveLength(2);
       expect(host.outputLines('Ticketree').filter((line) => line === `Folder: ${ROOT}/admin-tools`)).toHaveLength(2);
     });
@@ -221,7 +205,7 @@ describe('a repo whose fetch failed, with the example data', () => {
       const secret = "fatal: unable to access 'https://x:segredo@host/r.git/': Could not resolve host: host";
       await open(fetching({ [`${ROOT}/legacy-reports`]: () => failure(secret, `${secret}\nhint: https://x:segredo@host/r.git`) }));
       await pressAll();
-      await vscode.commands.executeCommand(DIAGNOSE.command, await referenceRow('legacy-reports'));
+      await vscode.commands.executeCommand(DIAGNOSE.command, await treeRow('ticketree.reference', 'legacy-reports'));
       expect(host.messages).toEqual([]);
       expect(JSON.stringify(host.outputLines('Ticketree'))).not.toContain('segredo');
       expect(host.outputLines('Ticketree')).toContain('hint: https://host/r.git');
@@ -230,11 +214,11 @@ describe('a repo whose fetch failed, with the example data', () => {
     it('writes nothing and opens nothing when it is run with no row, with a row of another kind, or with a repo that has no access any more', async () => {
       await open(fetching({ [`${ROOT}/legacy-reports`]: (attempt) => (attempt === 1 ? failure(MISSING) : { kind: 'fetched' }) }));
       await pressAll();
-      const row = await referenceRow('legacy-reports');
+      const row = await treeRow('ticketree.reference', 'legacy-reports');
       await pressAll();
       const before = [...host.outputLines('Ticketree')];
       await vscode.commands.executeCommand(DIAGNOSE.command);
-      await vscode.commands.executeCommand(DIAGNOSE.command, await referenceRow('billing-api'));
+      await vscode.commands.executeCommand(DIAGNOSE.command, await treeRow('ticketree.reference', 'billing-api'));
       await vscode.commands.executeCommand(DIAGNOSE.command, row);
       expect(host.outputLines('Ticketree')).toEqual(before);
       expect(host.outputShown('Ticketree')).toBe(false);

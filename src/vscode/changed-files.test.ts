@@ -4,12 +4,11 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as vscode from 'vscode';
 import manifest from '../../package.json';
-import { findRow, readView, type RowSnapshot } from '../../sim/host/snapshot.ts';
+import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/snapshot.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
 import type { GitPort } from '../core/ports.ts';
-import type { Row } from '../core/row.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { start } from './start.ts';
@@ -99,20 +98,6 @@ describe('Open diff, the button and the click of a changed file row, with the sa
     return row;
   }
 
-  async function rowOf(label: string): Promise<Row> {
-    const walk = async (parent: Row | undefined): Promise<Row | undefined> => {
-      for (const row of (await host.view(VIEW)?.provider.getChildren(parent)) ?? []) {
-        if ((row as Row).label === label) return row as Row;
-        const inside = await walk(row as Row);
-        if (inside) return inside;
-      }
-      return undefined;
-    };
-    const found = await walk(undefined);
-    if (!found) throw new Error(`no row ${label}`);
-    return found;
-  }
-
   /** Acts as the user clicking the row: the command it has, with the arguments it has. */
   async function click(label: string): Promise<void> {
     const row = await snapshot(label);
@@ -122,7 +107,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
 
   /** Acts as the user pressing the button of the row: the command of the button, with the row as the only argument. */
   async function press(label: string): Promise<void> {
-    await vscode.commands.executeCommand(OPEN_DIFF.command, await rowOf(label));
+    await vscode.commands.executeCommand(OPEN_DIFF.command, await treeRow(VIEW, label));
   }
 
   function diffsAsked(): { left: vscode.Uri; right: vscode.Uri; title: unknown; options: unknown }[] {
@@ -155,7 +140,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
     await started();
     for (const label of ['src/late-fee.test.ts', 'src/late-fee.ts']) {
       const row = await snapshot(label);
-      expect([row.command, row.commandArguments, row.actions.map((action) => action.command)]).toEqual([OPEN_DIFF.command, [await rowOf(label)], [OPEN_DIFF.command]]);
+      expect([row.command, row.commandArguments, row.actions.map((action) => action.command)]).toEqual([OPEN_DIFF.command, [await treeRow(VIEW, label)], [OPEN_DIFF.command]]);
     }
   });
 
