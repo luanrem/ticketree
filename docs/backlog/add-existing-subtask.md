@@ -42,7 +42,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - A extensão não escreve no rastreador (ADR 0006).
 - A pasta da Sub-task fica dentro da pasta da Story (ADR 0001).
 - O PR é lido pelo `gh`, com o token do ambiente. Onde ele não alcança, vale `no access` (ADR 0008).
-- O repo e a branch vindos do PR ficam na state folder, que é o único lugar de dados da extensão (ADR 0006).
+- O repo e a branch vindos do PR ficam na state folder, um dos lugares em que a extensão grava (ADR 0009).
 
 ## Testing Decisions
 
