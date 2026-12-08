@@ -10,7 +10,7 @@ Os exemplos estão em `fixtures/workspace/z-tickets/`, no formato que as skills 
   web-app/                      Reference
   z-tickets/                    Stories folder (ticketree.storiesFolder)
     GLOSSARY.md                 glossário de domínio das skills; não é lido
-    .ticketree/                 state folder: a única pasta de dados da extensão
+    .ticketree/                 state folder: um dos lugares em que a extensão grava
       story-colors.json         a cor de cada Story
       vscode-settings.json      o que a extensão gravou nas configurações do VS Code
     ACME-100/                   Story

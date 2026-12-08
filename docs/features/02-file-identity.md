@@ -41,7 +41,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - A paleta tem quatro cores: azul, roxo, verde-água e rosa, com os valores do `DESIGN.md`. A quinta Story reusa a primeira cor. Quatro cobrem o que o autor mantém aberto ao mesmo tempo.
 - Vermelho, âmbar e verde ficam fora da paleta: já significam erro, atenção e certo.
 - A sigla são os dois últimos dígitos da short key. Duas Sub-tasks podem terminar igual; a cor e o rótulo desempatam.
-- A extensão grava nas configurações do VS Code do workspace e na state folder, e em mais nenhum lugar (ADR 0006).
+- A extensão grava nas configurações do VS Code do workspace e na state folder, e em mais nenhum lugar (ADR 0006). (Trocada pelo ADR 0009: são quatro lugares; o quarto é o armazenamento interno do VS Code.)
 - A cor de uma Story não muda depois de atribuída: cor que troca de dono faz errar a cópia.
 - Nada de modo de foco nem de fechar abas por Story: o autor achou estranho e trabalha com várias Stories abertas.
 

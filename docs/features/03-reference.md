@@ -53,7 +53,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Em dia fica recolhido: por desenho, a Reference não tem novidade. Só as exceções aparecem abertas.
 - O contador do ícone só conta o que precisa de você. Estar atrás não conta, senão o número nunca zera.
 - A default branch é lida de cada repo, nunca fixa no código. Quando o repo não diz, tenta `main` e depois `master`; sem nenhuma, alerta. Assim um clone incompleto não vira uma Reference silenciosamente errada.
-- A extensão grava só nas configurações do workspace e na state folder (ADR 0006).
+- A extensão grava só nas configurações do workspace e na state folder (ADR 0006). (Trocada pelo ADR 0009: são quatro lugares; o quarto é o armazenamento interno do VS Code.)
 
 ## Decisões do planejamento
 

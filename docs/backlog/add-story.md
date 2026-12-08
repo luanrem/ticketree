@@ -42,7 +42,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - A Story aparece na hora, sem título. Esperar a skill deixaria a tela sem resposta ao clique.
 - A sessão abre sem comando inicial. Não há botão para skills: o usuário digita o comando no terminal.
 - A cor é da Story e é atribuída na ordem do `DESIGN.md`. A família inteira usa a mesma.
-- O único dado gravado é a cor, na state folder (ADR 0006).
+- O único dado gravado é a cor, na state folder, um dos lugares em que a extensão grava (ADR 0009).
 - A sessão é o CLI num terminal, nascida na pasta da Story (ADR 0004).
 
 ## Testing Decisions
