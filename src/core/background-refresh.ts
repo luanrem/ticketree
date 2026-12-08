@@ -23,8 +23,8 @@ export interface BackgroundRefresh extends LastFetchWatch {
 }
 
 /**
- * Starts a cycle of the automatic fetch when the time of the last fetch that counts is 15 minutes old or more, or when it is never fetched, also when it is turned on: the only
- * rule. A cycle is the Sync of all repos, asked of the queue by the clock, with no confirmation and only when the queue is empty, so a round that goes on is never joined; at the
+ * Starts a cycle of the automatic fetch when the time of the last fetch that counts is 15 minutes old or more, or when it is never fetched, also when it is turned on: this is the
+ * rule, and the two waits described below are its exceptions. A cycle is the Sync of all repos, asked of the queue by the clock, with no confirmation and only when the queue is empty, so a round that goes on is never joined; at the
  * end of the round the time is read again and the rule is applied. When no repo counts, the time says nothing, and the next try is 15 minutes after the end of the round, or at once
  * when no round has ended since it was turned on. When the round that the clock started ends with a repo that counts still never fetched, the next cycle also waits 15 minutes after the
  * end of that round, so that a repo that no fetch records never makes it start one cycle after another; after a round that a press started, and when it is turned on, a repo never fetched
