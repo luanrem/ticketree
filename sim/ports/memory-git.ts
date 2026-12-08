@@ -11,6 +11,20 @@ function normalize(path: string): string {
 /** The commit of a worktree that no one told about, and of its `origin/main`: the same, as a worktree that is level with the default branch. */
 const ONE_COMMIT = '0123456789abcdef0123456789abcdef01234567';
 
+/** What git says when `git merge --ff-only` is asked to take a branch that has a commit of its own to a remote branch that has others: nine lines of advice and then the error, as the sandbox gives them. */
+const NOT_FAST_FORWARD = [
+  "hint: Diverging branches can't be fast-forwarded, you need to either:",
+  'hint:',
+  'hint: \tgit merge --no-ff',
+  'hint:',
+  'hint: or:',
+  'hint:',
+  'hint: \tgit rebase',
+  'hint:',
+  'hint: Disable this message with "git config advice.diverging false"',
+  'fatal: Not possible to fast-forward, aborting.',
+].join('\n');
+
 const NOT_A_REPO = 'fatal: not a git repository (or any of the parent directories): .git';
 
 /** The two folders of git of a worktree, as `GitPort.worktreeGitFolders` gives them. */
@@ -26,7 +40,7 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `fetches` maps a folder to the failure that a fetch there gives; a clone or a worktree that is not there is fetched, and nothing changes in
  * what the port reads: it holds data and not a repo, so a test that wants a new commit builds a port with the new data.
  * `lastFetches` maps the folder of a clone or a worktree to what its folders of git say about its last fetch; one that is not there was fetched at the time the example clock starts at (`EXAMPLE_NOW`), so that the automatic fetch of a window opened with the example data has nothing to do for 15 minutes; a test or a scenario that wants another time says it.
- * `pull` changes what the port says about the worktree afterwards, as the one thing in it that is not data: a worktree behind its remote branch is then level with it, on another commit, with its local changes as they were.
+ * `pull` changes what the port says about the worktree afterwards, as the one thing in it that is not data: a worktree behind its remote branch is then level with it, on another commit, with its local changes as they were. A worktree that is behind its remote branch and also has a commit the remote does not have is refused, as git refuses it, with the whole error and no change.
  * `previews` maps the folder of a worktree to the preview of a conflict that git gives for it; a worktree that is not there merges clean, as one that has nothing in conflict with the default branch.
  */
 export function createMemoryGit(
@@ -93,6 +107,7 @@ export function createMemoryGit(
       if (branch.kind === 'failed') return Promise.resolve({ kind: 'failed', output: branch.detail });
       const status = told.get(root);
       if (status?.kind === 'read' && status.behindRemote > 0) {
+        if (status.unpushed > 0) return Promise.resolve({ kind: 'failed', output: NOT_FAST_FORWARD });
         // The new commit is made up from the old one by changing its first digit, which is what makes it another commit and nothing else.
         told.set(root, { ...status, behindRemote: 0, commit: (status.commit.startsWith('f') ? '0' : 'f') + status.commit.slice(1) });
       }

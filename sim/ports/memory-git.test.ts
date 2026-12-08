@@ -191,6 +191,40 @@ describe('the in-memory git', () => {
       expect(await createMemoryGit(worktrees).pull('/ws/a/shared-types')).toEqual({ kind: 'pulled' });
     });
 
+    it('refuses a worktree that is behind its remote branch and has a commit of its own, as git does: the nine hint lines and the fatal one, and nothing changes', async () => {
+      const diverged: WorktreeStatus = { ...behind, unpushed: 1 };
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/shared-types': diverged });
+      expect(await git.pull('/ws/a/shared-types')).toEqual({
+        kind: 'failed',
+        output: [
+          "hint: Diverging branches can't be fast-forwarded, you need to either:",
+          'hint:',
+          'hint: \tgit merge --no-ff',
+          'hint:',
+          'hint: or:',
+          'hint:',
+          'hint: \tgit rebase',
+          'hint:',
+          'hint: Disable this message with "git config advice.diverging false"',
+          'fatal: Not possible to fast-forward, aborting.',
+        ].join('\n'),
+      });
+      expect(await git.readWorktreeStatus('/ws/a/shared-types')).toEqual(diverged);
+    });
+
+    it('takes a worktree that is behind its remote branch and has no commit of its own forward, whatever else it has', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/shared-types': { ...behind, unpushed: 0, localOnly: false } });
+      expect(await git.pull('/ws/a/shared-types')).toEqual({ kind: 'pulled' });
+      expect(await git.readWorktreeStatus('/ws/a/shared-types')).toMatchObject({ behindRemote: 0, unpushed: 0 });
+    });
+
+    it('leaves a worktree with a commit of its own that is not behind as it was, and says it pulled, as git says it is already up to date', async () => {
+      const ahead: WorktreeStatus = { ...behind, behindRemote: 0, unpushed: 2 };
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/shared-types': ahead });
+      expect(await git.pull('/ws/a/shared-types')).toEqual({ kind: 'pulled' });
+      expect(await git.readWorktreeStatus('/ws/a/shared-types')).toEqual(ahead);
+    });
+
     it('fails with detached HEAD for a worktree on no branch, and changes nothing', async () => {
       const git = createMemoryGit(worktrees, {}, { '/ws/b/shared-types': { ...behind, branch: { kind: 'detachedHead' } } });
       expect(await git.pull('/ws/b/shared-types')).toEqual({ kind: 'failed', output: 'detached HEAD' });
