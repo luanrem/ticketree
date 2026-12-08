@@ -701,6 +701,31 @@ describe('the indicators on the rows of the Sub-tasks', () => {
         expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●3');
         expect(touch(`${BILLING_GIT}/refs/heads/main`), 'its git folders are not known, so they are not heard').toBe(0);
       });
+
+      describe('with the address of a remote in the error', () => {
+        const ADDRESS = 'https://user:token@example.test/web-app.git';
+        const LINE = `${ACME_101}: fatal: unable to access 'https://example.test/web-app.git/'`;
+
+        function failingWith(answer: () => ReturnType<GitPort['worktreeGitFolders']>): GitPort {
+          const base = createExampleGit('/workspace');
+          return { ...base, worktreeGitFolders: (path) => (path === ACME_101 ? answer() : base.worktreeGitFolders(path)) };
+        }
+
+        it('writes one line with no user and no password when git throws an error of two lines', async () => {
+          await opened(failingWith(() => Promise.reject(new Error(`fatal: unable to access '${ADDRESS}/'\nhint: second line`))));
+          const lines = host.outputLines('Ticketree').filter((line) => line.startsWith(`${ACME_101}:`));
+          expect(lines).toEqual([LINE]);
+          expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+          expect(host.messages).toEqual([]);
+        });
+
+        it('writes the same line with no user and no password when git answers that it failed', async () => {
+          await opened(failingWith(() => Promise.resolve({ kind: 'failed', detail: `fatal: unable to access '${ADDRESS}/'` })));
+          const lines = host.outputLines('Ticketree').filter((line) => line.startsWith(`${ACME_101}:`));
+          expect(lines).toEqual([LINE]);
+          expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+        });
+      });
     });
 
     it('stops hearing everything when the extension is disposed', async () => {

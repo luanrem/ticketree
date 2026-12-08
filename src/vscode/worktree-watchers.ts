@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import { firstLineOf } from '../core/first-line.ts';
+import { withoutSecret } from '../core/no-access.ts';
 import { worktreesOfFile, worktreesToRead, worktreeWatchTargets, type WorktreeFolders } from '../core/worktree-watch.ts';
 import { quietlyEach, WORKTREE_QUIET_TIME_MS } from './quiet.ts';
 import type { Ports } from './start.ts';
@@ -54,10 +56,10 @@ export function watchWorktrees(context: vscode.ExtensionContext, ports: Ports, o
   const foldersOf = async (path: string): Promise<WorktreeFolders> => {
     const cached = told.get(path);
     if (cached) return cached;
-    const reading = await ports.git.worktreeGitFolders(path).catch((error: unknown) => ({ kind: 'failed' as const, detail: error instanceof Error ? error.message : String(error) }));
+    const reading = await ports.git.worktreeGitFolders(path).catch((error: unknown) => ({ kind: 'failed' as const, detail: firstLineOf(error) }));
     if (reading.kind === 'failed') {
       // The worktree is still heard for its own files; its git folders are asked again when the list changes.
-      output.appendLine(`${path}: ${reading.detail}`);
+      output.appendLine(`${path}: ${withoutSecret(reading.detail)}`);
       return { path, gitDir: undefined, commonDir: undefined };
     }
     const folders = { path, gitDir: reading.gitDir, commonDir: reading.commonDir };
