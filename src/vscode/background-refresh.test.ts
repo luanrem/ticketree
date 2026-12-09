@@ -299,8 +299,7 @@ describe('the item Busca when no repo reaches the remote, with the example data'
   });
 });
 
-// A cycle reads the whole Reference list again after each repo, and every reading starts several git processes: on a slow machine that takes more than the default.
-describe('the automatic fetch, with the real adapters and the sandbox', { timeout: 120_000 }, () => {
+describe('the automatic fetch, with the real adapters and the sandbox', () => {
   let folder: string;
   let sandbox: Sandbox;
   // The machine's git configuration never counts (CODING_STANDARDS.md 15).

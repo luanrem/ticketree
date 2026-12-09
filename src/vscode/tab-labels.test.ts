@@ -315,5 +315,5 @@ describe('the tab labels, with the real adapters and the sandbox', () => {
     await own.git(own.reference('web-app'), 'worktree', 'remove', own.worktree('ACME-200', 'ACME-201', 'web-app'));
     host.setWindowFocused(true);
     await vi.waitFor(() => expect(workspaceLabels()).toEqual({ 'workspace/notes/**': 'notes', [P101]: V101, [P202]: V202 }), { timeout: 10_000 });
-  }, 60_000);
+  });
 });
