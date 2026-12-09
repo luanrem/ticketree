@@ -194,6 +194,45 @@ describe('what the git adapter does to pull a worktree', () => {
       }
     });
 
+    it('refuses src/filters.ts changed and not added, with a commit on the remote that changes it, with no configuration, with merge.autoStash=true and with --autostash in the options of the branch: nothing moves, and no stash is made', async () => {
+      const worktree = acme202();
+      const before = await refOf(worktree, 'HEAD');
+      const remoteBefore = await refOf(remote('shared-types'), BRANCH);
+      await pushToRemote('shared-types', BRANCH, 'src/filters.ts', "export type InvoiceFilter = 'all' | 'paid' | 'void';\n");
+      await git.fetch(worktree);
+      await writeFile(join(worktree, 'src/filters.ts'), '// my change\n');
+      // The configuration of the clone of the sandbox, never the one of the user.
+      const settings: { name: string; key?: string; value?: string }[] = [
+        { name: 'with no configuration' },
+        { name: 'with merge.autoStash=true', key: 'merge.autoStash', value: 'true' },
+        { name: 'with --autostash in the options of the branch', key: `branch.${BRANCH}.mergeOptions`, value: '--autostash' },
+      ];
+      try {
+        for (const { name, key, value } of settings) {
+          if (key && value) await sandbox.git(worktree, 'config', key, value);
+          try {
+            const refusal = await failed(worktree);
+            expect(refusal.output.split('\n')[0], name).toBe('error: Your local changes to the following files would be overwritten by merge:');
+            expect(refusal.output.split('\n'), name).toContain('\tsrc/filters.ts');
+            expect(await refOf(worktree, 'HEAD'), name).toBe(before);
+            expect(await readFile(join(worktree, 'src/filters.ts'), 'utf8'), name).toBe('// my change\n');
+            expect(await staged(worktree), name).toBe('');
+            expect(await sandbox.git(worktree, 'stash', 'list'), name).toBe('');
+            if (!key) {
+              expect(pullRefused(targetOf(worktree), refusal).text).toBe('Pull failed in shared-types (202). error: Your local changes to the following files would be overwritten by merge:');
+            }
+          } finally {
+            if (key) await sandbox.git(worktree, 'config', '--unset', key);
+          }
+        }
+      } finally {
+        await sandbox.git(worktree, 'checkout', '--quiet', '--', 'src/filters.ts');
+        await sandbox.git(remote('shared-types'), 'update-ref', `refs/heads/${BRANCH}`, remoteBefore);
+        await git.fetch(worktree);
+        await rewind(before);
+      }
+    });
+
     it('refuses with a local commit that the remote does not have: no merge, no rebase, the branch stays at its commit, and the first line that is not a hint is the fatal one', async () => {
       const worktree = acme202();
       const original = await refOf(worktree, 'HEAD');
@@ -287,10 +326,10 @@ describe('what the git adapter does to pull a worktree', () => {
     });
   });
 
-  it('runs git merge --ff-only origin/<branch> in the folder, and never lets git stop to ask for a password', async () => {
+  it('runs git merge --ff-only --no-autostash origin/<branch> in the folder, and never lets git stop to ask for a password', async () => {
     const env = await fakeGit(folder, 'case "$1" in\n  branch) echo "ACME-202-filter-types" ;;\n  *) echo "prompt=$GIT_TERMINAL_PROMPT cwd=${PWD##*/} args=$*" >&2; exit 1 ;;\nesac', hermetic);
     const asked = createNodeGit({ env: { ...env, GIT_TERMINAL_PROMPT: '1' } });
-    expect(await asked.pull(acme202())).toMatchObject({ kind: 'failed', output: 'prompt=0 cwd=shared-types args=merge --ff-only origin/ACME-202-filter-types' });
+    expect(await asked.pull(acme202())).toMatchObject({ kind: 'failed', output: 'prompt=0 cwd=shared-types args=merge --ff-only --no-autostash origin/ACME-202-filter-types' });
   });
 
   it('fails, and does not throw, when git cannot run at all', async () => {

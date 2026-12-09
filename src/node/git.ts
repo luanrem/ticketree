@@ -295,8 +295,9 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
     },
 
     async advanceReference(folder, defaultBranch): Promise<AdvanceResult> {
-      // `--ff-only` makes git refuse, with no change in the folder, anything that is not a straight move forward.
-      return git(folder, 'merge', '--ff-only', `origin/${defaultBranch}`).then(
+      // `--ff-only` makes git refuse, with no change in the folder, anything that is not a straight move forward. `--no-autostash` wins over `merge.autoStash` and over `--autostash` in
+      // `branch.<name>.mergeOptions`: with the autostash on, git would stash the change in the path, move the branch and pop the stash on top of the new commit.
+      return git(folder, 'merge', '--ff-only', '--no-autostash', `origin/${defaultBranch}`).then(
         (): AdvanceResult => ({ kind: 'advanced' }),
         (error: unknown): AdvanceResult => ({ kind: 'failed', output: describeFailureInFull(error) }),
       );
@@ -308,8 +309,9 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
       if (branch.kind === 'detachedHead') return { kind: 'failed', output: 'detached HEAD' };
       if (branch.kind === 'failed') return { kind: 'failed', output: branch.detail };
       // As in the fetch, git never stops to ask for a user or a password. There is no limit of time: a merge that is cut in the middle leaves files half written, and the hooks of the repo
-      // (`post-merge`) run as they do in a terminal. `--ff-only` makes git refuse, with no change in the folder, anything that is not a straight move forward.
-      return run('git', ['merge', '--ff-only', `origin/${branch.name}`], { cwd: folder, env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' }, maxBuffer: Infinity }).then(
+      // (`post-merge`) run as they do in a terminal. `--ff-only` makes git refuse, with no change in the folder, anything that is not a straight move forward,
+      // and `--no-autostash` keeps it so when the autostash of the user's git is on.
+      return run('git', ['merge', '--ff-only', '--no-autostash', `origin/${branch.name}`], { cwd: folder, env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' }, maxBuffer: Infinity }).then(
         (): PullResult => ({ kind: 'pulled' }),
         (error: unknown): PullResult => ({ kind: 'failed', output: describeFailureInFull(error) }),
       );
