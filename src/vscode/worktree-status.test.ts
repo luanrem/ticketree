@@ -767,6 +767,74 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       });
     });
 
+    describe('when a reading of a worktree throws while another of the same worktree is asked', () => {
+      const FAILURE = 'fatal: the preview could not be calculated';
+      const NOT_READ = 'Could not read the worktree ';
+
+      /**
+       * The git of the example in which the reading of ACME-101 that comes after the window opened waits for the test, and then throws, because
+       * its preview is asked and git throws instead of answering. The ones after it ask for no preview.
+       */
+      async function withFailingFirstReading(): Promise<{ seen: ReturnType<typeof watched>; release: () => void }> {
+        const gate = deferred<void>();
+        const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2) }) });
+        let holding = false;
+        let holds = 0;
+        await opened({
+          ...seen.git,
+          async readWorktreeStatus(path) {
+            // What git says is what it said when the reading started, however long the reading waits.
+            const said = seen.git.readWorktreeStatus(path);
+            if (path === ACME_101 && holding) {
+              holding = false;
+              holds++;
+              await gate.promise;
+            }
+            return said;
+          },
+          previewConflicts(path, pair) {
+            if (path !== ACME_101) return createExampleGit('/workspace').previewConflicts(path, pair);
+            throw new Error(FAILURE);
+          },
+        });
+        expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●2');
+        // Behind with no local change is when the preview is asked.
+        seen.answers[ACME_101] = read({ behindDefault: 3 });
+        holding = true;
+        touch(`${ACME_101}/src/a.ts`);
+        await after(1000);
+        expect(holds, 'the first reading is running, waiting for the test').toBe(1);
+        return { seen, release: () => gate.resolve() };
+      }
+
+      const failures = (): string[] => host.outputLines('Ticketree').filter((line) => line.startsWith(NOT_READ));
+
+      it('reads the second one when the first throws, and the row goes to what git said', async () => {
+        const { seen, release } = await withFailingFirstReading();
+        seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: changedFiles(1) });
+        touch(`${ACME_101}/src/b.ts`);
+        await after(1000);
+        release();
+        await after(1000);
+        expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●1');
+        expect(failures()).toEqual([`${NOT_READ}${ACME_101}: ${FAILURE}`]);
+      });
+
+      it('reads a third one asked after the second is done, with no other line of failure', async () => {
+        const { seen, release } = await withFailingFirstReading();
+        seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: changedFiles(1) });
+        touch(`${ACME_101}/src/b.ts`);
+        await after(1000);
+        release();
+        await after(1000);
+        seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: changedFiles(3) });
+        touch(`${ACME_101}/src/c.ts`);
+        await after(1000);
+        expect((await subtask('101 billing-api'))?.description).toBe('↓3 ●3');
+        expect(failures()).toEqual([`${NOT_READ}${ACME_101}: ${FAILURE}`]);
+      });
+    });
+
     it('stops hearing everything when the extension is disposed', async () => {
       const context = host.createContext();
       host.setWorkspaceFolders(['/workspace']);

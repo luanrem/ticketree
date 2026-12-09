@@ -73,7 +73,8 @@ export function createWorktreeStates(context: vscode.ExtensionContext, ports: Po
   const readOne = (path: string): Promise<void> => {
     const waiting = notStarted.get(path);
     if (waiting) return waiting;
-    const next = (queues.get(path) ?? Promise.resolve()).then(async () => {
+    // The one before may have thrown; this one reads all the same, and the throw is told by whoever asked for that one.
+    const run = async (): Promise<void> => {
       notStarted.delete(path);
       await acquire();
       let state: WorktreeState;
@@ -91,7 +92,8 @@ export function createWorktreeStates(context: vscode.ExtensionContext, ports: Po
       const before = statuses.get(path);
       statuses.set(path, state);
       if (JSON.stringify(before) !== JSON.stringify(state)) changed.fire();
-    });
+    };
+    const next = (queues.get(path) ?? Promise.resolve()).then(run, run);
     queues.set(path, next);
     notStarted.set(path, next);
     // A reading that throws is told by whoever asked for it; the cleanup must not make a rejection of its own.
