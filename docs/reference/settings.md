@@ -29,7 +29,7 @@ O layout das pastas (Story, Sub-task, repo) é fixo na primeira versão (ADR 000
 | Views, nesta ordem | `ticketree.whereAmI` ("Where am I"), `ticketree.stories` ("Stories"), `ticketree.reference` ("Reference") |
 | Cores | `ticketree.storyBlue`, `ticketree.storyPurple`, `ticketree.storyTeal`, `ticketree.storyPink` |
 | Comandos | `ticketree.` mais o nome do `GLOSSARY.md`: `ticketree.sync`, `ticketree.startSubtask`, `ticketree.addExistingSubtask` |
-| Título de comando na paleta | `Ticketree: ` mais o texto do botão: `Ticketree: Sync all repos` |
+| Título de comando na paleta | `Ticketree: ` mais o texto do botão: `Ticketree: Sync all repos`. O prefixo vem da `category` `Ticketree` que todo comando do manifesto declara; os botões e os tooltips mostram só o título |
 | Tipo de linha (`contextValue`) | os nomes da tabela C4 do `DESIGN.md` |
 | Chaves de contexto | `ticketree.` mais um nome em camelCase |
 | Canal de saída | `Ticketree` |

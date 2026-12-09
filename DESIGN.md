@@ -207,6 +207,7 @@ Cada componente tem um nome, que os documentos de feature citam. "Peça" é a pa
 - **Anatomia, da esquerda para a direita:** seta (se tem filhos), ícone, rótulo, descrição (mais apagada), botões da linha, sigla de decoração (se houver).
 - **Normal:** como descrito na tabela C4.
 - **Botão de linha na paleta de comandos:** o comando de um botão de linha precisa saber a linha em que foi clicado, então fica fora da paleta de comandos (`menus.commandPalette` com `when: false`). A regra vale para todo botão de linha, o que já existe e o que vier: um comando que aparece em `view/item/context` e não tem a entrada com `when: false` quebra o teste do manifesto. Os botões do título do editor (C7) não são botões de linha e ficam na paleta.
+- **Título de comando na paleta de comandos:** todo comando do Ticketree aparece na paleta como `Ticketree: {título}` (`Ticketree: Sync all repos`, `Ticketree: Open in Reference`), porque todo comando do manifesto declara `category: "Ticketree"`, inclusive os que ficam fora da paleta: um comando novo que vá para a paleta já sai com o prefixo. Os botões (linha, título de uma view, topo do editor) e os tooltips deles mostram só o título, sem o prefixo.
 - **Foco:** com o mouse em cima ou selecionada, aparecem os botões da linha, só ícone com tooltip, na ordem da tabela.
 - **Erro:** o rótulo fica na cor de Erro e o ícone vira `warning` quando a tabela disser.
 - **Atenção:** o rótulo fica na cor de Atenção.

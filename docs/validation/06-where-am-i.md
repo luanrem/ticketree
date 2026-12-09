@@ -59,7 +59,7 @@ Use o jeito A ou o B de `docs/validation/README.md`. Em qualquer um, o workspace
 | 22 | Com a aba do diff `late-fee.ts (REF ↔ 101)` ativa, olhe o canto direito da barra de abas. | Os dois botões, porque o lado direito é o arquivo de `ACME-101`. |
 | 23 | Abra `z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.test.ts`. | Nenhum dos dois botões, porque a Reference não tem esse arquivo. |
 | 24 | Abra `z-tickets/ACME-100/spec.md` e depois `z-tickets/ACME-100/ACME-101/billing-api/package.json`. | Em `spec.md`, nenhum botão (não é de nenhuma Sub-task). Em `package.json` do worktree, os dois botões (a Reference tem o arquivo). |
-| 25 | Abra a paleta de comandos (`Ctrl+Shift+P`) com `late-fee.ts · 101` ativa e digite `Reference`. | Na lista, `Open in Reference` e `Compare with Reference`, uma vez cada. Digite `Open diff`: nenhum comando da extensão. Os botões das linhas da view (`Open` e `Compare with Reference` das linhas `101` e `REF`) não vão para a paleta: `Compare with Reference` aparece uma vez só. |
+| 25 | Abra a paleta de comandos (`Ctrl+Shift+P`) com `late-fee.ts · 101` ativa e digite `Reference`. | Na lista, `Ticketree: Open in Reference` e `Ticketree: Compare with Reference`, uma vez cada. Digite `Open diff`: nenhum comando da extensão. Os botões das linhas da view (`Open` e `Compare with Reference` das linhas `101` e `REF`) não vão para a paleta: `Compare with Reference` aparece uma vez só. |
 | 26 | Troque para `late-fee.test.ts · 101` ou para `spec.md`, abra a paleta de novo e digite `Reference`. | Nenhum dos dois comandos da extensão na lista. |
 | 27 | Abra `File`, `Preferences`, `Keyboard Shortcuts` e procure por `Reference`. | Os dois comandos aparecem na lista, **sem atalho**: a extensão não define nenhum. |
 

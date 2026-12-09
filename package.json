@@ -59,52 +59,62 @@
       {
         "command": "ticketree.openDiff",
         "title": "Open diff",
-        "icon": "$(diff)"
+        "icon": "$(diff)",
+        "category": "Ticketree"
       },
       {
         "command": "ticketree.openCopy",
         "title": "Open",
-        "icon": "$(go-to-file)"
+        "icon": "$(go-to-file)",
+        "category": "Ticketree"
       },
       {
         "command": "ticketree.compareCopy",
         "title": "Compare with Reference",
-        "icon": "$(diff)"
+        "icon": "$(diff)",
+        "category": "Ticketree"
       },
       {
         "command": "ticketree.openInReference",
         "title": "Open in Reference",
-        "icon": "$(go-to-file)"
+        "icon": "$(go-to-file)",
+        "category": "Ticketree"
       },
       {
         "command": "ticketree.compareWithReference",
         "title": "Compare with Reference",
-        "icon": "$(diff)"
+        "icon": "$(diff)",
+        "category": "Ticketree"
       },
       {
         "command": "ticketree.pull",
         "title": "Pull",
-        "icon": "$(repo-pull)"
+        "icon": "$(repo-pull)",
+        "category": "Ticketree"
       },
       {
         "command": "ticketree.syncSubtask",
         "title": "Sync this repo",
-        "icon": "$(sync)"
+        "icon": "$(sync)",
+        "category": "Ticketree"
       },
       {
         "command": "ticketree.syncStory",
         "title": "Sync this Story",
-        "icon": "$(sync)"
+        "icon": "$(sync)",
+        "category": "Ticketree"
       },
       {
         "command": "ticketree.syncAll",
         "title": "Sync all repos",
-        "icon": "$(sync)"
+        "icon": "$(sync)",
+        "category": "Ticketree"
       },
       {
         "command": "ticketree.diagnose",
         "title": "Diagnose",
-        "icon": "$(question)"
+        "icon": "$(question)",
+        "category": "Ticketree"
       }
     ],
     "menus": {

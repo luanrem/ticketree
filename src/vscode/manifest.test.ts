@@ -122,19 +122,25 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Pull with repo-pull, then Sync this repo, Sync this Story and Sync all repos, all with sync, and Diagnose with question, and no other command', () => {
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Pull with repo-pull, then Sync this repo, Sync this Story and Sync all repos, all with sync, and Diagnose with question, all with the category Ticketree, and no other command', () => {
     expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
-      { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)' },
-      { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)' },
-      { command: 'ticketree.compareCopy', title: 'Compare with Reference', icon: '$(diff)' },
-      { command: 'ticketree.openInReference', title: 'Open in Reference', icon: '$(go-to-file)' },
-      { command: 'ticketree.compareWithReference', title: 'Compare with Reference', icon: '$(diff)' },
-      { command: 'ticketree.pull', title: 'Pull', icon: '$(repo-pull)' },
-      { command: 'ticketree.syncSubtask', title: 'Sync this repo', icon: '$(sync)' },
-      { command: 'ticketree.syncStory', title: 'Sync this Story', icon: '$(sync)' },
-      { command: 'ticketree.syncAll', title: 'Sync all repos', icon: '$(sync)' },
-      { command: 'ticketree.diagnose', title: 'Diagnose', icon: '$(question)' },
+      { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)', category: 'Ticketree' },
+      { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)', category: 'Ticketree' },
+      { command: 'ticketree.compareCopy', title: 'Compare with Reference', icon: '$(diff)', category: 'Ticketree' },
+      { command: 'ticketree.openInReference', title: 'Open in Reference', icon: '$(go-to-file)', category: 'Ticketree' },
+      { command: 'ticketree.compareWithReference', title: 'Compare with Reference', icon: '$(diff)', category: 'Ticketree' },
+      { command: 'ticketree.pull', title: 'Pull', icon: '$(repo-pull)', category: 'Ticketree' },
+      { command: 'ticketree.syncSubtask', title: 'Sync this repo', icon: '$(sync)', category: 'Ticketree' },
+      { command: 'ticketree.syncStory', title: 'Sync this Story', icon: '$(sync)', category: 'Ticketree' },
+      { command: 'ticketree.syncAll', title: 'Sync all repos', icon: '$(sync)', category: 'Ticketree' },
+      { command: 'ticketree.diagnose', title: 'Diagnose', icon: '$(question)', category: 'Ticketree' },
     ]);
+  });
+
+  it('declares the category Ticketree in every command, the ones that stay out of the command palette too, so that the palette shows each as "Ticketree: title" and a new command that goes there comes with the prefix', () => {
+    const commands = (manifest.contributes as { commands: { command: string; category?: string }[] }).commands;
+    expect(commands.length).toBeGreaterThan(0);
+    for (const { command, category } of commands) expect(category, command).toBe('Ticketree');
   });
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
