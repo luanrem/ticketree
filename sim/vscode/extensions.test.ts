@@ -76,6 +76,53 @@ describe('the VS Code Git extension of the imitation', () => {
     expect(vscode.extensions.getExtension('vscode.git')).toBeDefined();
   });
 
+  describe('when the stage gives the extension back as another one', () => {
+    it('gives a different object from the one before, which opens the repositories as the first did', async () => {
+      const before = gitExtension();
+      host.removeGitExtension();
+      host.returnGitExtension();
+      const after = gitExtension();
+      expect(after).not.toBe(before);
+      expect(after.id).toBe('vscode.git');
+      expect(after.isActive).toBe(true);
+      const repository = await after.exports.getAPI(1).openRepository(vscode.Uri.file('/workspace/billing-api'));
+      expect(repository?.rootUri.fsPath).toBe('/workspace/billing-api');
+      expect(host.openRepositoryRequests).toEqual(['/workspace/billing-api']);
+    });
+
+    it('gives the same object again while nothing takes it out', () => {
+      host.removeGitExtension();
+      host.returnGitExtension();
+      expect(gitExtension()).toBe(gitExtension());
+    });
+
+    it('opens nothing through the object of before, and keeps no request made by it', async () => {
+      const before = gitExtension();
+      host.removeGitExtension();
+      host.returnGitExtension();
+      expect(await before.exports.getAPI(1).openRepository(vscode.Uri.file('/workspace/stale'))).toBeNull();
+      expect(host.openRepositoryRequests).toEqual([]);
+      await gitApi().openRepository(vscode.Uri.file('/workspace/fresh'));
+      expect(host.openRepositoryRequests).toEqual(['/workspace/fresh']);
+    });
+
+    it('opens nothing through the object of before while the extension is out, either', async () => {
+      const api = gitApi();
+      host.removeGitExtension();
+      expect(await api.openRepository(vscode.Uri.file('/workspace/stale'))).toBeNull();
+      expect(host.openRepositoryRequests).toEqual([]);
+    });
+
+    it('opens nothing through an object of before the reset, and gives a working one after it', async () => {
+      const api = gitApi();
+      host.reset();
+      expect(await api.openRepository(vscode.Uri.file('/workspace/stale'))).toBeNull();
+      expect(host.openRepositoryRequests).toEqual([]);
+      await gitApi().openRepository(vscode.Uri.file('/workspace/fresh'));
+      expect(host.openRepositoryRequests).toEqual(['/workspace/fresh']);
+    });
+  });
+
   it('is on by default: its exports say it is enabled', () => {
     expect(gitExtension().exports.enabled).toBe(true);
   });

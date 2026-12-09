@@ -166,6 +166,16 @@ export const host = {
     state.gitExtensionPresent = false;
   },
 
+  /**
+   * Acts as the user turning the Git back on after taking it out: the extension `vscode.git` is there again, as another object than the
+   * one before. That one opens no repository and keeps no request, as an extension that was disposed. Only for the test that proves the
+   * extension is looked for at each request.
+   */
+  returnGitExtension(): void {
+    state.gitExtensionPresent = true;
+    state.gitExtensionCurrent = {};
+  },
+
   /** Sets the stage: the extension `vscode.git` is there but off, as with `git.enabled` off. Its exports say `enabled` false and it gives no API. */
   disableGitExtension(): void {
     state.gitExtensionEnabled = false;
