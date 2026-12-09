@@ -1,5 +1,5 @@
 // The Sync of the six repos with the example data, stopped in the middle: the first repo was fetched and the second is being fetched, with no end.
-// The views Stories and Reference have the bar of progress, which the capture shows still, and the item Busca of the status bar says `$(sync~spin) Syncing 2 of 6`.
+// The views Stories and Reference have the bar of progress, which the capture shows still, and the fetch item of the status bar says `$(sync~spin) Syncing 2 of 6`.
 
 import * as vscode from 'vscode';
 import type { GitPort } from '../../src/core/ports.ts';

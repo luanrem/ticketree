@@ -8,7 +8,7 @@ import type { SyncProgress, SyncQueue } from './sync-queue.ts';
 export const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 
 export interface BackgroundRefreshOptions extends Omit<LastFetchWatchOptions, 'busy' | 'changed' | 'failed'> {
-  /** Called with everything the item Busca shows, each time it may change, even when it says what the one before said: the time that passes changes the text. The round is in it, and so is the end of the round, until the first reading made after it. */
+  /** Called with everything the fetch item shows, each time it may change, even when it says what the one before said: the time that passes changes the text. The round is in it, and so is the end of the round, until the first reading made after it. */
   changed(state: FetchItemState): void;
   /** The only queue of fetches of the window. The cycle asks it only when it is not busy, as the clock: the round it starts has no click. */
   queue: Pick<SyncQueue, 'busy' | 'request'>;
@@ -30,7 +30,7 @@ export interface BackgroundRefresh extends LastFetchWatch {
  * when no round has ended since it was turned on. When the round that the clock started ends with a repo that counts still never fetched, the next cycle also waits 15 minutes after the
  * end of that round, so that a repo that no fetch records never makes it start one cycle after another; after a round that a press started, and when it is turned on, a repo never fetched
  * starts the cycle at once. It never throws, as the reading does not.
- * It tells the item Busca what to show, round and time together: a round that starts before the first reading shows too, and the end of the round shows the last position of the round until the first reading
+ * It tells the fetch item what to show, round and time together: a round that starts before the first reading shows too, and the end of the round shows the last position of the round until the first reading
  * made after the end is told, so the text of before the round is never between them. If that reading fails, the item goes on with the text of before the round and the reading of the next minute corrects it.
  * The list of repos changing in the middle of a round is not a reason to read: the end of the round reads. It does not know what the time says on the screen.
  */

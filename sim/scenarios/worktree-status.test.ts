@@ -36,7 +36,7 @@ describe('the worktree-status scenario', () => {
     ]);
   });
 
-  it('shows the Arquivo item of a file of ACME-101 with the indicators after the repo, in the blue of its Story', async () => {
+  it('shows the file item of a file of ACME-101 with the indicators after the repo, in the blue of its Story', async () => {
     await worktreeStatus.setup();
     const [item] = (await collectWorkbench(manifest)).statusLeft;
     expect([item?.text, item?.color, item?.tooltip]).toEqual(['$(circle-filled) 101 · billing-api · ↓3 ●2', 'ticketree.storyBlue', 'ACME-101 [billing-api] Calculate late fees']);

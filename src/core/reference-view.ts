@@ -23,7 +23,7 @@ export interface ReferenceView {
   warnings: Warning[];
 }
 
-/** A Reference that git confirmed as a clone: where it is, the branch it is on and what is wrong with it, for the Arquivo item of the status bar (DESIGN.md C8). */
+/** A Reference that git confirmed as a clone: where it is, the branch it is on and what is wrong with it, for the file item of the status bar (DESIGN.md C8). */
 export interface ReferenceClone {
   name: string;
   /** The folder of the clone, in the workspace root. */

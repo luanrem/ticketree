@@ -15,14 +15,14 @@ describe('the status-bar-fetched scenario', () => {
     expect(scenarios.map((scenario) => scenario.id)).toContain('status-bar-fetched');
   });
 
-  it('shows the item Busca on the right of the status bar as fetched 4 min ago, with no color, the tooltip Sync all repos and the click Sync all repos', async () => {
+  it('shows the fetch item on the right of the status bar as fetched 4 min ago, with no color, the tooltip Sync all repos and the click Sync all repos', async () => {
     await statusBarFetched.setup();
     const { statusRight } = await collectWorkbench(manifest);
     expect(statusRight).toHaveLength(1);
     expect(statusRight[0]).toMatchObject({ text: 'fetched 4 min ago', parts: [{ kind: 'text' }], tooltip: 'Sync all repos', color: '', background: '', command: 'ticketree.syncAll' });
   });
 
-  it('shows the item Arquivo of the open file on the left, so that the whole status bar is drawn', async () => {
+  it('shows the file item of the open file on the left, so that the whole status bar is drawn', async () => {
     await statusBarFetched.setup();
     const { statusLeft } = await collectWorkbench(manifest);
     expect(statusLeft.map(({ text }) => text)).toEqual(['$(circle-filled) 101 · billing-api · ↓3 ●2']);

@@ -24,7 +24,7 @@ export const syncNoAccess: Scenario = {
     const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
-    // The Sync of everything runs to its end: the queue is empty, so the item Busca and the bars of progress are gone.
+    // The Sync of everything runs to its end: the queue is empty, so the fetch item and the bars of progress are gone.
     await vscode.commands.executeCommand(SYNC_ALL.command);
     await api.referencesWritten();
     await new Promise((resolve) => setTimeout(resolve, 0));

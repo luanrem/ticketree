@@ -5,7 +5,7 @@ import type { HeldReading } from '../core/file-identity.ts';
 export interface PullingStates {
   /** It is a new set after each change, so a set taken before does not change under whoever holds it. */
   all(): ReadonlySet<string>;
-  /** What the worktree of each Sub-task in the set had read, and the `no access` its repo had, when its Pull started, which the Arquivo item of the status bar keeps showing; a Sub-task whose worktree had no reading is not here. */
+  /** What the worktree of each Sub-task in the set had read, and the `no access` its repo had, when its Pull started, which the file item of the status bar keeps showing; a Sub-task whose worktree had no reading is not here. */
   held(): ReadonlyMap<string, HeldReading>;
   /** Puts the Sub-task in the set and says so, keeping `before`, the reading of its worktree and the `no access` of its repo; false, and no change, when it is already there. */
   start(key: string, before?: HeldReading): boolean;

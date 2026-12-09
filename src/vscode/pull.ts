@@ -10,7 +10,7 @@ import { showWarning } from './warning.ts';
 /**
  * Registers the command of the button `Pull`. It takes the worktree of the row forward to its branch on the remote, by fast-forward only, and reads the worktree again, which is
  * when the `⇣` goes. It decides nothing, asks for no confirmation, fetches nothing and does not wait for the queue of the Sync: the Pull changes the files of the worktree and a fetch
- * does not. The Sub-task is in `pulling` from before the Pull to after the reading, so its row says `pulling…` all that time, and no reading in the middle takes it out; the Arquivo item keeps what the worktree had read, and the `no access` its repo had, when the Pull started, for as long. It shows no message when it works, because the row already shows the result; a refusal has the error notice of the core, and the worktree is read again either way. Everything it creates goes to `context.subscriptions`.
+ * does not. The Sub-task is in `pulling` from before the Pull to after the reading, so its row says `pulling…` all that time, and no reading in the middle takes it out; the file item keeps what the worktree had read, and the `no access` its repo had, when the Pull started, for as long. It shows no message when it works, because the row already shows the result; a refusal has the error notice of the core, and the worktree is read again either way. Everything it creates goes to `context.subscriptions`.
  */
 export function registerPull(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, pulling: PullingStates, noAccess: NoAccessStates): void {
   context.subscriptions.push(

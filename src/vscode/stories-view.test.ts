@@ -628,8 +628,8 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     expect(host.fireWatchers('created', `${SUBTASK}/web-app/.git`)).toBe(1);
     await vi.advanceTimersByTimeAsync(10_000);
 
-    // Once for the tree, once for the decorations (the files of the new worktree are decorated now), once for the label entry of the worktree, and three for the item
-    // Busca, which appears now that there is a repo to fetch: its text, its tooltip and its showing.
+    // Once for the tree, once for the decorations (the files of the new worktree are decorated now), once for the label entry of the worktree, and three for the fetch
+    // item, which appears now that there is a repo to fetch: its text, its tooltip and its showing.
     expect(changes.count).toBe(6);
     const row = findRow((await readView(VIEW, manifest)).rows, '2 web-app');
     expect(row).toMatchObject({ description: '', iconColor: 'ticketree.storyBlue' });

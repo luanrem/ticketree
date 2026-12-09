@@ -428,7 +428,7 @@ describe('the row of the Sub-task while its Pull runs', () => {
     expect(host.messages.map((message) => message.text)).toEqual(['Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.']);
   });
 
-  it('keeps the item Arquivo with ⇣4 from remote during the Pull, and without it after the Pull ends and the worktree is read again', async () => {
+  it('keeps the file item with ⇣4 from remote during the Pull, and without it after the Pull ends and the worktree is read again', async () => {
     const pull = stalled();
     host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_202}/src/types.ts`)));
     await opened(pull.git);
@@ -442,7 +442,7 @@ describe('the row of the Sub-task while its Pull runs', () => {
     expect(await fileItemText()).toBe('$(circle-filled) 202 · shared-types');
   });
 
-  it('keeps the item Arquivo as it was at the click, with no no access, when a fetch of shared-types fails during the Pull, and shows the reading and the no access of now after the Pull ends', async () => {
+  it('keeps the file item as it was at the click, with no no access, when a fetch of shared-types fails during the Pull, and shows the reading and the no access of now after the Pull ends', async () => {
     const pull = stalled();
     const git: GitPort = { ...pull.git, fetch: () => Promise.resolve({ kind: 'failed', detail: 'fatal: nope', output: 'fatal: nope' }) };
     host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_202}/src/types.ts`)));
@@ -461,7 +461,7 @@ describe('the row of the Sub-task while its Pull runs', () => {
     expect(await fileItemText()).toBe('$(circle-filled) 202 · shared-types · no access');
   });
 
-  it('keeps the item Arquivo with ⇣4 from remote when a reading of the worktree that says it is level arrives during the Pull, and changes it after the Pull ends', async () => {
+  it('keeps the file item with ⇣4 from remote when a reading of the worktree that says it is level arrives during the Pull, and changes it after the Pull ends', async () => {
     const pull = stalled();
     host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_202}/src/types.ts`)));
     await opened(pull.git);

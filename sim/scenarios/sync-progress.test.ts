@@ -25,7 +25,7 @@ describe('the sync-progress scenario', () => {
     ]);
   });
 
-  it('shows the item Busca, on the right of the status bar, as $(sync~spin) Syncing 2 of 6, with no color and no tooltip', async () => {
+  it('shows the fetch item, on the right of the status bar, as $(sync~spin) Syncing 2 of 6, with no color and no tooltip', async () => {
     await syncProgress.setup();
     const { statusRight } = await collectWorkbench(manifest);
     expect(statusRight).toHaveLength(1);

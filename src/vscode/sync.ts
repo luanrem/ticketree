@@ -19,7 +19,7 @@ const LAST_FETCH_KEY = 'ticketree.lastFetch';
 /**
  * Registers the commands of the buttons `Sync this repo`, `Sync this Story` and `Sync all repos`. They hand the repos the core picks to the one queue of the window, and the queue
  * fetches them one at a time; a request in the middle of another only adds the repos that are not in the round yet. When a repo is done, the Reference and the worktrees of that repo are read again, so the screen changes repo by repo.
- * It decides nothing, and it asks for no confirmation: a Sync changes only what nobody edits. A fetch that fails shows no message: the repo has no access, the output channel gets one line, and the others go on. During a round, the item Busca of the status bar says where the round is, and goes on saying it until the time is read after the end of the round, and the views
+ * It decides nothing, and it asks for no confirmation: a Sync changes only what nobody edits. A fetch that fails shows no message: the repo has no access, the output channel gets one line, and the others go on. During a round, the fetch item of the status bar says where the round is, and goes on saying it until the time is read after the end of the round, and the views
  * `Stories` and `Reference` show the bar of progress from the first request of a click in the round to its end: a round that only the automatic fetch started has none. Out of a round, the item says how long ago the last fetch was, which the core reads from the repos again at the start, every minute and at the end of each round. The time that counted last is kept in the `workspaceState`, for the item to show when no repo reaches the remote, also after the window is opened again.
  * Everything it creates goes to `context.subscriptions`.
  */

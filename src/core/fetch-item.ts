@@ -2,7 +2,7 @@ import { lastFetchTime, type LastFetch } from './last-fetch.ts';
 import { syncingText, type SyncProgress } from './sync-queue.ts';
 import { SYNC_ALL } from './sync-repos.ts';
 
-/** What the item Busca knows: how many repos the Sync of all repos would fetch, where the round is, and the time of the last fetch. */
+/** What the fetch item knows: how many repos the Sync of all repos would fetch, where the round is, and the time of the last fetch. */
 export interface FetchItemState {
   /** The repos that "Sync all repos" fetches. With none and no round, the item is not there. */
   repos: number;
@@ -11,7 +11,7 @@ export interface FetchItemState {
   lastFetch: LastFetch;
 }
 
-/** What the item Busca of the status bar shows (DESIGN.md C8). It has no color in any state. */
+/** What the fetch item of the status bar shows (DESIGN.md C8). It has no color in any state. */
 export type FetchItem =
   | { kind: 'hidden' }
   /** A round goes on. It has no tooltip. */
@@ -31,7 +31,7 @@ function agoText(time: number, now: number): string {
   return `fetched ${Math.floor(age / HOUR_MS)} h ago`;
 }
 
-/** How long until the text of the item Busca can change, for the last fetch as it is at `now`: the rest of the minute of its age, which is when the text changes below an hour, and never more than a minute. A minute when there is no time that counts or it is in the future. The text never changes before this wait is over. */
+/** How long until the text of the fetch item can change, for the last fetch as it is at `now`: the rest of the minute of its age, which is when the text changes below an hour, and never more than a minute. A minute when there is no time that counts or it is in the future. The text never changes before this wait is over. */
 export function untilFetchTextChanges(lastFetch: LastFetch, now: number): number {
   const time = lastFetchTime(lastFetch);
   if (time === undefined) return MINUTE_MS;
@@ -39,7 +39,7 @@ export function untilFetchTextChanges(lastFetch: LastFetch, now: number): number
   return age < 0 ? MINUTE_MS : MINUTE_MS - (age % MINUTE_MS);
 }
 
-/** What the item Busca shows now, in this order: the round when there is one, even before it is known how many repos "Sync all repos" fetches; nothing without repos to fetch; else the time of the last fetch. `now` is in milliseconds since 1970. */
+/** What the fetch item shows now, in this order: the round when there is one, even before it is known how many repos "Sync all repos" fetches; nothing without repos to fetch; else the time of the last fetch. `now` is in milliseconds since 1970. */
 export function fetchItemOf(state: FetchItemState, now: number): FetchItem {
   if (state.progress) return { kind: 'syncing', text: syncingText(state.progress) };
   if (state.repos === 0) return { kind: 'hidden' };

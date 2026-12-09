@@ -479,7 +479,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       expect((await subtask('101 billing-api'))?.children.map((row) => row.contextValue)).toEqual(['branch']);
     });
 
-    it('shows the new count in the Arquivo item of the status bar, with no change of tab', async () => {
+    it('shows the new count in the file item of the status bar, with no change of tab', async () => {
       const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2) }) });
       host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_101}/src/late-fee.ts`)));
       await opened(seen.git);

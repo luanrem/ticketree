@@ -12,7 +12,7 @@ import type { ReferenceReader } from './reference-view.ts';
 const PRIORITY = -100;
 
 /**
- * The Arquivo item of the status bar: whose the file of the active tab is (DESIGN.md C8). It follows the tabs, the Pull of a Sub-task and each reading of the Stories folder, of the worktrees and of the Reference. The core says what it shows and whether
+ * The file item of the status bar: whose the file of the active tab is (DESIGN.md C8). It follows the tabs, the Pull of a Sub-task and each reading of the Stories folder, of the worktrees and of the Reference. The core says what it shows and whether
  * it shows; this only moves that to the item. It has no click. Everything it creates goes to `context.subscriptions`.
  */
 export function registerFileStatusBar(context: vscode.ExtensionContext, output: vscode.OutputChannel, reader: IdentityReader, references: ReferenceReader, noAccess: NoAccessStates, pulling: PullingStates): void {

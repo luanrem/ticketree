@@ -11,7 +11,7 @@ export interface SyncProgress {
   total: number;
 }
 
-/** The text of the Busca item while a round goes on (DESIGN.md C8): the spinning icon, and the position and the total of the round. */
+/** The text of the fetch item while a round goes on (DESIGN.md C8): the spinning icon, and the position and the total of the round. */
 export function syncingText({ position, total }: SyncProgress): string {
   return `$(sync~spin) Syncing ${position} of ${total}`;
 }

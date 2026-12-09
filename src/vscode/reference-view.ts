@@ -16,7 +16,7 @@ const SETTING = 'ticketree.referenceRepos';
 
 const EMPTY: ReferenceView = { rows: [], header: undefined, badge: undefined, warnings: [] };
 
-/** What the Arquivo item of the status bar takes from the readings of the Reference. */
+/** What the file item of the status bar takes from the readings of the Reference. */
 export interface ReferenceReader {
   /** The clones of the newest reading; while one is in progress, the one that follows it. Empty when the reading failed. */
   latest(): Promise<readonly ReferenceClone[]>;

@@ -516,7 +516,7 @@ describe('whether the queue is busy', () => {
   });
 });
 
-describe('the text of the Busca item during a round', () => {
+describe('the text of the fetch item during a round', () => {
   it('is the spinning icon, Syncing, the position and the total', () => {
     expect(syncingText({ position: 2, total: 6 })).toBe('$(sync~spin) Syncing 2 of 6');
   });

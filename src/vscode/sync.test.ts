@@ -262,21 +262,21 @@ describe('the progress of the Sync, with the example data', () => {
     return clock;
   }
 
-  /** The item Busca: the only one of the right side. */
-  const busca = (): (typeof host.statusBarItems)[number] => {
+  /** The fetch item: the only one of the right side. */
+  const fetchItem = (): (typeof host.statusBarItems)[number] => {
     const item = host.statusBarItems.find(({ alignment }) => Number(alignment) === Number(vscode.StatusBarAlignment.Right));
     if (!item) throw new Error('no item on the right side');
     return item;
   };
 
-  /** Acts as the user clicking the item Busca: its command runs. */
-  const clickBusca = async (): Promise<void> => {
-    const { command } = busca();
+  /** Acts as the user clicking the fetch item: its command runs. */
+  const clickFetchItem = async (): Promise<void> => {
+    const { command } = fetchItem();
     if (typeof command !== 'string') throw new Error('the item has no command of its own');
     await vscode.commands.executeCommand(command);
   };
 
-  /** What the Busca item and the views showed when each fetch started: the text, or undefined while the item was hidden, and the views with the bar on. */
+  /** What the fetch item and the views showed when each fetch started: the text, or undefined while the item was hidden, and the views with the bar on. */
   interface Seen {
     text: string | undefined;
     bars: string[];
@@ -286,7 +286,7 @@ describe('the progress of the Sync, with the example data', () => {
     const git: GitPort = {
       ...inner,
       async fetch(folder) {
-        const item = busca();
+        const item = fetchItem();
         seen.push({ text: item.visible ? item.text : undefined, bars: ['ticketree.stories', 'ticketree.reference', 'ticketree.whereAmI'].filter((id) => host.viewInProgress(id)) });
         await during(folder, seen);
         return inner.fetch(folder);
@@ -295,26 +295,26 @@ describe('the progress of the Sync, with the example data', () => {
     return { git, seen };
   }
 
-  it('shows no bar in any view before the first Sync, and the item Busca at rest', async () => {
+  it('shows no bar in any view before the first Sync, and the fetch item at rest', async () => {
     await open(createExampleGit('/workspace'));
-    expect([busca().visible, busca().text]).toEqual([true, 'fetched just now']);
+    expect([fetchItem().visible, fetchItem().text]).toEqual([true, 'fetched just now']);
     expect(host.progressRequests).toEqual([]);
   });
 
-  it('shows the item Busca from Syncing 1 of 6 to Syncing 6 of 6, in order, with one fetch for each text, and back to its text at rest at the end', async () => {
+  it('shows the fetch item from Syncing 1 of 6 to Syncing 6 of 6, in order, with one fetch for each text, and back to its text at rest at the end', async () => {
     const watch = watching(createExampleGit('/workspace'));
     const clock = await open(watch.git);
     await pressAll();
     expect(watch.seen.map(({ text }) => text)).toEqual([1, 2, 3, 4, 5, 6].map((position) => `$(sync~spin) Syncing ${position} of 6`));
     // The item is back at rest with the first reading made after the end of the round.
     await clock.advance(0);
-    expect([busca().visible, busca().text]).toEqual([true, 'fetched just now']);
+    expect([fetchItem().visible, fetchItem().text]).toEqual([true, 'fetched just now']);
   });
 
   it('puts the item on the right side, with no color and no tooltip while the round goes on, and makes its click Sync all repos', async () => {
     const seen: unknown[] = [];
     const watch = watching(createExampleGit('/workspace'), () => {
-      seen.push([busca().alignment, busca().color, busca().backgroundColor, busca().tooltip, busca().command]);
+      seen.push([fetchItem().alignment, fetchItem().color, fetchItem().backgroundColor, fetchItem().tooltip, fetchItem().command]);
       return Promise.resolve();
     });
     await open(watch.git);
@@ -330,7 +330,7 @@ describe('the progress of the Sync, with the example data', () => {
     const watch = watching(spy.git, async (_folder, seen) => {
       running++;
       most = Math.max(most, running);
-      if (seen.length === 2) click = clickBusca();
+      if (seen.length === 2) click = clickFetchItem();
       await Promise.resolve();
       running--;
     });
@@ -380,7 +380,7 @@ describe('the progress of the Sync, with the example data', () => {
   it('keeps the item at rest and asks for no bar for a press that fetches nothing', async () => {
     await open(createExampleGit('/workspace'));
     await pressStory('300 Export invoices to CSV');
-    expect([busca().visible, busca().text]).toEqual([true, 'fetched just now']);
+    expect([fetchItem().visible, fetchItem().text]).toEqual([true, 'fetched just now']);
     expect(host.progressRequests).toEqual([]);
   });
 
@@ -389,7 +389,7 @@ describe('the progress of the Sync, with the example data', () => {
     const clock = await open(watch.git);
     await pressAll();
     await clock.advance(0);
-    expect([busca().text, host.viewInProgress('ticketree.stories'), host.viewInProgress('ticketree.reference')]).toEqual(['fetched just now', false, false]);
+    expect([fetchItem().text, host.viewInProgress('ticketree.stories'), host.viewInProgress('ticketree.reference')]).toEqual(['fetched just now', false, false]);
   });
 
   describe('with the automatic fetch', () => {
@@ -420,7 +420,7 @@ describe('the progress of the Sync, with the example data', () => {
       const watch = watching(spy.git, async (_folder, seen) => {
         if (seen.length !== 2) return;
         // The second fetch of the cycle: the item says 2 of 6 and no bar is on.
-        expect([busca().text, host.progressRequests]).toEqual(['$(sync~spin) Syncing 2 of 6', []]);
+        expect([fetchItem().text, host.progressRequests]).toEqual(['$(sync~spin) Syncing 2 of 6', []]);
         press = pressStory('200 Invoice list filters');
         await Promise.resolve();
       });
@@ -437,10 +437,10 @@ describe('the progress of the Sync, with the example data', () => {
       expect(spy.fetched).toHaveLength(6);
     });
 
-    it('asks for the bar from the click on the item Busca in the middle of a cycle', async () => {
+    it('asks for the bar from the click on the fetch item in the middle of a cycle', async () => {
       let click: Promise<void> | undefined;
       const watch = watching(createExampleGit('/workspace'), (_folder, seen) => {
-        if (seen.length === 3) click = clickBusca();
+        if (seen.length === 3) click = clickFetchItem();
         return Promise.resolve();
       });
       const clock = await openCycle(watch.git);
@@ -476,7 +476,7 @@ describe('the progress of the Sync, with the example data', () => {
   });
 });
 
-describe('the item Busca at rest, with the example data', () => {
+describe('the fetch item at rest, with the example data', () => {
   async function open(git: GitPort = createExampleGit('/workspace'), clock = createManualClock(), disk: DiskPort = createExampleDisk('/workspace')): Promise<ManualClock> {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
@@ -487,7 +487,7 @@ describe('the item Busca at rest, with the example data', () => {
     return clock;
   }
 
-  const busca = (): (typeof host.statusBarItems)[number] => {
+  const fetchItem = (): (typeof host.statusBarItems)[number] => {
     const item = host.statusBarItems.find(({ alignment }) => Number(alignment) === Number(vscode.StatusBarAlignment.Right));
     if (!item) throw new Error('no item on the right side');
     return item;
@@ -503,27 +503,27 @@ describe('the item Busca at rest, with the example data', () => {
     await api.statusesRead();
     await api.referencesWritten();
     await clock.advance(0);
-    expect([busca().visible, busca().text, busca().tooltip]).toEqual([true, 'not fetched yet', 'Sync all repos']);
+    expect([fetchItem().visible, fetchItem().text, fetchItem().tooltip]).toEqual([true, 'not fetched yet', 'Sync all repos']);
   });
 
   it('says fetched 4 min ago, with the tooltip Sync all repos, four minutes after the end of a fetch of every repo', async () => {
     const clock = await open();
     await pressAll();
     await clock.advance(0);
-    expect(busca().text).toBe('fetched just now');
+    expect(fetchItem().text).toBe('fetched just now');
     await clock.advance(4 * 60_000);
-    expect([busca().visible, busca().text, busca().tooltip]).toEqual([true, 'fetched 4 min ago', 'Sync all repos']);
+    expect([fetchItem().visible, fetchItem().text, fetchItem().tooltip]).toEqual([true, 'fetched 4 min ago', 'Sync all repos']);
   });
 
   it('moves from fetched 4 min ago to fetched 5 min ago one minute later, with no event but the clock', async () => {
     const clock = await open();
     await pressAll();
     await clock.advance(4 * 60_000);
-    expect(busca().text).toBe('fetched 4 min ago');
+    expect(fetchItem().text).toBe('fetched 4 min ago');
     await clock.advance(59_999);
-    expect(busca().text).toBe('fetched 4 min ago');
+    expect(fetchItem().text).toBe('fetched 4 min ago');
     await clock.advance(1);
-    expect(busca().text).toBe('fetched 5 min ago');
+    expect(fetchItem().text).toBe('fetched 5 min ago');
   });
 
   it('counts a fetch that someone else made, as in the terminal, the next time the item reads: at the turn of the minute', async () => {
@@ -537,17 +537,17 @@ describe('the item Busca at rest, with the example data', () => {
     await api.statusesRead();
     await api.referencesWritten();
     await clock.advance(0);
-    expect(busca().text).toBe('not fetched yet');
+    expect(fetchItem().text).toBe('not fetched yet');
     outside = { kind: 'fetched', time: clock.now() };
     await clock.advance(60_000);
-    expect(busca().text).toBe('fetched 1 min ago');
+    expect(fetchItem().text).toBe('fetched 1 min ago');
   });
 
   it('puts the item on the right side, with no color, and makes its click run Sync all repos', async () => {
     const spy = spyOn(createExampleGit('/workspace'));
     await open(spy.git);
-    expect([busca().alignment, busca().color, busca().backgroundColor, busca().command]).toEqual([vscode.StatusBarAlignment.Right, undefined, undefined, SYNC_ALL.command]);
-    const { command } = busca();
+    expect([fetchItem().alignment, fetchItem().color, fetchItem().backgroundColor, fetchItem().command]).toEqual([vscode.StatusBarAlignment.Right, undefined, undefined, SYNC_ALL.command]);
+    const { command } = fetchItem();
     if (typeof command !== 'string') throw new Error('the item has no command of its own');
     await vscode.commands.executeCommand(command);
     expect(spy.fetched).toHaveLength(6);
@@ -558,7 +558,7 @@ describe('the item Busca at rest, with the example data', () => {
     await pressAll();
     await clock.advance(10 * 60_000);
     // The five that fetched were fetched at the start; legacy-reports failed at the start too, and it does not hold the item at not fetched yet.
-    expect(busca().text).toBe('fetched 10 min ago');
+    expect(fetchItem().text).toBe('fetched 10 min ago');
   });
 
   it('shows no item without a repo to fetch, and shows it when the Reference list gains a repo', async () => {
@@ -571,11 +571,11 @@ describe('the item Busca at rest, with the example data', () => {
     const api = start(host.createContext(), { disk: createMemoryDisk({}), git, clock });
     await api.statusesRead();
     await clock.advance(0);
-    expect(busca().visible).toBe(false);
+    expect(fetchItem().visible).toBe(false);
     await vscode.workspace.getConfiguration('ticketree').update('referenceRepos', ['billing-api']);
     await vi.advanceTimersByTimeAsync(QUIET_TIME_MS);
     await clock.advance(0);
-    expect([busca().visible, busca().text]).toEqual([true, 'fetched just now']);
+    expect([fetchItem().visible, fetchItem().text]).toEqual([true, 'fetched just now']);
   });
 
   it('shows the item, with no repo on the Reference list, for a repo that only has a worktree', async () => {
@@ -585,7 +585,7 @@ describe('the item Busca at rest, with the example data', () => {
     const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock });
     await api.statusesRead();
     await clock.advance(0);
-    expect(busca().visible).toBe(true);
+    expect(fetchItem().visible).toBe(true);
   });
 
   it('stops reading when the extension is disposed: no timer of the clock is left', async () => {

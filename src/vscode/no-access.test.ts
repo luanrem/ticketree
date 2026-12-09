@@ -262,7 +262,7 @@ describe('a repo whose fetch failed, with the example data', () => {
       expect(findRow((await referenceView()).rows, 'web-app')).toBeUndefined();
     });
 
-    it('puts no access after the other indicators in the item Arquivo of the status bar, for a file of the worktree', async () => {
+    it('puts no access after the other indicators in the file item of the status bar, for a file of the worktree', async () => {
       await open(fetching({ [`${ROOT}/billing-api`]: () => failure(MISSING) }));
       host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_101}/src/late-fee.ts`)));
       await pressAll();
