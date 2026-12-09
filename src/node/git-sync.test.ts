@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { fakeGit } from './fake-git.ts';
-import { createNodeGit } from './git.ts';
+import { createNodeGit, DEFAULT_TIMEOUTS_MS } from './git.ts';
 
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
 const hermetic = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
@@ -34,6 +34,13 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
   }
 
   const refOf = (path: string, ref: string): Promise<string> => sandbox.git(path, 'rev-parse', ref);
+
+  /** A clone of the remote of the repo, of its own, so that what a test does to it is seen by no other. */
+  async function ownClone(repo: string): Promise<string> {
+    const clone = join(folder, `${repo}-own-${++scratchCount}`);
+    await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, `${repo}.git`), clone);
+    return clone;
+  }
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'ticketree-git-sync-'));
@@ -87,13 +94,6 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       expect(result.output.split('\n')[0]).toBe(result.detail);
       expect(result.output.split('\n').length).toBeGreaterThan(1);
     });
-
-    /** A clone of the remote of the repo, of its own, so that what a test does to it is seen by no other. */
-    async function ownClone(repo: string): Promise<string> {
-      const clone = join(folder, `${repo}-own-${++scratchCount}`);
-      await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, `${repo}.git`), clone);
-      return clone;
-    }
 
     it('stops a fetch that does not end, after the limit of time, and fails with timed out after 2 minutes, in the first line and in all of it', async () => {
       const clone = await ownClone('shared-types');
@@ -236,11 +236,38 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       }
     });
 
-    it('runs git merge --ff-only --no-autostash origin/<default> in the Reference', async () => {
+    it('runs git -c core.hooksPath=/dev/null merge --ff-only --no-autostash origin/<default> in the Reference, and never lets git stop to ask for a password, whatever the environment says', async () => {
       // A git that only tells what it was run with.
-      const env = await fakeGit(folder, 'echo "cwd=${PWD##*/} args=$*" >&2\nexit 1', hermetic);
-      const asked = createNodeGit({ env });
-      expect(await asked.advanceReference(sandbox.reference('shared-types'), 'main')).toEqual({ kind: 'failed', output: 'cwd=shared-types args=merge --ff-only --no-autostash origin/main' });
+      const env = await fakeGit(folder, 'echo "prompt=$GIT_TERMINAL_PROMPT cwd=${PWD##*/} args=$*" >&2\nexit 1', hermetic);
+      const asked = createNodeGit({ env: { ...env, GIT_TERMINAL_PROMPT: '1' } });
+      expect(await asked.advanceReference(sandbox.reference('shared-types'), 'main')).toEqual({
+        kind: 'failed',
+        output: 'prompt=0 cwd=shared-types args=-c core.hooksPath=/dev/null merge --ff-only --no-autostash origin/main',
+      });
+    });
+
+    it('stops an advance that does not end, after the limit of time, and fails with timed out after 2 minutes, without waiting for it', async () => {
+      const quick = createNodeGit({ env: await fakeGit(folder, 'exec sleep 30', hermetic), advanceTimeoutMs: 400 });
+      const started = Date.now();
+      expect(await quick.advanceReference(sandbox.reference('shared-types'), 'main')).toEqual({ kind: 'failed', output: 'timed out after 2 minutes' });
+      // It does not wait for the sleeping program: the limit was 0.4 s.
+      expect(Date.now() - started).toBeLessThan(10_000);
+    });
+
+    it('fails with timed out after 2 minutes, and with nothing of what git wrote before, when an advance that wrote more than 1 MB does not end', async () => {
+      const noisy = createNodeGit({ env: await fakeGit(folder, `${MORE_THAN_A_MEGABYTE}\nexec sleep 30`, hermetic), advanceTimeoutMs: 400 });
+      const started = Date.now();
+      expect(await noisy.advanceReference(sandbox.reference('shared-types'), 'main')).toEqual({ kind: 'failed', output: 'timed out after 2 minutes' });
+      expect(Date.now() - started).toBeLessThan(10_000);
+    });
+
+    it('does not stop an advance that ends before the limit of time', async () => {
+      const slowly = createNodeGit({ env: await fakeGit(folder, 'sleep 1\nexit 0', hermetic), advanceTimeoutMs: 60_000 });
+      expect(await slowly.advanceReference(sandbox.reference('shared-types'), 'main')).toEqual({ kind: 'advanced' });
+    });
+
+    it('gives the fetch 2 minutes, the preview of a conflict 30 seconds and the advance 2 minutes, unless a test gives a shorter limit', () => {
+      expect(DEFAULT_TIMEOUTS_MS).toEqual({ fetch: 2 * 60 * 1000, preview: 30 * 1000, advance: 2 * 60 * 1000 });
     });
 
     it('advances when the merge writes more than 1 MB and exits 0', async () => {
@@ -255,6 +282,54 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       expect(result.output.startsWith('fatal: the first line\n')).toBe(true);
       expect(result.output.endsWith('fatal: the last line')).toBe(true);
       expect(result.output.length).toBeGreaterThan(2_000_000);
+    });
+
+    it('runs no hook of the Reference when it advances, where the same merge, with no guard, runs the post-merge', async () => {
+      const reference = await ownClone('web-app');
+      const control = await ownClone('web-app');
+      const written = join(folder, 'written-by-the-hook');
+      for (const clone of [reference, control]) {
+        await writeFile(join(clone, '.git/hooks/post-merge'), `#!/bin/sh\necho ran >> '${written}'\n`);
+        await chmod(join(clone, '.git/hooks/post-merge'), 0o755);
+      }
+      const pushed = await pushToRemote('web-app', 'main', 'docs/HOOK.md', 'a note for the hook\n');
+      await git.fetch(reference);
+      await git.fetch(control);
+      // The control: a merge as git runs it for the user. If it did not run the hook, the test would prove nothing.
+      await sandbox.git(control, 'merge', '--quiet', '--ff-only', 'origin/main');
+      expect(await readFile(written, 'utf8')).toBe('ran\n');
+      await rm(written);
+      expect(await git.advanceReference(reference, 'main')).toEqual({ kind: 'advanced' });
+      expect(await refOf(reference, 'HEAD')).toBe(pushed);
+      await expect(readFile(written, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it('leaves a Reference cut in the middle of the files either where it was, or on the new commit, or in alert with local changes, and the next fetch works', async () => {
+      const reference = await ownClone('web-app');
+      const before = await refOf(reference, 'HEAD');
+      // A filter that takes a second for each file it writes into the folder, so that the merge is slow in checking the files out.
+      await writeFile(join(reference, '.git/info/attributes'), '*.slow filter=slow\n');
+      await sandbox.git(reference, 'config', 'filter.slow.smudge', 'sleep 1; cat');
+      const other = join(folder, `web-app-slow-${++scratchCount}`);
+      await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'web-app.git'), other);
+      for (const number of [1, 2, 3, 4, 5, 6]) await writeFile(join(other, `file-${number}.slow`), `file ${number}\n`);
+      await sandbox.git(other, 'add', '-A');
+      await sandbox.git(other, 'commit', '--quiet', '-m', 'Add six slow files');
+      await sandbox.git(other, 'push', '--quiet', 'origin', 'HEAD:main');
+      const pushed = await refOf(other, 'HEAD');
+      expect(await git.fetch(reference)).toEqual({ kind: 'fetched' });
+
+      const quick = createNodeGit({ env: hermetic, advanceTimeoutMs: 2500 });
+      expect(await quick.advanceReference(reference, 'main')).toEqual({ kind: 'failed', output: 'timed out after 2 minutes' });
+      const after = await git.readReference(reference);
+      if (after.kind !== 'repo') throw new Error(`the Reference should be read, and it said ${after.kind}`);
+      // On the commit of before the files that the checkout had written are left, so that the Reference reads as having local changes (an alert); on the new one it is level and clean.
+      // No lock is left in the git folder for the next command to find.
+      const head = await refOf(reference, 'HEAD');
+      expect([before, pushed]).toContain(head);
+      if (head === pushed) expect(after).toMatchObject({ localChanges: false, localCommits: 0 });
+      await expect(readFile(join(reference, '.git/index.lock'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(await git.fetch(reference)).toEqual({ kind: 'fetched' });
     });
 
     it('fails, and does not throw, when git cannot run at all', async () => {

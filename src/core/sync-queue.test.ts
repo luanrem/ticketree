@@ -457,6 +457,16 @@ describe('the Sync queue', () => {
       expect(events).toContain('advance:web-app:main');
     });
 
+    it('writes the folder and timed out after 2 minutes in the log when the advance of the first repo is stopped by the limit of time, ends its step, rereads the Reference and fetches the next repo', async () => {
+      const timedOut: AdvanceResult = { kind: 'failed', output: 'timed out after 2 minutes' };
+      const { queue, events, log, outcomes } = harness({ advanceResult: (name) => (name === 'billing-api' ? timedOut : { kind: 'advanced' }) });
+      await queue.request([repo('billing-api'), repo('web-app')]);
+      expect(log).toEqual(['/ws/billing-api: timed out after 2 minutes']);
+      expect(outcomes.get('billing-api')?.advance).toEqual(timedOut);
+      expect(events.slice(events.indexOf('advance:billing-api:main'), events.indexOf('fetch:web-app'))).toEqual(['advance:billing-api:main', 'repo done:billing-api', 'reread:billing-api']);
+      expect(events).toContain('advance:web-app:main');
+    });
+
     it('writes the first line that is not a hint in the log when git put its advice before the error of the advance', async () => {
       const output = "hint: Diverging branches can't be fast-forwarded, you need to either:\nhint:\nhint: \tgit merge --no-ff\nhint:\nfatal: Not possible to fast-forward, aborting.";
       const { queue, log, outcomes } = harness({ advanceResult: () => ({ kind: 'failed', output }) });
