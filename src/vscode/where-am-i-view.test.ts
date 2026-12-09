@@ -1208,11 +1208,12 @@ describe('the Where am I view, read from the sandbox', () => {
     expect(active?.children.map((row) => [row.contextValue, row.label, row.description])).toEqual([['copySubtask.noReference', '101', 'this tab · not in REF']]);
   });
 
-  it('gives the copy of ACME-101 for src/late-fee.test.ts, which only the worktree has, no button Compare with Reference, and the copy for src/late-fee.ts both', async () => {
+  it('gives the copy of ACME-101 for src/late-fee.test.ts, which only the worktree has, only the button Open', async () => {
     const onlyHere = await opened(`${acme101()}/src/late-fee.test.ts`);
     expect(onlyHere?.children.map((row) => row.actions.map((action) => action.title))).toEqual([['Open']]);
-    host.reset();
-    host.loadConfigurationDefaults(manifest);
+  });
+
+  it('gives the copy of ACME-101 for src/late-fee.ts the buttons Open and Compare with Reference, and the Reference only Open', async () => {
     const both = await opened(`${acme101()}/src/late-fee.ts`);
     expect(both?.children.map((row) => row.actions.map((action) => action.title))).toEqual([['Open', 'Compare with Reference'], ['Open']]);
   });
