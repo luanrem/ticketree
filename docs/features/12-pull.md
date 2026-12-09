@@ -137,6 +137,16 @@ O achado que a rodada da SOF-165 deixou de fora (SOF-158, no backlog da triagem)
 
 1. **Os três estados dos worktrees viajam num só objeto** (SOF-158, SOF-230, PR #96). As funções do núcleo que carregam a view das Stories, a montam, fazem as linhas e fazem as linhas de Story e de Sub-task recebiam a leitura de cada worktree, os repos sem acesso (`no access`) e as Sub-tasks em Pull como argumentos soltos, um atrás do outro. Agora recebem `StoriesWorktrees`, um objeto com três campos opcionais, vazios quando faltam: `statuses`, `noAccess` e `pulling`. Um estado novo de worktree mexe numa forma só, e quem chama passa só o que usa (por exemplo, só `pulling`, com `ACME-202`). Nenhuma linha mudou: os testes de hoje do núcleo e da camada fina passam, reescritos na forma nova.
 
+## Correções da rodada de 2026-12 (SOF-235)
+
+Três pontos que as revisões das duas rodadas acima deixaram, todos nos testes (SOF-217, SOF-218, SOF-219; a SOF-220 ficou no backlog, por decisão do dono). Entregue em dois pull requests (#102 e #103). Esta rodada não tem roteiro de validação nem linha nova no índice: o de `docs/validation/12-pull.md` continua como está. Nada muda na tela, no canal de saída nem no que a extensão faz, e nenhum outro documento mudou.
+
+Decisões:
+
+1. **As imitações à mão dão ao Pull que falha só `output`.** As três das Stories (núcleo, view no núcleo e view na camada fina) davam também `detail`, que a porta não tem mais desde a SOF-213. O `fetch` ao lado continua com `detail` e `output`, que é a forma da busca na porta.
+2. **O teste do Pull recusado pela imitação confere o canal.** Para `ACME-202` com um commit próprio, o canal `Ticketree` tem a linha da pasta com `fatal: Not possible to fast-forward, aborting.` e, dali até o fim, só o erro inteiro, sem nenhuma dica: o molde do teste vizinho. Antes, o teste só conferia que nenhuma linha começava com `hint:` e passava também com o canal vazio. A Sub-task é achada pela constante do caminho, e o teste da imitação do git perdeu do nome o que não varia.
+3. **O teste lento da `Where am I` virou dois, sem tempo limite próprio.** Cada um abre a extensão uma vez (a cópia de `ACME-101` para `src/late-fee.test.ts`, só com `Open`; e para `src/late-fee.ts`, com `Open` e `Compare with Reference`, e a Reference só com `Open`). O tempo limite continua só na configuração do Vitest (SOF-196). O teste único levava 48 s numa máquina de 2 núcleos; os dois levam cerca de 20 s cada.
+
 ## Em aberto
 
 Os quatro itens do grill foram respondidos (ver "Decisões do planejamento"). Sobra só a conferência que depende do VS Code de verdade e do dono, em `docs/validation/12-pull.md` e `docs/reference/manual-checks.md`: o Pull depois de enviar commits de um Codespace e o Pull num clone com `--filter=blob:none`.
