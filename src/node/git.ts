@@ -5,12 +5,13 @@ import type { AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, C
 
 const run = promisify(execFile);
 
-/** How long a fetch may take before it is stopped (DESIGN.md C11). The text of the failure says it in minutes, whatever the limit a test gives. */
-const FETCH_TIMEOUT_MS = 2 * 60 * 1000;
+/**
+ * How long each request may take before it is stopped (DESIGN.md C11), in one place so that a test reads them: a fetch and the advance of a Reference 2 minutes, the calculation of the preview
+ * of a conflict 30 seconds. The text of a failure says it in minutes or in seconds, whatever the limit a test gives.
+ */
+export const DEFAULT_TIMEOUTS_MS = { fetch: 2 * 60 * 1000, preview: 30 * 1000, advance: 2 * 60 * 1000 };
+/** The fetch and the advance of a Reference say the same text, so that the case is known without learning another. */
 const TIMED_OUT = 'timed out after 2 minutes';
-
-/** How long the calculation of the preview of a conflict may take (DESIGN.md C11). The text of the failure says it in seconds, whatever the limit a test gives. */
-const PREVIEW_TIMEOUT_MS = 30 * 1000;
 const PREVIEW_TIMED_OUT = 'timed out after 30 seconds';
 
 /**
@@ -83,9 +84,10 @@ function ignoreMissing<T>(fallback: T): (error: unknown) => T {
 
 /**
  * `git` on this machine. `env` is the environment git runs with: the tests pass one that leaves the machine's git configuration out.
- * `fetchTimeoutMs` is how long a fetch may take, 2 minutes unless a test makes it short; `previewTimeoutMs` is how long the calculation of a preview may take, 30 seconds likewise.
+ * `fetchTimeoutMs` is how long a fetch may take, 2 minutes unless a test makes it short; `previewTimeoutMs` is how long the calculation of a preview may take, 30 seconds likewise;
+ * `advanceTimeoutMs` is how long the advance of a Reference may take, 2 minutes likewise.
  */
-export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number; previewTimeoutMs?: number } = {}): GitPort {
+export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number; previewTimeoutMs?: number; advanceTimeoutMs?: number } = {}): GitPort {
   // The limit of output that Node puts on a child process (1 MB) is lifted: a big output is not a failure of the repo. The status of a worktree with thousands of new files, or the
   // merge of a Reference thousands of files behind, writes more than that, and the cut would read as a failure of git, with an error that git never wrote.
   const git = (cwd: string, ...args: string[]): Promise<string> =>
@@ -258,7 +260,7 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
         env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
         // A fetch that writes a lot (thousands of new tags) is not cut by the limit of output of Node, which would look like the limit of time: only the limit of time ends it.
         maxBuffer: Infinity,
-        timeout: options.fetchTimeoutMs ?? FETCH_TIMEOUT_MS,
+        timeout: options.fetchTimeoutMs ?? DEFAULT_TIMEOUTS_MS.fetch,
       }).then(
         (): FetchResult => ({ kind: 'fetched' }),
         (error: unknown): FetchResult => {
@@ -279,7 +281,7 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
         cwd: folder,
         env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
         maxBuffer: Infinity,
-        timeout: options.previewTimeoutMs ?? PREVIEW_TIMEOUT_MS,
+        timeout: options.previewTimeoutMs ?? DEFAULT_TIMEOUTS_MS.preview,
       }).then(
         (): ConflictPreviewResult => ({ kind: 'clean' }),
         (error: unknown): ConflictPreviewResult => {
@@ -297,9 +299,18 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
     async advanceReference(folder, defaultBranch): Promise<AdvanceResult> {
       // `--ff-only` makes git refuse, with no change in the folder, anything that is not a straight move forward. `--no-autostash` wins over `merge.autoStash` and over `--autostash` in
       // `branch.<name>.mergeOptions`: with the autostash on, git would stash the change in the path, move the branch and pop the stash on top of the new commit.
-      return git(folder, 'merge', '--ff-only', '--no-autostash', `origin/${defaultBranch}`).then(
+      // The advance runs in the queue of the Sync, so it has the guards of the fetch: git never stops to ask for a user or a password (a `--filter=blob:none` clone needs the network to merge),
+      // and a merge that does not end is stopped by the limit of time and fails like any other failure, so that the queue goes on. It also runs with no hooks, as `core.hooksPath=/dev/null`
+      // points them to a folder with none: a `post-merge` that installs dependencies would hold the queue, in a folder that is only for reading. The Pull keeps the hooks and has no limit.
+      return run('git', ['-c', 'core.hooksPath=/dev/null', 'merge', '--ff-only', '--no-autostash', `origin/${defaultBranch}`], {
+        cwd: folder,
+        env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
+        // As in the fetch, only the limit of time ends it: a Reference thousands of files behind writes more than the limit of output of Node.
+        maxBuffer: Infinity,
+        timeout: options.advanceTimeoutMs ?? DEFAULT_TIMEOUTS_MS.advance,
+      }).then(
         (): AdvanceResult => ({ kind: 'advanced' }),
-        (error: unknown): AdvanceResult => ({ kind: 'failed', output: describeFailureInFull(error) }),
+        (error: unknown): AdvanceResult => ({ kind: 'failed', output: (error as GitFailure).killed ? TIMED_OUT : describeFailureInFull(error) }),
       );
     },
 
