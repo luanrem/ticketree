@@ -10,6 +10,7 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
+import { createFailingGit } from '../../sim/ports/failing-git.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
@@ -353,19 +354,7 @@ describe('the Stories view, when a worktree has no branch to show', () => {
   });
 
   it('writes to the output channel, and does not warn, when git cannot be asked at all', async () => {
-    const git: GitPort = {
-      isWorktreeRoot: () => Promise.resolve({ root: false, problem: 'spawn git ENOENT' }),
-      currentBranch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      readReference: () => Promise.resolve({ kind: 'notARepo' }),
-      readWorktreeStatus: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      worktreeGitFolders: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      fetch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
-      advanceReference: () => Promise.resolve({ kind: 'failed', output: 'spawn git ENOENT' }),
-      pull: () => Promise.resolve({ kind: 'failed', output: 'spawn git ENOENT' }),
-      previewConflicts: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      readLastFetch: () => Promise.resolve({ kind: 'unreadable', detail: 'spawn git ENOENT' }),
-    };
+    const git = createFailingGit('spawn git ENOENT');
     open(createExampleDisk('/workspace'), ['/workspace'], git);
     const view = await readView(VIEW, manifest);
     expect(host.messages).toEqual([]);
