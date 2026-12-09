@@ -213,19 +213,34 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       expect(await refOf(reference, 'HEAD')).toBe(mine);
     });
 
-    it('refuses a file that the new commit would overwrite, and the change in it stays', async () => {
+    it.each([
+      ['with no configuration', 'draft', []],
+      ['with merge.autoStash=true in the configuration of the Reference', 'void', ['merge.autoStash', 'true']],
+    ])('refuses a file that the new commit would overwrite, %s, and the commit, the change in the file and the list of stashes stay as they were', async (_name, kind, setting) => {
       const reference = sandbox.reference('shared-types');
-      await pushToRemote('shared-types', 'main', 'src/filters.ts', "export type InvoiceFilter = 'all' | 'draft';\n");
+      // Each case pushes its own commit: the remote keeps the one of the case before it, and a commit that changes nothing is no commit.
+      await pushToRemote('shared-types', 'main', 'src/filters.ts', `export type InvoiceFilter = 'all' | '${kind}';\n`);
       await git.fetch(reference);
       const before = await refOf(reference, 'HEAD');
       await writeFile(join(reference, 'src/filters.ts'), '// my change\n');
+      // The configuration of the clone of the sandbox, never the one of the user.
+      if (setting.length > 0) await sandbox.git(reference, 'config', ...setting);
       try {
         expect(await git.advanceReference(reference, 'main')).toMatchObject({ kind: 'failed', output: expect.stringMatching(/^error: Your local changes to the following files would be overwritten by merge:\n\tsrc\/filters\.ts\n/) as string });
         expect(await refOf(reference, 'HEAD')).toBe(before);
         expect(await readFile(join(reference, 'src/filters.ts'), 'utf8')).toBe('// my change\n');
+        expect(await sandbox.git(reference, 'stash', 'list')).toBe('');
       } finally {
+        if (setting.length > 0) await sandbox.git(reference, 'config', '--unset', setting[0] as string);
         await sandbox.git(reference, 'checkout', '--quiet', '--', 'src/filters.ts');
       }
+    });
+
+    it('runs git merge --ff-only --no-autostash origin/<default> in the Reference', async () => {
+      // A git that only tells what it was run with.
+      const env = await fakeGit(folder, 'echo "cwd=${PWD##*/} args=$*" >&2\nexit 1', hermetic);
+      const asked = createNodeGit({ env });
+      expect(await asked.advanceReference(sandbox.reference('shared-types'), 'main')).toEqual({ kind: 'failed', output: 'cwd=shared-types args=merge --ff-only --no-autostash origin/main' });
     });
 
     it('advances when the merge writes more than 1 MB and exits 0', async () => {
