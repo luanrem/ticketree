@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { fileItemOf } from '../core/file-identity.ts';
+import { firstLineOfFailure } from '../core/first-line.ts';
 import { activeFile } from './active-file.ts';
 import type { IdentityReader } from './identity.ts';
 import type { NoAccessStates } from './no-access.ts';
@@ -33,7 +34,7 @@ export function registerFileStatusBar(context: vscode.ExtensionContext, output: 
     item.show();
   };
   const refresh = (): void => {
-    update().catch((error: unknown) => output.appendLine(`Could not show the file item: ${error instanceof Error ? error.message : String(error)}`));
+    update().catch((error: unknown) => output.appendLine(`Could not show the file item: ${firstLineOfFailure(error)}`));
   };
 
   context.subscriptions.push(

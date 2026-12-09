@@ -138,12 +138,14 @@ export class FakeStatusBarItem {
 
   // Showing an item that is shown, or hiding one that is hidden, changes nothing on the screen, so nothing asks it to draw again.
   show(): void {
+    if (state.statusBarItemError) throw state.statusBarItemError;
     if (this.visible) return;
     this.visible = true;
     state.changed.fire();
   }
 
   hide(): void {
+    if (state.statusBarItemError) throw state.statusBarItemError;
     if (!this.visible) return;
     this.visible = false;
     state.changed.fire();
@@ -285,6 +287,12 @@ export interface HostState {
   /** The only setting whose updates fail with `configurationUpdateError`; undefined fails all of them. */
   configurationUpdateErrorKey: string | undefined;
   configurationDefaults: Map<string, unknown>;
+  /** When set, `setContext` is rejected with this error. */
+  contextKeyError: Error | undefined;
+  /** When set, every notice (`window.show*Message`) is rejected with this error and none is shown. */
+  noticeError: Error | undefined;
+  /** When set, showing and hiding a status bar item throws this error. */
+  statusBarItemError: Error | undefined;
   workspaceFolders: string[];
   watchers: FakeWatcher[];
   windowFocused: boolean;
@@ -346,6 +354,9 @@ function createState(): HostState {
     configurationUpdateError: undefined,
     configurationUpdateErrorKey: undefined,
     configurationDefaults: new Map(),
+    contextKeyError: undefined,
+    noticeError: undefined,
+    statusBarItemError: undefined,
     workspaceFolders: [],
     watchers: [],
     windowFocused: true,

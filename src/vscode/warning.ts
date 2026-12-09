@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { firstLineOfFailure } from '../core/first-line.ts';
 import type { Warning } from '../core/warning.ts';
 
 /** Writes the detail to the output channel and shows the notice; the button, if picked, takes the user to the detail. */
@@ -10,6 +11,6 @@ export function showWarning(warning: Warning, output: vscode.OutputChannel): voi
     (choice) => {
       if (choice === warning.button) output.show();
     },
-    (error: unknown) => output.appendLine(`Could not show a notice: ${error instanceof Error ? error.message : String(error)}`),
+    (error: unknown) => output.appendLine(`Could not show a notice: ${firstLineOfFailure(error)}`),
   );
 }

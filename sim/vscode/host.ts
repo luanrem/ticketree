@@ -94,6 +94,24 @@ export const host = {
   },
 
   /**
+   * Makes `setContext` fail with this message, as when VS Code does not take the key; undefined stops it.
+   * A key that fails keeps the value it had.
+   */
+  failContextKeys(message: string | undefined): void {
+    state.contextKeyError = message === undefined ? undefined : new Error(message);
+  },
+
+  /** Makes every notice (`window.showInformationMessage`, `showWarningMessage` and `showErrorMessage`) reject with this message, and none is shown; undefined stops it. */
+  failNotices(message: string | undefined): void {
+    state.noticeError = message === undefined ? undefined : new Error(message);
+  },
+
+  /** Makes showing and hiding a status bar item throw this message, and the item stays as it was; undefined stops it. */
+  failStatusBarItems(message: string | undefined): void {
+    state.statusBarItemError = message === undefined ? undefined : new Error(message);
+  },
+
+  /**
    * Acts as the user opening an editor in a tab. `input` is one of the `TabInput` classes. The tab becomes the active one of its
    * group, and the group the active group, unless `active` is false. Returns the tab, which the other two methods take.
    */

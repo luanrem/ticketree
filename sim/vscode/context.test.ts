@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import * as vscode from 'vscode';
 import { host } from './host.ts';
 
 describe('the context of the extension', () => {
@@ -23,5 +24,22 @@ describe('the context of the extension', () => {
     expect(reopened.workspaceState.get('time')).toBe(42);
     expect(reopened.globalState.get('time')).toBeUndefined();
     expect(reopened.subscriptions).toEqual([]);
+  });
+
+  it('rejects setContext with the error of the stage, and keeps the key as it was, while the host fails the context keys', async () => {
+    await vscode.commands.executeCommand('setContext', 'ticketree.demo', true);
+    host.failContextKeys('no context');
+    await expect(vscode.commands.executeCommand('setContext', 'ticketree.demo', false)).rejects.toThrow('no context');
+    expect(host.contextKeys['ticketree.demo']).toBe(true);
+    host.failContextKeys(undefined);
+    await vscode.commands.executeCommand('setContext', 'ticketree.demo', false);
+    expect(host.contextKeys['ticketree.demo']).toBe(false);
+  });
+
+  it('forgets the failure of the context keys on reset', async () => {
+    host.failContextKeys('no context');
+    host.reset();
+    await vscode.commands.executeCommand('setContext', 'ticketree.demo', true);
+    expect(host.contextKeys['ticketree.demo']).toBe(true);
   });
 });
