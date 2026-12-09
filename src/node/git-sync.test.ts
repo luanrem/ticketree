@@ -1,8 +1,9 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
+import { fakeGit } from './fake-git.ts';
 import { createNodeGit } from './git.ts';
 
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -13,6 +14,9 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
   let sandbox: Sandbox;
   const git = createNodeGit({ env: hermetic });
   let scratchCount = 0;
+
+  // More than 1 MB, the limit of output that Node puts on a child process unless it is told otherwise: a remote with thousands of new tags writes that much.
+  const MORE_THAN_A_MEGABYTE = "head -c 2000000 /dev/zero | tr '\\0' x >&2";
 
   /**
    * Another person pushes a commit to the default branch of the remote of the repo, from a clone of their own. Resolves with the new commit.
@@ -102,25 +106,18 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       expect(Date.now() - started).toBeLessThan(10_000);
     });
 
-    /** A program in the place of git, on the PATH that the adapter gets, that runs `body`; the tools of the machine stay on the PATH for it. */
-    async function withFakeGit(name: string, body: string, fetchTimeoutMs?: number): Promise<ReturnType<typeof createNodeGit>> {
-      const bin = join(folder, `fake-git-${name}`);
-      await mkdir(bin, { recursive: true });
-      await writeFile(join(bin, 'git'), `#!/bin/sh\n${body}\n`);
-      await chmod(join(bin, 'git'), 0o755);
-      return createNodeGit({ env: { ...hermetic, PATH: `${bin}:${process.env.PATH ?? ''}` }, fetchTimeoutMs });
+    /** The adapter with a program in the place of git, that runs `body`; the tools of the machine stay on the PATH for it. */
+    async function withFakeGit(body: string, fetchTimeoutMs?: number): Promise<ReturnType<typeof createNodeGit>> {
+      return createNodeGit({ env: await fakeGit(folder, body, hermetic), fetchTimeoutMs });
     }
 
-    // More than 1 MB, the limit of output that Node puts on a child process unless it is told otherwise: a remote with thousands of new tags writes that much.
-    const MORE_THAN_A_MEGABYTE = "head -c 2000000 /dev/zero | tr '\\0' x >&2";
-
     it('fetches when the fetch writes more than 1 MB and exits 0', async () => {
-      const noisy = await withFakeGit('noisy-ok', `${MORE_THAN_A_MEGABYTE}\nexit 0`);
+      const noisy = await withFakeGit(`${MORE_THAN_A_MEGABYTE}\nexit 0`);
       expect(await noisy.fetch(sandbox.reference('billing-api'))).toEqual({ kind: 'fetched' });
     });
 
     it('fails, with the first line and then all of what git wrote, when the fetch writes more than 1 MB and fails, and not with the limit of time', async () => {
-      const noisy = await withFakeGit('noisy-fail', `echo 'fatal: the first line' >&2\n${MORE_THAN_A_MEGABYTE}\necho >&2\necho 'fatal: the last line' >&2\nexit 128`);
+      const noisy = await withFakeGit(`echo 'fatal: the first line' >&2\n${MORE_THAN_A_MEGABYTE}\necho >&2\necho 'fatal: the last line' >&2\nexit 128`);
       const result = await noisy.fetch(sandbox.reference('billing-api'));
       if (result.kind !== 'failed') throw new Error(`the fetch should have failed, and it said ${result.kind}`);
       expect(result.detail).toBe('fatal: the first line');
@@ -131,12 +128,12 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
 
     it('still finds the lock of another fetch when the fetch writes more than 1 MB before it', async () => {
       const lock = "error: cannot lock ref 'refs/remotes/origin/main': Unable to create '/clone/.git/refs/remotes/origin/main.lock': File exists.";
-      const noisy = await withFakeGit('noisy-lock', `${MORE_THAN_A_MEGABYTE}\necho >&2\necho "${lock}" >&2\nexit 1`);
+      const noisy = await withFakeGit(`${MORE_THAN_A_MEGABYTE}\necho >&2\necho "${lock}" >&2\nexit 1`);
       expect(await noisy.fetch(sandbox.reference('billing-api'))).toMatchObject({ kind: 'locked' });
     });
 
     it('fails with timed out after 2 minutes, and with nothing of what git wrote before, when a fetch that wrote more than 1 MB does not end', async () => {
-      const noisy = await withFakeGit('noisy-slow', `${MORE_THAN_A_MEGABYTE}\nexec sleep 30`, 400);
+      const noisy = await withFakeGit(`${MORE_THAN_A_MEGABYTE}\nexec sleep 30`, 400);
       const started = Date.now();
       expect(await noisy.fetch(sandbox.reference('billing-api'))).toEqual({ kind: 'failed', detail: 'timed out after 2 minutes', output: 'timed out after 2 minutes' });
       expect(Date.now() - started).toBeLessThan(10_000);
@@ -174,12 +171,9 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
     });
 
     it('runs git with GIT_TERMINAL_PROMPT=0, so that it never stops to ask for a password, whatever the environment says', async () => {
-      const bin = join(folder, 'fake-git-bin');
-      await mkdir(bin, { recursive: true });
       // A git that only tells what it was run with.
-      await writeFile(join(bin, 'git'), '#!/bin/sh\necho "prompt=$GIT_TERMINAL_PROMPT args=$*" >&2\nexit 1\n');
-      await chmod(join(bin, 'git'), 0o755);
-      const asked = createNodeGit({ env: { ...hermetic, PATH: bin, GIT_TERMINAL_PROMPT: '1' } });
+      const env = await fakeGit(folder, 'echo "prompt=$GIT_TERMINAL_PROMPT args=$*" >&2\nexit 1', hermetic);
+      const asked = createNodeGit({ env: { ...env, GIT_TERMINAL_PROMPT: '1' } });
       expect(await asked.fetch(sandbox.reference('billing-api'))).toMatchObject({ kind: 'failed', detail: 'prompt=0 args=fetch --prune origin' });
     });
   });
@@ -237,6 +231,20 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       } finally {
         await sandbox.git(reference, 'checkout', '--quiet', '--', 'src/filters.ts');
       }
+    });
+
+    it('advances when the merge writes more than 1 MB and exits 0', async () => {
+      const noisy = createNodeGit({ env: await fakeGit(folder, `${MORE_THAN_A_MEGABYTE}\nexit 0`, hermetic) });
+      expect(await noisy.advanceReference(sandbox.reference('billing-api'), 'main')).toEqual({ kind: 'advanced' });
+    });
+
+    it('fails, with all of what git wrote, when the merge writes more than 1 MB and fails, and not with the limit of output', async () => {
+      const noisy = createNodeGit({ env: await fakeGit(folder, `echo 'fatal: the first line' >&2\n${MORE_THAN_A_MEGABYTE}\necho >&2\necho 'fatal: the last line' >&2\nexit 128`, hermetic) });
+      const result = await noisy.advanceReference(sandbox.reference('billing-api'), 'main');
+      if (result.kind !== 'failed') throw new Error(`the advance should have failed, and it said ${result.kind}`);
+      expect(result.output.startsWith('fatal: the first line\n')).toBe(true);
+      expect(result.output.endsWith('fatal: the last line')).toBe(true);
+      expect(result.output.length).toBeGreaterThan(2_000_000);
     });
 
     it('fails, and does not throw, when git cannot run at all', async () => {

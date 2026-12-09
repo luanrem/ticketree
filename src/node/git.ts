@@ -86,8 +86,10 @@ function ignoreMissing<T>(fallback: T): (error: unknown) => T {
  * `fetchTimeoutMs` is how long a fetch may take, 2 minutes unless a test makes it short; `previewTimeoutMs` is how long the calculation of a preview may take, 30 seconds likewise.
  */
 export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number; previewTimeoutMs?: number } = {}): GitPort {
+  // The limit of output that Node puts on a child process (1 MB) is lifted: a big output is not a failure of the repo. The status of a worktree with thousands of new files, or the
+  // merge of a Reference thousands of files behind, writes more than that, and the cut would read as a failure of git, with an error that git never wrote.
   const git = (cwd: string, ...args: string[]): Promise<string> =>
-    run('git', args, { cwd, env: options.env ?? process.env }).then(({ stdout }) => stdout);
+    run('git', args, { cwd, env: options.env ?? process.env, maxBuffer: Infinity }).then(({ stdout }) => stdout);
 
   /** Like `git`, with the output as bytes: a file is not always text, and text decoding would scramble the rest. */
   const gitBytes = async (cwd: string, ...args: string[]): Promise<Uint8Array> => {

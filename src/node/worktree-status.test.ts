@@ -7,6 +7,7 @@ import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import { indicatorsOf } from '../core/indicators.ts';
 import type { ChangedFile, WorktreeStatus } from '../core/ports.ts';
 import { worktreesToRead } from '../core/worktree-watch.ts';
+import { fakeGit } from './fake-git.ts';
 import { createNodeGit } from './git.ts';
 
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -314,6 +315,31 @@ describe('what the git adapter says about a worktree', () => {
       const status = await git.readWorktreeStatus(tree);
       expect(status).toEqual({ kind: 'failed', detail: expect.stringMatching(/^fatal: .*index/) as string });
       expect((status as { detail: string }).detail).not.toContain('\n');
+    });
+  });
+
+  describe('a worktree whose status is longer than 1 MB', () => {
+    // 30 000 new files of about 45 bytes each in `status --porcelain -z`: more than 1 MB, the limit of output that Node puts on a child process unless it is told otherwise.
+    const NEW_FILES = 30_000;
+
+    it('reads the worktree, with all of the entries, when the status writes more than 1 MB', async () => {
+      // A git of a worktree that is up to date with `main`, with the files of the status made by the script: the other requests answer as such a worktree.
+      const commit = 'a'.repeat(40);
+      const body = [
+        'case "$1" in',
+        '  branch) echo main ;;',
+        '  symbolic-ref) echo origin/main ;;',
+        '  show-ref) exit 0 ;;',
+        `  rev-parse) case "$2" in --is-shallow-repository) echo false ;; *) echo ${commit}; echo ${commit} ;; esac ;;`,
+        "  rev-list) case \"$2\" in --left-right) printf '0\\t0\\n' ;; *) echo 0 ;; esac ;;",
+        `  --no-optional-locks) seq 1 ${NEW_FILES} | sed 's|^|?? a-long-folder-of-new-files/file-|; s|$|.txt|' | tr '\\n' '\\0' ;;`,
+        'esac',
+      ].join('\n');
+      const status = await createNodeGit({ env: await fakeGit(folder, body, hermetic) }).readWorktreeStatus(acme101());
+      if (status.kind !== 'read') throw new Error(`the reading should have worked, and it said ${status.kind}`);
+      expect(status.localChanges).toHaveLength(NEW_FILES);
+      expect(status.localChanges[NEW_FILES - 1]).toEqual({ path: `a-long-folder-of-new-files/file-${NEW_FILES}.txt`, oldPath: undefined, code: '??' });
+      expect(status).toMatchObject({ branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false });
     });
   });
 
