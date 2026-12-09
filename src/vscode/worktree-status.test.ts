@@ -728,6 +728,45 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       });
     });
 
+    describe('when git throws instead of answering, with the address of a remote in the error of two lines', () => {
+      const TWO_LINES = "fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address";
+      const CLEAN = "fatal: unable to access 'https://example.test/web-app.git/'";
+      const throwing = (): never => {
+        throw new Error(TWO_LINES);
+      };
+      /** A worktree that is behind the default branch with no local change, which is when the preview of a conflict is asked. */
+      const behind = read({ behindDefault: 3 });
+
+      it('writes one line with no user and no password when the first reading of the worktrees throws', async () => {
+        const seen = watched({ [ACME_101]: behind });
+        await opened({ ...seen.git, previewConflicts: throwing });
+        const lines = host.outputLines('Ticketree').filter((line) => line.startsWith('Could not read the worktrees'));
+        expect(lines).toEqual([`Could not read the worktrees: ${CLEAN}`]);
+        expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+      });
+
+      it('writes one line with no user and no password when the reading of a worktree that changed throws', async () => {
+        let preview = false;
+        const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2) }) });
+        await opened({ ...seen.git, previewConflicts: (...asked) => (preview ? throwing() : createExampleGit('/workspace').previewConflicts(...asked)) });
+        preview = true;
+        seen.answers[ACME_101] = behind;
+        touch(`${ACME_101}/src/a.ts`);
+        await after(1000);
+        const lines = host.outputLines('Ticketree').filter((line) => line.startsWith('Could not read the worktree '));
+        expect(lines).toEqual([`Could not read the worktree ${ACME_101}: ${CLEAN}`]);
+        expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+      });
+
+      it('writes one line with no user and no password when the watching of the worktrees throws', async () => {
+        const base = createExampleGit('/workspace');
+        await opened({ ...base, worktreeGitFolders: throwing });
+        const lines = host.outputLines('Ticketree').filter((line) => line.startsWith('Could not watch the worktrees'));
+        expect(lines).toEqual([`Could not watch the worktrees: ${CLEAN}`]);
+        expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+      });
+    });
+
     it('stops hearing everything when the extension is disposed', async () => {
       const context = host.createContext();
       host.setWorkspaceFolders(['/workspace']);

@@ -374,6 +374,38 @@ describe('the Stories view, when a worktree has no branch to show', () => {
   });
 });
 
+describe('the Stories view, with the address of a remote in the error of a reading', () => {
+  useFakeTimers();
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  const TWO_LINES = "fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address";
+  const CLEAN = "fatal: unable to access 'https://example.test/web-app.git/'";
+
+  it('writes one line with no user and no password when the Stories folder cannot be read, with an error of two lines', async () => {
+    open({ ...createMemoryDisk({}), list: () => Promise.reject(new Error(TWO_LINES)) });
+    await readView(VIEW, manifest);
+    expect(host.outputLines('Ticketree')).toEqual([`Could not read z-tickets: ${CLEAN}`]);
+    expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+  });
+
+  it('writes one line with no user and no password when the worktrees cannot be read, with an error of two lines', async () => {
+    const git = createExampleGit('/workspace');
+    // The worktree of ACME-201 is behind the default branch with no local change, which is when git is asked for the preview of a conflict.
+    const throwing = (): never => {
+      throw new Error(TWO_LINES);
+    };
+    open(createExampleDisk('/workspace'), ['/workspace'], { ...git, previewConflicts: throwing });
+    await readView(VIEW, manifest);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const lines = host.outputLines('Ticketree');
+    expect(lines).toEqual([`Could not read the worktrees: ${CLEAN}`]);
+    expect(lines.join('\n')).not.toContain('token');
+  });
+});
+
 const COLORS_FILE = '/workspace/z-tickets/.ticketree/story-colors.json';
 
 describe('the Stories view, colors of the Stories', () => {

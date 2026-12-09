@@ -291,4 +291,12 @@ describe('the settings of the workspace, with the settings file open and unsaved
     await settle();
     expect(host.saveAndRevertRequests).toEqual([]);
   });
+
+  it('writes one line with no user and no password when the settings cannot be updated at all, with an error of two lines, and goes on', async () => {
+    host.failConfigurationInspects("fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address");
+    await open();
+    expect(outputLines()).toContain("Could not update the settings of the workspace: fatal: unable to access 'https://example.test/web-app.git/'");
+    expect(outputLines().join('\n')).not.toContain('token');
+    expect(await readView('ticketree.stories', manifest)).toMatchObject({ message: '' });
+  });
 });

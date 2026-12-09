@@ -362,6 +362,21 @@ describe('the progress of the Sync, with the example data', () => {
     expect(host.progressRequests.map(({ viewId }) => viewId)).toEqual(['ticketree.stories', 'ticketree.reference', 'ticketree.stories', 'ticketree.reference']);
   });
 
+  it('writes one line with no user and no password for each view whose bar does not open, with an error of two lines, and goes on with the Sync', async () => {
+    const watch = watching(createExampleGit('/workspace'));
+    await open(watch.git);
+    host.failProgress("fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address");
+    await pressAll();
+    // The example has one repo whose fetch fails, and its line is not what is looked at here.
+    expect(host.outputLines('Ticketree').filter((line) => line.startsWith('ticketree.'))).toEqual([
+      "ticketree.stories: fatal: unable to access 'https://example.test/web-app.git/'",
+      "ticketree.reference: fatal: unable to access 'https://example.test/web-app.git/'",
+    ]);
+    expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+    expect(watch.seen).toHaveLength(6);
+    expect(host.progressRequests).toEqual([]);
+  });
+
   it('keeps the item at rest and asks for no bar for a press that fetches nothing', async () => {
     await open(createExampleGit('/workspace'));
     await pressStory('300 Export invoices to CSV');

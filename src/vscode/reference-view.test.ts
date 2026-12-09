@@ -51,6 +51,15 @@ describe('the Reference view', () => {
     host.loadConfigurationDefaults(manifest);
   });
 
+  it('writes one line with no user and no password when the Reference cannot be read at all, with an error of two lines, and shows no Reference and no empty text', async () => {
+    const git = createExampleGit('/workspace');
+    open(SIX, { ...git, readReference: () => Promise.reject(new Error("fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address")) });
+    const view = await referenceView();
+    expect(view).toMatchObject({ rows: [], message: '' });
+    expect(host.outputLines('Ticketree')).toEqual(["Could not read the Reference repos: fatal: unable to access 'https://example.test/web-app.git/'"]);
+    expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+  });
+
   it('registers the Reference view of the manifest next to the Stories view and the Where am I view', () => {
     open(SIX);
     expect(host.views.map((view) => view.viewId)).toEqual(['ticketree.stories', VIEW, 'ticketree.whereAmI']);

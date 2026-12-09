@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { firstLineOfFailure } from '../core/first-line.ts';
 import type { ReferenceFindings } from '../core/reference-repos.ts';
 import type { StoriesModel } from '../core/stories.ts';
 import { shouldWriteSettings, syncWorkspaceSettings, type SettingsTrigger } from '../core/workspace-settings.ts';
@@ -73,7 +74,7 @@ export function createWorkspaceSettings(context: vscode.ExtensionContext, ports:
       for (const warning of result.warnings) showWarning(warning, output);
     } catch (error) {
       // The core hands back what it expects to fail; this is what it did not expect, and the reading must go on.
-      output.appendLine(`Could not update the settings of the workspace: ${error instanceof Error ? error.message : String(error)}`);
+      output.appendLine(`Could not update the settings of the workspace: ${firstLineOfFailure(error)}`);
     }
   };
 

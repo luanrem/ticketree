@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { firstLineOfFailure } from '../core/first-line.ts';
 import type { Row } from '../core/row.ts';
 import { fetchItemOf, type FetchItemState } from '../core/fetch-item.ts';
 import { createBackgroundRefresh } from '../core/background-refresh.ts';
@@ -59,7 +60,7 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
     // The core says which time to keep and when; this only hands it to the workspaceState, and gives it back when the window is turned on.
     stored: context.workspaceState.get<number>(LAST_FETCH_KEY),
     // An undefined time deletes the key.
-    store: (time) => void context.workspaceState.update(LAST_FETCH_KEY, time).then(undefined, (error: unknown) => output.appendLine(`${LAST_FETCH_KEY}: ${error instanceof Error ? error.message : String(error)}`)),
+    store: (time) => void context.workspaceState.update(LAST_FETCH_KEY, time).then(undefined, (error: unknown) => output.appendLine(`${LAST_FETCH_KEY}: ${firstLineOfFailure(error)}`)),
     // What the item shows, the round and the time together, is the core's: it holds the end of a round until the time is read again.
     changed: showItem,
     log: (line) => output.appendLine(line),
@@ -88,7 +89,7 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
       const round = new Promise<void>((resolve) => (endRound = resolve));
       // The round never rejects, so a bar that fails to open is the only thing to tell: it goes to the output channel and the Sync goes on.
       for (const viewId of PROGRESS_VIEWS) {
-        void vscode.window.withProgress({ location: { viewId } }, () => round).then(undefined, (error: unknown) => output.appendLine(`${viewId}: ${error instanceof Error ? error.message : String(error)}`));
+        void vscode.window.withProgress({ location: { viewId } }, () => round).then(undefined, (error: unknown) => output.appendLine(`${viewId}: ${firstLineOfFailure(error)}`));
       }
     },
     log: (line) => output.appendLine(line),

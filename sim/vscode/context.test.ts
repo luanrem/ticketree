@@ -42,4 +42,32 @@ describe('the context of the extension', () => {
     await vscode.commands.executeCommand('setContext', 'ticketree.demo', true);
     expect(host.contextKeys['ticketree.demo']).toBe(true);
   });
+
+  it('rejects the update of the workspaceState with the error of the stage, and keeps the value it had, while the host fails it', async () => {
+    const { workspaceState } = host.createContext();
+    await workspaceState.update('time', 42);
+    host.failWorkspaceState('disk full');
+    await expect(workspaceState.update('time', 43)).rejects.toThrow('disk full');
+    expect(workspaceState.get('time')).toBe(42);
+    host.failWorkspaceState(undefined);
+    await workspaceState.update('time', 43);
+    expect(workspaceState.get('time')).toBe(43);
+  });
+
+  it('fails the workspaceState of a window opened again, and not the globalState', async () => {
+    const first = host.createContext();
+    const reopened = host.createContext('/extension', first);
+    host.failWorkspaceState('disk full');
+    await expect(reopened.workspaceState.update('time', 1)).rejects.toThrow('disk full');
+    await reopened.globalState.update('time', 1);
+    expect(reopened.globalState.get('time')).toBe(1);
+  });
+
+  it('forgets the failure of the workspaceState on reset', async () => {
+    const { workspaceState } = host.createContext();
+    host.failWorkspaceState('disk full');
+    host.reset();
+    await workspaceState.update('time', 1);
+    expect(workspaceState.get('time')).toBe(1);
+  });
 });
