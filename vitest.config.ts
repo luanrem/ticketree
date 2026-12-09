@@ -12,8 +12,9 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts', 'sim/**/*.test.ts', 'scripts/**/*.test.ts', 'test/**/*.test.ts'],
-    testTimeout: 30_000,
-    // Building the sandbox in a beforeAll takes about 30 s on a slow machine, and more when tests run side by side.
-    hookTimeout: 120_000,
+    // The only place for the time limits of the tests; no test file sets its own.
+    // Building the example workspace takes about 85 s on a 2-core machine under load, and more when test files run side by side.
+    testTimeout: 300_000,
+    hookTimeout: 900_000,
   },
 });

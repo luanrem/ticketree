@@ -136,7 +136,7 @@ describe('the preview of a conflict on the rows of the Sub-tasks, with the examp
   });
 });
 
-describe('the preview of a conflict on the tooltip of the rows of the Sub-tasks, with the sandbox', { timeout: 120_000 }, () => {
+describe('the preview of a conflict on the tooltip of the rows of the Sub-tasks, with the sandbox', () => {
   let folder: string;
   let sandbox: Sandbox;
   // The machine's git configuration never counts (CODING_STANDARDS.md 15).

@@ -332,7 +332,7 @@ describe('a repo whose fetch failed, with the example data', () => {
   });
 });
 
-describe('the repo legacy-reports, with the real adapters and the sandbox', { timeout: 180_000 }, () => {
+describe('the repo legacy-reports, with the real adapters and the sandbox', () => {
   let folder: string;
   let sandbox: Sandbox;
 
