@@ -52,7 +52,7 @@ Três features de correção entram antes desta na fila. Elas existem só no Pap
 - `docs/features/09-sync.md:17` diz que o item Busca some quando a fila esvazia. Desde a feature 10 ele passa a `fetched just now`. O comentário de `sim/scenarios/sync-no-access.ts:27` diz o mesmo.
 - Achado da leitura: `docs/features/09-sync.md:63` aponta `src/node/git-sync.test.ts` e `scripts/sandbox.test.ts` para critérios que são conferidos em `src/vscode/sync.test.ts`.
 - Achado da leitura: o C8 do `DESIGN.md` não traz o que as correções 2, 6 e 7 da feature 10 mudaram no item Busca.
-- Achado da leitura: quatro linhas que o canal de saída recebe não estão no `DESIGN.md`: `ticketree.lastFetch: {error}`, `{viewId}: {error}`, `git reported a conflict without naming a file` e `git failed`.
+- Achado da leitura: quatro linhas que o canal de saída recebe não estão no `DESIGN.md`: `ticketree.lastFetch: {error}`, `{viewId}: {error}`, `git reported a conflict without naming a file` e `git failed`. Depois da feature de correções SOF-196, as duas primeiras estão no C11 do `DESIGN.md` (como `ticketree.lastFetch: {primeira linha do erro}` e `{id da view}: {primeira linha do erro}`); sobram as duas últimas.
 
 **Testes que não provam o critério.** Achados da leitura, um por critério, para quem planeja confirmar.
 

@@ -131,6 +131,12 @@ Critérios de aceitação da rodada:
 
 Ficaram de fora: [SOF-158](/SOF/issues/SOF-158) (no backlog da triagem), a função `rowOf` do teste da prévia de conflito, que não acha uma linha da árvore, e a primeira linha dos outros erros do adaptador (`describeFailure`), que não têm dicas.
 
+## Correções da rodada de 2026-12 (SOF-196)
+
+O achado que a rodada da SOF-165 deixou de fora (SOF-158, no backlog da triagem) virou uma parte da feature de correções SOF-196, que não tem documento próprio. O dono decidiu em 2026-12-08, no grill da SOF-204. Esta rodada não tem roteiro de validação: o de `docs/validation/12-pull.md` continua como está. Nada muda na tela.
+
+1. **Os três estados dos worktrees viajam num só objeto** (SOF-158, SOF-230, PR #96). As funções do núcleo que carregam a view das Stories, a montam, fazem as linhas e fazem as linhas de Story e de Sub-task recebiam a leitura de cada worktree, os repos sem acesso (`no access`) e as Sub-tasks em Pull como argumentos soltos, um atrás do outro. Agora recebem `StoriesWorktrees`, um objeto com três campos opcionais, vazios quando faltam: `statuses`, `noAccess` e `pulling`. Um estado novo de worktree mexe numa forma só, e quem chama passa só o que usa (por exemplo, só `pulling`, com `ACME-202`). Nenhuma linha mudou: os testes de hoje do núcleo e da camada fina passam, reescritos na forma nova.
+
 ## Em aberto
 
 Os quatro itens do grill foram respondidos (ver "Decisões do planejamento"). Sobra só a conferência que depende do VS Code de verdade e do dono, em `docs/validation/12-pull.md` e `docs/reference/manual-checks.md`: o Pull depois de enviar commits de um Codespace e o Pull num clone com `--filter=blob:none`.
