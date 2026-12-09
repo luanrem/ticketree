@@ -254,6 +254,8 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
       return run('git', ['fetch', '--prune', 'origin'], {
         cwd: folder,
         env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
+        // A fetch that writes a lot (thousands of new tags) is not cut by the limit of output of Node, which would look like the limit of time: only the limit of time ends it.
+        maxBuffer: Infinity,
         timeout: options.fetchTimeoutMs ?? FETCH_TIMEOUT_MS,
       }).then(
         (): FetchResult => ({ kind: 'fetched' }),
