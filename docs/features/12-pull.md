@@ -147,6 +147,10 @@ Decisões:
 2. **O teste do Pull recusado pela imitação confere o canal.** Para `ACME-202` com um commit próprio, o canal `Ticketree` tem a linha da pasta com `fatal: Not possible to fast-forward, aborting.` e, dali até o fim, só o erro inteiro, sem nenhuma dica: o molde do teste vizinho. Antes, o teste só conferia que nenhuma linha começava com `hint:` e passava também com o canal vazio. A Sub-task é achada pela constante do caminho, e o teste da imitação do git perdeu do nome o que não varia.
 3. **O teste lento da `Where am I` virou dois, sem tempo limite próprio.** Cada um abre a extensão uma vez (a cópia de `ACME-101` para `src/late-fee.test.ts`, só com `Open`; e para `src/late-fee.ts`, com `Open` e `Compare with Reference`, e a Reference só com `Open`). O tempo limite continua só na configuração do Vitest (SOF-196). O teste único levava 48 s numa máquina de 2 núcleos; os dois levam cerca de 20 s cada.
 
+## Mudanças da segunda rodada de 2026-12 (SOF-245)
+
+O git de mentira do teste do comando do Pull (`src/node/git-pull.test.ts`) passou a usar o ajudante `fakeGit` de `src/node/fake-git.ts`, que as quatro cópias de antes dividem agora (SOF-238, SOF-250, PR #107). Esse teste deixava o git de mentira sozinho no `PATH`; agora tem os programas da máquina atrás dele, continua entregando `GIT_TERMINAL_PROMPT=1` ao adaptador e confere o mesmo resultado. O Pull em si não muda: ele já rodava sem limite de saída. O dono decidiu em 2026-12-09, no grill da SOF-246, que esta rodada não tem roteiro de validação e que o de `docs/validation/12-pull.md` continua como está. A feature inteira está em `docs/features/09-sync.md`.
+
 ## Em aberto
 
 Os quatro itens do grill foram respondidos (ver "Decisões do planejamento"). Sobra só a conferência que depende do VS Code de verdade e do dono, em `docs/validation/12-pull.md` e `docs/reference/manual-checks.md`: o Pull depois de enviar commits de um Codespace e o Pull num clone com `--filter=blob:none`.
