@@ -944,17 +944,38 @@ describe('the buttons at the top of the editor', () => {
 
     it('writes a line of the output channel and keeps the rows when VS Code refuses the context key, and sets it at the next reading', async () => {
       host.openTab(text(WORKTREE_FILE));
-      const original = vscode.commands.executeCommand;
-      const refuse = vi.spyOn(vscode.commands, 'executeCommand').mockImplementation((command: string, ...args: unknown[]) =>
-        command === 'setContext' ? Promise.reject(new Error('no context')) : original(command, ...args),
-      );
+      host.failContextKeys('no context');
       open();
       expect((await copies()).map(([label]) => label)).toEqual(['101', 'REF']);
       expect(host.outputLines('Ticketree')).toContain('Could not set the context of the buttons at the top of the editor: no context');
-      refuse.mockRestore();
+      host.failContextKeys(undefined);
       host.openTab(text(`${ACME_101}/src/late-fee.test.ts`));
       host.openTab(text(WORKTREE_FILE));
       await vi.waitFor(async () => expect(await key()).toBe(true));
+    });
+
+    describe('with the address of a remote in the error', () => {
+      const TWO_LINES = "fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address";
+      const CLEAN = "fatal: unable to access 'https://example.test/web-app.git/'";
+
+      it('writes one line with no user and no password when VS Code refuses the context key with an error of two lines', async () => {
+        host.openTab(text(WORKTREE_FILE));
+        host.failContextKeys(TWO_LINES);
+        open();
+        await copies();
+        expect(host.outputLines('Ticketree')).toContain(`Could not set the context of the buttons at the top of the editor: ${CLEAN}`);
+        expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+        expect(host.outputLines('Ticketree').join('\n')).not.toContain('hint:');
+      });
+
+      it('writes one line with no user and no password when the copies of the active file cannot be read, with an error of two lines', async () => {
+        host.openTab(text(WORKTREE_FILE));
+        open({ ...createExampleDisk(ROOT), tryReadBytes: () => Promise.reject(new Error(TWO_LINES)) });
+        await key();
+        expect(host.outputLines('Ticketree')).toContain(`Could not read the copies of the active file: ${CLEAN}`);
+        expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+        expect(host.outputLines('Ticketree').join('\n')).not.toContain('hint:');
+      });
     });
 
     it('is false when the copies could not be read at all', async () => {

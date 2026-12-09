@@ -161,6 +161,13 @@ describe('the decoration of the files of a worktree', () => {
     expect(host.outputLines('Ticketree')).toEqual([`Could not decorate ${ACME_101}/src/late-fee.ts: EACCES: permission denied`]);
   });
 
+  it('writes one line with no user and no password, and no second line, when the disk fails with an error of two lines', async () => {
+    const disk: DiskPort = { ...createExampleDisk('/workspace'), isDirectory: () => Promise.reject(new Error("fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address")) };
+    open(disk);
+    expect(await decorationOf(`${ACME_101}/src/late-fee.ts`)).toBeUndefined();
+    expect(host.outputLines('Ticketree')).toEqual([`Could not decorate ${ACME_101}/src/late-fee.ts: fatal: unable to access 'https://example.test/web-app.git/'`]);
+  });
+
   it('gives no decoration when the Stories folder cannot be read, and the decoration comes back with a reading that can', async () => {
     let broken = true;
     const base = createExampleDisk('/workspace');

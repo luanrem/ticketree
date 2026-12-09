@@ -50,4 +50,23 @@ describe('window.createStatusBarItem', () => {
     const item = vscode.window.createStatusBarItem('ticketree.test', vscode.StatusBarAlignment.Right, 3);
     expect([item.id, item.alignment, item.priority]).toEqual(['ticketree.test', vscode.StatusBarAlignment.Right, 3]);
   });
+
+  it('throws the error of the stage when the item is shown or hidden, and leaves it as it was, while the host fails the status bar items', () => {
+    const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left);
+    host.failStatusBarItems('no status bar');
+    expect(() => item.show()).toThrow('no status bar');
+    expect(host.statusBarItems[0]?.visible).toBe(false);
+    host.failStatusBarItems(undefined);
+    item.show();
+    host.failStatusBarItems('no status bar');
+    expect(() => item.hide()).toThrow('no status bar');
+    expect(host.statusBarItems[0]?.visible).toBe(true);
+  });
+
+  it('forgets the failure of the status bar items on reset', () => {
+    host.failStatusBarItems('no status bar');
+    host.reset();
+    vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left).show();
+    expect(host.statusBarItems[0]?.visible).toBe(true);
+  });
 });

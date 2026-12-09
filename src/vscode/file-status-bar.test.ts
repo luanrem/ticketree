@@ -68,6 +68,17 @@ describe('the Arquivo item of the status bar', () => {
     expect(await fileItem()).toEqual(BLUE_101);
   });
 
+  it('writes one line with no user and no password, and no second line, when the item cannot be shown, with an error of two lines', async () => {
+    host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+    host.failStatusBarItems("fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address");
+    open();
+    await fileItem();
+    const lines = host.outputLines('Ticketree').filter((line) => line.startsWith('Could not show the file item'));
+    expect(lines).toEqual(["Could not show the file item: fatal: unable to access 'https://example.test/web-app.git/'"]);
+    expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+    expect(host.outputLines('Ticketree').join('\n')).not.toContain('hint:');
+  });
+
   it('puts the item on the left, after the items of VS Code, with no name of its own and no command', async () => {
     open();
     host.openTab(text(`${ACME_101}/src/late-fee.ts`));
