@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fetchItemOf, type FetchItem } from './fetch-item.ts';
+import { fetchItemOf, untilFetchTextChanges, type FetchItem } from './fetch-item.ts';
 import type { LastFetch } from './last-fetch.ts';
 
 const SECOND = 1000;
@@ -63,5 +63,44 @@ describe('the item Busca', () => {
   it('is hidden when the Sync of all repos would fetch no repo and no round goes on, whatever else the state says', () => {
     expect(fetchItemOf({ repos: 0, progress: undefined, lastFetch: { kind: 'never' } }, NOW)).toEqual({ kind: 'hidden' });
     expect(fetchItemOf({ repos: 0, progress: undefined, lastFetch: { kind: 'fetched', time: NOW } }, NOW)).toEqual({ kind: 'hidden' });
+  });
+
+  describe('the wait until the text can change', () => {
+    const textAt = (age: number, later: number): string => {
+      const item = fetchItemOf({ repos: 6, progress: undefined, lastFetch: { kind: 'fetched', time: NOW - age } }, NOW + later);
+      return item.kind === 'resting' ? item.text : '';
+    };
+
+    it.each([
+      ['0 s', 0],
+      ['59 s', 59 * SECOND],
+      ['4 min 50 s', 4 * MINUTE + 50 * SECOND],
+      ['59 min 59 s', 59 * MINUTE + 59 * SECOND],
+      ['90 min', 90 * MINUTE],
+      ['26 h', 26 * HOUR],
+    ])('keeps the text of a fetch %s old until the end of the wait, and the wait is never longer than a minute', (_name, age) => {
+      const wait = untilFetchTextChanges({ kind: 'fetched', time: NOW - age }, NOW);
+      expect(wait).toBeGreaterThan(0);
+      expect(wait).toBeLessThanOrEqual(MINUTE);
+      expect(textAt(age, wait - 1)).toBe(textAt(age, 0));
+    });
+
+    it.each([
+      ['0 s', 0],
+      ['59 s', 59 * SECOND],
+      ['4 min 50 s', 4 * MINUTE + 50 * SECOND],
+      ['59 min 59 s', 59 * MINUTE + 59 * SECOND],
+    ])('changes the text of a fetch %s old, below an hour, at the end of the wait', (_name, age) => {
+      const wait = untilFetchTextChanges({ kind: 'fetched', time: NOW - age }, NOW);
+      expect(textAt(age, wait)).not.toBe(textAt(age, 0));
+    });
+
+    it.each<[string, LastFetch]>([
+      ['no time was read', { kind: 'never' }],
+      ['no repo counts and none is stored', { kind: 'noRepoCounts' }],
+      ['the time is in the future', { kind: 'fetched', time: NOW + 5 * MINUTE }],
+    ])('is a minute when %s', (_name, lastFetch) => {
+      expect(untilFetchTextChanges(lastFetch, NOW)).toBe(MINUTE);
+    });
   });
 });

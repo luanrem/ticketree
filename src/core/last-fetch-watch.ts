@@ -1,6 +1,6 @@
 import type { Clock, Timer } from './clock.ts';
-import type { FetchItemState } from './fetch-item.ts';
-import { lastFetchOf, lastFetchTime } from './last-fetch.ts';
+import { MINUTE_MS, untilFetchTextChanges, type FetchItemState } from './fetch-item.ts';
+import { lastFetchOf } from './last-fetch.ts';
 import type { GitPort } from './ports.ts';
 import type { SyncRepo } from './sync-repos.ts';
 
@@ -36,16 +36,6 @@ export interface LastFetchWatch {
   dispose(): void;
 }
 
-const MINUTE_MS = 60 * 1000;
-
-/** How long until the age of the time that the item shows is the next whole minute, so the text of the item changes when it should; a minute when it has no age yet or none that counts. */
-function untilNextMinute(state: LastFetchState, now: number): number {
-  const time = lastFetchTime(state.lastFetch);
-  if (time === undefined) return MINUTE_MS;
-  const age = now - time;
-  return age < 0 ? MINUTE_MS : MINUTE_MS - (age % MINUTE_MS);
-}
-
 /**
  * Reads the last fetch of the repos when it is turned on, at every turn of the minute of the age that counts (a minute at most) and when asked, which the caller does at the end of each round.
  * The turn of the minute is when the text of the item changes, with no other event. Whenever a time counts and no round goes on, it asks the caller to keep it, for the time when no repo counts; when the last fetch is never, it asks to delete it. It never throws: what it cannot read goes to the log, and it tries again in a minute.
@@ -78,7 +68,7 @@ export function createLastFetchWatch(options: LastFetchWatchOptions): LastFetchW
       }
       const state: LastFetchState = { repos: repos.length, lastFetch };
       options.changed(state);
-      delay = untilNextMinute(state, clock.now());
+      delay = untilFetchTextChanges(state.lastFetch, clock.now());
     } catch (error) {
       if (disposed || mine !== newest) return;
       options.log(error instanceof Error ? error.message : String(error));
