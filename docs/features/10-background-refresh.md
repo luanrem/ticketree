@@ -115,6 +115,13 @@ Os achados da revisão da feature 10 viraram a feature de correções SOF-162, q
 
 Também mudaram, sem decisão nova: o aviso de que a lista de repos mudou, no meio de uma rodada, não faz releitura da hora (o fim da rodada relê), e a regra é do núcleo; e os roteiros de validação da 09 e da 10 foram corrigidos (`docs/validation/09-sync.md` conta com a busca que a janela faz ao abrir; o passo 19 do da 10 confere o fim do ciclo, no Codespace).
 
+## Correções da rodada de 2026-12 (SOF-196)
+
+O achado da revisão da feature 10 (SOF-93) virou uma parte da feature de correções SOF-196, que não tem documento próprio: o que ela mudou fica aqui. O dono decidiu em 2026-12-08, no grill da SOF-204. Esta rodada não tem roteiro de validação: o de `docs/validation/10-background-refresh.md` continua como está. Nada muda na tela.
+
+1. **A regra da virada do minuto do item Busca mora num lugar só** (SOF-130, SOF-229, PR #94). Havia uma constante do minuto em cada um de dois módulos. Agora há uma só, `MINUTE_MS`, em `src/core/fetch-item.ts`, e a função que diz quanto falta para o texto do item poder mudar (`untilFetchTextChanges`) fica nesse módulo, ao lado da que faz o texto; a vigia da hora da última busca (`src/core/last-fetch-watch.ts`) a importa. O texto e a releitura nunca viram em minutos diferentes.
+2. **O texto do item nunca muda antes do instante em que a vigia relê.** Teste do núcleo, por tabela: para idades de 0 s, 59 s, 4 min 50 s, 59 min 59 s, 90 min e 26 h, o texto no instante da espera menos 1 ms é igual ao de agora, e para as idades abaixo de uma hora o texto no instante da espera é outro. Sem hora lida, ou com uma hora no futuro, a espera é de um minuto.
+
 ## Em aberto
 
 Os quatro itens do grill foram respondidos (ver "Decisões do planejamento"). Sobram só as conferências que dependem do VS Code de verdade e do dono, em `docs/validation/10-background-refresh.md` e `docs/reference/manual-checks.md`: os ciclos rodando sozinhos por uma hora num Codespace, o token do ambiente aguentando, e nenhuma sessão do Claude Code atrapalhada.

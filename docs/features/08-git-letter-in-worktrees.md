@@ -112,6 +112,14 @@ Escolhas que o dono pode pedir para trocar:
 
 - O que o Source Control nativo mostra para cada worktree e a busca automática do VS Code Git são aceitos sem ele ter visto. Se incomodar, a recomendação do item 1 muda para desenhar a letra nas próprias linhas, sem pedir nada ao Git do VS Code.
 
+## Correções da rodada de 2026-12 (SOF-196)
+
+Os achados da revisão da feature 08 (SOF-91) viraram uma parte da feature de correções SOF-196, que não tem documento próprio: o que ela mudou fica aqui. O dono decidiu em 2026-12-08, no grill da SOF-204. Esta rodada não tem roteiro de validação nem linha nova no índice: o roteiro de `docs/validation/08-git-letter-in-worktrees.md` continua como está. Nada muda na tela.
+
+1. **A extensão de Git é procurada a cada pedido, e agora um teste prova** (SOF-103, SOF-226, PR #92). A imitação do VS Code ganhou, em `host`, o jeito de tirar a extensão `vscode.git` e de devolver outra (`removeGitExtension` e `returnGitExtension`): a devolvida é um objeto diferente do de antes, que abre os repositórios como hoje, e o de antes não abre mais nada. A peça só existe para o teste. O teste da camada fina pede um worktree com a extensão presente, tira a extensão e confere a linha `the Git extension is off` para um worktree novo, devolve outra e confere que o worktree novo abre nela e que o que falhou com a extensão fora não é pedido de novo. Um código que guardasse o resultado da primeira procura quebra o teste.
+2. **O teste da espera pelos pedidos ao Git ficou mais rigoroso** (SOF-105, SOF-226, PR #92). Confere que as duas promessas ainda não resolveram antes de o Git terminar de iniciar e que resolvem depois; um caso novo prova que um pedido feito depois de uma chamada da espera não segura a promessa dessa chamada. Com o corpo da espera trocado por um retorno imediato, os dois falham.
+3. **Os tempos limite dos testes ficam num lugar só** (SOF-102, SOF-225, PR #91). Os testes que montam o workspace de exemplo estouravam o tempo numa máquina lenta, e `pnpm test` terminava com erro sem o resumo. Os tempos agora estão só em `vitest.config.ts`: 300 s por teste e 900 s por preparação, com o comentário do porquê (montar o exemplo leva perto de 85 s numa máquina de 2 núcleos com carga, e mais com arquivos lado a lado). Nenhum arquivo de teste tem tempo limite próprio; as esperas por um resultado dentro de um teste (`vi.waitFor` com `timeout`) ficam. Montar o exemplo uma vez por execução ficou de fora, porque mexeria em vinte arquivos de teste.
+
 ## Em aberto
 
 Os dez itens do grill foram respondidos (ver "Decisões do planejamento"). Sobram só as conferências que dependem do VS Code de verdade e do dono, em `docs/reference/manual-checks.md` e no roteiro de validação: o que o Source Control nativo mostra, qual cor vence, a busca automática, e a mensagem do erro de `getAPI(1)` com `enabled` falso, que não foi confirmada.

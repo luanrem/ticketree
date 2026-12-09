@@ -118,6 +118,16 @@ Os dois achados que a correção acima deixou de fora viraram a feature de corre
 4. **A troca no disco é provada pelos testes de hoje do adaptador, com o disco de verdade, e pela revisão.** Não há teste que finja o disco: o disco de verdade só dá erros de uma linha, e a regra já é testada no núcleo. A falha das pastas do git tem dois testes da camada fina com o git imitado (a porta lança um erro de duas linhas com usuário e senha no endereço; a porta responde que falhou com o mesmo endereço), que conferem a linha exata do canal.
 5. **Sem roteiro de validação novo**, como nas correções da 11. O roteiro da feature 11 continua valendo como está.
 
+## Mudanças da rodada de 2026-12 (SOF-196)
+
+O achado que as correções acima deixaram para a triagem (SOF-189) entrou na feature de correções SOF-196, que não tem documento próprio. O dono decidiu em 2026-12-08, no grill da SOF-204. Esta rodada não tem roteiro de validação. Spec e tickets nas issues SOF-196 e SOF-231 (PR #97), SOF-232 (PR #98), SOF-233 (PR #99).
+
+1. **Toda linha de falha do canal de saída `Ticketree` leva só a primeira linha do erro, sem usuário e senha** (SOF-189). Eram dezessete linhas que escreviam a mensagem inteira do erro, com todas as linhas e sem tirar usuário e senha de um endereço como `https://user:token@example.test/web-app.git`: treze na camada fina e quatro no núcleo. As do núcleo são o erro que escapa da busca na fila do Sync, as duas da busca automática (a rodada que falha e a leitura dos repos que falha) e a leitura da hora da última busca que falha por inteiro.
+2. **Uma peça só decide a linha de uma falha:** `firstLineOfFailure`, em `src/core/first-line.ts`, ao lado de `firstLineOf`. Dá a primeira linha com texto do erro, aparada, com `withoutSecret` aplicado; nada com texto dá texto vazio. As dezessete linhas a usam, e nenhuma escreve `error.message`. A camada fina não decide nada (ADR 0003). Os textos das linhas não mudam.
+3. **Cada uma das dezessete linhas tem um teste que provoca a falha** com um erro de duas linhas e um token no endereço, e confere a linha exata do canal. Onde o VS Code de mentira não conseguia fazer a chamada falhar (a chave de contexto, o aviso, a barra de progresso, a gravação no estado do workspace), a imitação ganhou a peça do palco que a faz falhar, com teste próprio.
+4. **O guia de tela traz a regra e a lista:** C11 do `DESIGN.md` tem o item "Linhas de falha do canal de saída", com a regra geral e o texto de cada linha que ainda não estava no guia. Duas delas (`ticketree.lastFetch: …` e `{id da view}: …`) estavam entre as quatro que o achado da leitura da feature 13 apontou.
+5. **O que ficou como estava:** as linhas que já cortavam e limpavam (a leitura de um worktree e a prévia que falham, as pastas do git de um worktree, a busca e o avanço da Reference do Sync, o Pull) e as linhas `git reported a conflict without naming a file` e `git failed` sem lugar no guia, que são da feature 13.
+
 ## Em aberto
 
 Os dois itens do grill foram respondidos (ver "Decisões do planejamento"). Sobra só a conferência que depende do VS Code de verdade e do dono, em `docs/validation/11-conflict-preview.md` e `docs/reference/manual-checks.md`: o cálculo num clone com `--filter=blob:none`, o tempo nos repos de verdade e a falha de rede que só tira a prévia da linha.
