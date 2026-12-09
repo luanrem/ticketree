@@ -977,6 +977,18 @@ describe('the buttons at the top of the editor', () => {
       expect(inThePalette()).not.toEqual(expect.arrayContaining(ROW_COMMANDS));
     });
 
+    it('offers the two commands in the palette with the prefix Ticketree: and shows the buttons at the top of the editor with the title alone', async () => {
+      host.openTab(text(WORKTREE_FILE));
+      open();
+      await key();
+      const titles = paletteCommands(manifest, host.contextKeys)
+        .filter((action) => action.command.startsWith('ticketree.') && action.command !== 'ticketree.syncAll')
+        .map((action) => action.title)
+        .sort();
+      expect(titles).toEqual(['Ticketree: Compare with Reference', 'Ticketree: Open in Reference']);
+      expect(atTheTop().map((button) => (button as { title: string }).title)).toEqual(['Open in Reference', 'Compare with Reference']);
+    });
+
     it.each<[string, string]>([
       ['src/late-fee.test.ts of ACME-101', `${ACME_101}/src/late-fee.test.ts`],
       ['a file of the Reference', REFERENCE_FILE],

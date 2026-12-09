@@ -57,7 +57,7 @@ Se o item girar depois do passo 9 e antes do clique, uma busca automática já t
 | 21 | Olhe o fim do canal. | Oito linhas, a primeira `Diagnose legacy-reports`, e depois `Folder: …/workspace/legacy-reports`, `Command: git fetch --prune origin`, `fatal: '…/remotes/missing.git' does not appear to be a git repository`, `fatal: Could not read from remote repository.`, uma linha vazia, `Please make sure you have the correct access rights` e `and the repository exists.` As linhas do passo 15 continuam acima. Nenhuma conta nem token. |
 | 22 | Clique no botão `Diagnose` outra vez. | O mesmo bloco, escrito de novo no fim do canal. O canal só cresce. |
 | 23 | Abra a paleta de comandos (`Ctrl+Shift+P`) e digite `Diagnose`. | Nenhum comando `Diagnose` do Ticketree na lista. |
-| 24 | Na paleta, digite `Sync`. | Entre os comandos do Ticketree, só `Sync all repos` (que pode vir com o prefixo `Ticketree:`). Nenhum `Sync this Story` e nenhum `Sync this repo`. Outros comandos com `Sync` na lista são do próprio VS Code. |
+| 24 | Na paleta, digite `Sync`. | Entre os comandos do Ticketree, só `Ticketree: Sync all repos`. Nenhum `Sync this Story` e nenhum `Sync this repo`. Outros comandos com `Sync` na lista são do próprio VS Code. |
 
 ### Parte 4: o `no access` na Sub-task, nos dois temas
 

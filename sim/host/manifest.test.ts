@@ -4,12 +4,12 @@ import { colorVariable, contributedColors, editorTitleActions, paletteCommands, 
 const manifest: Manifest = {
   contributes: {
     commands: [
-      { command: 'demo.sync', title: 'Sync', icon: '$(sync)' },
+      { command: 'demo.sync', title: 'Sync', icon: '$(sync)', category: 'Demo' },
       { command: 'demo.add', title: 'Add…', icon: '$(add)' },
       { command: 'demo.start', title: 'Start', icon: '$(play)' },
       { command: 'demo.plain', title: 'No icon' },
       { command: 'demo.hidden', title: 'Only a button' },
-      { command: 'demo.jump', title: 'Jump', icon: '$(go-to-file)' },
+      { command: 'demo.jump', title: 'Jump', icon: '$(go-to-file)', category: 'Demo' },
     ],
     menus: {
       'view/title': [
@@ -84,6 +84,17 @@ describe('paletteCommands', () => {
 
   it('offers every command a menu entry does not mention', () => {
     expect(paletteCommands({ contributes: { commands: [{ command: 'demo.sync', title: 'Sync' }] } }, {})).toEqual([{ command: 'demo.sync', title: 'Sync', icon: '' }]);
+  });
+
+  it('shows a command that has a category as "category: title", as VS Code does, and one that has none as its title alone', () => {
+    const titles = Object.fromEntries(paletteCommands(manifest, { 'demo.onFile': true }).map((action) => [action.command, action.title]));
+    expect(titles).toMatchObject({ 'demo.sync': 'Demo: Sync', 'demo.jump': 'Demo: Jump', 'demo.add': 'Add…', 'demo.plain': 'No icon' });
+  });
+
+  it('keeps the title alone in the buttons: the row, the title of a view and the top of the editor show no category', () => {
+    expect(titleActions(manifest, 'demo.rows', {}).map((action) => action.title)).toContain('Sync');
+    expect(rowActions(manifest, 'demo.rows', 'subtask.noWorktree', {}).map((action) => action.title)).toEqual(['Start', 'Sync']);
+    expect(editorTitleActions(manifest, { 'demo.onFile': true }).map((action) => action.title)).toEqual(['Start', 'Jump', 'Sync']);
   });
 });
 

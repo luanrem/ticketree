@@ -119,10 +119,10 @@ describe('Sync this repo, with the example data', () => {
     expect((await readView('ticketree.whereAmI', manifest)).titleActions).toEqual([]);
   });
 
-  it('offers Sync all repos in the command palette with the same title, and neither Sync this Story nor Sync this repo', async () => {
+  it('offers Sync all repos in the command palette as "Ticketree: Sync all repos", with the category before the title, and neither Sync this Story nor Sync this repo', async () => {
     await open();
     const palette = paletteCommands(manifest, host.contextKeyValues());
-    expect(palette.filter(({ command }) => command.startsWith('ticketree.sync'))).toEqual([{ command: SYNC_ALL.command, title: 'Sync all repos', icon: 'sync' }]);
+    expect(palette.filter(({ command }) => command.startsWith('ticketree.sync'))).toEqual([{ command: SYNC_ALL.command, title: 'Ticketree: Sync all repos', icon: 'sync' }]);
   });
 
   it('fetches the six repos exactly once for Sync all repos, one at a time, each in its Reference', async () => {

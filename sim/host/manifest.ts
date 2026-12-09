@@ -20,7 +20,7 @@ export interface Manifest {
   contributes?: {
     viewsContainers?: { activitybar?: { id: string; title: string; icon: string }[] };
     views?: Record<string, ManifestView[]>;
-    commands?: { command: string; title: string; icon?: string }[];
+    commands?: { command: string; title: string; icon?: string; category?: string }[];
     menus?: Record<string, ManifestMenuItem[]>;
     viewsWelcome?: { view: string; contents: string; when?: string }[];
     colors?: { id: string; description?: string; defaults: { dark: string; light: string; highContrast?: string; highContrastLight?: string } }[];
@@ -41,8 +41,12 @@ export interface WelcomeLine {
   command?: string;
 }
 
+function declaredCommand(manifest: Manifest, command: string): NonNullable<NonNullable<Manifest['contributes']>['commands']>[number] | undefined {
+  return manifest.contributes?.commands?.find((candidate) => candidate.command === command);
+}
+
 function toAction(manifest: Manifest, command: string): Action {
-  const declared = manifest.contributes?.commands?.find((candidate) => candidate.command === command);
+  const declared = declaredCommand(manifest, command);
   const icon = /^\$\(([a-z0-9-]+)\)$/.exec(declared?.icon ?? '')?.[1] ?? '';
   return { command, title: declared?.title ?? command, icon };
 }
@@ -77,13 +81,18 @@ export function editorTitleActions(manifest: Manifest, keys: ContextKeys): Actio
 
 /**
  * The commands the command palette offers: every command of the manifest, except those that an entry of `commandPalette` hides with a `when` that does not hold
- * for the keys given (as `false` does). A command with no entry there is always offered.
+ * for the keys given (as `false` does). A command with no entry there is always offered. As in VS Code, the title of a command that declares a `category` reads
+ * "category: title"; the buttons (rows, title of a view, top of the editor) show the title alone.
  */
 export function paletteCommands(manifest: Manifest, keys: ContextKeys): Action[] {
   const entries = manifest.contributes?.menus?.commandPalette ?? [];
   return (manifest.contributes?.commands ?? [])
     .filter(({ command }) => entries.filter((entry) => entry.command === command).every((entry) => evaluateWhen(entry.when, keys)))
-    .map(({ command }) => toAction(manifest, command));
+    .map(({ command }) => {
+      const action = toAction(manifest, command);
+      const category = declaredCommand(manifest, command)?.category;
+      return category ? { ...action, title: `${category}: ${action.title}` } : action;
+    });
 }
 
 /** The welcome content of a view, one entry per line; undefined when none applies. */
