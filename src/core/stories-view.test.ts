@@ -496,7 +496,7 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
   /** The example Stories folder, built with the statuses that were read so far, by the path of the worktree. */
   async function withStatuses(statuses: [string, WorktreeStatus][]): Promise<StoriesView> {
     const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
-    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], withoutPreviews(statuses));
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { statuses: withoutPreviews(statuses) });
   }
 
   it('gives the Sub-task the indicators as description, ↓3 ●2 for ACME-101', async () => {
@@ -537,7 +537,7 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
     const files = { [`${ROOT}/z-tickets/ACME-100/ticket.md`]: 'Key: ACME-100\nType: Story\n', [`${ROOT}/z-tickets/ACME-100/ACME-101/billing-api/x`]: '' };
     const git = createMemoryGit({ [billing]: { kind: 'branch', name: 'ACME-101-late-fee' } });
     const { identity } = await loadStoriesView(createMemoryDisk(files), git, ROOT, DEFAULT_STORIES_SETTINGS, new Map());
-    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], withoutPreviews([[billing, read({ localChanges: changedFiles(1) })]]));
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { statuses: withoutPreviews([[billing, read({ localChanges: changedFiles(1) })]]) });
     expect(subtaskRows(view)[0]?.tooltip?.split('\n')).toEqual(['ACME-101', '1 file with local changes']);
   });
 
@@ -581,7 +581,7 @@ describe('buildStoriesView, the Sub-tasks of a repo with no access', () => {
 
   async function withNoAccess(statuses: [string, WorktreeStatus][], noAccess: [string, typeof lost][]): Promise<StoriesView> {
     const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
-    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], withoutPreviews(statuses), new Map(noAccess));
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { statuses: withoutPreviews(statuses), noAccess: new Map(noAccess) });
   }
 
   it('puts no access last in the description of the Sub-tasks of the repo, in the color of error, and the first line of the error last in the tooltip', async () => {
@@ -639,7 +639,7 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
 
   async function viewWith(status: WorktreeStatus | undefined): Promise<StoriesView> {
     const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
-    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], withoutPreviews(status ? [[billing, status]] : []));
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { statuses: withoutPreviews(status ? [[billing, status]] : []) });
   }
 
   async function subtask101(status: WorktreeStatus | undefined): Promise<Row> {
@@ -780,7 +780,7 @@ describe('buildStoriesView, the preview of a conflict', () => {
 
   async function withStates(states: [string, WorktreeState][]): Promise<StoriesView> {
     const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
-    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], new Map(states));
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { statuses: new Map(states) });
   }
 
   it('gives the Sub-task with a conflict ↓5 · conflict in 2 files ↑2, the color of error, and the two paths below the line of the tooltip', async () => {
@@ -828,25 +828,29 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
     };
   }
 
-  async function withStatuses(statuses: [string, WorktreeStatus][], noAccess: [string, typeof lost][] = [], pulling: string[] = []): Promise<StoriesView> {
+  async function withWorktrees(given: { statuses?: [string, WorktreeStatus][]; noAccess?: [string, typeof lost][]; pulling?: string[] }): Promise<StoriesView> {
     const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
-    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], withoutPreviews(statuses), new Map(noAccess), new Set(pulling));
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
+      ...(given.statuses && { statuses: withoutPreviews(given.statuses) }),
+      ...(given.noAccess && { noAccess: new Map(given.noAccess) }),
+      ...(given.pulling && { pulling: new Set(given.pulling) }),
+    });
   }
 
   const row202 = (view: StoriesView): Row | undefined => subtaskRows(view, 1)[1];
 
   it('gives the Sub-task that is behind its own remote branch the kind subtask.behindRemote and what the Pull takes: the folder of the worktree, the repo, the short key and the whole key', async () => {
-    const row = row202(await withStatuses([[sharedTypes, read({ behindRemote: 4 })]]));
+    const row = row202(await withWorktrees({ statuses: [[sharedTypes, read({ behindRemote: 4 })]] }));
     expect(row).toMatchObject({ kind: 'subtask.behindRemote', description: '⇣4 from remote' });
     expect(row?.pull).toEqual({ worktree: sharedTypes, repo: 'shared-types', shortKey: '202', key: 'ACME-202' });
   });
 
   it('keeps the button of a Sub-task that is behind and also has commits not pushed, local changes or no access', async () => {
-    const diverged = row202(await withStatuses([[sharedTypes, read({ behindRemote: 4, unpushed: 1 })]]));
+    const diverged = row202(await withWorktrees({ statuses: [[sharedTypes, read({ behindRemote: 4, unpushed: 1 })]] }));
     expect([diverged?.kind, diverged?.description]).toEqual(['subtask.behindRemote', '⇣4 from remote ↑1']);
-    const changed = row202(await withStatuses([[sharedTypes, read({ behindRemote: 4, localChanges: changedFiles(1) })]]));
+    const changed = row202(await withWorktrees({ statuses: [[sharedTypes, read({ behindRemote: 4, localChanges: changedFiles(1) })]] }));
     expect([changed?.kind, changed?.description]).toEqual(['subtask.behindRemote', '⇣4 from remote ●1']);
-    const lonely = row202(await withStatuses([[sharedTypes, read({ behindRemote: 4 })]], [['shared-types', lost]]));
+    const lonely = row202(await withWorktrees({ statuses: [[sharedTypes, read({ behindRemote: 4 })]], noAccess: [['shared-types', lost]] }));
     expect([lonely?.kind, lonely?.description]).toEqual(['subtask.behindRemote', '⇣4 from remote no access']);
     expect(lonely?.pull?.worktree).toBe(sharedTypes);
   });
@@ -860,21 +864,21 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
     ['a detached HEAD', read({ behindRemote: 4, branch: { kind: 'detachedHead' } })],
     ['a reading that failed', failed],
   ])('keeps the kind subtask and gives the Pull nothing to take for a worktree that is %s', async (_name, status) => {
-    const row = row202(await withStatuses([[sharedTypes, status]]));
+    const row = row202(await withWorktrees({ statuses: [[sharedTypes, status]] }));
     expect(row).toMatchObject({ kind: 'subtask', pull: undefined });
   });
 
   it('keeps the kind subtask for a worktree that was not read yet', async () => {
-    expect(row202(await withStatuses([]))).toMatchObject({ kind: 'subtask', pull: undefined });
+    expect(row202(await withWorktrees({}))).toMatchObject({ kind: 'subtask', pull: undefined });
   });
 
   it('keeps the kind subtask.noWorktree for a Sub-task with no worktree, whatever the statuses say', async () => {
-    const view = await withStatuses([[`${ROOT}/z-tickets/ACME-100/ACME-102/web-app`, read({ behindRemote: 4 })]]);
+    const view = await withWorktrees({ statuses: [[`${ROOT}/z-tickets/ACME-100/ACME-102/web-app`, read({ behindRemote: 4 })]] });
     expect(subtaskRows(view)[1]).toMatchObject({ kind: 'subtask.noWorktree', pull: undefined });
   });
 
   it('takes the Pull to no row but the Sub-task that has it: the Story, the branch and the changed files have none', async () => {
-    const view = await withStatuses([[billing, read({ behindRemote: 2, localChanges: changedFiles(1) })]]);
+    const view = await withWorktrees({ statuses: [[billing, read({ behindRemote: 2, localChanges: changedFiles(1) })]] });
     const walk = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...walk(row.children)]);
     expect(walk(view.rows).filter((row) => row.pull !== undefined).map((row) => row.label)).toEqual(['101 billing-api']);
   });
@@ -882,46 +886,46 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
   describe('while its Pull is running', () => {
     it('gives the row of ACME-202 the icon loading~spin, the description pulling… and the kind with no buttons, and keeps its label, color, tooltip and children from the reading', async () => {
       const status = read({ behindRemote: 4, localChanges: changedFiles(1) });
-      const before = row202(await withStatuses([[sharedTypes, status]]));
-      const running = row202(await withStatuses([[sharedTypes, status]], [], ['ACME-202']));
+      const before = row202(await withWorktrees({ statuses: [[sharedTypes, status]] }));
+      const running = row202(await withWorktrees({ statuses: [[sharedTypes, status]], pulling: ['ACME-202'] }));
       expect(running).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'pulling…' });
       expect(running).toMatchObject({ label: before?.label, highlights: before?.highlights, labelColor: before?.labelColor, iconColor: before?.iconColor, tooltip: before?.tooltip, initialState: before?.initialState, id: before?.id });
       expect(running?.children).toEqual(before?.children);
     });
 
     it('takes the Pull away from the row, so that only the kind subtask.behindRemote has it', async () => {
-      const running = row202(await withStatuses([[sharedTypes, read({ behindRemote: 4 })]], [], ['ACME-202']));
+      const running = row202(await withWorktrees({ statuses: [[sharedTypes, read({ behindRemote: 4 })]], pulling: ['ACME-202'] }));
       expect(running?.pull).toBeUndefined();
     });
 
     it('keeps the row in pulling… when the reading no longer has the ⇣, so that it leaves the state only when the Sub-task leaves the set', async () => {
-      const running = row202(await withStatuses([[sharedTypes, read({ behindRemote: 0 })]], [], ['ACME-202']));
+      const running = row202(await withWorktrees({ statuses: [[sharedTypes, read({ behindRemote: 0 })]], pulling: ['ACME-202'] }));
       expect(running).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'pulling…', labelColor: undefined });
     });
 
     it('keeps the row in pulling… when its worktree was not read yet or its reading failed', async () => {
-      expect(row202(await withStatuses([], [], ['ACME-202']))).toMatchObject({ kind: 'subtask.running', description: 'pulling…' });
-      expect(row202(await withStatuses([[sharedTypes, failed]], [], ['ACME-202']))).toMatchObject({ kind: 'subtask.running', description: 'pulling…' });
+      expect(row202(await withWorktrees({ pulling: ['ACME-202'] }))).toMatchObject({ kind: 'subtask.running', description: 'pulling…' });
+      expect(row202(await withWorktrees({ statuses: [[sharedTypes, failed]], pulling: ['ACME-202'] }))).toMatchObject({ kind: 'subtask.running', description: 'pulling…' });
     });
 
     it('goes back to the icon repo and to the reading when the Sub-task is not in the set', async () => {
-      const view = await withStatuses([[sharedTypes, read({ behindRemote: 0 })]], [], []);
+      const view = await withWorktrees({ statuses: [[sharedTypes, read({ behindRemote: 0 })]] });
       expect(row202(view)).toMatchObject({ kind: 'subtask', icon: 'repo', description: '' });
     });
 
     it('changes no other Sub-task: only the one in the set is in pulling…', async () => {
-      const view = await withStatuses([[billing, read({ behindDefault: 3 })]], [], ['ACME-202']);
+      const view = await withWorktrees({ statuses: [[billing, read({ behindDefault: 3 })]], pulling: ['ACME-202'] });
       expect(subtaskRows(view)[0]).toMatchObject({ kind: 'subtask', icon: 'repo', description: '↓3' });
       expect(subtaskRows(view, 1)[0]).toMatchObject({ kind: 'subtask', icon: 'repo' });
     });
 
     it('takes a Sub-task with no worktree for what it is, whatever the set says', async () => {
-      const view = await withStatuses([], [], ['ACME-102']);
+      const view = await withWorktrees({ pulling: ['ACME-102'] });
       expect(subtaskRows(view)[1]).toMatchObject({ kind: 'subtask.noWorktree', icon: 'repo', description: 'no worktree' });
     });
 
     it('asks no git: loadStoriesView takes the Sub-tasks with the Pull running like the repos with no access', async () => {
-      const { view } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map(), new Map(), new Map(), new Set(['ACME-202']));
+      const { view } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map(), { pulling: new Set(['ACME-202']) });
       expect(row202(view)).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'pulling…' });
     });
   });

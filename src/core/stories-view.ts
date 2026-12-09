@@ -99,17 +99,24 @@ export type NoAccessByRepo = ReadonlyMap<string, NoAccess>;
 /** The whole keys of the Sub-tasks whose Pull is running, such as `ACME-202`. */
 export type PullingKeys = ReadonlySet<string>;
 
-function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | undefined, statuses: WorktreeStatuses, noAccess: NoAccessByRepo, pulling: PullingKeys): Row {
+/** What is known of the worktrees, which the rows of the Sub-tasks show. A field that is not given is empty: nothing read, no repo without access, no Pull running. */
+export interface StoriesWorktrees {
+  statuses?: WorktreeStatuses;
+  noAccess?: NoAccessByRepo;
+  pulling?: PullingKeys;
+}
+
+function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | undefined, worktrees: StoriesWorktrees): Row {
   const { shortKey } = subtask.key;
   const withWorktree = subtask.worktree !== undefined;
   const branch = branchRow(storyKey, subtask);
   // A worktree that was not read yet, or whose reading failed, shows no indicators: the row is as it is without them.
-  const state = subtask.worktree && statuses.get(subtask.worktree.path);
+  const state = subtask.worktree && worktrees.statuses?.get(subtask.worktree.path);
   const status = state?.status;
-  const indicators = state ? indicatorsOf(state.status, subtask.worktree && noAccess.get(subtask.worktree.name), state.preview) : undefined;
+  const indicators = state ? indicatorsOf(state.status, subtask.worktree && worktrees.noAccess?.get(subtask.worktree.name), state.preview) : undefined;
   const tooltip = tooltipOf(subtask.key.key, subtask.issue);
   // A Sub-task stays in `pulling…` until it leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the Pull asked for.
-  const running = withWorktree && pulling.has(subtask.key.key);
+  const running = withWorktree && worktrees.pulling?.has(subtask.key.key) === true;
   const pull = !running && subtask.worktree && pullApplies(status) ? { worktree: subtask.worktree.path, repo: subtask.repo, shortKey, key: subtask.key.key } : undefined;
   return {
     id: `subtask:${storyKey}/${subtask.key.key}`,
@@ -132,7 +139,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
   };
 }
 
-function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, statuses: WorktreeStatuses, noAccess: NoAccessByRepo, pulling: PullingKeys): Row {
+function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktrees: StoriesWorktrees): Row {
   const color = colorIdOf(story, colors);
   const { shortKey } = story.key;
   const summary = story.issue?.summary;
@@ -153,7 +160,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, statuse
     pull: undefined,
     tooltip: tooltipOf(story.key.key, story.issue),
     initialState: story.subtasks.length === 0 ? 'none' : hasWorktree ? 'expanded' : 'collapsed',
-    children: story.subtasks.map((subtask) => subtaskRow(story.key.key, subtask, color, statuses, noAccess, pulling)),
+    children: story.subtasks.map((subtask) => subtaskRow(story.key.key, subtask, color, worktrees)),
   };
 }
 
@@ -217,8 +224,8 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
 }
 
 /** The rows of the Stories view, the Stories first and Other folders last. With no status read for a worktree, its row shows no indicators. */
-export function rowsOf(model: StoriesModel, colors: ReadonlyMap<string, StoryColor>, statuses: WorktreeStatuses = new Map(), noAccess: NoAccessByRepo = new Map(), pulling: PullingKeys = new Set()): Row[] {
-  const rows = model.stories.map((story) => storyRow(story, colors, statuses, noAccess, pulling));
+export function rowsOf(model: StoriesModel, colors: ReadonlyMap<string, StoryColor>, worktrees: StoriesWorktrees = {}): Row[] {
+  const rows = model.stories.map((story) => storyRow(story, colors, worktrees));
   if (model.otherFolders.length > 0) rows.push(otherFoldersRow(model.otherFolders));
   return rows;
 }
@@ -229,12 +236,10 @@ export function buildStoriesView(
   settings: StoriesSettings,
   colors: ReadonlyMap<string, StoryColor>,
   colorWarnings: Warning[],
-  statuses: WorktreeStatuses = new Map(),
-  noAccess: NoAccessByRepo = new Map(),
-  pulling: PullingKeys = new Set(),
+  worktrees: StoriesWorktrees = {},
 ): StoriesView {
   return {
-    rows: rowsOf(model, colors, statuses, noAccess, pulling),
+    rows: rowsOf(model, colors, worktrees),
     message: model.stories.length === 0 ? `No Stories found in ${settings.storiesFolder}.` : undefined,
     warnings: [...warningsOf(model), ...colorWarnings],
     diagnostics: model.diagnostics,
@@ -251,7 +256,7 @@ export interface LoadedStoriesView {
 
 /**
  * Reads the Stories folder, gives the Stories their colors and builds the view. With no workspace folder open it is the same as a
- * Stories folder that is not there. `remembered` is what the last reading gave back, `statuses` what was last read of each worktree, `noAccess` the repos whose last fetch failed, and `pulling` the Sub-tasks whose Pull is running.
+ * Stories folder that is not there. `remembered` is what the last reading gave back, and `worktrees` what is known of the worktrees: what was last read of each, the repos whose last fetch failed, and the Sub-tasks whose Pull is running.
  */
 export async function loadStoriesView(
   disk: DiskPort,
@@ -259,9 +264,7 @@ export async function loadStoriesView(
   workspaceRoot: string | undefined,
   settings: StoriesSettings,
   remembered: ReadonlyMap<string, StoryColor>,
-  statuses: WorktreeStatuses = new Map(),
-  noAccess: NoAccessByRepo = new Map(),
-  pulling: PullingKeys = new Set(),
+  worktrees: StoriesWorktrees = {},
 ): Promise<LoadedStoriesView> {
   if (workspaceRoot === undefined) {
     const identity: StoriesIdentity = { model: { stories: [], otherFolders: [], diagnostics: [] }, colors: new Map() };
@@ -269,5 +272,5 @@ export async function loadStoriesView(
   }
   const model = await readStoriesFolder(disk, git, workspaceRoot, settings);
   const resolved = await resolveStoryColors(disk, `${workspaceRoot}/${settings.storiesFolder}`, model.stories.map((story) => story.key.key), remembered);
-  return { view: buildStoriesView(model, settings, resolved.colors, resolved.warnings, statuses, noAccess, pulling), identity: { model, colors: resolved.colors }, remembered: resolved.remembered };
+  return { view: buildStoriesView(model, settings, resolved.colors, resolved.warnings, worktrees), identity: { model, colors: resolved.colors }, remembered: resolved.remembered };
 }

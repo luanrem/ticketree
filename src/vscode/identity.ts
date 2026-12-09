@@ -103,7 +103,7 @@ export function createIdentityReader(
 
   const readOnce = async (): Promise<Reading> => {
     const settings = currentSettings();
-    const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory, states.statuses(), noAccess.all(), pulling.all()).then(
+    const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory, { statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all() }).then(
       (result) => {
         colorMemory = result.remembered;
         // The worktrees are read without the view waiting for them: the rows show what was last read of each, and again when a reading arrives.
@@ -150,7 +150,7 @@ export function createIdentityReader(
   const rebuildRows = (): void => {
     latest = latest.then((current) => {
       if (disposed) return current;
-      const rows = rowsOf(current.identity.model, current.identity.colors, states.statuses(), noAccess.all(), pulling.all());
+      const rows = rowsOf(current.identity.model, current.identity.colors, { statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all() });
       // A status that shows nothing new is no change: the tree does not draw again for it.
       if (JSON.stringify(rows) === JSON.stringify(current.view.rows)) return current;
       const next: Reading = { ...current, view: { ...current.view, rows } };
