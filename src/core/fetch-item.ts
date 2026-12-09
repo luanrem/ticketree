@@ -19,7 +19,8 @@ export type FetchItem =
   /** No round: how long ago the last fetch was, with the tooltip that says what the click does. */
   | { kind: 'resting'; text: string; tooltip: string };
 
-const MINUTE_MS = 60 * 1000;
+/** The minute of the age of the last fetch: the text of the item turns on it, and the watch of the last fetch reads again at most this often. */
+export const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 
 /** How long ago `time` was, said as DESIGN.md C8 does: rounded down, in minutes up to 59 and then in hours, with no days. A time in the future is just now. */
@@ -28,6 +29,14 @@ function agoText(time: number, now: number): string {
   if (age < MINUTE_MS) return 'fetched just now';
   if (age < HOUR_MS) return `fetched ${Math.floor(age / MINUTE_MS)} min ago`;
   return `fetched ${Math.floor(age / HOUR_MS)} h ago`;
+}
+
+/** How long until the text of the item Busca can change, for the last fetch as it is at `now`: the rest of the minute of its age, which is when the text changes below an hour, and never more than a minute. A minute when there is no time that counts or it is in the future. The text never changes before this wait is over. */
+export function untilFetchTextChanges(lastFetch: LastFetch, now: number): number {
+  const time = lastFetchTime(lastFetch);
+  if (time === undefined) return MINUTE_MS;
+  const age = now - time;
+  return age < 0 ? MINUTE_MS : MINUTE_MS - (age % MINUTE_MS);
 }
 
 /** What the item Busca shows now, in this order: the round when there is one, even before it is known how many repos "Sync all repos" fetches; nothing without repos to fetch; else the time of the last fetch. `now` is in milliseconds since 1970. */
