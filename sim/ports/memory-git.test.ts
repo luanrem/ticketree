@@ -212,7 +212,7 @@ describe('the in-memory git', () => {
       expect(await git.readWorktreeStatus('/ws/a/shared-types')).toEqual(diverged);
     });
 
-    it('takes a worktree that is behind its remote branch and has no commit of its own forward, whatever else it has', async () => {
+    it('takes a worktree that is behind its remote branch and has no commit of its own forward', async () => {
       const git = createMemoryGit(worktrees, {}, { '/ws/a/shared-types': { ...behind, unpushed: 0, localOnly: false } });
       expect(await git.pull('/ws/a/shared-types')).toEqual({ kind: 'pulled' });
       expect(await git.readWorktreeStatus('/ws/a/shared-types')).toMatchObject({ behindRemote: 0, unpushed: 0 });

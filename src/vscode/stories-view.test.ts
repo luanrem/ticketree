@@ -362,7 +362,7 @@ describe('the Stories view, when a worktree has no branch to show', () => {
       readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       fetch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
       advanceReference: () => Promise.resolve({ kind: 'failed', output: 'spawn git ENOENT' }),
-      pull: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
+      pull: () => Promise.resolve({ kind: 'failed', output: 'spawn git ENOENT' }),
       previewConflicts: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
       readLastFetch: () => Promise.resolve({ kind: 'unreadable', detail: 'spawn git ENOENT' }),
     };
