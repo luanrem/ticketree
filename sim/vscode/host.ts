@@ -95,11 +95,10 @@ export const host = {
 
   /**
    * Makes `setContext` fail with this message, as when VS Code does not take the key; undefined stops it.
-   * With `key`, only that key fails; without it, every key does. A key that fails keeps the value it had.
+   * A key that fails keeps the value it had.
    */
-  failContextKeys(message: string | undefined, key?: string): void {
+  failContextKeys(message: string | undefined): void {
     state.contextKeyError = message === undefined ? undefined : new Error(message);
-    state.contextKeyErrorKey = message === undefined ? undefined : key;
   },
 
   /** Makes every notice (`window.showInformationMessage`, `showWarningMessage` and `showErrorMessage`) reject with this message, and none is shown; undefined stops it. */

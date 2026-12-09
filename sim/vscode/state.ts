@@ -289,8 +289,6 @@ export interface HostState {
   configurationDefaults: Map<string, unknown>;
   /** When set, `setContext` is rejected with this error. */
   contextKeyError: Error | undefined;
-  /** The only key whose `setContext` fails with `contextKeyError`; undefined fails all of them. */
-  contextKeyErrorKey: string | undefined;
   /** When set, every notice (`window.show*Message`) is rejected with this error and none is shown. */
   noticeError: Error | undefined;
   /** When set, showing and hiding a status bar item throws this error. */
@@ -357,7 +355,6 @@ function createState(): HostState {
     configurationUpdateErrorKey: undefined,
     configurationDefaults: new Map(),
     contextKeyError: undefined,
-    contextKeyErrorKey: undefined,
     noticeError: undefined,
     statusBarItemError: undefined,
     workspaceFolders: [],

@@ -36,13 +36,6 @@ describe('the context of the extension', () => {
     expect(host.contextKeys['ticketree.demo']).toBe(false);
   });
 
-  it('fails only the key it is told to, and lets the others through', async () => {
-    host.failContextKeys('no context', 'ticketree.demo');
-    await expect(vscode.commands.executeCommand('setContext', 'ticketree.demo', true)).rejects.toThrow('no context');
-    await vscode.commands.executeCommand('setContext', 'ticketree.other', true);
-    expect(host.contextKeys['ticketree.other']).toBe(true);
-  });
-
   it('forgets the failure of the context keys on reset', async () => {
     host.failContextKeys('no context');
     host.reset();

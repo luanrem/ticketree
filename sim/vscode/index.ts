@@ -69,7 +69,7 @@ export const commands = {
   async executeCommand<T = unknown>(command: string, ...args: any[]): Promise<T> {
     state.executedCommands.push({ command, args });
     if (command === 'setContext') {
-      if (state.contextKeyError && (state.contextKeyErrorKey === undefined || state.contextKeyErrorKey === String(args[0]))) throw state.contextKeyError;
+      if (state.contextKeyError) throw state.contextKeyError;
       state.contextKeys.set(String(args[0]), args[1]);
       state.changed.fire();
       return undefined as T;
