@@ -24,7 +24,7 @@ export const syncNoAccess: Scenario = {
     const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
-    // The Sync of everything runs to its end: the queue is empty, so the fetch item and the bars of progress are gone.
+    // The Sync of everything runs to its end: the queue is empty, the bars of progress are gone and the fetch item shows fetched just now.
     await vscode.commands.executeCommand(SYNC_ALL.command);
     await api.referencesWritten();
     await new Promise((resolve) => setTimeout(resolve, 0));
