@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { EXAMPLE_REFERENCES } from '../../sim/ports/example-references.ts';
+import { fakeGit } from './fake-git.ts';
 import { createNodeGit } from './git.ts';
 
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -329,6 +330,24 @@ describe('the git adapter', () => {
       it('reads the default of the sandbox from a clone whose remote was deleted, without asking the remote', async () => {
         const target = await lonelyClone('billing-api', 'no-remote');
         expect(await git.readReference(target)).toMatchObject({ kind: 'repo', defaultBranch: 'main' });
+      });
+    });
+
+    describe('a clone whose status is longer than 1 MB', () => {
+      it('says repo, with local changes, when the status writes more than 1 MB', async () => {
+        // A git of a Reference on its default branch: the other requests answer as such a clone. The status is 40 000 lines of about 40 bytes each, more than the 1 MB that Node allows a child process unless it is told otherwise.
+        const body = [
+          'case "$1" in',
+          '  branch) echo main ;;',
+          '  symbolic-ref) echo origin/main ;;',
+          '  show-ref) exit 0 ;;',
+          '  rev-parse) case "$2" in --show-toplevel) pwd -P ;; *) echo false ;; esac ;;',
+          "  rev-list) printf '0\\t0\\n' ;;",
+          "  --no-optional-locks) seq 1 40000 | sed 's|^|?? a-long-folder-of-new-files/file-|; s|$|.txt|' ;;",
+          'esac',
+        ].join('\n');
+        const reading = await createNodeGit({ env: await fakeGit(folder, body, hermetic) }).readReference(sandbox.reference('billing-api'));
+        expect(reading).toEqual({ kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: true, localCommits: 0, shallow: false });
       });
     });
 

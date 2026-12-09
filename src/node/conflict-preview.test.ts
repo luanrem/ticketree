@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -9,6 +9,7 @@ import type { CommitPair, GitPort } from '../core/ports.ts';
 import { createRememberedPreviews } from '../core/remembered-previews.ts';
 import { readWorktreeState } from '../core/worktree-state.ts';
 import { worktreesToRead } from '../core/worktree-watch.ts';
+import { fakeGit } from './fake-git.ts';
 import { createNodeGit } from './git.ts';
 
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -125,18 +126,9 @@ describe('what the git adapter says about the conflict that merging the default 
       expect(await without.previewConflicts(acme201(), await pairOf(acme201()))).toEqual({ kind: 'failed', detail: expect.stringMatching(/\S/) as string });
     });
 
-    /** A folder with a `git` of its own, a script that does what `body` says, to put first in the PATH of the adapter: git that does not end, or that tells what it was given. */
-    async function fakeGit(body: string): Promise<NodeJS.ProcessEnv> {
-      const bin = join(folder, `fake-git-${++scratchCount}`);
-      await mkdir(bin);
-      await writeFile(join(bin, 'git'), `#!/bin/sh\n${body}\n`);
-      await chmod(join(bin, 'git'), 0o755);
-      return { ...hermetic, PATH: `${bin}:${process.env.PATH ?? ''}` };
-    }
-
     it('stops a calculation that does not end, after the limit of time, and fails with timed out after 30 seconds, whatever the limit of the test', async () => {
       // A git that sleeps: `exec` makes the sleep the process that the limit stops.
-      const quick = createNodeGit({ env: await fakeGit('exec sleep 30'), previewTimeoutMs: 400 });
+      const quick = createNodeGit({ env: await fakeGit(folder, 'exec sleep 30', hermetic), previewTimeoutMs: 400 });
       const started = Date.now();
       expect(await quick.previewConflicts(acme201(), await pairOf(acme201()))).toEqual({ kind: 'failed', detail: 'timed out after 30 seconds' });
       // It does not wait for the sleeping git: the limit was 0.4 s.
@@ -149,7 +141,7 @@ describe('what the git adapter says about the conflict that merging the default 
     });
 
     it('runs the calculation with GIT_TERMINAL_PROMPT=0, so that git never stops to ask for a password, whatever the environment it was given', async () => {
-      const { GIT_TERMINAL_PROMPT: _asked, ...without } = await fakeGit('echo "prompt=$GIT_TERMINAL_PROMPT" >&2; exit 128');
+      const { GIT_TERMINAL_PROMPT: _asked, ...without } = await fakeGit(folder, 'echo "prompt=$GIT_TERMINAL_PROMPT" >&2; exit 128', hermetic);
       expect(await createNodeGit({ env: without }).previewConflicts(acme201(), await pairOf(acme201()))).toEqual({ kind: 'failed', detail: 'prompt=0' });
     });
 

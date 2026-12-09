@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { indicatorsOf } from '../core/indicators.ts';
 import { pullRefused, type PullTarget } from '../core/pull.ts';
+import { fakeGit } from './fake-git.ts';
 import { createNodeGit } from './git.ts';
 
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -287,11 +288,8 @@ describe('what the git adapter does to pull a worktree', () => {
   });
 
   it('runs git merge --ff-only origin/<branch> in the folder, and never lets git stop to ask for a password', async () => {
-    const bin = join(folder, 'bin-of-pull');
-    await mkdir(bin, { recursive: true });
-    await writeFile(join(bin, 'git'), '#!/bin/sh\ncase "$1" in\n  branch) echo "ACME-202-filter-types" ;;\n  *) echo "prompt=$GIT_TERMINAL_PROMPT cwd=${PWD##*/} args=$*" >&2; exit 1 ;;\nesac\n');
-    await chmod(join(bin, 'git'), 0o755);
-    const asked = createNodeGit({ env: { ...hermetic, PATH: bin, GIT_TERMINAL_PROMPT: '1' } });
+    const env = await fakeGit(folder, 'case "$1" in\n  branch) echo "ACME-202-filter-types" ;;\n  *) echo "prompt=$GIT_TERMINAL_PROMPT cwd=${PWD##*/} args=$*" >&2; exit 1 ;;\nesac', hermetic);
+    const asked = createNodeGit({ env: { ...env, GIT_TERMINAL_PROMPT: '1' } });
     expect(await asked.pull(acme202())).toMatchObject({ kind: 'failed', output: 'prompt=0 cwd=shared-types args=merge --ff-only origin/ACME-202-filter-types' });
   });
 
