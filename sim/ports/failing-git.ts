@@ -1,0 +1,48 @@
+// A GitPort that fails at everything, with the text it is given, for tests of what the extension does when git cannot run.
+
+import type {
+  AdvanceResult,
+  BranchReading,
+  CommittedFileReading,
+  ConflictPreviewResult,
+  FetchResult,
+  GitPort,
+  LastFetchReading,
+  PullResult,
+  ReferenceReading,
+  WorktreeGitFoldersReading,
+  WorktreeRootReading,
+  WorktreeStatus,
+} from '../../src/core/ports.ts';
+
+/**
+ * A git that answers every folder as git does when it cannot run: no folder is a worktree root, and every reading, fetch, advance and pull fails with `detail`. A folder is no repo for
+ * `readReference`, which is how the Reference list goes on without git. Each answer is written with the type of the port, so that the typecheck fails when a type gets a property it
+ * does not have, as it did when a copy of this in a test went on with the old one.
+ */
+export function createFailingGit(detail: string): GitPort {
+  const notRoot: WorktreeRootReading = { root: false, problem: detail };
+  const branch: BranchReading = { kind: 'failed', detail };
+  const reference: ReferenceReading = { kind: 'notARepo' };
+  const status: WorktreeStatus = { kind: 'failed', detail };
+  const gitFolders: WorktreeGitFoldersReading = { kind: 'failed', detail };
+  const committedFile: CommittedFileReading = { kind: 'failed', detail };
+  const fetched: FetchResult = { kind: 'failed', detail, output: detail };
+  const advanced: AdvanceResult = { kind: 'failed', output: detail };
+  const pulled: PullResult = { kind: 'failed', output: detail };
+  const preview: ConflictPreviewResult = { kind: 'failed', detail };
+  const lastFetch: LastFetchReading = { kind: 'unreadable', detail };
+  return {
+    isWorktreeRoot: () => Promise.resolve(notRoot),
+    currentBranch: () => Promise.resolve(branch),
+    readReference: () => Promise.resolve(reference),
+    readWorktreeStatus: () => Promise.resolve(status),
+    worktreeGitFolders: () => Promise.resolve(gitFolders),
+    readCommittedFile: () => Promise.resolve(committedFile),
+    fetch: () => Promise.resolve(fetched),
+    advanceReference: () => Promise.resolve(advanced),
+    pull: () => Promise.resolve(pulled),
+    previewConflicts: () => Promise.resolve(preview),
+    readLastFetch: () => Promise.resolve(lastFetch),
+  };
+}

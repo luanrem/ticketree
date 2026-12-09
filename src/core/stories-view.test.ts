@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
+import { createFailingGit } from '../../sim/ports/failing-git.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { changedFiles } from '../../sim/ports/changed-files.ts';
 import type { BranchReading, ChangedFile, ConflictPreview, DiskPort, GitPort, WorktreeStatus } from './ports.ts';
@@ -451,19 +452,7 @@ describe('buildStoriesView, the warnings about the branch', () => {
   });
 
   it('gives the lines about what could not be asked of git as diagnostics, and no warning', async () => {
-    const git: GitPort = {
-      isWorktreeRoot: () => Promise.resolve({ root: false, problem: 'spawn git ENOENT' }),
-      currentBranch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      readReference: () => Promise.resolve({ kind: 'notARepo' }),
-      readWorktreeStatus: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      worktreeGitFolders: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      fetch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
-      advanceReference: () => Promise.resolve({ kind: 'failed', output: 'spawn git ENOENT' }),
-      pull: () => Promise.resolve({ kind: 'failed', output: 'spawn git ENOENT' }),
-      previewConflicts: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      readLastFetch: () => Promise.resolve({ kind: 'unreadable', detail: 'spawn git ENOENT' }),
-    };
+    const git = createFailingGit('spawn git ENOENT');
     const view = await viewOf(files, {}, git);
     expect(view.warnings).toEqual([]);
     expect(view.diagnostics).toEqual([`${tree}: spawn git ENOENT`]);

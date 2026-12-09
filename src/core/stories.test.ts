@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
+import { createFailingGit } from '../../sim/ports/failing-git.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import type { BranchReading, GitPort } from './ports.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
@@ -297,19 +298,7 @@ describe('readStoriesFolder, the worktree of a Sub-task', () => {
   });
 
   it('counts a folder as no worktree, and says why in the diagnostics, when git cannot run', async () => {
-    const git: GitPort = {
-      isWorktreeRoot: () => Promise.resolve({ root: false, problem: 'spawn git ENOENT' }),
-      currentBranch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      readReference: () => Promise.resolve({ kind: 'notARepo' }),
-      readWorktreeStatus: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      worktreeGitFolders: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      readCommittedFile: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      fetch: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT', output: 'spawn git ENOENT' }),
-      advanceReference: () => Promise.resolve({ kind: 'failed', output: 'spawn git ENOENT' }),
-      pull: () => Promise.resolve({ kind: 'failed', output: 'spawn git ENOENT' }),
-      previewConflicts: () => Promise.resolve({ kind: 'failed', detail: 'spawn git ENOENT' }),
-      readLastFetch: () => Promise.resolve({ kind: 'unreadable', detail: 'spawn git ENOENT' }),
-    };
+    const git = createFailingGit('spawn git ENOENT');
     const model = await read({ [`${STORY}/ACME-101/billing-api/package.json`]: '{}' }, {}, git);
     expect(model.stories[0]?.subtasks[0]?.worktree).toBeUndefined();
     expect(model.diagnostics).toEqual([`${STORY}/ACME-101/billing-api: spawn git ENOENT`]);

@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { createFailingGit } from './failing-git.ts';
+
+describe('a git that fails at everything', () => {
+  const git = createFailingGit('some detail');
+  const pair = { commit: 'a'.repeat(40), defaultCommit: 'b'.repeat(40) };
+
+  it('says the folder is no worktree root, and why', async () => {
+    expect(await git.isWorktreeRoot('/a')).toEqual({ root: false, problem: 'some detail' });
+  });
+
+  it('fails every reading with the detail it was given', async () => {
+    expect(await git.currentBranch('/a')).toEqual({ kind: 'failed', detail: 'some detail' });
+    expect(await git.readWorktreeStatus('/a')).toEqual({ kind: 'failed', detail: 'some detail' });
+    expect(await git.worktreeGitFolders('/a')).toEqual({ kind: 'failed', detail: 'some detail' });
+    expect(await git.readCommittedFile('/a', 'package.json')).toEqual({ kind: 'failed', detail: 'some detail' });
+    expect(await git.previewConflicts('/a', pair)).toEqual({ kind: 'failed', detail: 'some detail' });
+  });
+
+  it('fails the fetch with the detail, and the detail as the whole output', async () => {
+    expect(await git.fetch('/a')).toEqual({ kind: 'failed', detail: 'some detail', output: 'some detail' });
+  });
+
+  it('fails the advance and the pull with the detail as the whole output', async () => {
+    expect(await git.advanceReference('/a', 'main')).toEqual({ kind: 'failed', output: 'some detail' });
+    expect(await git.pull('/a')).toEqual({ kind: 'failed', output: 'some detail' });
+  });
+
+  it('cannot read when the last fetch was', async () => {
+    expect(await git.readLastFetch('/a')).toEqual({ kind: 'unreadable', detail: 'some detail' });
+  });
+
+  it('says a folder is no repo, not that it failed', async () => {
+    expect(await git.readReference('/a')).toEqual({ kind: 'notARepo' });
+  });
+
+  it('answers the same for any folder', async () => {
+    expect(await git.currentBranch('/nowhere/at/all')).toEqual(await git.currentBranch('/a'));
+  });
+});
