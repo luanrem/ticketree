@@ -178,6 +178,7 @@ export const window = {
     options: { location: { viewId: string } },
     task: (progress: vs.Progress<{ message?: string; increment?: number }>, token: vs.CancellationToken) => PromiseLike<R>,
   ): Promise<R> {
+    if (state.progressError) throw state.progressError;
     const request: ProgressRequest = { viewId: options.location.viewId, open: true };
     state.progressRequests.push(request);
     state.changed.fire();
@@ -272,6 +273,7 @@ export const workspace = {
         return configurationValue(configurationKey(section, key)) !== undefined;
       },
       inspect<T>(key: string): { key: string; defaultValue: T | undefined; globalValue: T | undefined; workspaceValue: T | undefined } {
+        if (state.configurationInspectError) throw state.configurationInspectError;
         const full = configurationKey(section, key);
         return {
           key: full,

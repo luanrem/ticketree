@@ -57,4 +57,20 @@ describe('workspace.getConfiguration', () => {
     expect(vscode.workspace.getConfiguration('files').inspect('readonlyInclude')?.workspaceValue).toBeUndefined();
     expect(vscode.workspace.getConfiguration(LABELS).inspect('patterns')?.workspaceValue).toEqual({ 'a/**': 'x' });
   });
+
+  it('throws from inspect, and lets get and update through, while the host fails the inspections of the configuration', async () => {
+    host.setConfiguration({ 'demo.size': 5 });
+    host.failConfigurationInspects('settings.json cannot be read');
+    expect(() => vscode.workspace.getConfiguration('demo').inspect('size')).toThrow('settings.json cannot be read');
+    expect(vscode.workspace.getConfiguration('demo').get('size')).toBe(5);
+    await vscode.workspace.getConfiguration('demo').update('size', 6, vscode.ConfigurationTarget.Workspace);
+    host.failConfigurationInspects(undefined);
+    expect(vscode.workspace.getConfiguration('demo').inspect('size')?.workspaceValue).toBe(6);
+  });
+
+  it('forgets the failure of the inspections on reset', () => {
+    host.failConfigurationInspects('settings.json cannot be read');
+    host.reset();
+    expect(vscode.workspace.getConfiguration('demo').inspect('size')?.key).toBe('demo.size');
+  });
 });

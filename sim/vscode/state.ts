@@ -286,6 +286,8 @@ export interface HostState {
   configurationUpdateError: Error | undefined;
   /** The only setting whose updates fail with `configurationUpdateError`; undefined fails all of them. */
   configurationUpdateErrorKey: string | undefined;
+  /** When set, `inspect` of a configuration throws this error. */
+  configurationInspectError: Error | undefined;
   configurationDefaults: Map<string, unknown>;
   /** When set, `setContext` is rejected with this error. */
   contextKeyError: Error | undefined;
@@ -293,6 +295,10 @@ export interface HostState {
   noticeError: Error | undefined;
   /** When set, showing and hiding a status bar item throws this error. */
   statusBarItemError: Error | undefined;
+  /** When set, every update of the `workspaceState` is rejected with this error. */
+  workspaceStateError: Error | undefined;
+  /** When set, `window.withProgress` is rejected with this error: no bar opens and the task does not run. */
+  progressError: Error | undefined;
   workspaceFolders: string[];
   watchers: FakeWatcher[];
   windowFocused: boolean;
@@ -353,10 +359,13 @@ function createState(): HostState {
     userConfiguration: new Map(),
     configurationUpdateError: undefined,
     configurationUpdateErrorKey: undefined,
+    configurationInspectError: undefined,
     configurationDefaults: new Map(),
     contextKeyError: undefined,
     noticeError: undefined,
     statusBarItemError: undefined,
+    workspaceStateError: undefined,
+    progressError: undefined,
     workspaceFolders: [],
     watchers: [],
     windowFocused: true,

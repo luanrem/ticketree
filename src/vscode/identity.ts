@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { decorationKey, type StoriesIdentity } from '../core/file-identity.ts';
+import { firstLineOfFailure } from '../core/first-line.ts';
 import { changedLabelColors } from '../core/row.ts';
 import { loadStoriesView, rowsOf, type StoriesView, type WorktreeStatuses } from '../core/stories-view.ts';
 import { worktreePaths } from '../core/stories.ts';
@@ -110,13 +111,13 @@ export function createIdentityReader(
         const worktrees = worktreePaths(result.identity.model);
         gitOpenRequests.list(worktrees);
         states.readAll(worktrees).catch((error: unknown) => {
-          output.appendLine(`Could not read the worktrees: ${error instanceof Error ? error.message : String(error)}`);
+          output.appendLine(`Could not read the worktrees: ${firstLineOfFailure(error)}`);
         });
         return result;
       },
       (error: unknown) => {
         // A failure is not "no Stories": no rows and no empty message, and the detail goes to the output channel.
-        output.appendLine(`Could not read ${settings.storiesFolder}: ${error instanceof Error ? error.message : String(error)}`);
+        output.appendLine(`Could not read ${settings.storiesFolder}: ${firstLineOfFailure(error)}`);
         return undefined;
       },
     );

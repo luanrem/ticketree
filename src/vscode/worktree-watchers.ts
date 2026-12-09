@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { firstLineOf } from '../core/first-line.ts';
+import { firstLineOf, firstLineOfFailure } from '../core/first-line.ts';
 import { withoutSecret } from '../core/no-access.ts';
 import { worktreesOfFile, worktreesToRead, worktreeWatchTargets, type WorktreeFolders } from '../core/worktree-watch.ts';
 import { quietlyEach, WORKTREE_QUIET_TIME_MS } from './quiet.ts';
@@ -39,7 +39,7 @@ export function watchWorktrees(context: vscode.ExtensionContext, ports: Ports, o
     context,
     (path) => {
       states.read([path]).catch((error: unknown) => {
-        output.appendLine(`Could not read the worktree ${path}: ${error instanceof Error ? error.message : String(error)}`);
+        output.appendLine(`Could not read the worktree ${path}: ${firstLineOfFailure(error)}`);
       });
     },
     WORKTREE_QUIET_TIME_MS,
@@ -83,7 +83,7 @@ export function watchWorktrees(context: vscode.ExtensionContext, ports: Ports, o
   context.subscriptions.push(
     states.onDidChangeWorktrees((paths) => {
       follow(paths).catch((error: unknown) => {
-        output.appendLine(`Could not watch the worktrees: ${error instanceof Error ? error.message : String(error)}`);
+        output.appendLine(`Could not watch the worktrees: ${firstLineOfFailure(error)}`);
       });
     }),
     {

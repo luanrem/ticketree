@@ -9,12 +9,14 @@ import { contextKeyValues, resetState, state, viewInProgress, type FakeStatusBar
 import { activateTab, closeTab, openTab, type OpenTabOptions } from './tabs.ts';
 import { ExtensionMode, Selection, Uri } from './types.ts';
 
-function memento(): vs.Memento & { setKeysForSync(keys: readonly string[]): void } {
+function memento(failure: () => Error | undefined = () => undefined): vs.Memento & { setKeysForSync(keys: readonly string[]): void } {
   const values = new Map<string, unknown>();
   return {
     keys: () => [...values.keys()],
     get: <T>(key: string, defaultValue?: T) => (values.has(key) ? (values.get(key) as T) : defaultValue) as T,
     update: (key: string, value: unknown) => {
+      const error = failure();
+      if (error) return Promise.reject(error);
       if (value === undefined) values.delete(key);
       else values.set(key, value);
       return Promise.resolve();
@@ -54,7 +56,7 @@ export const host = {
       extensionPath,
       extensionUri: Uri.file(extensionPath),
       extensionMode: ExtensionMode.Test,
-      workspaceState: reopenedFrom?.workspaceState ?? memento(),
+      workspaceState: reopenedFrom?.workspaceState ?? memento(() => state.workspaceStateError),
       globalState: memento(),
       secrets: secretStorage(),
     };
@@ -93,6 +95,11 @@ export const host = {
     state.configurationUpdateErrorKey = message === undefined ? undefined : setting;
   },
 
+  /** Makes `inspect` of a configuration throw this message, as when VS Code cannot read the settings; `get` and `update` go on working. Undefined stops it. */
+  failConfigurationInspects(message: string | undefined): void {
+    state.configurationInspectError = message === undefined ? undefined : new Error(message);
+  },
+
   /**
    * Makes `setContext` fail with this message, as when VS Code does not take the key; undefined stops it.
    * A key that fails keeps the value it had.
@@ -109,6 +116,16 @@ export const host = {
   /** Makes showing and hiding a status bar item throw this message, and the item stays as it was; undefined stops it. */
   failStatusBarItems(message: string | undefined): void {
     state.statusBarItemError = message === undefined ? undefined : new Error(message);
+  },
+
+  /** Makes every update of the `workspaceState` reject with this message, as when VS Code cannot write what it keeps of the workspace, and the key keeps the value it had; undefined stops it. */
+  failWorkspaceState(message: string | undefined): void {
+    state.workspaceStateError = message === undefined ? undefined : new Error(message);
+  },
+
+  /** Makes `window.withProgress` reject with this message, as when a view does not open its bar: no bar opens and the task does not run; undefined stops it. */
+  failProgress(message: string | undefined): void {
+    state.progressError = message === undefined ? undefined : new Error(message);
   },
 
   /**

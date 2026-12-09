@@ -297,6 +297,17 @@ describe('the item Busca when no repo reaches the remote, with the example data'
     expect(host.outputLines('Ticketree')).toContain('ticketree.lastFetch: disk full');
     expect(busca().text).toBe('fetched 10 min ago');
   });
+
+  it('writes one line with no user and no password when the store of the time fails, with an error of two lines', async () => {
+    const clock = createManualClock();
+    const context = host.createContext();
+    host.failWorkspaceState("fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address");
+    await openWith(recordingFetches(createExampleGit('/workspace'), clock), clock, '/workspace', createExampleDisk('/workspace'), context);
+    await clock.advance(10 * MINUTE);
+    expect(host.outputLines('Ticketree')).toContain("ticketree.lastFetch: fatal: unable to access 'https://example.test/web-app.git/'");
+    expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+    expect(host.messages).toEqual([]);
+  });
 });
 
 describe('the automatic fetch, with the real adapters and the sandbox', () => {

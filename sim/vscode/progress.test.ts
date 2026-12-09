@@ -76,4 +76,21 @@ describe('window.withProgress, in a view', () => {
     host.reset();
     expect([host.progressRequests, host.viewInProgress('ticketree.stories')]).toEqual([[], false]);
   });
+
+  it('rejects with the error of the stage and opens no bar while the host fails the progress, and never runs the task', async () => {
+    host.failProgress('no bar');
+    let ran = false;
+    await expect(vscode.window.withProgress({ location: { viewId: 'ticketree.stories' } }, () => ((ran = true), Promise.resolve()))).rejects.toThrow('no bar');
+    expect([host.progressRequests, host.viewInProgress('ticketree.stories'), ran]).toEqual([[], false, false]);
+    host.failProgress(undefined);
+    await vscode.window.withProgress({ location: { viewId: 'ticketree.stories' } }, () => Promise.resolve());
+    expect(host.progressRequests).toEqual([{ viewId: 'ticketree.stories', open: false }]);
+  });
+
+  it('forgets the failure of the progress on reset', async () => {
+    host.failProgress('no bar');
+    host.reset();
+    await vscode.window.withProgress({ location: { viewId: 'ticketree.stories' } }, () => Promise.resolve());
+    expect(host.progressRequests).toHaveLength(1);
+  });
 });

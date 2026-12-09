@@ -94,9 +94,11 @@ export function createWorktreeStates(context: vscode.ExtensionContext, ports: Po
     });
     queues.set(path, next);
     notStarted.set(path, next);
-    void next.then(() => {
+    // A reading that throws is told by whoever asked for it; the cleanup must not make a rejection of its own.
+    const forget = (): void => {
       if (queues.get(path) === next) queues.delete(path);
-    });
+    };
+    void next.then(forget, forget);
     return next;
   };
 
