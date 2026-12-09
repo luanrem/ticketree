@@ -7,6 +7,10 @@ const SIX = ['admin-tools', 'billing-api', 'docs-site', 'legacy-reports', 'share
 const FETCHED: FetchResult = { kind: 'fetched' };
 const UP_TO_DATE: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
 
+/** An error of two lines, as git writes it: the address of the first has a user and a token, and the second is advice. */
+const TWO_LINE_ERROR = "fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address";
+const TWO_LINE_LOG = "fatal: unable to access 'https://example.test/web-app.git/'";
+
 const repo = (name: string, advance = true): SyncRepo => ({ name, folder: `/ws/${name}`, advance });
 const nameOf = (folder: string): string => folder.replace('/ws/', '');
 
@@ -47,6 +51,8 @@ interface Behavior {
   reading?: (name: string) => ReferenceReading;
   advanceResult?: (name: string) => AdvanceResult;
   failReread?: string;
+  /** What the reading again that fails throws; an error that says it could not read the repo when it is not given. */
+  failRereadWith?: Error;
   /** Held in the wait before the second try of a fetch that found the lock. */
   holdWait?: Promise<void>;
 }
@@ -87,7 +93,7 @@ function harness(behavior: Behavior = {}): Harness {
     async repoDone(done, outcome) {
       events.push(`repo done:${done.name}`);
       outcomes.set(done.name, outcome);
-      if (behavior.failReread !== undefined && behavior.failReread === done.name) throw new Error(`could not read ${done.name}`);
+      if (behavior.failReread !== undefined && behavior.failReread === done.name) throw behavior.failRereadWith ?? new Error(`could not read ${done.name}`);
       await behavior.holdReread?.[done.name];
       events.push(`reread:${done.name}`);
     },
@@ -265,6 +271,12 @@ describe('the Sync queue', () => {
     await queue.request([repo('admin-tools'), repo('billing-api')]);
     expect(fetched(events)).toEqual(['admin-tools', 'billing-api']);
     expect(log).toEqual(['/ws/admin-tools: could not read admin-tools']);
+  });
+
+  it('writes only the first line of the error that escapes, with no user and no password in the address, and nothing of the second line', async () => {
+    const { queue, log } = harness({ failReread: 'admin-tools', failRereadWith: new Error(TWO_LINE_ERROR) });
+    await queue.request([repo('admin-tools')]);
+    expect(log).toEqual([`/ws/admin-tools: ${TWO_LINE_LOG}`]);
   });
 
   it('counts the position of the repo of the step, from 1 to 6 of 6, and ends the round with no progress', async () => {

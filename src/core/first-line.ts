@@ -10,6 +10,14 @@ export function firstLineOf(error: unknown): string {
   return message.split(/\r?\n/).map((line) => line.trim()).find((line) => line !== '') ?? '';
 }
 
+/**
+ * The line that says what a failure was, which is what every line of failure of the output channel shows of an error: the first line with text of `firstLineOf`, with no user and no password in
+ * any address, so that no token is written there. A failure with no text gives an empty text.
+ */
+export function firstLineOfFailure(error: unknown): string {
+  return withoutSecret(firstLineOf(error));
+}
+
 /** What a refusal of git says when it says nothing a person can read: no line, or only lines of advice. */
 export const GIT_FAILED = 'git failed';
 

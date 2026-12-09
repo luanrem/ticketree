@@ -1,3 +1,4 @@
+import { firstLineOfFailure } from './first-line.ts';
 import type { Timer } from './clock.ts';
 import type { FetchItemState } from './fetch-item.ts';
 import { createLastFetchWatch, type LastFetchState, type LastFetchWatch, type LastFetchWatchOptions } from './last-fetch-watch.ts';
@@ -74,9 +75,9 @@ export function createBackgroundRefresh(options: BackgroundRefreshOptions): Back
       const round = queue.request(repos, 'clock');
       // A request that puts no repo in the queue starts no round.
       if (!queue.busy) startedByClock = false;
-      round.catch((error: unknown) => options.log(error instanceof Error ? error.message : String(error)));
+      round.catch((error: unknown) => options.log(firstLineOfFailure(error)));
     } catch (error) {
-      options.log(error instanceof Error ? error.message : String(error));
+      options.log(firstLineOfFailure(error));
     } finally {
       asking = false;
     }
