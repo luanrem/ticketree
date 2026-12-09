@@ -35,6 +35,13 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
 
   const refOf = (path: string, ref: string): Promise<string> => sandbox.git(path, 'rev-parse', ref);
 
+  /** A clone of the remote of the repo, of its own, so that what a test does to it is seen by no other. */
+  async function ownClone(repo: string): Promise<string> {
+    const clone = join(folder, `${repo}-own-${++scratchCount}`);
+    await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, `${repo}.git`), clone);
+    return clone;
+  }
+
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'ticketree-git-sync-'));
     sandbox = await buildSandbox(join(folder, 'sandbox'));
@@ -87,13 +94,6 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       expect(result.output.split('\n')[0]).toBe(result.detail);
       expect(result.output.split('\n').length).toBeGreaterThan(1);
     });
-
-    /** A clone of the remote of the repo, of its own, so that what a test does to it is seen by no other. */
-    async function ownClone(repo: string): Promise<string> {
-      const clone = join(folder, `${repo}-own-${++scratchCount}`);
-      await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, `${repo}.git`), clone);
-      return clone;
-    }
 
     it('stops a fetch that does not end, after the limit of time, and fails with timed out after 2 minutes, in the first line and in all of it', async () => {
       const clone = await ownClone('shared-types');
@@ -284,13 +284,6 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       expect(result.output.length).toBeGreaterThan(2_000_000);
     });
 
-    /** A clone of the remote of the repo, of its own, so that what a test does to it is seen by no other. */
-    async function ownClone(repo: string): Promise<string> {
-      const clone = join(folder, `${repo}-own-${++scratchCount}`);
-      await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, `${repo}.git`), clone);
-      return clone;
-    }
-
     it('runs no hook of the Reference when it advances, where the same merge, with no guard, runs the post-merge', async () => {
       const reference = await ownClone('web-app');
       const control = await ownClone('web-app');
@@ -334,7 +327,7 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       // No lock is left in the git folder for the next command to find.
       const head = await refOf(reference, 'HEAD');
       expect([before, pushed]).toContain(head);
-      if (head === pushed) expect(after.localChanges).toBe(false);
+      if (head === pushed) expect(after).toMatchObject({ localChanges: false, localCommits: 0 });
       await expect(readFile(join(reference, '.git/index.lock'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
       expect(await git.fetch(reference)).toEqual({ kind: 'fetched' });
     });
