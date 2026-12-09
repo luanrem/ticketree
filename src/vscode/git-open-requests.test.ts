@@ -31,6 +31,7 @@ async function readAgain(): Promise<void> {
 
 const FIRST = '/workspace/z-tickets/ACME-1/ACME-2/web-app';
 const SECOND = '/workspace/z-tickets/ACME-1/ACME-3/web-app';
+const THIRD = '/workspace/z-tickets/ACME-1/ACME-4/web-app';
 const files: Record<string, string> = {};
 const worktrees: Record<string, BranchReading> = {};
 
@@ -271,6 +272,41 @@ describe('the requests that fail', () => {
   });
 });
 
+describe('the search for the VS Code Git extension', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    resetChanging();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('happens at each request: not kept from the first, nor from the one made with the extension out', async () => {
+    // The first search finds the extension.
+    await openChanging();
+    expect(host.openRepositoryRequests).toEqual([FIRST]);
+    expect(GIT_OUTPUT()).toEqual([]);
+
+    // The extension goes out: a new worktree finds none, and its request is not made.
+    host.removeGitExtension();
+    createWorktree(SECOND);
+    await readAgain();
+    const line = `Could not open ${SECOND} in the Git of VS Code: the Git extension is off`;
+    expect(host.openRepositoryRequests).toEqual([FIRST]);
+    expect(GIT_OUTPUT()).toEqual([line]);
+
+    // The extension comes back as another one: a new worktree is asked of it and opens, and the one that failed is not asked again.
+    host.returnGitExtension();
+    createWorktree(THIRD);
+    await readAgain();
+    expect(host.openRepositoryRequests).toEqual([FIRST, THIRD]);
+    expect(GIT_OUTPUT()).toEqual([line]);
+  });
+});
+
 describe('the wait for the VS Code Git', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -473,9 +509,34 @@ describe('the wait for the requests to be answered, for the test inside VS Code'
     createWorktree(SECOND);
     await readAgain();
     const second = api.gitRequestsAnswered();
+    expect(await resolvedAfterSettling(first)).toBe(false);
+    expect(await resolvedAfterSettling(second)).toBe(false);
     host.finishGitInitialization();
-    await settle();
-    await Promise.all([first, second]);
+    expect(await resolvedAfterSettling(first)).toBe(true);
+    expect(await resolvedAfterSettling(second)).toBe(true);
+    expect(host.openRepositoryRequests).toEqual([FIRST, SECOND]);
+  });
+
+  it('does not wait, in a call, for a request made after the call', async () => {
+    resetChanging();
+    host.holdGitInitialization();
+    const api = await openChanging();
+    const first = api.gitRequestsAnswered();
+    // The request of the later worktree stops at the start of the extension, which the first request is already past.
+    host.holdGitExtensionActivation();
+    createWorktree(SECOND);
+    await readAgain();
+    const second = api.gitRequestsAnswered();
+    expect(await resolvedAfterSettling(first)).toBe(false);
+    expect(await resolvedAfterSettling(second)).toBe(false);
+
+    host.finishGitInitialization();
+    expect(await resolvedAfterSettling(first)).toBe(true);
+    expect(await resolvedAfterSettling(second)).toBe(false);
+    expect(host.openRepositoryRequests).toEqual([FIRST]);
+
+    host.finishGitExtensionActivation();
+    expect(await resolvedAfterSettling(second)).toBe(true);
     expect(host.openRepositoryRequests).toEqual([FIRST, SECOND]);
   });
 });

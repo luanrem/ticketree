@@ -303,6 +303,8 @@ export interface HostState {
   documentRequests: string[];
   /** Whether the extension `vscode.git` is there. It is, as in a VS Code that has it on; the stage can take it out. */
   gitExtensionPresent: boolean;
+  /** Which extension object `vscode.git` is now. The stage gives another one back after taking it out, and the one of before opens nothing. */
+  gitExtensionCurrent: object;
   /** Whether the extension `vscode.git` is on: its exports say `enabled`. It is, as with `git.enabled` on; the stage can turn it off. */
   gitExtensionEnabled: boolean;
   /** Whether the extension `vscode.git` is active. It is; the stage can hold the activation back until it finishes it. */
@@ -356,6 +358,7 @@ function createState(): HostState {
     documents: [],
     documentRequests: [],
     gitExtensionPresent: true,
+    gitExtensionCurrent: {},
     gitExtensionEnabled: true,
     gitExtensionActive: true,
     gitActivationWaiting: [],
