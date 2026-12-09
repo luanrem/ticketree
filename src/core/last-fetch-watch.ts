@@ -1,5 +1,6 @@
 import type { Clock, Timer } from './clock.ts';
 import { MINUTE_MS, untilFetchTextChanges, type FetchItemState } from './fetch-item.ts';
+import { firstLineOfFailure } from './first-line.ts';
 import { lastFetchOf } from './last-fetch.ts';
 import type { GitPort } from './ports.ts';
 import type { SyncRepo } from './sync-repos.ts';
@@ -71,7 +72,7 @@ export function createLastFetchWatch(options: LastFetchWatchOptions): LastFetchW
       delay = untilFetchTextChanges(state.lastFetch, clock.now());
     } catch (error) {
       if (disposed || mine !== newest) return;
-      options.log(error instanceof Error ? error.message : String(error));
+      options.log(firstLineOfFailure(error));
       options.failed?.();
     }
     timer = clock.after(delay, () => void reread());

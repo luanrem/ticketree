@@ -1,4 +1,4 @@
-import { firstLineOfRefusal } from './first-line.ts';
+import { firstLineOfFailure, firstLineOfRefusal } from './first-line.ts';
 import { compareNames } from './issue-key.ts';
 import { withoutSecret } from './no-access.ts';
 import type { AdvanceResult, FetchResult, GitPort } from './ports.ts';
@@ -59,10 +59,6 @@ export interface SyncQueue {
   request(repos: readonly SyncRepo[], origin?: SyncOrigin): Promise<void>;
 }
 
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
   const { git } = options;
   const waiting: SyncRepo[] = [];
@@ -115,7 +111,7 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
           await step(next);
         } catch (error) {
           // The queue never stops for one repo: an error that escaped the port, or the reading again, is told and the next repo is fetched.
-          options.log(`${next.folder}: ${describe(error)}`);
+          options.log(`${next.folder}: ${firstLineOfFailure(error)}`);
         }
         finished++;
       }

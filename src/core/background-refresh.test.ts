@@ -13,6 +13,10 @@ const T0 = Date.UTC(2026, 11, 3, 12, 0, 0);
 const NAMES = ['admin-tools', 'billing-api', 'docs-site', 'legacy-reports', 'shared-types', 'web-app'];
 const STORY_200 = ['shared-types', 'web-app'];
 
+/** An error of two lines, as git writes it: the address of the first has a user and a token, and the second is advice. */
+const TWO_LINE_ERROR = "fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address";
+const TWO_LINE_LOG = "fatal: unable to access 'https://example.test/web-app.git/'";
+
 const repoOf = (name: string): SyncRepo => ({ name, folder: `/workspace/${name}`, advance: true });
 const nameOf = (folder: string): string => folder.split('/').at(-1) ?? '';
 
@@ -301,6 +305,44 @@ describe('the automatic fetch', () => {
       expect(startsOf()).toEqual({ 14: ['shared-types'], 16: [...STORY_200.slice(1), ...NAMES] });
       expect(fetches).toHaveLength(8);
       expect(mostOpen()).toBe(1);
+    });
+
+    it('writes only the first line of the error, with no user and no password in the address, when the round it started fails', async () => {
+      const logged: string[] = [];
+      const queue = { busy: false, request: () => Promise.reject(new Error(TWO_LINE_ERROR)) };
+      const refresh = createBackgroundRefresh({
+        clock: createManualClock(T0),
+        git: { readLastFetch: () => Promise.resolve({ kind: 'never' }) },
+        repos: () => Promise.resolve([repoOf('web-app')]),
+        noAccess: () => new Set(),
+        store: () => undefined,
+        changed: () => undefined,
+        log: (line) => logged.push(line),
+        queue,
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(logged).toEqual([TWO_LINE_LOG]);
+      refresh.dispose();
+    });
+
+    it('writes only the first line of the error, with no user and no password in the address, when it cannot read the repos to ask for', async () => {
+      const logged: string[] = [];
+      const queue = { busy: false, request: () => Promise.resolve() };
+      let calls = 0;
+      const refresh = createBackgroundRefresh({
+        clock: createManualClock(T0),
+        git: { readLastFetch: () => Promise.resolve({ kind: 'never' }) },
+        // The first call is the reading of the time; the second, the cycle's.
+        repos: () => (++calls === 2 ? Promise.reject(new Error(TWO_LINE_ERROR)) : Promise.resolve([repoOf('web-app')])),
+        noAccess: () => new Set(),
+        store: () => undefined,
+        changed: () => undefined,
+        log: (line) => logged.push(line),
+        queue,
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(logged).toEqual([TWO_LINE_LOG]);
+      refresh.dispose();
     });
 
     it('asks for nothing when a press started a round while it was reading the repos', async () => {

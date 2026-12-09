@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstLineOf, firstLineOfRefusal } from './first-line.ts';
+import { firstLineOf, firstLineOfFailure, firstLineOfRefusal } from './first-line.ts';
 
 describe('the first line of an error', () => {
   it('gives the first line of a message of two lines', () => {
@@ -67,5 +67,26 @@ describe('the first line of a refusal of git', () => {
 
   it('takes the user and the token out of the address of the only line', () => {
     expect(firstLineOfRefusal('https://user:token@example.test/shared-types.git')).toBe('https://example.test/shared-types.git');
+  });
+});
+
+describe('the first line of a failure', () => {
+  it.each([
+    [
+      'an error of two lines, with a user and a token in the address of the first',
+      new Error("fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address"),
+      "fatal: unable to access 'https://example.test/web-app.git/'",
+    ],
+    ['a first line that is blank', new Error('  \n\nEACCES: permission denied\nmore'), 'EACCES: permission denied'],
+    ['lines that end in a carriage return and a line feed', new Error('  Cannot open it. \r\nsecond line'), 'Cannot open it.'],
+    ['a value that is not an Error, with a secret in it', 'https://user:token@example.test/web-app.git\nmore', 'https://example.test/web-app.git'],
+    ['a message that is empty', new Error(''), ''],
+    ['a message with only blank lines', new Error(' \n\r\n\t'), ''],
+  ])('gives the first line with text, trimmed, with no user and no password in an address, for %s', (_name, error, line) => {
+    expect(firstLineOfFailure(error)).toBe(line);
+  });
+
+  it('takes the secret out of an address in a line that is not the first one with text, and is not what it gives', () => {
+    expect(firstLineOfFailure(new Error('\nfirst\nhttps://user:token@example.test/web-app.git'))).toBe('first');
   });
 });

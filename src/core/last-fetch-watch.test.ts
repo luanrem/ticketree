@@ -10,10 +10,14 @@ const HOUR = 60 * MINUTE;
 const T0 = Date.UTC(2026, 11, 3, 12, 0, 0);
 const NAMES = ['admin-tools', 'billing-api', 'docs-site', 'legacy-reports', 'shared-types', 'web-app'];
 
+/** An error of two lines, as git writes it: the address of the first has a user and a token, and the second is advice. */
+const TWO_LINE_ERROR = "fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address";
+const TWO_LINE_LOG = "fatal: unable to access 'https://example.test/web-app.git/'";
+
 const repoOf = (name: string): SyncRepo => ({ name, folder: `/workspace/${name}`, advance: true });
 
 /** A window with the six repos, each last fetched at the time `fetched` says (milliseconds since 1970); a repo it does not list was never fetched. */
-function open(fetched: Record<string, LastFetchReading> = {}, options: { noAccess?: string[]; repos?: string[]; failing?: boolean; stored?: number } = {}) {
+function open(fetched: Record<string, LastFetchReading> = {}, options: { noAccess?: string[]; repos?: string[]; failing?: boolean; failure?: Error; stored?: number } = {}) {
   const clock = createManualClock(T0);
   const states: LastFetchState[] = [];
   const reads: string[] = [];
@@ -29,7 +33,7 @@ function open(fetched: Record<string, LastFetchReading> = {}, options: { noAcces
         return Promise.resolve(world.fetched[folder.split('/').at(-1) ?? ''] ?? { kind: 'never' });
       },
     },
-    repos: () => (world.failing ? Promise.reject(new Error('the folder is gone')) : Promise.resolve(world.repos.map(repoOf))),
+    repos: () => (world.failing ? Promise.reject(options.failure ?? new Error('the folder is gone')) : Promise.resolve(world.repos.map(repoOf))),
     noAccess: () => new Set(world.noAccess),
     busy: () => world.busy,
     stored: options.stored,
@@ -145,6 +149,12 @@ describe('the reading of the last fetch of the repos', () => {
     world.failing = false;
     await clock.advance(MINUTE);
     expect(last()?.repos).toBe(6);
+  });
+
+  it('writes only the first line of the error, with no user and no password in the address, when it cannot say which repos there are', async () => {
+    const { clock, logged } = open(allFetched(4), { failing: true, failure: new Error(TWO_LINE_ERROR) });
+    await clock.advance(0);
+    expect(logged).toEqual([TWO_LINE_LOG]);
   });
 
   it('writes the folder and the error of a repo that cannot be read to the log, at every reading while it lasts, and keeps it out of the time', async () => {
