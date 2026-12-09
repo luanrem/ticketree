@@ -26,7 +26,7 @@ describe('the file-identity scenario', () => {
     ]);
   });
 
-  it('shows the item Arquivo on the left of the status bar for the active tab: 101 · billing-api and its indicators in the blue of its Story, with the tooltip and no command', async () => {
+  it('shows the file item on the left of the status bar for the active tab: 101 · billing-api and its indicators in the blue of its Story, with the tooltip and no command', async () => {
     await fileIdentity.setup();
     const workbench = await collectWorkbench(manifest);
     expect(workbench.statusLeft).toMatchObject([
@@ -37,7 +37,7 @@ describe('the file-identity scenario', () => {
         command: '',
       },
     ]);
-    // The item Busca is the one of the right side: the repos of the example were fetched when the page opened, and nothing here is about it.
+    // The fetch item is the one of the right side: the repos of the example were fetched when the page opened, and nothing here is about it.
     expect(workbench.statusRight.map(({ text }) => text)).toEqual(['fetched just now']);
   });
 });

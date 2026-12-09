@@ -1,4 +1,4 @@
-// The status bar with the example data, out of a round: the item Busca on the right says `fetched 4 min ago`, the last fetch of every repo; and on the left a file of the
+// The status bar with the example data, out of a round: the fetch item on the right says `fetched 4 min ago`, the last fetch of every repo; and on the left a file of the
 // worktree of ACME-101 is open, so that the whole status bar is drawn.
 
 import * as vscode from 'vscode';

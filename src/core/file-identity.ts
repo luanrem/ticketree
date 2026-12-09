@@ -84,7 +84,7 @@ export async function decorateFile(disk: DiskPort, identity: StoriesIdentity, ad
   return decorationOf(owner, identity.colors);
 }
 
-/** What the Arquivo item of the status bar shows for the active file (DESIGN.md C8). */
+/** What the file item of the status bar shows for the active file (DESIGN.md C8). */
 export interface FileItem {
   text: string;
   /** The id of the theme color of the Story; undefined when the Story has no color. */
@@ -93,7 +93,7 @@ export interface FileItem {
   tooltip: string | undefined;
 }
 
-/** What the Arquivo item keeps for a Sub-task whose Pull is running: the reading of its worktree and the `no access` of its repo, both as they were at the click. A repo that had no `no access` then has `undefined`. */
+/** What the file item keeps for a Sub-task whose Pull is running: the reading of its worktree and the `no access` of its repo, both as they were at the click. A repo that had no `no access` then has `undefined`. */
 export interface HeldReading {
   state: WorktreeState;
   noAccess: NoAccess | undefined;

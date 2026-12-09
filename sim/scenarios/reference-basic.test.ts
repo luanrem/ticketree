@@ -98,7 +98,7 @@ describe('the reference-basic scenario, in the status bar', () => {
     host.loadConfigurationDefaults(manifest);
   });
 
-  it('shows the Arquivo item of the Reference of the active tab: the lock, billing-api, its branch main and read-only, with no color, no tooltip and no command', async () => {
+  it('shows the file item of the Reference of the active tab: the lock, billing-api, its branch main and read-only, with no color, no tooltip and no command', async () => {
     await referenceBasic.setup();
     const { statusLeft } = await collectWorkbench(manifest);
     expect(statusLeft).toHaveLength(1);

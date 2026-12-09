@@ -45,7 +45,7 @@ function shownOnTheLeft(): typeof host.statusBarItems {
   return host.statusBarItems.filter((item) => item.visible && item.alignment === StatusBarAlignment.Left);
 }
 
-/** What the Arquivo item shows once the extension has caught up with the tab; undefined when it is hidden. */
+/** What the file item shows once the extension has caught up with the tab; undefined when it is hidden. */
 async function fileItem(): Promise<{ text: string; color: unknown; tooltip: unknown } | undefined> {
   // The extension reads the Stories folder before it answers, so the item is only settled after a macrotask.
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -56,7 +56,7 @@ async function fileItem(): Promise<{ text: string; color: unknown; tooltip: unkn
 const BLUE_101 = { text: '$(circle-filled) 101 · billing-api', color: new vscode.ThemeColor('ticketree.storyBlue'), tooltip: 'ACME-101 [billing-api] Calculate late fees' };
 const PURPLE_201 = { text: '$(circle-filled) 201 · web-app', color: new vscode.ThemeColor('ticketree.storyPurple'), tooltip: 'ACME-201 [web-app] Filter the invoice list' };
 
-describe('the Arquivo item of the status bar', () => {
+describe('the file item of the status bar', () => {
   beforeEach(() => {
     host.reset();
     host.loadConfigurationDefaults(manifest);
@@ -247,7 +247,7 @@ const token: vscode.CancellationToken = { isCancellationRequested: false, onCanc
 
 const SIX = ['admin-tools', 'billing-api', 'docs-site', 'legacy-reports', 'shared-types', 'web-app'];
 
-describe('the Arquivo item of the status bar, for the Reference', () => {
+describe('the file item of the status bar, for the Reference', () => {
   beforeEach(() => {
     host.reset();
     host.loadConfigurationDefaults(manifest);
@@ -391,7 +391,7 @@ describe('the Arquivo item of the status bar, for the Reference', () => {
   });
 });
 
-describe('the Arquivo item of the status bar, keeping up with the Stories folder', () => {
+describe('the file item of the status bar, keeping up with the Stories folder', () => {
   const SUBTASK = `${STORIES}/ACME-1/ACME-2`;
 
   /** A disk and a git that change under the extension, as the Stories folder does when a Sub-task starts. */
@@ -470,7 +470,7 @@ describe('the Arquivo item of the status bar, keeping up with the Stories folder
   });
 });
 
-describe('the Arquivo item of the status bar, with the indicators of the worktree', () => {
+describe('the file item of the status bar, with the indicators of the worktree', () => {
   type Read = Extract<WorktreeStatus, { kind: 'read' }>;
   const read = (changes: Partial<Read> = {}): WorktreeStatus => ({
     kind: 'read',

@@ -64,7 +64,7 @@ describe('the sync-no-access scenario', () => {
     expect(syncNoAccess.hover).toEqual([{ view: 'ticketree.reference', path: row?.path }]);
   });
 
-  it('shows no message and no bar of progress after the Sync, and the item Busca at rest', async () => {
+  it('shows no message, no bar of progress and no fetch item after the Sync', async () => {
     await syncNoAccess.setup();
     expect(host.messages).toEqual([]);
     const { containers, statusRight } = await collectWorkbench(manifest);

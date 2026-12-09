@@ -12,7 +12,7 @@ function resting(age: number): FetchItem {
   return fetchItemOf({ repos: 6, progress: undefined, lastFetch: { kind: 'fetched', time: NOW - age } }, NOW);
 }
 
-describe('the item Busca', () => {
+describe('the fetch item', () => {
   it.each([
     ['0 s', 0, 'fetched just now'],
     ['59 s', 59 * SECOND, 'fetched just now'],

@@ -134,13 +134,13 @@ function open(options: Options = {}) {
     for (const { name, at } of fetches) (starts[(at - T0) / MINUTE] ??= []).push(name);
     return starts;
   };
-  /** What the item Busca shows now, at rest, from the newest state told. */
+  /** What the fetch item shows now, at rest, from the newest state told. */
   const itemText = (): string | undefined => {
     const state = states.at(-1);
     const item = state && fetchItemOf(state, clock.now());
     return item?.kind === 'resting' ? item.text : undefined;
   };
-  /** What the item Busca shows now, of any kind, from the newest state told. */
+  /** What the fetch item shows now, of any kind, from the newest state told. */
   const itemNow = (): string => {
     const state = states.at(-1);
     const item = state && fetchItemOf(state, clock.now());
@@ -540,7 +540,7 @@ describe('the automatic fetch', () => {
     });
   });
 
-  describe('the item Busca at the start and at the end of a round', () => {
+  describe('the fetch item at the start and at the end of a round', () => {
     it('shows Syncing 1 of 6 for a round that starts before the first reading of the last fetch', () => {
       const { syncAll, itemNow } = open();
       void syncAll();

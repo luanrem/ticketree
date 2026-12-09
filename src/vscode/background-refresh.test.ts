@@ -25,14 +25,14 @@ beforeEach(() => {
   host.loadConfigurationDefaults(manifest);
 });
 
-/** The item Busca: the only one of the right side. */
-const busca = (): (typeof host.statusBarItems)[number] => {
+/** The fetch item: the only one of the right side. */
+const fetchItem = (): (typeof host.statusBarItems)[number] => {
   const item = host.statusBarItems.find(({ alignment }) => Number(alignment) === Number(vscode.StatusBarAlignment.Right));
   if (!item) throw new Error('no item on the right side');
   return item;
 };
 
-/** `inner` that tells the folders it fetched, and what the item Busca and the views showed when each fetch started. */
+/** `inner` that tells the folders it fetched, and what the fetch item and the views showed when each fetch started. */
 function watching(inner: GitPort): { git: GitPort; fetched: string[]; seen: { text: string; tooltip: unknown }[] } {
   const fetched: string[] = [];
   const seen: { text: string; tooltip: unknown }[] = [];
@@ -40,7 +40,7 @@ function watching(inner: GitPort): { git: GitPort; fetched: string[]; seen: { te
     ...inner,
     fetch(folder) {
       fetched.push(folder);
-      seen.push({ text: busca().text, tooltip: busca().tooltip });
+      seen.push({ text: fetchItem().text, tooltip: fetchItem().tooltip });
       return inner.fetch(folder);
     },
   };
@@ -58,12 +58,12 @@ async function openWith(git: GitPort, clock: ManualClock, workspace = '/workspac
 }
 
 describe('the automatic fetch, with the example data', () => {
-  it('shows the item Busca from Syncing 1 of 6 to Syncing 6 of 6, with no tooltip, in the cycle that starts when the window is turned on for repos that were never fetched', async () => {
+  it('shows the fetch item from Syncing 1 of 6 to Syncing 6 of 6, with no tooltip, in the cycle that starts when the window is turned on for repos that were never fetched', async () => {
     const clock = createManualClock();
     const watch = watching(recordingFetches(createExampleGit('/workspace'), clock, { kind: 'never' }));
     await openWith(watch.git, clock);
     expect(watch.seen).toEqual([1, 2, 3, 4, 5, 6].map((position) => ({ text: `$(sync~spin) Syncing ${position} of 6`, tooltip: undefined })));
-    expect([busca().text, busca().tooltip]).toEqual(['fetched just now', 'Sync all repos']);
+    expect([fetchItem().text, fetchItem().tooltip]).toEqual(['fetched just now', 'Sync all repos']);
   });
 
   it('fetches nothing before minute 15, and at minute 15 fetches each of the six repos once, in its Reference, one at a time', async () => {
@@ -157,7 +157,7 @@ function slowReads(inner: GitPort, onFetch: (folder: string) => void = () => und
   };
 }
 
-describe('the item Busca at the start and at the end of a round, with the example data', () => {
+describe('the fetch item at the start and at the end of a round, with the example data', () => {
   const LAST_REPO = '/workspace/web-app';
 
   it('goes from Syncing 6 of 6 straight to fetched just now at the end of a cycle of the clock, with the reading of the end held, and never shows the text of before', async () => {
@@ -165,10 +165,10 @@ describe('the item Busca at the start and at the end of a round, with the exampl
     const slow = slowReads(recordingFetches(createExampleGit('/workspace'), clock), (folder) => folder === LAST_REPO && slow.hold());
     await openWith(slow.git, clock);
     await clock.advance(15 * MINUTE);
-    expect(busca().text).toBe('$(sync~spin) Syncing 6 of 6');
+    expect(fetchItem().text).toBe('$(sync~spin) Syncing 6 of 6');
     slow.release();
     await clock.advance(0);
-    expect([busca().text, busca().tooltip]).toEqual(['fetched just now', 'Sync all repos']);
+    expect([fetchItem().text, fetchItem().tooltip]).toEqual(['fetched just now', 'Sync all repos']);
   });
 
   it('goes from Syncing 6 of 6 straight to fetched just now at the end of a Sync all repos that was clicked', async () => {
@@ -176,12 +176,12 @@ describe('the item Busca at the start and at the end of a round, with the exampl
     const slow = slowReads(recordingFetches(createExampleGit('/workspace'), clock), (folder) => folder === LAST_REPO && slow.hold());
     await openWith(slow.git, clock);
     await clock.advance(4 * MINUTE);
-    expect(busca().text).toBe('fetched 4 min ago');
+    expect(fetchItem().text).toBe('fetched 4 min ago');
     await vscode.commands.executeCommand(SYNC_ALL.command);
-    expect(busca().text).toBe('$(sync~spin) Syncing 6 of 6');
+    expect(fetchItem().text).toBe('$(sync~spin) Syncing 6 of 6');
     slow.release();
     await clock.advance(0);
-    expect(busca().text).toBe('fetched just now');
+    expect(fetchItem().text).toBe('fetched just now');
   });
 
   it('leaves Syncing with the text of before when the reading of the end fails, and shows the new time with the reading of the next minute', async () => {
@@ -191,10 +191,10 @@ describe('the item Busca at the start and at the end of a round, with the exampl
     await clock.advance(4 * MINUTE);
     await vscode.commands.executeCommand(SYNC_ALL.command);
     await clock.advance(0);
-    expect(busca().text).toBe('fetched 4 min ago');
+    expect(fetchItem().text).toBe('fetched 4 min ago');
     slow.control.failing = false;
     await clock.advance(MINUTE);
-    expect(busca().text).toBe('fetched 1 min ago');
+    expect(fetchItem().text).toBe('fetched 1 min ago');
   });
 
   it('shows Syncing 1 of 6 for a Sync all repos clicked before the first reading of the last fetch, and fetched just now at the end of it', async () => {
@@ -213,22 +213,22 @@ describe('the item Busca at the start and at the end of a round, with the exampl
     expect(watch.seen.map(({ text }) => text)).toEqual([1, 2, 3, 4, 5, 6].map((position) => `$(sync~spin) Syncing ${position} of 6`));
     slow.release();
     await clock.advance(0);
-    expect(busca().text).toBe('fetched just now');
+    expect(fetchItem().text).toBe('fetched just now');
   });
 });
 
 /** `inner`, with every fetch failing, as when the token of the environment reaches no repo. */
 const failingEverywhere = (inner: GitPort): GitPort => ({ ...inner, fetch: () => Promise.resolve({ kind: 'failed', detail: 'fatal: no access', output: 'fatal: no access' }) });
 
-describe('the item Busca when no repo reaches the remote, with the example data', () => {
+describe('the fetch item when no repo reaches the remote, with the example data', () => {
   it('shows the time of the last fetch that worked, going on from it, and not not fetched yet, at the end of the cycle in which all six failed', async () => {
     const clock = createManualClock();
     await openWith(recordingFetches(failingEverywhere(createExampleGit('/workspace')), clock), clock);
-    expect(busca().text).toBe('fetched just now');
+    expect(fetchItem().text).toBe('fetched just now');
     await clock.advance(15 * MINUTE);
-    expect([busca().text, busca().tooltip]).toEqual(['fetched 15 min ago', 'Sync all repos']);
+    expect([fetchItem().text, fetchItem().tooltip]).toEqual(['fetched 15 min ago', 'Sync all repos']);
     await clock.advance(MINUTE);
-    expect(busca().text).toBe('fetched 16 min ago');
+    expect(fetchItem().text).toBe('fetched 16 min ago');
     expect(host.messages).toEqual([]);
   });
 
@@ -237,7 +237,7 @@ describe('the item Busca when no repo reaches the remote, with the example data'
     const context = host.createContext();
     await openWith(recordingFetches(failingEverywhere(createExampleGit('/workspace')), clock), clock, '/workspace', createExampleDisk('/workspace'), context);
     await clock.advance(15 * MINUTE);
-    expect(busca().text).toBe('fetched 15 min ago');
+    expect(fetchItem().text).toBe('fetched 15 min ago');
 
     // The window is closed and opened 3 h later: nothing is in memory but the workspaceState, and each repo says that its last attempt failed.
     host.reset();
@@ -245,18 +245,18 @@ describe('the item Busca when no repo reaches the remote, with the example data'
     const later = createManualClock(EXAMPLE_NOW + 3 * 60 * MINUTE);
     const failedBefore: GitPort = { ...failingEverywhere(createExampleGit('/workspace')), readLastFetch: () => Promise.resolve({ kind: 'failed', time: EXAMPLE_NOW + 15 * MINUTE }) };
     await openWith(failedBefore, later, '/workspace', createExampleDisk('/workspace'), host.createContext('/extension', context));
-    expect(busca().text).toBe('fetched 3 h ago');
+    expect(fetchItem().text).toBe('fetched 3 h ago');
     await later.advance(45 * MINUTE);
-    expect(busca().text).toBe('fetched 3 h ago');
+    expect(fetchItem().text).toBe('fetched 3 h ago');
     await later.advance(15 * MINUTE);
-    expect(busca().text).toBe('fetched 4 h ago');
+    expect(fetchItem().text).toBe('fetched 4 h ago');
   });
 
   it('says not fetched yet when no time was ever stored, in a window opened with every repo failed', async () => {
     const clock = createManualClock();
     const failedBefore: GitPort = { ...failingEverywhere(createExampleGit('/workspace')), readLastFetch: () => Promise.resolve({ kind: 'failed', time: EXAMPLE_NOW }) };
     await openWith(failedBefore, clock);
-    expect(busca().text).toBe('not fetched yet');
+    expect(fetchItem().text).toBe('not fetched yet');
   });
 
   it('deletes the stored time when a repo that counts was never fetched, and a window opened again on it with every repo failing says not fetched yet', async () => {
@@ -273,7 +273,7 @@ describe('the item Busca when no repo reaches the remote, with the example data'
 
     readings = 'docs-site never';
     await clock.advance(MINUTE);
-    expect(busca().text).toBe('not fetched yet');
+    expect(fetchItem().text).toBe('not fetched yet');
     expect(context.workspaceState.keys()).not.toContain('ticketree.lastFetch');
 
     // The window is closed and opened again with the same workspaceState, and every repo failed.
@@ -281,7 +281,7 @@ describe('the item Busca when no repo reaches the remote, with the example data'
     host.reset();
     host.loadConfigurationDefaults(manifest);
     await openWith(git, createManualClock(EXAMPLE_NOW + 20 * MINUTE), '/workspace', createExampleDisk('/workspace'), host.createContext('/extension', context));
-    expect(busca().text).toBe('not fetched yet');
+    expect(fetchItem().text).toBe('not fetched yet');
   });
 
   it('stores the time that counts only when it changes, and shows no message when the store fails', async () => {
@@ -295,7 +295,7 @@ describe('the item Busca when no repo reaches the remote, with the example data'
     expect(updates).toEqual([EXAMPLE_NOW]);
     expect(host.messages).toEqual([]);
     expect(host.outputLines('Ticketree')).toContain('ticketree.lastFetch: disk full');
-    expect(busca().text).toBe('fetched 10 min ago');
+    expect(fetchItem().text).toBe('fetched 10 min ago');
   });
 
   it('writes one line with no user and no password when the store of the time fails, with an error of two lines', async () => {
@@ -381,7 +381,7 @@ describe('the automatic fetch, with the real adapters and the sandbox', () => {
       // The cycle runs on real git: it is over when the six repos were fetched and the item is back at rest.
       await vi.waitFor(() => {
         expect(spy.fetched).toHaveLength(6);
-        expect(busca().text).toMatch(/^fetched /);
+        expect(fetchItem().text).toMatch(/^fetched /);
       }, { timeout: 100_000, interval: 100 });
       after = await stateOf();
     });
