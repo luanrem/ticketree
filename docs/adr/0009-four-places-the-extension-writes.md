@@ -28,3 +28,14 @@ O quarto guarda só o que a extensão mesma calcula, ou um segredo. Nunca algo q
 - Quem acrescentar uma chave no armazenamento interno confere antes se ela é calculada pela extensão. Se o usuário pode editá-la, ela vai para a state folder ou para as configurações.
 - Perder o armazenamento interno não perde trabalho: a extensão volta a calcular o que guardava. No caso da hora da última busca, perdê-la só pesa quando nenhum repo alcança o remoto: se algum repo conta, a hora vem do `FETCH_HEAD` e o item mostra `fetched {n} min ago` sem precisar do que estava guardado. Quando nenhum repo conta, o item mostra `not fetched yet` até uma busca dar certo.
 - A regra 20 do `CODING_STANDARDS.md` fala em quatro lugares e cita este ADR. O arquivo do ADR 0006 não muda, como manda o índice.
+
+## Emenda (feature 13): o que o git muda nos repos
+
+A decisão acima não muda: os quatro lugares continuam os únicos onde a extensão guarda dados dela. Fica escrito aqui, para ninguém tomar por um quinto lugar, o que o git muda nos repos do usuário quando a extensão o roda, a pedido do usuário (Pull, Sync) ou da fila (busca automática, avanço da Reference). Não são dados da extensão: são o trabalho normal do git.
+
+- **A busca** (Sync e busca automática) grava refs, objetos e `FETCH_HEAD` no clone, na Reference ou na pasta de um worktree, que dividem o mesmo clone.
+- **O avanço da Reference**, que roda na fila depois de cada busca, muda os arquivos e o commit da Reference, só por fast-forward.
+- **O Pull** muda os arquivos e a branch do worktree, só por fast-forward.
+- **A prévia de conflito** grava objetos soltos na pasta de objetos do clone (`merge-tree --write-tree`). Não muda arquivo, índice, branch nem `HEAD`.
+
+Como a decisão não muda, emendar não fere a regra do índice ("para mudar uma decisão, escreva uma nova").
