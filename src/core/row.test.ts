@@ -72,6 +72,8 @@ describe('the contextValue of a row', () => {
     copy: { file: '/ws/a.ts', lineCount: 1, compare },
     sync: undefined,
     pull: undefined,
+    link: undefined,
+    jira: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],

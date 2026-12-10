@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { OPEN_COPY } from '../core/copy-target.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
+import { OPEN_LINK } from '../core/issue-link.ts';
 import { contextValueOf, rowAddress, type Row } from '../core/row.ts';
 
 const COLLAPSIBLE_STATES = {
@@ -25,5 +26,7 @@ export function toTreeItem(row: Row): vscode.TreeItem {
   if (row.diff !== undefined) item.command = { ...OPEN_DIFF, arguments: [row] };
   // A click on a copy does what the button `Open` does.
   if (row.copy !== undefined) item.command = { ...OPEN_COPY, arguments: [row] };
+  // A click on a link opens its address outside VS Code.
+  if (row.link !== undefined) item.command = { ...OPEN_LINK, arguments: [row] };
   return item;
 }

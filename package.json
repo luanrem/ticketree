@@ -115,6 +115,11 @@
         "title": "Diagnose",
         "icon": "$(question)",
         "category": "Ticketree"
+      },
+      {
+        "command": "ticketree.openInJira",
+        "title": "Open in Jira",
+        "category": "Ticketree"
       }
     ],
     "menus": {
@@ -153,6 +158,11 @@
           "command": "ticketree.diagnose",
           "when": "view == ticketree.reference && viewItem == referenceAlert.noAccess",
           "group": "inline"
+        },
+        {
+          "command": "ticketree.openInJira",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask/ && ticketree.issueUrlBaseValid",
+          "group": "navigation@2"
         }
       ],
       "view/title": [
@@ -189,6 +199,10 @@
         },
         {
           "command": "ticketree.diagnose",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.openInJira",
           "when": "false"
         },
         {
@@ -260,6 +274,11 @@
           },
           "default": [],
           "description": "The repos that are Reference: names of folders of the workspace root."
+        },
+        "ticketree.issueUrlBase": {
+          "type": "string",
+          "default": "",
+          "description": "The base address of an issue; the key goes at the end. Empty: no link."
         },
         "ticketree.plan.folder": {
           "type": "string",

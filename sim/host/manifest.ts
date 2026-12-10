@@ -69,6 +69,21 @@ export function rowActions(manifest: Manifest, view: string, viewItem: string | 
   return menuActions(manifest, 'view/item/context', 'inline', { ...keys, view, viewItem: viewItem ?? '' });
 }
 
+/**
+ * The items of the menu a right click on a row opens: view/item/context out of the "inline" group. As in VS Code, the group "navigation" comes first and the
+ * others in the order of their names, each in the order after its `@`.
+ */
+export function rowMenuActions(manifest: Manifest, view: string, viewItem: string | undefined, keys: ContextKeys): Action[] {
+  const rowKeys = { ...keys, view, viewItem: viewItem ?? '' };
+  const groupName = (item: ManifestMenuItem): string => (item.group ?? '').split('@')[0] ?? '';
+  const groupRank = (item: ManifestMenuItem): string => (groupName(item) === 'navigation' ? '' : `~${groupName(item)}`);
+  return (manifest.contributes?.menus?.['view/item/context'] ?? [])
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => groupName(item) !== 'inline' && evaluateWhen(item.when, rowKeys))
+    .sort((a, b) => groupRank(a.item).localeCompare(groupRank(b.item)) || groupOrder(a.item.group) - groupOrder(b.item.group) || a.index - b.index)
+    .map(({ item }) => toAction(manifest, item.command));
+}
+
 /** The buttons in a view's header: the "navigation" group of view/title. */
 export function titleActions(manifest: Manifest, view: string, keys: ContextKeys): Action[] {
   return menuActions(manifest, 'view/title', 'navigation', { ...keys, view });
