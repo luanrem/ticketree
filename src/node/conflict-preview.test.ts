@@ -203,6 +203,35 @@ describe('what the git adapter says about the conflict that merging the default 
       expect(asked).toEqual([]);
     });
 
+    it('says no conflicts and no conflict in for a worktree of the shallow clone of docs-site that is behind the default branch, and does not ask git for the preview', async () => {
+      const reference = sandbox.reference('docs-site');
+      const before = await sandbox.git(reference, 'rev-parse', 'origin/main');
+      const other = join(folder, `docs-site-other-${++scratchCount}`);
+      const path = join(folder, `shallow-behind-${scratchCount}`);
+      const branch = `shallow-behind-${scratchCount}`;
+      await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'docs-site.git'), other);
+      await writeFile(join(other, 'docs-note.md'), 'a new note\n');
+      await sandbox.git(other, 'add', '-A');
+      await sandbox.git(other, 'commit', '--quiet', '-m', 'Add a note to the docs');
+      try {
+        await sandbox.git(other, 'push', '--quiet', 'origin', 'HEAD:main');
+        expect(await git.fetch(reference)).toEqual({ kind: 'fetched' });
+        // The worktree is made on the commit of before the fetch, so that it is behind the default branch of the clone.
+        await sandbox.git(reference, 'worktree', 'add', '--quiet', '--no-track', '-b', branch, path, before);
+        // The two things that make the rule the one reached: the clone is shallow and the worktree is behind. Without them the test would not prove it.
+        const { state } = await readWorktreeState(git, path, createRememberedPreviews());
+        expect(state.status).toMatchObject({ kind: 'read', shallow: true, behindDefault: 1 });
+        const { port, asked } = counting();
+        const { description } = await rowOf(path, port);
+        expect(description).not.toMatch(/no conflicts|conflict in/);
+        expect(asked).toEqual([]);
+      } finally {
+        // The commit leaves the remote and the clone: the other tests read docs-site as the sandbox made it.
+        await sandbox.git(other, 'push', '--quiet', '--force', 'origin', `${before}:refs/heads/main`);
+        await sandbox.git(reference, 'update-ref', 'refs/remotes/origin/main', before);
+      }
+    });
+
     it('says ↓3 · no conflicts for a clean worktree on a detached HEAD at the commit of ACME-101', async () => {
       expect(await rowOf(await detachedWorktree())).toEqual({ description: '↓3 · no conflicts', color: 'list.warningForeground' });
     });
