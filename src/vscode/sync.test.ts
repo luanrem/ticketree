@@ -13,6 +13,7 @@ import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort, LastFetchReading } from '../core/ports.ts';
 import { SYNC_ALL, SYNC_STORY, SYNC_SUBTASK } from '../core/sync-repos.ts';
@@ -602,6 +603,7 @@ describe('the fetch item at rest, with the example data', () => {
 });
 
 describe('Sync this repo, with the real adapters and the sandbox', () => {
+  const turnedOn = createTurnedOn();
   let folder: string;
   let sandbox: Sandbox;
   // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -615,6 +617,7 @@ describe('Sync this repo, with the real adapters and the sandbox', () => {
   });
 
   afterAll(async () => {
+    await turnedOn.turnOff();
     await rm(folder, { recursive: true, force: true });
   });
 
@@ -634,7 +637,7 @@ describe('Sync this repo, with the real adapters and the sandbox', () => {
     host.setWorkspaceFolders([sandbox.workspace]);
     host.setConfiguration({ 'ticketree.referenceRepos': list });
     const clock = createManualClock();
-    const api = start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(inner), clock });
+    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(inner), clock });
     await api.statusesRead();
     await api.referencesWritten();
   }

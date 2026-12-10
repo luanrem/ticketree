@@ -12,6 +12,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
@@ -38,9 +39,9 @@ const workspaceLabels = (): unknown => vscode.workspace.getConfiguration(LABELS)
 const sandboxGit = (): GitPort => createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
 
 /** Starts the extension and waits for its first reading of the Stories folder and of the Reference, which is when the entries are written. */
-async function open(disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace']): Promise<void> {
+async function open(disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace'], turnOn = start): Promise<void> {
   host.setWorkspaceFolders(folders);
-  const api = start(host.createContext(), { disk, git: fetchedAt(git), clock: createManualClock() });
+  const api = turnOn(host.createContext(), { disk, git: fetchedAt(git), clock: createManualClock() });
   await api.storyKeys();
   await readView('ticketree.reference', manifest);
 }
@@ -275,6 +276,7 @@ describe('the tab labels, with the example workspace', () => {
 });
 
 describe('the tab labels, with the real adapters and the sandbox', () => {
+  const turnedOn = createTurnedOn();
   let folder: string;
   let sandbox: Sandbox;
 
@@ -284,6 +286,7 @@ describe('the tab labels, with the real adapters and the sandbox', () => {
   });
 
   afterAll(async () => {
+    await turnedOn.turnOff();
     await rm(folder, { recursive: true, force: true });
   });
 
@@ -293,7 +296,7 @@ describe('the tab labels, with the real adapters and the sandbox', () => {
   });
 
   it('has exactly three entries of the extension after the activation, one for each worktree, and the one of ACME-101 gives src/late-fee.ts the label late-fee.ts · 101', async () => {
-    await open(createNodeDisk(), sandboxGit(), [sandbox.workspace]);
+    await open(createNodeDisk(), sandboxGit(), [sandbox.workspace], turnedOn.start);
     expect(workspaceLabels()).toEqual(THREE);
     const tab = host.openTab(new vscode.TabInputText(vscode.Uri.file(`${sandbox.worktree('ACME-100', 'ACME-101', 'billing-api')}/src/late-fee.ts`)));
     expect(tab.label).toBe('late-fee.ts · 101');
@@ -301,7 +304,7 @@ describe('the tab labels, with the real adapters and the sandbox', () => {
 
   it('keeps an entry the user already had, with the same value', async () => {
     host.setConfiguration({ [PATTERNS]: { 'workspace/notes/**': 'notes · ${filename}' } });
-    await open(createNodeDisk(), sandboxGit(), [sandbox.workspace]);
+    await open(createNodeDisk(), sandboxGit(), [sandbox.workspace], turnedOn.start);
     expect(workspaceLabels()).toEqual({ 'workspace/notes/**': 'notes · ${filename}', ...THREE });
   });
 
@@ -309,7 +312,7 @@ describe('the tab labels, with the real adapters and the sandbox', () => {
     // Its own sandbox: the worktree is really removed, and the others of the describe must stay.
     const own = await buildSandbox(join(folder, 'removal'));
     host.setConfiguration({ [PATTERNS]: { 'workspace/notes/**': 'notes' } });
-    await open(createNodeDisk(), sandboxGit(), [own.workspace]);
+    await open(createNodeDisk(), sandboxGit(), [own.workspace], turnedOn.start);
     expect(Object.keys(workspaceLabels() as object)).toHaveLength(4);
 
     await own.git(own.reference('web-app'), 'worktree', 'remove', own.worktree('ACME-200', 'ACME-201', 'web-app'));

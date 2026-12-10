@@ -10,6 +10,7 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { recordingFetches } from '../../sim/ports/fetched-at.ts';
 import { EXAMPLE_NOW, createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
+import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { GitPort, LastFetchReading } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
@@ -47,10 +48,10 @@ function watching(inner: GitPort): { git: GitPort; fetched: string[]; seen: { te
   return { git, fetched, seen };
 }
 
-async function openWith(git: GitPort, clock: ManualClock, workspace = '/workspace', disk = createExampleDisk('/workspace'), context = host.createContext()): Promise<void> {
+async function openWith(git: GitPort, clock: ManualClock, workspace = '/workspace', disk = createExampleDisk('/workspace'), context = host.createContext(), turnOn = start): Promise<void> {
   host.setWorkspaceFolders([workspace]);
   host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-  const api = start(context, { disk, git, clock });
+  const api = turnOn(context, { disk, git, clock });
   await api.statusesRead();
   await api.referencesWritten();
   // The first reading of the last fetch of the repos, and the cycle that it decides.
@@ -315,6 +316,7 @@ describe('the automatic fetch, with the real adapters and the sandbox', () => {
   let sandbox: Sandbox;
   // The machine's git configuration never counts (CODING_STANDARDS.md 15).
   const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' } });
+  const turnedOn = createTurnedOn();
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'ticketree-refresh-'));
@@ -322,6 +324,7 @@ describe('the automatic fetch, with the real adapters and the sandbox', () => {
   });
 
   afterAll(async () => {
+    await turnedOn.turnOff();
     await rm(folder, { recursive: true, force: true });
   });
 
@@ -375,7 +378,7 @@ describe('the automatic fetch, with the real adapters and the sandbox', () => {
       const clock = createManualClock();
       const spy = watching(recordingFetches(git, clock));
       fetched = spy.fetched;
-      await openWith(spy.git, clock, sandbox.workspace, createNodeDisk());
+      await openWith(spy.git, clock, sandbox.workspace, createNodeDisk(), host.createContext(), turnedOn.start);
       before = await stateOf();
       await clock.advance(15 * MINUTE);
       // The cycle runs on real git: it is over when the six repos were fetched and the item is back at rest.

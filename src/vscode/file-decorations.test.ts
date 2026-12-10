@@ -12,6 +12,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
@@ -33,10 +34,10 @@ async function decorationOf(path: string, uri: vscode.Uri = vscode.Uri.file(path
   return undefined;
 }
 
-function open(disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace']): vscode.ExtensionContext {
+function open(disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace'], turnOn = start): vscode.ExtensionContext {
   host.setWorkspaceFolders(folders);
   const context = host.createContext();
-  start(context, { disk, git: fetchedAt(git), clock: createManualClock() });
+  turnOn(context, { disk, git: fetchedAt(git), clock: createManualClock() });
   return context;
 }
 
@@ -299,6 +300,7 @@ describe('the decoration of the files of a worktree, keeping up with the Stories
 });
 
 describe('the decoration of the files of a worktree, with the real adapters and the sandbox', () => {
+  const turnedOn = createTurnedOn();
   let folder: string;
   let sandbox: Sandbox;
 
@@ -308,6 +310,7 @@ describe('the decoration of the files of a worktree, with the real adapters and 
   });
 
   afterAll(async () => {
+    await turnedOn.turnOff();
     await rm(folder, { recursive: true, force: true });
   });
 
@@ -319,7 +322,7 @@ describe('the decoration of the files of a worktree, with the real adapters and 
   it('decorates a file of the worktree of ACME-101, and neither its folder nor the Reference', async () => {
     // The machine's git configuration never counts (CODING_STANDARDS.md 15).
     const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
-    open(createNodeDisk(), git, [sandbox.workspace]);
+    open(createNodeDisk(), git, [sandbox.workspace], turnedOn.start);
     const worktree = join(sandbox.storiesRoot, 'ACME-100', 'ACME-101', 'billing-api');
     expect(await decorationOf(join(worktree, 'src', 'late-fee.ts'))).toMatchObject({ badge: '01', tooltip: 'ACME-101 [billing-api] Calculate late fees' });
     expect(await decorationOf(join(worktree, 'src'))).toBeUndefined();

@@ -13,6 +13,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort, ReferenceReading } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
@@ -22,11 +23,11 @@ import { start } from './start.ts';
 const VIEW = 'ticketree.reference';
 const SIX = EXAMPLE_REFERENCES.map(({ name }) => name);
 
-function open(list: unknown, git: GitPort = createExampleGit('/workspace'), disk: DiskPort = createExampleDisk('/workspace'), folders = ['/workspace']): vscode.ExtensionContext {
+function open(list: unknown, git: GitPort = createExampleGit('/workspace'), disk: DiskPort = createExampleDisk('/workspace'), folders = ['/workspace'], turnOn = start): vscode.ExtensionContext {
   host.setWorkspaceFolders(folders);
   host.setConfiguration({ 'ticketree.referenceRepos': list });
   const context = host.createContext();
-  start(context, { disk, git: fetchedAt(git), clock: createManualClock() });
+  turnOn(context, { disk, git: fetchedAt(git), clock: createManualClock() });
   return context;
 }
 
@@ -735,6 +736,7 @@ describe('the Reference view, when the reading itself breaks', () => {
 });
 
 describe('the Reference view, with the real adapters and the sandbox', () => {
+  const turnedOn = createTurnedOn();
   let folder: string;
   let sandbox: Sandbox;
 
@@ -744,6 +746,7 @@ describe('the Reference view, with the real adapters and the sandbox', () => {
   });
 
   afterAll(async () => {
+    await turnedOn.turnOff();
     await rm(folder, { recursive: true, force: true });
   });
 
@@ -755,7 +758,7 @@ describe('the Reference view, with the real adapters and the sandbox', () => {
   it('delivers admin-tools in alert and the group with the other five, with the default branch that each repo says', async () => {
     // The machine's git configuration never counts (CODING_STANDARDS.md 15).
     const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
-    open(REFERENCE_REPOS, git, createNodeDisk(), [sandbox.workspace]);
+    open(REFERENCE_REPOS, git, createNodeDisk(), [sandbox.workspace], turnedOn.start);
     const view = await readView(VIEW, manifest);
     expect(view.rows.map((row) => [row.contextValue, row.label, row.description])).toEqual([
       ['referenceAlert', 'admin-tools', 'on a Sub-task branch'],
@@ -777,7 +780,7 @@ describe('the Reference view, with the real adapters and the sandbox', () => {
     const admin = sandbox.reference('admin-tools');
     await sandbox.git(admin, 'switch', '--quiet', '--detach');
     try {
-      open(['admin-tools'], git, createNodeDisk(), [sandbox.workspace]);
+      open(['admin-tools'], git, createNodeDisk(), [sandbox.workspace], turnedOn.start);
       expect(findRow((await readView(VIEW, manifest)).rows, 'admin-tools')?.description).toBe('not on master');
     } finally {
       await sandbox.git(admin, 'switch', '--quiet', 'ACME-104-audit-log');
@@ -790,7 +793,7 @@ describe('the Reference view, with the real adapters and the sandbox', () => {
     const billing = sandbox.reference('billing-api');
     await writeFile(join(billing, 'README.md'), '# billing-api, edited\n');
     try {
-      open(REFERENCE_REPOS, createNodeGit({ env: hermetic }), createNodeDisk(), [sandbox.workspace]);
+      open(REFERENCE_REPOS, createNodeGit({ env: hermetic }), createNodeDisk(), [sandbox.workspace], turnedOn.start);
       const view = await readView(VIEW, manifest);
       expect(view.rows.map((row) => [row.label, row.description])).toEqual([
         ['admin-tools', 'on a Sub-task branch'],
@@ -805,7 +808,7 @@ describe('the Reference view, with the real adapters and the sandbox', () => {
 
   it('delivers a name that does not exist, a plain folder and a name with a separator as not a git repo, and the view stands', async () => {
     await mkdir(join(sandbox.workspace, 'plain-folder'), { recursive: true });
-    open(['billing-api', 'no-such-repo', 'plain-folder', 'libs/billing', ' ../outro'], createNodeGit({ env: hermetic }), createNodeDisk(), [sandbox.workspace]);
+    open(['billing-api', 'no-such-repo', 'plain-folder', 'libs/billing', ' ../outro'], createNodeGit({ env: hermetic }), createNodeDisk(), [sandbox.workspace], turnedOn.start);
     const view = await readView(VIEW, manifest);
     expect(view.rows.map((row) => [row.label, row.description])).toEqual([
       ['../outro', 'not a git repo'],
@@ -819,7 +822,7 @@ describe('the Reference view, with the real adapters and the sandbox', () => {
 
   it('delivers each Reference as not a git repo and warns for each, when git does not run', async () => {
     const git = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
-    open(['billing-api', 'web-app'], git, createNodeDisk(), [sandbox.workspace]);
+    open(['billing-api', 'web-app'], git, createNodeDisk(), [sandbox.workspace], turnedOn.start);
     const view = await readView(VIEW, manifest);
     expect(view.rows.map((row) => [row.label, row.description])).toEqual([
       ['billing-api', 'not a git repo'],

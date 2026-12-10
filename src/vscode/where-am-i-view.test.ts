@@ -12,6 +12,7 @@ import { EXAMPLE_FILES } from '../../sim/ports/example-files.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY } from '../core/copy-target.ts';
 import type { DiskPort, GitPort, ReferenceReading } from '../core/ports.ts';
@@ -1157,6 +1158,7 @@ describe('the buttons at the top of the editor', () => {
 });
 
 describe('the Where am I view, read from the sandbox', () => {
+  const turnedOn = createTurnedOn();
   let folder: string;
   let sandbox: Sandbox;
   // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -1168,6 +1170,7 @@ describe('the Where am I view, read from the sandbox', () => {
   });
 
   afterAll(async () => {
+    await turnedOn.turnOff();
     await rm(folder, { recursive: true, force: true });
   });
 
@@ -1182,7 +1185,7 @@ describe('the Where am I view, read from the sandbox', () => {
     host.openTab(text(path));
     host.setWorkspaceFolders([sandbox.workspace]);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), clock: createManualClock() });
+    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), clock: createManualClock() });
     return (await whereAmI()).rows[0];
   }
 
@@ -1222,7 +1225,7 @@ describe('the Where am I view, read from the sandbox', () => {
     host.openTab(text(`${sandbox.storiesRoot}/ACME-100/spec.md`));
     host.setWorkspaceFolders([sandbox.workspace]);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), clock: createManualClock() });
+    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), clock: createManualClock() });
     const view = await whereAmI();
     expect([view.rows, view.message]).toEqual([[], 'Open a file from a repo to see its copies.']);
   });
