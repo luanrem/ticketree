@@ -68,34 +68,36 @@ Três features de correção entram antes desta na fila. Elas existem só no Pap
 
 ## Como deve ser
 
-Supõe as recomendações dos itens 1 a 5 de "Em aberto".
-
-- O Pull e o avanço da Reference rodam o merge com `--no-autostash`. Com uma alteração local no caminho, os dois recusam, e o commit, o arquivo, o stage e a lista de stash ficam como estavam, com `merge.autoStash` ligado ou não.
-- O avanço da Reference roda com `GIT_TERMINAL_PROMPT=0`, como a busca e o Pull. O git nunca para a fila para pedir usuário e senha.
-- O avanço da Reference tem um limite de tempo. Quando o limite estoura, o avanço conta como falha daquele repo, vai uma linha ao canal de saída e a fila segue para o próximo repo.
+- O Pull e o avanço da Reference rodam o merge com `--no-autostash`. Com uma alteração local no caminho, os dois recusam, e o commit, o arquivo, o stage e a lista de stash ficam como estavam, com `merge.autoStash` ligado ou não, e também com `--autostash` em `branch.<nome>.mergeOptions`.
+- O avanço da Reference roda `git -c core.hooksPath=/dev/null merge --ff-only --no-autostash origin/<default>`, com `GIT_TERMINAL_PROMPT=0` mesmo quando o ambiente diz `1`, com limite de 2 minutos e sem limite de tamanho de saída. O git nunca para a fila para pedir usuário e senha, e o hook `post-merge` do clone não roda.
+- Quando o limite estoura, o avanço conta como falha daquele repo, o canal de saída recebe `{caminho da Reference}: timed out after 2 minutes`, o mesmo texto da busca, e a fila segue para o próximo repo. Depois do corte, a Reference é relida como depois de qualquer avanço: no commit de antes ou no novo, em dia, ou em alerta `local changes` se sobrar arquivo pela metade.
 - O Pull continua sem limite de tempo e com os hooks do repo, como a feature 12 decidiu.
-- Os testes que ligam a extensão num sandbox desligam a extensão e esperam o que ela deixou rodando antes de apagar a pasta. `pnpm test` passa no Mac várias vezes seguidas.
-- Os documentos passam a dizer o que o código faz: o ADR 0009, o `DESIGN.md`, o `docs/reference/git-commands.md` e as linhas velhas da `09-sync` e da `12-pull`.
-- Cada teste apontado em "Testes que não provam o critério" ou passa a provar o critério, ou sai da lista com o motivo escrito.
+- Com `merge.verifySignatures` ligado, o Pull e o avanço respeitam a configuração: o git recusa um commit sem assinatura, nada muda, e a recusa aparece como qualquer outra.
+- Os testes que ligam a extensão num sandbox de pasta temporária desligam a extensão e esperam o que ela deixou rodando antes de apagar a pasta, sem tentar apagar de novo. `pnpm test` passa no Mac do dono (a conferência é dele).
+- Os documentos dizem o que o código faz: o ADR 0009, o `DESIGN.md`, o `docs/reference/git-commands.md` e as linhas velhas da `09-sync` e da `12-pull`.
+- Cada teste apontado em "Testes que não provam o critério" ou passou a provar o critério, ou saiu da lista com o motivo escrito (ver "Os nove testes").
 - O texto dos avisos, as linhas das views e os botões não mudam. A única linha nova na tela é a do canal de saída quando o avanço estoura o limite.
 
 ## Critérios de aceitação
 
 Nada aqui muda o que as capturas do simulador mostram. Cada critério diz onde é verificado.
 
-- [ ] Em `ACME-202`, com `merge.autoStash=true` na configuração do clone e uma alteração fora do stage num arquivo com versão que os 4 commits tocam, o Pull recusa: a branch fica no mesmo commit, o arquivo fica igual e `git stash list` fica vazio. (teste do adaptador, com o sandbox)
-- [ ] O mesmo caso sem `merge.autoStash` também recusa, com a primeira linha `error: Your local changes to the following files would be overwritten by merge:`. (teste do adaptador, com o sandbox)
-- [ ] O Pull roda `git merge --ff-only --no-autostash origin/<branch>`. (teste do adaptador)
-- [ ] O avanço da Reference roda `git merge --ff-only --no-autostash origin/<default>`, com `GIT_TERMINAL_PROMPT=0` mesmo quando o ambiente diz `1`. (teste do adaptador)
-- [ ] Com um limite curto dado pelo teste e um avanço que não termina, o processo é encerrado e o resultado é uma falha com o texto do limite. (teste do adaptador)
-- [ ] Depois de um avanço que estourou o limite, a fila busca o repo seguinte, e o canal de saída recebe `{pasta da Reference}: {texto do limite}`. (teste do núcleo)
-- [ ] Depois de um avanço encerrado pelo limite, a Reference está no commit de antes ou no commit novo, sem arquivo pela metade, e um Sync seguinte dá certo. (teste do adaptador, com o sandbox; depende do item 3 de "Em aberto")
-- [ ] `docs/reference/git-commands.md` tem `--no-autostash` nas linhas do Pull e do avanço da Reference, com o que o sandbox confirmou, e a linha do avanço diz o ambiente, o limite e o que acontece com os hooks. (leitura do documento, no pull request)
-- [ ] `pnpm test` passa 10 vezes seguidas no Mac do dono. (só o dono confere; ver item 6 de "Em aberto")
-- [ ] Nenhum teste apaga a pasta do sandbox com a extensão ainda ligada: os cinco arquivos de teste citados desligam o contexto antes. (leitura do código, no pull request)
-- [ ] O ADR 0009 diz o que o Sync e o Pull mudam nos repos, pelo git, além dos quatro lugares. (leitura do documento)
-- [ ] O `DESIGN.md` e a `12-pull` não dizem mais que o Pull não usa a rede sem a ressalva do clone com `--filter=blob:none`. (leitura do documento)
-- [ ] Cada um dos nove testes da lista tem um teste que falha quando a regra do critério é retirada, ou uma linha em "Decisões do planejamento" que diz por que ficou como está. (os testes; leitura do documento)
+- [x] Em `ACME-202`, com `merge.autoStash=true` na configuração do clone e uma alteração fora do stage num arquivo com versão que um commit novo do remoto também muda (`src/filters.ts`), o Pull recusa: a branch fica no mesmo commit, o arquivo fica igual, o stage fica igual e `git stash list` fica vazio. O mesmo com `--autostash` em `branch.ACME-202-filter-types.mergeOptions`. (teste do adaptador, com o sandbox)
+- [x] O mesmo caso sem `merge.autoStash` também recusa, com a primeira linha `error: Your local changes to the following files would be overwritten by merge:`, e o aviso que o núcleo monta é `Pull failed in shared-types (202). error: Your local changes to the following files would be overwritten by merge:`. (teste do adaptador, com o sandbox)
+- [x] O Pull roda `git merge --ff-only --no-autostash origin/<branch>`. (teste do adaptador)
+- [x] O avanço da Reference roda `git -c core.hooksPath=/dev/null merge --ff-only --no-autostash origin/<default>`, com `GIT_TERMINAL_PROMPT=0` mesmo quando o ambiente diz `1`. (teste do adaptador)
+- [x] O avanço da Reference com `merge.autoStash=true` na configuração da Reference e um arquivo alterado recusa, sem mudar o commit, o arquivo nem a lista de stash. (teste do adaptador, com o sandbox)
+- [x] Com um limite curto dado pelo teste e um avanço que não termina, o processo é encerrado e o resultado é uma falha com o texto `timed out after 2 minutes`. (teste do adaptador)
+- [x] Depois de um avanço que estourou o limite, a fila busca o repo seguinte, e o canal de saída recebe `{caminho da Reference}: timed out after 2 minutes`. (teste do núcleo)
+- [x] Depois de um avanço de verdade cortado no meio (um filtro lento no checkout), a Reference está no commit de antes ou no novo, em dia, ou em alerta `local changes`, e a busca seguinte do repo dá certo. (teste do adaptador, com o sandbox)
+- [x] O avanço não roda o hook `post-merge` do clone, e o Pull continua rodando o dele. (teste do adaptador, com o sandbox)
+- [x] Os três limites padrão do adaptador (busca 2 minutos, prévia 30 segundos, avanço 2 minutos) ficam num lugar só, e um teste confere os três valores. (teste do adaptador)
+- [x] Nenhum teste que liga a extensão num sandbox de pasta temporária apaga a pasta com a extensão ainda ligada: os onze arquivos desligam a extensão e esperam o trabalho dela antes do `rm`, que não tenta de novo. A causa foi vista antes da correção: com uma prévia de conflito lenta, o `rm` falha com `ENOTEMPTY`. (teste do adaptador e da camada fina; leitura do código, no pull request)
+- [ ] `pnpm test` passa 10 vezes seguidas no Mac do dono. (só o dono confere, com `docs/validation/13-sync-and-pull-corrections.md`; ver "O que fica com o dono")
+- [x] `docs/reference/git-commands.md` tem `--no-autostash` nas linhas do Pull e do avanço da Reference, com o que o sandbox confirmou, e a linha do avanço diz o ambiente, o limite, os hooks e o que um corte deixou. As configurações testadas e as não testadas estão lá. (leitura do documento, no pull request)
+- [x] O ADR 0009 diz o que o git muda nos repos, além dos quatro lugares. (leitura do documento)
+- [x] O `DESIGN.md` e a `12-pull` não dizem mais que o Pull não usa a rede sem a ressalva do clone com `--filter=blob:none`; o C8, o C11 e o `09-sync` dizem o que o código faz. (leitura do documento)
+- [x] Cada um dos nove testes da lista tem um teste que falha quando a regra do critério é retirada, ou uma linha em "Os nove testes" que diz por que ficou como está. (os testes; leitura do documento)
 
 ## Decisões já tomadas
 
@@ -107,35 +109,84 @@ Nada aqui muda o que as capturas do simulador mostram. Cada critério diz onde �
 
 ## Testing Decisions
 
-- **Autostash (adaptador, contra o sandbox):** o teste liga `merge.autoStash` na configuração do próprio clone do sandbox, e não na do usuário. Confere o commit, o conteúdo do arquivo, o stage e `git stash list`.
-- **Guardas do avanço (adaptador):** o mesmo jeito dos testes da busca: o ambiente que o processo recebe, e um limite curto dado pelo teste com um comando que não termina.
-- **A fila depois de um avanço que falhou (núcleo):** com o git imitado.
-- **Limpeza dos testes:** a correção é desligar e esperar, e não tentar apagar de novo. Tentar de novo esconde o trabalho que ficou rodando.
-- **Não se testa:** o que o git faz dentro do merge.
-- **Só o dono testa à mão:** rodar `pnpm test` várias vezes no Mac; ver se o Codespace tem `merge.autoStash` ligado (`git config --get merge.autoStash`); com a configuração ligada no clone de exemplo, clicar no Pull com uma alteração no caminho e ver a recusa.
+- Um bom teste aqui confere o que sai: o comando e o ambiente que o git recebe, o commit, os arquivos, o stage e a lista de stash depois de uma recusa, a linha exata do canal de saída, o texto do aviso.
+- **Recusa com autostash (adaptador, contra o sandbox):** a configuração vai no clone do sandbox, nunca na do usuário. O Pull roda três vezes (sem configuração, com `merge.autoStash=true`, com `mergeOptions=--autostash`) e o avanço roda com `merge.autoStash=true`. O commit que muda o arquivo vai para o remoto do sandbox e é desfeito no fim; o workspace de exemplo não muda.
+- **O comando, a senha e o limite do avanço (adaptador):** com o `fakeGit` de `src/node/fake-git.ts`, que escreve os argumentos e o `GIT_TERMINAL_PROMPT` recebidos, e um que não termina, com limite curto dado pelo teste. Os três limites padrão são conferidos pelo valor, porque esperar o limite real é lento demais.
+- **O que sobra depois de um corte (adaptador, contra o sandbox):** um avanço de verdade cortado no meio, com um filtro lento configurado na Reference do sandbox. O que o sandbox mostrou está em `docs/reference/git-commands.md`.
+- **A fila depois de um avanço que estourou (núcleo, git imitado).**
+- **Hooks no avanço (adaptador, contra o sandbox):** um `post-merge` no clone que escreve um arquivo; o avanço acontece e o arquivo não aparece.
+- **A limpeza:** primeiro o teste que mostra a falha sempre (o primeiro commit do pull request da causa); depois, a correção, e a leitura no pull request de que cada teste desliga e espera antes de apagar.
+- **Os nove testes:** cada confirmado ganhou o teste descrito em "Os nove testes", na camada que a descrição diz.
+- **Documentos:** leitura na revisão.
+- **Não se testa:** o que o git faz dentro do merge; a rede de verdade (o remoto do sandbox é uma pasta local); nada roda num VS Code de verdade; nenhuma captura de tela muda.
+- **Só o dono confere (`docs/reference/manual-checks.md` e `docs/validation/13-sync-and-pull-corrections.md`):** `pnpm test` 10 vezes seguidas no Mac; `git config --get merge.autoStash` no Codespace; com `merge.autoStash=true` no clone de exemplo, clicar no Pull de `ACME-202` com uma alteração no caminho e ver a recusa, sem marcas de conflito e com `git stash list` vazio.
 
-## Em aberto (para o grill)
+## Decisões do planejamento
 
-1. **Como desligar o autostash.** `--no-autostash` na linha de comando ou `-c merge.autoStash=false`. Recomendação: `--no-autostash`, que o experimento confirmou no git 2.56.1. Fato a verificar: desde que versão do git o `merge` aceita essa opção, e qual é a mínima que a extensão promete.
-2. **O avanço da Reference também ganha `--no-autostash`?** A releitura já barra uma Reference com alteração, e o caso só acontece com uma alteração feita entre a releitura e o merge. Recomendação: sim, para os dois merges serem o mesmo comando e a recusa não depender da configuração do usuário.
-3. **O limite de tempo do avanço.** O Pull não tem limite porque um merge cortado no meio deixa arquivos escritos pela metade. O avanço roda o mesmo merge, mas dentro da fila, onde um comando parado prende tudo. Recomendação: `GIT_TERMINAL_PROMPT=0` sem discussão, e um limite igual ao da busca (2 minutos), com teste no sandbox do que sobra na pasta depois do corte. Se o corte deixar a Reference num estado que a extensão não sabe mostrar, a recomendação muda para: sem limite, e o item Busca mostra em que repo a fila está.
-4. **Os hooks no avanço da Reference.** O `post-merge` do clone roda no avanço, na fila, a cada Sync e a cada busca periódica. No Pull isso foi decidido; no avanço, não. Recomendação: desligar os hooks no avanço (`-c core.hooksPath=/dev/null`, confirmado no experimento). A Reference é só leitura, e um hook que instala dependências não tem o que fazer ali. Fato a verificar: se algum repo de verdade do dono tem `post-merge`.
-5. **Que outras configurações do usuário mudam o merge.** Por exemplo `branch.<nome>.mergeOptions` e `merge.ff`. Recomendação: quem planeja lista as que mudam um `merge --ff-only` e decide caso a caso; o que não for barrado fica escrito em `docs/reference/git-commands.md`.
-6. **Como saber que o teste do Mac ficou bom.** A verificação do GitHub não roda em macOS, e o repositório é privado, onde esse tipo de máquina custa mais. Recomendação: corrigir pela causa (desligar e esperar antes de apagar), o dono roda `pnpm test` 10 vezes no Mac, e nenhuma máquina macOS entra na verificação.
-7. **A causa da falha é mesmo a prévia de conflito?** É suspeita. Recomendação: o primeiro ticket confirma, fazendo a falha acontecer sempre (por exemplo, com uma prévia lenta), antes de corrigir.
-8. **O ADR 0009.** Emendar o ADR 0009 ou escrever um novo sobre o que a extensão muda nos repos. Recomendação: emendar. Os quatro lugares continuam sendo os únicos onde a extensão grava dado dela; o que o Sync e o Pull mudam é feito pelo git, a pedido do usuário ou da fila, e ganha um parágrafo próprio com a lista. Vizinho deste item: a SOF-183 corrige a frase do backlog `add-existing-subtask` que chama a state folder de único lugar de dados da extensão (SOF-175).
-9. **Os nove testes.** Recomendação: quem planeja confirma cada um lendo o teste. O que for confirmado ganha teste; o que não for sai da lista com o motivo.
-10. **Os documentos das features 09 e 12.** As linhas velhas são de features entregues. Recomendação: corrigir a linha e deixar uma nota curta com a feature que mudou o comportamento, como as seções "Mudanças da correção" já fazem.
+O planejamento (SOF-222) respondeu os dez itens que estavam em aberto e as escolhas que o documento não fazia. O dono decidiu em 2026-12-08, num cartão de 18 perguntas. Todas seguiram a recomendação. A spec foi conferida contra a `main` de novo em 2026-12-09, na vez da feature, e nenhuma decisão deixou de valer.
+
+1. **Como desligar o autostash:** `--no-autostash` na linha de comando, e não `-c merge.autoStash=false`. A opção na linha de comando vence também o `--autostash` de `branch.<nome>.mergeOptions`; a troca de configuração não vence.
+2. **O avanço da Reference também recusa com alteração no caminho**, mesmo com o autostash ligado: os dois merges são o mesmo comando.
+3. **Nenhuma versão mínima do git é prometida.** O `docs/reference/git-commands.md` diz desde que versão a opção existe (2.27) e em que git foi conferida (2.47.3).
+4. **O avanço da Reference tem limite de 2 minutos e nunca para pedindo senha** (`GIT_TERMINAL_PROMPT=0`). Um avanço cortado deixa a Reference no commit de antes ou no novo, em dia, ou em alerta `local changes`; nenhum estado novo na tela.
+5. **A linha do avanço encerrado pelo limite é o mesmo texto da busca:** `{caminho da Reference}: timed out after 2 minutes`.
+6. **O avanço da Reference não roda os hooks do repo** (`-c core.hooksPath=/dev/null`). O Pull continua rodando os dele.
+7. **`merge.verifySignatures` é respeitado** no Pull e no avanço, e fica anotado no documento dos comandos.
+8. **As outras configurações testadas**, que não mudam o resultado (`merge.ff=false`, `--no-ff` em `mergeOptions`), ficam só anotadas, sem código. Submódulos e Git LFS não foram testados e também ficam anotados.
+9. **O teste da recusa com autostash** cria no remoto o commit que muda um arquivo que já existe; o workspace de exemplo não muda.
+10. **A falha do Mac:** a correção vai pela causa, e o dono roda `pnpm test` 10 vezes seguidas no Mac. Nenhuma máquina macOS entra na verificação do GitHub.
+11. **A causa é provada antes da correção.** Se não se confirmasse, o ticket pararia e avisaria.
+12. **O ADR 0009 é emendado, não substituído:** os quatro lugares continuam os únicos onde a extensão guarda dados dela, e um parágrafo diz o que o git muda nos repos.
+13. **O guia de tela ganha a ressalva do clone `--filter=blob:none`** no Pull; o botão Pull continua num repo `no access`.
+14. **Nos documentos de features entregues**, a linha passa a dizer o que o código faz, com uma nota da feature que mudou.
+15. **As duas linhas da prévia de conflito** (`git reported a conflict without naming a file` e `git failed`) entram no guia de tela, com o texto de hoje.
+16. **Os nove testes são conferidos um a um** na spec, e de novo na vez da feature.
+17. **Cada parte é verificada onde este documento propõe;** o roteiro do dono traz as 10 execuções no Mac, o `merge.autoStash` do Codespace e o Pull com a configuração ligada.
+18. **Quando escrever:** a spec saiu com os tickets, na vez da feature.
+
+Decisões técnicas do planejamento:
+
+- O avanço roda com saída sem limite de tamanho (`maxBuffer` infinito, já na `main` desde a SOF-245), para só o tempo dar `timed out`: com o limite de saída do Node, uma saída grande também encerraria o processo e apareceria como `timed out` sem ter passado do tempo.
+- Os três limites padrão do adaptador (busca, prévia, avanço) ficam num lugar só, e o adaptador ganha a opção do limite do avanço, como já tinha a da busca e a da prévia.
+- A limpeza vale para os onze arquivos de teste da camada fina que ligam a extensão num sandbox, e não só para os cinco que este documento citava: `file-decorations`, `conflict-preview`, `sync`, `background-refresh`, `changed-files`, `no-access`, `reference-locks`, `reference-view`, `stories-view`, `tab-labels` e `where-am-i-view`. Para isso, a extensão para de chamar disco e `git` depois que as `subscriptions` são descartadas, e a API de teste ganhou `workFinished()`.
+- A recusa com autostash é provada também com `branch.<nome>.mergeOptions=--autostash`, porque é o caso que justificou a escolha de `--no-autostash`.
+- O caso do Pull sem autostash, com `src/filters.ts` alterado, confere também o texto do aviso montado pelo núcleo: cobre o "de ponta a ponta" que a auditoria pediu para o critério 6 da 12.
+- O núcleo da fila não mudou: ele já trata uma falha do avanço como uma linha no canal e segue.
+
+### Os nove testes
+
+Conferidos um a um na `main`, lendo o teste e o código que ele exercita: sete confirmados, um confirmado em parte e um não confirmado.
+
+1. **08, critério 2 (nenhum pedido para pasta de Reference): confirmado.** O teste dos pedidos ao Git do VS Code nunca configurava `ticketree.referenceRepos`, que tem `[]` como padrão. Teste novo (camada fina): com as Reference do exemplo, os pedidos são exatamente os dos worktrees, e nenhum é de uma pasta de Reference (SOF-262).
+2. **08, critério 4 (as views têm as mesmas linhas): confirmado.** Os testes só comparavam as linhas da view `Stories`. Teste novo (camada fina): com as Reference do exemplo e uma aba aberta num arquivo de `ACME-101`, as linhas das três views com e sem o Git são iguais, e cada view tem linhas (SOF-262).
+3. **08, critério 5 (a API do Git do VS Code não é usada para mais nada): confirmado.** A imitação da extensão de Git passou a registrar cada membro lido (com teste dela, regra 8 do `CLAUDE.md`), e o teste da camada fina confere que os membros lidos estão entre os permitidos (SOF-262).
+4. **10, critério 5 (busca por fora no minuto 14): confirmado em parte.** A metade do ciclo já era provada; a do item não. Teste novo (núcleo): depois de gravar a busca por fora no minuto 14, a releitura dá `fetched 14 min ago`, mantendo a conferência do ciclo no minuto 15 (SOF-263).
+5. **10, critério 7 (o alcance `all` com um repo que só tem worktree): confirmado.** O fio entre o núcleo e a camada fina não tinha teste. Teste novo (camada fina, relógio imitado): com `ticketree.referenceRepos` sem `web-app`, o ciclo respeita a hora mais antiga do worktree de `web-app` e busca a pasta dele (SOF-263).
+6. **10, critério 11 (`not fetched yet` com a fila parada): confirmado.** Os testes passavam pelo caso "nenhum repo conta", e não pelo de "um repo nunca buscado". Teste novo (camada fina, relógio imitado): a última busca de `docs-site` diz sempre "nunca buscado", o item fica em `not fetched yet` com o tooltip `Sync all repos`, e 14 minutos depois nenhuma busca nova começou (SOF-263).
+7. **11, critério 8 (worktree no repo raso `docs-site`): confirmado.** O worktree do teste não estava atrás da default, então a regra do clone raso nunca era alcançada. Teste novo (adaptador, sandbox): um commit novo na `main` do remoto deixa o worktree atrás da default, a leitura dá clone raso, e nada é pedido ao git para a prévia (SOF-263).
+8. **11, critério 18 (o limite padrão de 30 segundos): confirmado.** Todo teste dava o seu limite. Teste novo (adaptador): os três limites padrão ficam num lugar só e um teste confere os valores (SOF-260).
+9. **12, critério 6 (recusa com alteração num arquivo que os 4 commits tocam): não confirmado; sai da lista.** Os 4 commits só criam `docs/filters.md`, que não existe no worktree: os dois casos de alteração local nele (criado e não adicionado, e no stage) têm teste contra o sandbox, e uma troca plausível do `pull` (autostash, checkout, reset) faz esses testes falharem. O aviso de erro é montado para toda falha do Pull, sem condição. O caso de um arquivo que já existe, alterado e fora do stage, não é do critério: entrou nesta feature, nos testes da recusa com autostash, que conferem também o texto do aviso (SOF-259).
+
+## O que fica com o dono
+
+O critério de `pnpm test` 10 vezes seguidas no Mac fica aberto até o dono rodar o roteiro. Os agentes não têm Mac, e a verificação do GitHub não roda em macOS. O teste da causa mostra a mesma falha (`ENOTEMPTY`) na máquina dos agentes sem a correção, e some com ela; só as 10 execuções no Mac mostram que a falha de lá acabou. O roteiro é `docs/validation/13-sync-and-pull-corrections.md`, e a pendência está em `docs/reference/manual-checks.md`.
+
+## Em aberto
+
+Os dez itens do grill foram respondidos (ver "Decisões do planejamento"). Sobram só as conferências do dono, acima.
 
 ## Fora do escopo
 
 - Mudar o que o Pull faz além da recusa: buscar antes, limite de tempo, hooks.
-- O Pull num worktree em que uma sessão está trabalhando. Fica para `session-state`, como a feature 12 decidiu.
+- Prometer uma versão mínima do git ou descobrir a de cada comando.
+- Código para `merge.ff`, `--no-ff` na configuração da branch, submódulos ou Git LFS: ficam anotados.
+- Ignorar `merge.verifySignatures`.
+- Tirar o botão Pull de um repo `no access`.
+- O Pull num worktree em que uma sessão trabalha, como a feature 12 decidiu. Fica para `session-state`.
 - O Pull com `index.lock` na pasta. A feature 12 não trata, e nenhum defeito foi visto.
 - Os objetos soltos que a prévia de conflito grava no clone. São inofensivos.
 - Rodar a verificação do GitHub em macOS.
 - A validação do dono das features 04 a 12, que continua pendente em `docs/validation/README.md`.
-- Os achados SOF-168 (o erro de leitura das pastas do git de um worktree vai ao canal de saída sem tirar o segredo) e SOF-178 (a cópia de `firstLine` em `src/node/disk.ts`). Já estão na feature de correções SOF-187, que tem spec.
 - O Update e o unshallow, que continuam no backlog.
 
 ## Depende de
