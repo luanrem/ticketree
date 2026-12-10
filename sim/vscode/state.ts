@@ -201,6 +201,19 @@ export interface ShownMessage {
   resolve: (choice: string | undefined) => void;
 }
 
+/** A box of `window.showInputBox`: what it was given, the answers `validateInput` refused, and the answer that closed it. */
+export interface ShownInputBox {
+  title: string | undefined;
+  prompt: string | undefined;
+  placeHolder: string | undefined;
+  value: string | undefined;
+  /** Each answer `validateInput` refused, with its message, in order; the box stayed open after each. */
+  rejected: { value: string; message: string }[];
+  /** The text that closed the box; undefined while open or when closed with Esc. */
+  answer: string | undefined;
+  open: boolean;
+}
+
 export interface FakeWatcher {
   /** The folder a `RelativePattern` is relative to. A string pattern has none. */
   base: string | undefined;
@@ -278,6 +291,9 @@ export interface HostState {
   /** The providers of file systems, by the scheme of the addresses they answer for, with the options they were registered with. */
   fileSystemProviders: Map<string, { provider: vs.FileSystemProvider; options: { isCaseSensitive?: boolean; isReadonly?: boolean | vs.MarkdownString } }>;
   messages: ShownMessage[];
+  inputBoxes: ShownInputBox[];
+  /** What the next boxes of `window.showInputBox` are answered, in order; undefined is Esc. */
+  inputBoxAnswers: (string | undefined)[];
   /** The values of the workspace level. */
   configuration: Map<string, unknown>;
   /** The values of the user level. */
@@ -357,6 +373,8 @@ function createState(): HostState {
     decorationProviders: new Set(),
     fileSystemProviders: new Map(),
     messages: [],
+    inputBoxes: [],
+    inputBoxAnswers: [],
     configuration: new Map(),
     userConfiguration: new Map(),
     configurationUpdateError: undefined,

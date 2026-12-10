@@ -113,7 +113,7 @@ A cor de cada Story, dada uma vez e gravada. A pasta `.ticketree` e o arquivo s�
 
 #### `doc-links.json`
 
-O link do doc de cada Story, que a linha `Doc` da Story mostra e abre (C4 do `DESIGN.md`). Por enquanto a extensão só lê este arquivo, e ele se edita à mão; uma edição aparece na leitura seguinte da árvore.
+O link do doc de cada Story, que a linha `Doc` da Story mostra e abre (C4 do `DESIGN.md`). A extensão grava o arquivo pelo "Set doc link…" da linha (C12), e ele também se edita à mão; uma edição aparece na leitura seguinte da árvore. A pasta `.ticketree` e o arquivo só são criados quando há um link para gravar.
 
 ```json
 { "version": 1, "links": { "ACME-100": { "url": "https://docs.example/late-fees", "name": "Late fees design" } } }
@@ -127,7 +127,9 @@ O link do doc de cada Story, que a linha `Doc` da Story mostra e abre (C4 do `DE
 | `name` | o nome, sem os espaços de fora; `""` quando ficou em branco, e então a linha mostra o site do endereço (o `hostname` que o `URL` dá: `docs.example`) |
 
 - O link de uma Story só aparece nela; o de uma Story cuja pasta sumiu fica no arquivo e volta com a pasta.
-- Arquivo ausente vale como sem links, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `links` que não é objeto, link que não é objeto, link sem `url` de texto, `name` que não é texto, `url` que não vale pela regra acima) dá o aviso `Could not read the doc links.`, a cada leitura da árvore enquanto a falha durar, e toda Story mostra `not set`. A extensão nunca o apaga nem o reescreve.
+- Arquivo ausente vale como sem links, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `links` que não é objeto, link que não é objeto, link sem `url` de texto, `name` que não é texto, `url` que não vale pela regra acima) dá o aviso `Could not read the doc links.`, a cada leitura da árvore enquanto a falha durar, e toda Story mostra `not set`. A extensão nunca o apaga nem o reescreve: "Set doc link…" repete o aviso e não abre as caixas.
+- "Set doc link…" relê o arquivo antes de gravar, e grava só a Story do clique: os links das outras, inclusive os de Stories cuja pasta sumiu, ficam como estavam. Endereço vazio apaga o link; apagar o último deixa `"links": {}`, sem apagar o arquivo. Apagar um link que o arquivo não tem não grava nada.
+- Gravação que falha dá o aviso `Could not save the doc link.`, e a linha `Doc` fica como estava antes do clique.
 
 #### `vscode-settings.json`
 

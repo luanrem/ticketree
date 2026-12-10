@@ -1,11 +1,12 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import type { DiskEntry } from '../core/ports.ts';
+import { saveDocLink } from '../core/doc-links.ts';
 import { readStoriesFolder } from '../core/stories.ts';
 import { syncWorkspaceSettings } from '../core/workspace-settings.ts';
 import { loadStoriesView } from '../core/stories-view.ts';
@@ -277,6 +278,47 @@ describe('the disk adapter, with the doc links', () => {
     const next = await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map());
     expect(descriptions(next.view.rows)).toEqual(['Late fees design', 'not set']);
     expect(await readFile(join(folder, 'z-tickets', '.ticketree', 'doc-links.json'), 'utf8')).toBe(text);
+  });
+});
+
+describe('the disk adapter, saving the doc links', () => {
+  let folder: string;
+  const disk = createNodeDisk();
+  const stories = (): string => join(folder, 'z-tickets');
+  const file = (): string => join(stories(), '.ticketree', 'doc-links.json');
+  const descriptions = async (): Promise<(string | undefined)[]> => {
+    const loaded = await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map());
+    return loaded.view.rows.map((story) => story.children.find((row) => row.kind === 'docLink')?.description);
+  };
+
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-doc-links-save-'));
+    for (const key of ['ACME-100', 'ACME-200']) {
+      await mkdir(join(folder, 'z-tickets', key), { recursive: true });
+      await writeFile(join(folder, 'z-tickets', key, 'ticket.md'), '**Type:** Story\n');
+    }
+  });
+
+  afterEach(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('creates neither the state folder nor the file to remove a link while there is none', async () => {
+    expect(await saveDocLink(disk, stories(), 'ACME-100', undefined)).toBeUndefined();
+    expect((await readdir(stories())).sort()).toEqual(['ACME-100', 'ACME-200']);
+  });
+
+  it('creates the state folder and the file with the first link, by the whole key, and reads it back on the next reading, with ACME-200 not set', async () => {
+    expect(await saveDocLink(disk, stories(), 'ACME-100', { url: 'https://docs.example/late-fees', name: 'Late fees design' })).toBeUndefined();
+    expect(JSON.parse(await readFile(file(), 'utf8'))).toEqual({ version: 1, links: { 'ACME-100': { url: 'https://docs.example/late-fees', name: 'Late fees design' } } });
+    expect(await descriptions()).toEqual(['Late fees design', 'not set']);
+  });
+
+  it('leaves the file with the list empty, and does not delete it, when the last link is removed', async () => {
+    await saveDocLink(disk, stories(), 'ACME-100', { url: 'https://docs.example/late-fees', name: '' });
+    expect(await saveDocLink(disk, stories(), 'ACME-100', undefined)).toBeUndefined();
+    expect(JSON.parse(await readFile(file(), 'utf8'))).toEqual({ version: 1, links: {} });
+    expect(await descriptions()).toEqual(['not set', 'not set']);
   });
 });
 

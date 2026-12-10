@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { OPEN_COPY } from '../core/copy-target.ts';
+import { SET_DOC_LINK } from '../core/doc-links.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
 import { OPEN_LINK } from '../core/issue-link.ts';
 import { contextValueOf, rowAddress, type Row } from '../core/row.ts';
@@ -28,5 +29,7 @@ export function toTreeItem(row: Row): vscode.TreeItem {
   if (row.copy !== undefined) item.command = { ...OPEN_COPY, arguments: [row] };
   // A click on a link opens its address outside VS Code.
   if (row.link !== undefined) item.command = { ...OPEN_LINK, arguments: [row] };
+  // A click on the row Doc with no link does what its button `Set doc link…` does.
+  else if (row.docLinkStory !== undefined) item.command = { ...SET_DOC_LINK, arguments: [row] };
   return item;
 }

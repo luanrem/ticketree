@@ -120,6 +120,12 @@
         "command": "ticketree.openInJira",
         "title": "Open in Jira",
         "category": "Ticketree"
+      },
+      {
+        "command": "ticketree.setDocLink",
+        "title": "Set doc link…",
+        "icon": "$(edit)",
+        "category": "Ticketree"
       }
     ],
     "menus": {
@@ -163,6 +169,11 @@
           "command": "ticketree.openInJira",
           "when": "view == ticketree.stories && viewItem =~ /^subtask/ && ticketree.issueUrlBaseValid",
           "group": "navigation@2"
+        },
+        {
+          "command": "ticketree.setDocLink",
+          "when": "view == ticketree.stories && viewItem == docLink",
+          "group": "inline"
         }
       ],
       "view/title": [
@@ -203,6 +214,10 @@
         },
         {
           "command": "ticketree.openInJira",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.setDocLink",
           "when": "false"
         },
         {
