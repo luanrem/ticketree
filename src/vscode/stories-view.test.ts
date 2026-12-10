@@ -704,12 +704,17 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     expect(host.fireWatchers('changed', path)).toBe(1);
   });
 
-  it.each([
-    ['a code file in a worktree', '/workspace/z-tickets/ACME-100/ACME-101/billing-api/src/index.ts'],
-    ['a file outside the Stories folder', '/workspace/web-app/src/index.ts'],
-  ])('does not hear about %s', (_what, path) => {
+  it('does not hear about a file outside the Stories folder', () => {
     open();
-    expect(host.fireWatchers('changed', path)).toBe(0);
+    expect(host.fireWatchers('changed', '/workspace/web-app/src/index.ts')).toBe(0);
+  });
+
+  it('hears about a code file in a worktree and does not read the folder again for it', async () => {
+    await openSettled();
+    const changes = countTreeChanges();
+    expect(host.fireWatchers('changed', '/workspace/z-tickets/ACME-100/ACME-101/billing-api/src/index.ts', 'z-tickets')).toBe(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(changes.count).toBe(0);
   });
 
   it('watches the Stories folder of the first folder of the window', () => {
