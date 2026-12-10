@@ -833,7 +833,9 @@ describe('the buttons and the click of the copies', () => {
       'ticketree.diagnose',
       'ticketree.openCopy',
       'ticketree.openDiff',
+      'ticketree.openInJira',
       'ticketree.openInReference',
+      'ticketree.openLink',
       'ticketree.pull',
       'ticketree.syncAll',
       'ticketree.syncStory',
@@ -964,7 +966,7 @@ describe('the buttons at the top of the editor', () => {
         host.failContextKeys(TWO_LINES);
         open();
         await copies();
-        const lines = host.outputLines('Ticketree').filter((line) => line.startsWith('Could not set the context'));
+        const lines = host.outputLines('Ticketree').filter((line) => line.startsWith('Could not set the context of the buttons'));
         // The key is tried again at each reading, so the same line may come more than once.
         expect([...new Set(lines)]).toEqual([`Could not set the context of the buttons at the top of the editor: ${CLEAN}`]);
       });

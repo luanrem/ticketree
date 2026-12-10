@@ -31,7 +31,7 @@ O layout das pastas (Story, Sub-task, repo) é fixo na primeira versão (ADR 000
 | Comandos | `ticketree.` mais o nome do `GLOSSARY.md`: `ticketree.sync`, `ticketree.startSubtask`, `ticketree.addExistingSubtask` |
 | Título de comando na paleta | `Ticketree: ` mais o texto do botão: `Ticketree: Sync all repos`. O prefixo vem da `category` `Ticketree` que todo comando do manifesto declara; os botões e os tooltips mostram só o título |
 | Tipo de linha (`contextValue`) | os nomes da tabela C4 do `DESIGN.md` |
-| Chaves de contexto | `ticketree.` mais um nome em camelCase |
+| Chaves de contexto | `ticketree.` mais um nome em camelCase. `ticketree.issueUrlBaseValid`, verdadeira quando `ticketree.issueUrlBase` é um endereço `http` ou `https` com site, que mostra o `Open in Jira` no menu das Sub-tasks (C14) e muda junto com a configuração |
 | Canal de saída | `Ticketree` |
 | Esquema de endereço das linhas da árvore | `ticketree` |
 | Esquema de endereço do lado esquerdo do diff | `ticketree-commit`. O caminho do endereço é o do arquivo no repo (`/src/late-fee.ts`), para o editor saber a linguagem; a consulta é a pasta do worktree, e sem consulta o lado é vazio. A extensão registra um sistema de arquivos somente leitura (`isReadonly`) para ele |

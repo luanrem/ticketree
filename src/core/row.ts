@@ -6,6 +6,8 @@ import type { SyncScope } from './sync-repos.ts';
 /** The kinds of row (`contextValue`) of DESIGN.md C4 that the tree has so far. */
 export type RowKind =
   | 'story'
+  /** The row Jira of a Story, which opens its issue in the browser. It only exists with an issue URL base that is valid. */
+  | 'issueLink'
   | 'subtask'
   /** A Sub-task with no worktree: the button "Sync this repo" can only be left out of it by the `contextValue`. */
   | 'subtask.noWorktree'
@@ -54,6 +56,10 @@ export interface Row {
   sync: SyncScope | undefined;
   /** What the button `Pull` of the row needs, in a `subtask.behindRemote` row; undefined for any other. The thin layer then hands the row to the command of the button. */
   pull: PullTarget | undefined;
+  /** The address a click on the row opens outside VS Code, in an `issueLink` row; undefined for any other. The thin layer then gives the row the command `OPEN_LINK`. */
+  link: string | undefined;
+  /** The address of the issue of the Sub-task that `Open in Jira` opens, in a `subtask` row of any kind when the issue URL base is valid; undefined for any other. The thin layer then hands the row to the command of the item. */
+  jira: string | undefined;
   /** Undefined for no tooltip. */
   tooltip: string | undefined;
   /** `none` is a row with no arrow. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colorVariable, contributedColors, editorTitleActions, paletteCommands, rowActions, titleActions, welcomeLines, type Manifest } from './manifest.ts';
+import { colorVariable, contributedColors, editorTitleActions, paletteCommands, rowActions, rowMenuActions, titleActions, welcomeLines, type Manifest } from './manifest.ts';
 
 const manifest: Manifest = {
   contributes: {
@@ -21,6 +21,8 @@ const manifest: Manifest = {
         { command: 'demo.start', when: 'view == demo.rows && viewItem == subtask.noWorktree', group: 'inline' },
         { command: 'demo.sync', when: 'view == demo.rows && viewItem =~ /^subtask/', group: 'inline@2' },
         { command: 'demo.plain', when: 'view == demo.rows', group: 'navigation' },
+        { command: 'demo.add', when: 'view == demo.rows && viewItem =~ /^subtask/ && demo.onRow', group: 'more@1' },
+        { command: 'demo.jump', when: 'view == demo.rows && viewItem =~ /^subtask/', group: 'navigation@1' },
       ],
       'editor/title': [
         { command: 'demo.sync', when: 'demo.onFile', group: 'navigation@2' },
@@ -103,6 +105,14 @@ describe('rowActions', () => {
     expect(rowActions(manifest, 'demo.rows', 'subtask.noWorktree', {}).map((action) => action.command)).toEqual(['demo.start', 'demo.sync']);
     expect(rowActions(manifest, 'demo.rows', 'subtask.worktree', {}).map((action) => action.command)).toEqual(['demo.sync']);
     expect(rowActions(manifest, 'demo.rows', 'story', {})).toEqual([]);
+  });
+});
+
+describe('rowMenuActions', () => {
+  it('lists the items of the menu of the row, out of the inline group, whose when clause matches the row and the context keys, navigation first and each group in its order', () => {
+    expect(rowMenuActions(manifest, 'demo.rows', 'subtask.noWorktree', { 'demo.onRow': true }).map((action) => action.command)).toEqual(['demo.plain', 'demo.jump', 'demo.add']);
+    expect(rowMenuActions(manifest, 'demo.rows', 'subtask', {}).map((action) => action.command)).toEqual(['demo.plain', 'demo.jump']);
+    expect(rowMenuActions(manifest, 'demo.rows', 'story', { 'demo.onRow': true }).map((action) => action.command)).toEqual(['demo.plain']);
   });
 });
 

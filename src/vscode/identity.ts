@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { decorationKey, type StoriesIdentity } from '../core/file-identity.ts';
 import { firstLineOfFailure } from '../core/first-line.ts';
+import { ISSUE_URL_BASE_SETTING, ISSUE_URL_BASE_VALID_KEY, resolveIssueUrlBase } from '../core/issue-link.ts';
 import { changedLabelColors } from '../core/row.ts';
 import { loadStoriesView, rowsOf, type StoriesView, type WorktreeStatuses } from '../core/stories-view.ts';
 import { worktreePaths } from '../core/stories.ts';
@@ -75,6 +76,19 @@ function announceChanges(context: vscode.ExtensionContext, onChange: () => void)
 }
 
 /**
+ * Reads the issue URL base of the settings, writes to the output channel why it does not count when it is set and not valid, and sets the context key of `Open in Jira`.
+ * Hands back the base when it is valid.
+ */
+function applyIssueUrlBase(output: vscode.OutputChannel): string | undefined {
+  const resolved = resolveIssueUrlBase(vscode.workspace.getConfiguration('ticketree').get('issueUrlBase'));
+  if (resolved.outputLine !== undefined) output.appendLine(resolved.outputLine);
+  vscode.commands.executeCommand('setContext', ISSUE_URL_BASE_VALID_KEY, resolved.issueUrlBase !== undefined).then(undefined, (error: unknown) => {
+    output.appendLine(`Could not set the context of Open in Jira: ${firstLineOfFailure(error)}`);
+  });
+  return resolved.issueUrlBase;
+}
+
+/**
  * Starts reading the Stories folder, hands each reading to `workspaceSettings` and the worktrees of each to `gitOpenRequests`, and reads it again at each change the watcher reports and each return of the focus, whether
  * the Stories view is open or not. Everything it creates goes to `context.subscriptions`.
  */
@@ -101,10 +115,12 @@ export function createIdentityReader(
 
   // The colors given in this window, so that a reading does not change one when saving it failed.
   let colorMemory: ReadonlyMap<string, StoryColor> = new Map();
+  // Read when the extension turns on and at each change of the setting, and not at each reading, so that the line that says why it does not count goes out once per change.
+  let issueUrlBase = applyIssueUrlBase(output);
 
   const readOnce = async (): Promise<Reading> => {
     const settings = currentSettings();
-    const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory, { statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all() }).then(
+    const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory, { statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all() }, issueUrlBase).then(
       (result) => {
         colorMemory = result.remembered;
         // The worktrees are read without the view waiting for them: the rows show what was last read of each, and again when a reading arrives.
@@ -146,12 +162,20 @@ export function createIdentityReader(
     });
   };
   announceChanges(context, readAgain);
+  // A new issue URL base changes the rows at once: no quiet time, and no wait for the return of the focus.
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (!event.affectsConfiguration(ISSUE_URL_BASE_SETTING)) return;
+      issueUrlBase = applyIssueUrlBase(output);
+      readAgain();
+    }),
+  );
 
   // A reading of a worktree, a repo that lost or got back its access, or a Sub-task that began or ended its Pull, changes its row only: the rows are built again from the same reading of the Stories folder.
   const rebuildRows = (): void => {
     latest = latest.then((current) => {
       if (disposed) return current;
-      const rows = rowsOf(current.identity.model, current.identity.colors, { statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all() });
+      const rows = rowsOf(current.identity.model, current.identity.colors, { statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all() }, issueUrlBase);
       // A status that shows nothing new is no change: the tree does not draw again for it.
       if (JSON.stringify(rows) === JSON.stringify(current.view.rows)) return current;
       const next: Reading = { ...current, view: { ...current.view, rows } };

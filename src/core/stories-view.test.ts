@@ -919,3 +919,60 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
     });
   });
 });
+
+describe('buildStoriesView, the issue link of a Story and of its Sub-tasks', () => {
+  const BASE = 'https://tracker.example/browse/';
+
+  async function exampleWithBase(issueUrlBase: string | undefined): Promise<Row[]> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {}, issueUrlBase).rows;
+  }
+
+  it('gives the Story ACME-100, with the issue URL base, an issueLink row Jira with the whole key and the address it opens, before every Sub-task', async () => {
+    const [story] = await exampleWithBase(BASE);
+    expect(story?.children.map((row) => row.kind)).toEqual(['issueLink', 'subtask', 'subtask.noWorktree']);
+    expect(story?.children[0]).toMatchObject({
+      kind: 'issueLink',
+      label: 'Jira',
+      highlights: [],
+      description: 'ACME-100',
+      icon: 'link-external',
+      iconColor: undefined,
+      tooltip: 'https://tracker.example/browse/ACME-100',
+      link: 'https://tracker.example/browse/ACME-100',
+      jira: undefined,
+      initialState: 'none',
+      children: [],
+    });
+  });
+
+  it('gives the issueLink row an id that does not change between readings and differs from Story to Story', async () => {
+    const first = (await exampleWithBase(BASE)).filter((row) => row.kind === 'story').map((story) => story.children[0]?.id);
+    const second = (await exampleWithBase(BASE)).filter((row) => row.kind === 'story').map((story) => story.children[0]?.id);
+    expect(second).toEqual(first);
+    expect(new Set(first).size).toBe(3);
+  });
+
+  it('gives every Sub-task, with a worktree or not, the address of its own issue for Open in Jira', async () => {
+    const [story] = await exampleWithBase(BASE);
+    expect(story?.children.slice(1).map((row) => [row.label, row.jira])).toEqual([
+      ['101 billing-api', 'https://tracker.example/browse/ACME-101'],
+      ['102 web-app', 'https://tracker.example/browse/ACME-102'],
+    ]);
+  });
+
+  it('gives no issueLink row and no address for Open in Jira without an issue URL base, and the rows are the same as before the feature', async () => {
+    const rows = await exampleWithBase(undefined);
+    const all = (list: Row[]): Row[] => list.flatMap((row) => [row, ...all(row.children)]);
+    expect(all(rows).filter((row) => row.kind === 'issueLink')).toEqual([]);
+    expect(all(rows).filter((row) => row.link !== undefined || row.jira !== undefined)).toEqual([]);
+    expect(rows[0]?.children.map((row) => row.kind)).toEqual(['subtask', 'subtask.noWorktree']);
+  });
+
+  it('gives a Story with no Sub-task, with the issue URL base, the issueLink row and an arrow, closed', async () => {
+    const { identity } = await loadStoriesView(createMemoryDisk({ [`${ROOT}/z-tickets/ACME-400/`]: '' }), createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const [story] = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {}, BASE).rows;
+    expect(story?.initialState).toBe('collapsed');
+    expect(story?.children.map((row) => [row.kind, row.description])).toEqual([['issueLink', 'ACME-400']]);
+  });
+});
