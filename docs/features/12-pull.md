@@ -78,11 +78,11 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 O planejamento (SOF-122) respondeu os quatro itens que estavam em aberto e as escolhas que o documento não fazia. O dono decidiu num cartão de 17 perguntas em 2026-12-04. Todas seguiram a recomendação.
 
-1. **Buscar antes:** o Pull não busca no remoto. Avança até o ponto da última busca, que é o que o `⇣{n}` mostra, e funciona também sem rede.
+1. **Buscar antes:** o Pull não busca no remoto. Avança até o ponto da última busca, que é o que o `⇣{n}` mostra, e funciona também sem rede, num clone completo. Ressalva (feature 13): num clone `--filter=blob:none` o merge baixa o conteúdo dos arquivos que o avanço traz e precisa da rede; sem ela, o Pull falha e o clique mostra o aviso de erro do Pull (C11).
 2. **O remoto andou entre a leitura e o clique:** o Pull vai até o `origin/<branch>` da hora do clique, e a linha se recalcula ao terminar.
 3. **Sessão trabalhando:** o Pull segue a regra do Update. Com uma sessão em `working` naquela Sub-task, o botão some e o tooltip ganha `Pull unavailable: a session is working here`. Só vale quando as sessões existirem na árvore: a regra está em `docs/backlog/session-state.md` e o texto, no C4 do `DESIGN.md`. Esta feature não o implementa.
 4. **Branch divergente (`⇣` e `↑`):** o botão aparece e o clique recusa com o aviso, sem oferecer merge nem rebase.
-5. **Repo em `no access`:** o botão continua, porque o Pull não usa a rede.
+5. **Repo em `no access`:** o botão continua, porque o Pull não busca no remoto e o `no access` diz só que a busca falhou. Ressalva (feature 13): num clone `--filter=blob:none` o merge precisa da rede, então o clique sem rede mostra o aviso de erro do Pull; o botão continua aparecendo, para o usuário poder tentar.
 6. **Texto da recusa:** `Pull failed in {repo} ({shortKey}).` seguido da primeira linha do erro do git que não é `hint:`; com um erro só de dicas, ou vazio, `git failed` (decidido nas correções, abaixo).
 7. **Canal de saída:** recebe `{caminho do worktree}: {primeira linha}` e, embaixo, o erro inteiro do git sem as linhas de dica, com os arquivos que travaram, sem segredo.
 8. **Sucesso:** um Pull que deu certo não mostra aviso.
