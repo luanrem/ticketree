@@ -1,5 +1,6 @@
 import { compareNames, parseIssueKey, type IssueKey } from './issue-key.ts';
 import { readIssueFile, type IssueFile } from './issue-file.ts';
+import { readNotes } from './notes.ts';
 import { readPlanTicketRepo } from './plan-ticket.ts';
 import type { BranchReading, DiskPort, GitPort } from './ports.ts';
 import type { StoriesSettings } from './settings.ts';
@@ -33,6 +34,10 @@ export interface Story {
   issue: IssueFile | undefined;
   /** In ascending order of number. */
   subtasks: Subtask[];
+  /** The folder of the Story. */
+  folder: string;
+  /** The paths of its notes, relative to its folder, with `/` between the folders, in no particular order (`notesOf` orders them). */
+  notes: string[];
 }
 
 /** A folder of the Stories folder that is not a Story. It is only listed. */
@@ -104,6 +109,11 @@ async function readSubtasks(disk: DiskPort, git: GitPort, storyFolder: string, s
   return subtasks.sort((a, b) => a.key.number - b.key.number || compareNames(a.key.key, b.key.key));
 }
 
+async function readStory(disk: DiskPort, git: GitPort, folder: string, key: IssueKey, issue: IssueFile | undefined, settings: StoriesSettings, diagnostics: string[]): Promise<Story> {
+  const subtasks = await readSubtasks(disk, git, folder, key, settings, diagnostics);
+  return { key, issue, subtasks, folder, notes: await readNotes(disk, folder, ISSUE_FILE, diagnostics) };
+}
+
 /** Reads the Stories folder: which folders are Stories, their Sub-tasks and worktrees, and which folders are not Stories. */
 export async function readStoriesFolder(disk: DiskPort, git: GitPort, workspaceRoot: string, settings: StoriesSettings): Promise<StoriesModel> {
   const storiesRoot = `${workspaceRoot}/${settings.storiesFolder}`;
@@ -126,12 +136,12 @@ export async function readStoriesFolder(disk: DiskPort, git: GitPort, workspaceR
     if (text === undefined) {
       // The Story that was just created and not fetched yet. A folder with a plan of its own is a ticket without a parent.
       if (await hasOwnPlan(disk, folder, settings.planFolder)) otherFolders.push({ name: entry.name });
-      else stories.push({ key, issue: undefined, subtasks: await readSubtasks(disk, git, folder, key, settings, diagnostics) });
+      else stories.push(await readStory(disk, git, folder, key, undefined, settings, diagnostics));
       continue;
     }
 
     const issue = readIssueFile(text);
-    if (storyTypes.has(issue.type.toLowerCase())) stories.push({ key, issue, subtasks: await readSubtasks(disk, git, folder, key, settings, diagnostics) });
+    if (storyTypes.has(issue.type.toLowerCase())) stories.push(await readStory(disk, git, folder, key, issue, settings, diagnostics));
     else otherFolders.push({ name: entry.name });
   }
 

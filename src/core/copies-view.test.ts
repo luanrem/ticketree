@@ -28,7 +28,7 @@ interface CopyOptions {
 function copy(name: string, { story = 'ACME-100', active = false, comparison, summary, repo = 'billing-api', lines }: CopyOptions = {}): SubtaskCopy {
   const worktree = { name: repo, path: `${STORIES}/${story}/${name}/${repo}`, branch: { kind: 'branch', name: `${name}-work` } } as const;
   return {
-    story: { key: key(story), issue: undefined, subtasks: [] },
+    story: { key: key(story), issue: undefined, subtasks: [], folder: `${STORIES}/${story}`, notes: [] },
     subtask: { key: key(name), issue: summary === undefined ? undefined : readIssueFile(`Summary: ${summary}\n`), repo, worktree },
     path: `${worktree.path}/src/late-fee.ts`,
     active,

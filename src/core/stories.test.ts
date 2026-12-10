@@ -4,7 +4,7 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createFailingGit } from '../../sim/ports/failing-git.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
-import type { BranchReading, GitPort } from './ports.ts';
+import type { BranchReading, DiskPort, GitPort } from './ports.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
 import { readStoriesFolder, worktreePaths, type StoriesModel } from './stories.ts';
 
@@ -373,5 +373,80 @@ describe('worktreePaths', () => {
 
   it('lists none for no Story', () => {
     expect(worktreePaths({ stories: [], otherFolders: [], diagnostics: [] })).toEqual([]);
+  });
+});
+
+describe('readStoriesFolder, the notes of a Story', () => {
+  const STORY = `${ROOT}/z-tickets/ACME-100`;
+
+  async function notesOfStory(files: Record<string, string>, disk?: DiskPort): Promise<{ notes: string[]; diagnostics: string[] }> {
+    const model = await readStoriesFolder(disk ?? createMemoryDisk(files), createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS);
+    return { notes: [...(model.stories[0]?.notes ?? [])].sort(), diagnostics: model.diagnostics };
+  }
+
+  it('reads the notes of ACME-100 of the example data, each by its path relative to the folder of the Story', async () => {
+    const model = await readStoriesFolder(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
+    expect(model.stories.map((story) => [...story.notes].sort())).toEqual([
+      ['docs/adr/0001-round-late-fees-per-invoice.md', 'notes-kickoff.md', 'spec.md'],
+      ['spec.md'],
+      [],
+    ]);
+    expect(model.stories[0]?.folder).toBe(STORY);
+  });
+
+  it('leaves out the ticket.md directly in the folder of the Story, and takes in a ticket.md of a subfolder with no issue name', async () => {
+    const { notes } = await notesOfStory({ [`${STORY}/ticket.md`]: issueFile('Story'), [`${STORY}/meetings/ticket.md`]: '# x' });
+    expect(notes).toEqual(['meetings/ticket.md']);
+  });
+
+  it('leaves out every folder of the first level named as an issue, a Sub-task of the Story (ACME-101) or not (ACME-150), and all inside it', async () => {
+    const { notes } = await notesOfStory({
+      [`${STORY}/ticket.md`]: issueFile('Story'),
+      [`${STORY}/ACME-101/ticket.md`]: issueFile('Sub-task'),
+      [`${STORY}/ACME-101/notes.md`]: '',
+      [`${STORY}/ACME-101/billing-api/README.md`]: '',
+      [`${STORY}/ACME-150/draft.md`]: '',
+      [`${STORY}/spec.md`]: '',
+    });
+    expect(notes).toEqual(['spec.md']);
+  });
+
+  it('takes in a folder named as an issue deeper than the first level, docs/ACME-150', async () => {
+    const { notes } = await notesOfStory({ [`${STORY}/ticket.md`]: issueFile('Story'), [`${STORY}/docs/ACME-150/draft.md`]: '' });
+    expect(notes).toEqual(['docs/ACME-150/draft.md']);
+  });
+
+  it('leaves out the hidden files and folders, .DS_Store and .obsidian/, and all inside them, at any depth', async () => {
+    const { notes } = await notesOfStory({
+      [`${STORY}/ticket.md`]: issueFile('Story'),
+      [`${STORY}/.DS_Store`]: '',
+      [`${STORY}/.obsidian/workspace.json`]: '{}',
+      [`${STORY}/docs/.DS_Store`]: '',
+      [`${STORY}/docs/.drafts/idea.md`]: '',
+      [`${STORY}/docs/adr/0001-late-fee-cap.md`]: '',
+    });
+    expect(notes).toEqual(['docs/adr/0001-late-fee-cap.md']);
+  });
+
+  it('takes in the files of a tickets/ folder directly in the folder of the Story, tickets/01-draft.md', async () => {
+    const { notes } = await notesOfStory({ [`${STORY}/ticket.md`]: issueFile('Story'), [`${STORY}/tickets/01-draft.md`]: '# 01' });
+    expect(notes).toEqual(['tickets/01-draft.md']);
+  });
+
+  it('gives a Story with only its ticket.md no notes, and an empty folder none either', async () => {
+    const { notes } = await notesOfStory({ [`${STORY}/ticket.md`]: issueFile('Story'), [`${STORY}/docs/`]: '' });
+    expect(notes).toEqual([]);
+  });
+
+  it('leaves out a folder of the notes that cannot be listed, keeps the other notes, and says the folder and the first line of the error in the diagnostics', async () => {
+    const files = { [`${STORY}/ticket.md`]: issueFile('Story'), [`${STORY}/spec.md`]: '', [`${STORY}/private/secret.md`]: '', [`${STORY}/docs/adr.md`]: '' };
+    const memory = createMemoryDisk(files);
+    const disk: DiskPort = {
+      ...memory,
+      list: (path) => (path === `${STORY}/private` ? Promise.reject(new Error(`EACCES: permission denied, scandir '${STORY}/private'\n    at readdir`)) : memory.list(path)),
+    };
+    const { notes, diagnostics } = await notesOfStory(files, disk);
+    expect(notes).toEqual(['docs/adr.md', 'spec.md']);
+    expect(diagnostics).toEqual([`${STORY}/private: EACCES: permission denied, scandir '${STORY}/private'`]);
   });
 });

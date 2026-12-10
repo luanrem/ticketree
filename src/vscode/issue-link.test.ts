@@ -55,7 +55,7 @@ describe('the row Jira of a Story and Open in Jira of a Sub-task', () => {
   it('gives the Story ACME-100, with the issue URL base, the row Jira with the whole key and the address in the tooltip, before every Sub-task', async () => {
     open(BASE);
     const rows = await storyRows();
-    expect(rows.map((row) => row.contextValue)).toEqual(['issueLink', 'docLink', 'subtask', 'subtask.noWorktree']);
+    expect(rows.map((row) => row.contextValue)).toEqual(['issueLink', 'docLink', 'notes', 'subtask', 'subtask.noWorktree']);
     expect(rows[0]).toMatchObject({
       label: 'Jira',
       description: 'ACME-100',
@@ -120,7 +120,7 @@ describe('the row Jira of a Story and Open in Jira of a Sub-task', () => {
 
   it('gives no row Jira with the default, empty, and writes nothing to the output channel about it', async () => {
     open();
-    expect((await storyRows()).map((row) => row.contextValue)).toEqual(['docLink', 'subtask', 'subtask.noWorktree']);
+    expect((await storyRows()).map((row) => row.contextValue)).toEqual(['docLink', 'notes', 'subtask', 'subtask.noWorktree']);
     expect(host.outputLines('Ticketree').filter((line) => line.startsWith(NOT_VALID))).toEqual([]);
   });
 
@@ -153,12 +153,13 @@ describe('the row Jira of a Story and Open in Jira of a Sub-task', () => {
 
   it('reads the tree again at once when the setting changes: the row Jira and Open in Jira come and go with no return of the focus and no quiet time', async () => {
     open();
-    expect((await storyRows()).map((row) => row.contextValue)).toEqual(['docLink', 'subtask', 'subtask.noWorktree']);
+    expect((await storyRows()).map((row) => row.contextValue)).toEqual(['docLink', 'notes', 'subtask', 'subtask.noWorktree']);
 
     await changeIssueUrlBase(BASE);
     expect((await storyRows()).map((row) => [row.contextValue, row.description])).toEqual([
       ['issueLink', 'ACME-100'],
       ['docLink', 'not set'],
+      ['notes', 'spec.md · 2 more'],
       ['subtask', expect.any(String)],
       ['subtask.noWorktree', 'no worktree'],
     ]);
@@ -169,7 +170,7 @@ describe('the row Jira of a Story and Open in Jira of a Sub-task', () => {
     expect((await storyRows())[0]?.tooltip).toBe('https://other.example/issues/ACME-100');
 
     await changeIssueUrlBase('');
-    expect((await storyRows()).map((row) => row.contextValue)).toEqual(['docLink', 'subtask', 'subtask.noWorktree']);
+    expect((await storyRows()).map((row) => row.contextValue)).toEqual(['docLink', 'notes', 'subtask', 'subtask.noWorktree']);
     expect(host.contextKeys['ticketree.issueUrlBaseValid']).toBe(false);
     expect(menuOf('subtask')).toEqual([]);
   });

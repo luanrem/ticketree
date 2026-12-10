@@ -5,6 +5,7 @@ import { indicatorsOf, SEVERITY_COLORS } from './indicators.ts';
 import { keyAndSummary } from './issue-file.ts';
 import { issueAddress } from './issue-link.ts';
 import { compareNames } from './issue-key.ts';
+import { notesOf, type Notes } from './notes.ts';
 import type { NoAccess } from './no-access.ts';
 import type { DiskPort, GitPort, WorktreeStatus } from './ports.ts';
 import { pullApplies } from './pull.ts';
@@ -203,14 +204,66 @@ function docLinkRow(story: Story, docLinks: DocLinks): Row {
   };
 }
 
+/** A note of the Story, which a click opens as a single click in the Explorer does; the icon comes from the theme, by the file. */
+function noteFileRow(story: Story, path: string): Row {
+  return {
+    id: `noteFile:${story.key.key}/${path}`,
+    kind: 'noteFile',
+    label: path,
+    highlights: [],
+    description: '',
+    icon: 'file',
+    iconColor: undefined,
+    labelColor: undefined,
+    file: `${story.folder}/${path}`,
+    diff: undefined,
+    copy: undefined,
+    sync: undefined,
+    pull: undefined,
+    link: undefined,
+    jira: undefined,
+    docLinkStory: undefined,
+    tooltip: undefined,
+    initialState: 'none',
+    children: [],
+  };
+}
+
+/** The row Notes of a Story, closed at first: VS Code keeps it open or closed by its id after that. */
+function notesRow(story: Story, notes: Notes): Row {
+  return {
+    id: `notes:${story.key.key}`,
+    kind: 'notes',
+    label: 'Notes',
+    highlights: [],
+    description: notes.description,
+    icon: 'note',
+    iconColor: undefined,
+    labelColor: undefined,
+    file: undefined,
+    diff: undefined,
+    copy: undefined,
+    sync: undefined,
+    pull: undefined,
+    link: undefined,
+    jira: undefined,
+    docLinkStory: undefined,
+    tooltip: undefined,
+    initialState: 'collapsed',
+    children: notes.files.map((path) => noteFileRow(story, path)),
+  };
+}
+
 function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktrees: StoriesWorktrees, issueUrlBase: string | undefined, docLinks: DocLinks): Row {
   const color = colorIdOf(story, colors);
   const { shortKey } = story.key;
   const summary = story.issue?.summary;
   const hasWorktree = story.subtasks.some((subtask) => subtask.worktree !== undefined);
+  const notes = notesOf(story.notes);
   const children = [
     ...(issueUrlBase === undefined ? [] : [issueLinkRow(story, issueUrlBase)]),
     docLinkRow(story, docLinks),
+    ...(notes === undefined ? [] : [notesRow(story, notes)]),
     ...story.subtasks.map((subtask) => subtaskRow(story.key.key, subtask, color, worktrees, issueUrlBase)),
   ];
   return {
