@@ -261,6 +261,15 @@ export const host = {
     return state.openRepositoryRequests;
   },
 
+  /**
+   * The members the extension read from the extension `vscode.git`, from its exports and from its API, each once, in the order they were
+   * first read. A member the imitation does not have is in it too: reading it gives `undefined`. A promise that settles with the exports
+   * reads `then` from them, and it is here. Empty when nothing was read.
+   */
+  get gitMembersRead(): string[] {
+    return [...state.gitMembersRead];
+  },
+
   setWindowFocused(focused: boolean): void {
     state.windowFocused = focused;
     state.windowStateChanged.fire({ focused });

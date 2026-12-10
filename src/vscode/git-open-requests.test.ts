@@ -4,6 +4,7 @@ import manifest from '../../package.json';
 import { readView } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { EXAMPLE_REFERENCES } from '../../sim/ports/example-references.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
@@ -21,6 +22,19 @@ async function openExample(): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
   const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
   await api.statusesRead();
+}
+
+/**
+ * Starts the extension on the example workspace as the scenario `where-am-i` does: the Reference of the example configured, a tab open on
+ * a file of ACME-101, and the reading of the Stories folder and of the Reference finished.
+ */
+async function openExampleWithReference(): Promise<void> {
+  host.setWorkspaceFolders(['/workspace']);
+  host.setConfiguration({ 'ticketree.referenceRepos': EXAMPLE_REFERENCES.map(({ name }) => name) });
+  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
+  host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_101}/src/late-fee.ts`)));
+  await api.statusesRead();
+  await api.referencesWritten();
 }
 
 /** Acts as the return of the focus of the window, which reads the Stories folder again, and waits for that reading. Needs fake timers. */
@@ -114,6 +128,15 @@ describe('the requests to the VS Code Git to open the repository of each worktre
     expect(asked).toHaveLength(3);
   });
 
+  it('asks for no folder of the Reference when the Reference of the example are configured and read, only for the worktrees', async () => {
+    await openExampleWithReference();
+    // The Reference was read: the view has the repos of the example, and they live in the folders next to the Stories folder.
+    expect((await readView('ticketree.reference', manifest)).rows).not.toHaveLength(0);
+    const referenceFolders = EXAMPLE_REFERENCES.map(({ name }) => `/workspace/${name}`);
+    expect(host.openRepositoryRequests).toEqual(EXAMPLE_REQUESTS);
+    for (const folder of referenceFolders) expect(host.openRepositoryRequests).not.toContain(folder);
+  });
+
   it('does not ask again when the tree is read again with the same worktrees', async () => {
     await openExample();
     await readAgain();
@@ -165,6 +188,13 @@ async function storiesRows(): Promise<unknown> {
   return (await readView('ticketree.stories', manifest)).rows;
 }
 
+const THREE_VIEWS = ['ticketree.stories', 'ticketree.reference', 'ticketree.whereAmI'];
+
+/** What each of the three views has, row by row, with the Reference of the example configured and a tab open on a file of ACME-101. */
+async function threeViewsRows(): Promise<unknown[]> {
+  return Promise.all(THREE_VIEWS.map(async (id) => (await readView(id, manifest)).rows));
+}
+
 describe('the requests that fail', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -184,6 +214,39 @@ describe('the requests that fail', () => {
     host.loadConfigurationDefaults(manifest);
     return rows;
   }
+
+  describe('the three views, with the Reference of the example and a tab open on a file of ACME-101', () => {
+    /** The rows of the three views with the VS Code Git working, which is what a window that fails has to show too. */
+    async function threeViewsWithTheGit(): Promise<unknown[]> {
+      await openExampleWithReference();
+      const rows = await threeViewsRows();
+      host.reset();
+      host.loadConfigurationDefaults(manifest);
+      return rows;
+    }
+
+    const withoutTheGit: [string, () => void][] = [
+      ['has no VS Code Git', () => host.removeGitExtension()],
+      ['has the VS Code Git off', () => host.disableGitExtension()],
+      ['has a VS Code Git that answers null', () => EXAMPLE_REQUESTS.forEach((path) => host.refuseToOpenRepository(path))],
+      ['has a VS Code Git that throws', () => EXAMPLE_REQUESTS.forEach((path) => host.failToOpenRepository(path, 'Cannot open the repository.'))],
+    ];
+
+    it('have rows, each one, with the VS Code Git working', async () => {
+      const rows = await threeViewsWithTheGit();
+      expect(rows).toHaveLength(THREE_VIEWS.length);
+      for (const viewRows of rows) expect(viewRows as unknown[]).not.toHaveLength(0);
+    });
+
+    it.each(withoutTheGit)('have the same rows as with the VS Code Git when the window %s', async (_name, stage) => {
+      const withGit = await threeViewsWithTheGit();
+      stage();
+      await openExampleWithReference();
+      const without = await threeViewsRows();
+      expect(without).toEqual(withGit);
+      for (const viewRows of without) expect(viewRows as unknown[]).not.toHaveLength(0);
+    });
+  });
 
   it('turns on, shows the same rows and shows no warning when the window has no VS Code Git, with one line for each worktree in the output channel', async () => {
     const withGit = await rowsWithTheGit();
@@ -555,6 +618,53 @@ describe('what the extension leaves alone in the VS Code Git', () => {
     expect(written).not.toContain(true);
     expect(host.executedCommands.filter(({ command }) => command.startsWith('git.'))).toEqual([]);
     expect(host.openRepositoryRequests).toEqual(EXAMPLE_REQUESTS);
+  });
+});
+
+describe('what the extension reads from the VS Code Git', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The members of the extension, of its exports and of its API that are used. The `then` is what waiting for a promise reads from what it settles with.
+  const USED = ['isActive', 'exports', 'activate', 'enabled', 'getAPI', 'state', 'onDidChangeState', 'openRepository'];
+  const membersRead = (): string[] => host.gitMembersRead.filter((member) => member !== 'then');
+
+  it('is only the members it uses, and no other, when the VS Code Git works', async () => {
+    await openExample();
+    expect(membersRead()).toEqual(expect.arrayContaining(['isActive', 'exports', 'enabled', 'getAPI', 'state', 'openRepository']));
+    expect(membersRead().filter((member) => !USED.includes(member))).toEqual([]);
+  });
+
+  it('is only the members it uses while the extension starts and its API is initialized', async () => {
+    host.holdGitExtensionActivation();
+    host.holdGitInitialization();
+    const api = startExample();
+    await api.statusesRead();
+    host.finishGitExtensionActivation();
+    await settle();
+    host.finishGitInitialization();
+    await settle();
+    expect(host.openRepositoryRequests).toEqual(EXAMPLE_REQUESTS);
+    expect(membersRead()).toEqual(expect.arrayContaining(['activate', 'onDidChangeState']));
+    expect(membersRead().filter((member) => !USED.includes(member))).toEqual([]);
+  });
+
+  it.each<[string, () => void]>([
+    ['is off', () => host.disableGitExtension()],
+    ['is not in the window', () => host.removeGitExtension()],
+    ['refuses', () => host.refuseToOpenRepository(ACME_101)],
+    ['throws', () => host.failToOpenRepository(ACME_201, 'Cannot open the repository.')],
+  ])('is only the members it uses when the VS Code Git %s', async (_name, stage) => {
+    stage();
+    await openExample();
+    expect(membersRead().filter((member) => !USED.includes(member))).toEqual([]);
   });
 });
 
