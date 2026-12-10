@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { Clock } from '../core/clock.ts';
 import type { DiskPort, GitPort } from '../core/ports.ts';
+import { createWork } from '../core/work.ts';
 import { registerFileDecorations } from './file-decorations.ts';
 import { registerFileStatusBar } from './file-status-bar.ts';
 import { createGitOpenRequests } from './git-open-requests.ts';
@@ -22,6 +23,8 @@ export interface TestApi extends StoriesTestApi {
   referencesWritten(): Promise<void>;
   /** Resolves when every request to the VS Code Git, to open the repository of a worktree, made until now has its answer, granted or failed. */
   gitRequestsAnswered(): Promise<void>;
+  /** Resolves when every read and write of the disk and every `git` the extension started has ended. Once it is off, it starts no more. */
+  workFinished(): Promise<void>;
 }
 
 /** What the thin layer asks the outside world for. `src/extension.ts` builds the real ones, the simulator builds examples. */
@@ -39,9 +42,13 @@ export interface Ports {
  * It takes everything it needs as arguments, so the simulator can call it with example data
  * and the imitation of vscode. It returns what only the test inside VS Code uses, at once, even when it has to wait for the trust.
  */
-export function start(context: vscode.ExtensionContext, ports: Ports): TestApi {
-  if (vscode.workspace.isTrusted) return wire(context, ports);
-  const wired = new Promise<TestApi>((resolve) => {
+export function start(context: vscode.ExtensionContext, given: Ports): TestApi {
+  // Turning the extension off stops what it would still ask of the disk and of `git`, so that nothing writes in the workspace after.
+  const work = createWork();
+  context.subscriptions.push({ dispose: () => work.stop() });
+  const ports: Ports = { disk: work.track(given.disk), git: work.track(given.git), clock: given.clock };
+  if (vscode.workspace.isTrusted) return { ...wire(context, ports), workFinished: () => work.finished() };
+  const wired = new Promise<Omit<TestApi, 'workFinished'>>((resolve) => {
     const waiting = vscode.workspace.onDidGrantWorkspaceTrust(() => {
       // The event can only fire once for a workspace; dropping the listener makes sure the wiring happens once.
       waiting.dispose();
@@ -54,11 +61,12 @@ export function start(context: vscode.ExtensionContext, ports: Ports): TestApi {
     statusesRead: async () => (await wired).statusesRead(),
     referencesWritten: async () => (await wired).referencesWritten(),
     gitRequestsAnswered: async () => (await wired).gitRequestsAnswered(),
+    workFinished: () => work.finished(),
   };
 }
 
 /** Wires the extension to VS Code. Features register their views, commands and items here. */
-function wire(context: vscode.ExtensionContext, ports: Ports): TestApi {
+function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'workFinished'> {
   // The detail of what fails goes here; the screen only gets a sentence (DESIGN.md C11).
   const output = vscode.window.createOutputChannel('Ticketree');
   context.subscriptions.push(output);
