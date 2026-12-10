@@ -48,9 +48,9 @@ function watching(inner: GitPort): { git: GitPort; fetched: string[]; seen: { te
   return { git, fetched, seen };
 }
 
-async function openWith(git: GitPort, clock: ManualClock, workspace = '/workspace', disk = createExampleDisk('/workspace'), context = host.createContext(), turnOn = start): Promise<void> {
+async function openWith(git: GitPort, clock: ManualClock, workspace = '/workspace', disk = createExampleDisk('/workspace'), context = host.createContext(), turnOn = start, referenceRepos: readonly string[] = REFERENCE_REPOS): Promise<void> {
   host.setWorkspaceFolders([workspace]);
-  host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+  host.setConfiguration({ 'ticketree.referenceRepos': referenceRepos });
   const api = turnOn(context, { disk, git, clock });
   await api.statusesRead();
   await api.referencesWritten();
@@ -124,6 +124,42 @@ describe('the automatic fetch, with the example data', () => {
     expect(spy.fetched).toHaveLength(6);
     await clock.advance(1);
     expect(spy.fetched).toHaveLength(12);
+  });
+});
+
+describe('the automatic fetch of the repos that the scope all reaches, with the example data', () => {
+  const WEB_APP_WORKTREE = '/workspace/z-tickets/ACME-200/ACME-201/web-app';
+
+  it('waits for the time of the worktree of web-app, out of the Reference list and older than the others, and then fetches that worktree and the five Reference repos', async () => {
+    // The window opens at minute 10: the worktree of web-app was fetched at minute 0, and the five clones just now.
+    const clock = createManualClock(EXAMPLE_NOW + 10 * MINUTE);
+    const recorded = recordingFetches(createExampleGit('/workspace'), clock);
+    const watch = watching(recorded);
+    const git: GitPort = {
+      ...watch.git,
+      readLastFetch: (folder) => (watch.fetched.includes(folder) ? recorded.readLastFetch(folder) : Promise.resolve({ kind: 'fetched', time: folder === WEB_APP_WORKTREE ? EXAMPLE_NOW : EXAMPLE_NOW + 10 * MINUTE })),
+    };
+    await openWith(git, clock, '/workspace', createExampleDisk('/workspace'), host.createContext(), start, REFERENCE_REPOS.filter((name) => name !== 'web-app'));
+    expect(fetchItem().text).toBe('fetched 10 min ago');
+    await clock.advance(5 * MINUTE - 1);
+    expect(watch.fetched).toEqual([]);
+    await clock.advance(1);
+    expect([...watch.fetched].sort()).toEqual([...REFERENCE_REPOS.filter((name) => name !== 'web-app').map((name) => `/workspace/${name}`), WEB_APP_WORKTREE].sort());
+  });
+
+  it('says not fetched yet with the tooltip Sync all repos, and starts no fetch in the 14 minutes after the cycle of the opening, when docs-site is never fetched and the fetches work', async () => {
+    const clock = createManualClock();
+    const recorded = recordingFetches(createExampleGit('/workspace'), clock);
+    const watch = watching(recorded);
+    // A repo that no fetch records, as one whose FETCH_HEAD git leaves out: the reading says never before and after each fetch.
+    const git: GitPort = { ...watch.git, readLastFetch: (folder) => (folder === '/workspace/docs-site' ? Promise.resolve({ kind: 'never' }) : recorded.readLastFetch(folder)) };
+    await openWith(git, clock);
+    // The cycle of the opening fetched the six repos, and docs-site is still never fetched at the end of it.
+    expect(watch.fetched).toHaveLength(6);
+    expect([fetchItem().text, fetchItem().tooltip]).toEqual(['not fetched yet', 'Sync all repos']);
+    await clock.advance(14 * MINUTE);
+    expect(watch.fetched).toHaveLength(6);
+    expect([fetchItem().text, fetchItem().tooltip]).toEqual(['not fetched yet', 'Sync all repos']);
   });
 });
 

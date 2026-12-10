@@ -222,9 +222,12 @@ describe('the automatic fetch', () => {
     });
 
     it('starts at minute 15 with billing-api fetched from outside at minute 14 and the others at minute 0', async () => {
-      const { clock, world, startsOf } = open();
+      const { clock, world, refresh, itemText, startsOf } = open();
       await clock.advance(14 * MINUTE);
       world.readings.set('billing-api', { kind: 'fetched', time: clock.now() });
+      await refresh.reread();
+      // The mixed time: the oldest of the six is still minute 0, so the item goes on from it and does not start again from the fetch made outside.
+      expect(itemText()).toBe('fetched 14 min ago');
       await clock.advance(MINUTE);
       expect(startsOf()).toEqual({ 15: NAMES });
     });
