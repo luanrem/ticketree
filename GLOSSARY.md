@@ -36,7 +36,8 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Default branch | (o nome dela, como `main`) | `defaultBranch` | A branch padrão de cada repo, lida do próprio repo. Nunca é fixa no código. |
 | Extra repo | `101/web-app` | `extraRepo` | Um segundo worktree na mesma Sub-task. É exceção: a regra é um repo por Sub-task. |
 | File owner | (os três sinais) | `FileOwner` | De quem é um arquivo aberto: de uma Sub-task (`subtask`), da Reference (`reference`) ou de ninguém (`none`). Um arquivo é de uma Sub-task quando está dentro do worktree dela, e é da Reference quando está dentro de uma pasta da lista que o git confirmou como repo; só a Sub-task tem sigla e cor. |
-| State folder | (não aparece) | `stateDir` | A pasta `.ticketree/` dentro da Stories folder. É um dos lugares em que a extensão grava. |
+| State folder | (não aparece) | `stateDir` | A pasta `.ticketree/` dentro da Stories folder. É um dos lugares em que a extensão grava. Guarda `story-colors.json`, `doc-links.json` e `vscode-settings.json`. |
+| Doc link | `Doc` | `docLink` | O link do doc da Story, um por Story, com endereço e nome. Fica na state folder, em `doc-links.json`. |
 
 ## Os três verbos e os estados do git
 

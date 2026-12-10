@@ -15,8 +15,8 @@ import type { Scenario } from './types.ts';
 export const pullRunning: Scenario = {
   id: 'pull-running',
   title: 'Pull running',
-  // The Story 200 is the second row, and 202 shared-types is its second Sub-task: 1/1.
-  hover: [{ view: 'ticketree.stories', path: '1/1' }],
+  // The Story 200 is the second row, and 202 shared-types is its third row, after Doc and 201 web-app: 1/2.
+  hover: [{ view: 'ticketree.stories', path: '1/2' }],
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     const example = createExampleGit('/workspace');

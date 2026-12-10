@@ -241,6 +241,45 @@ describe('the disk adapter, with the colors of the Stories', () => {
   });
 });
 
+describe('the disk adapter, with the doc links', () => {
+  let folder: string;
+  const disk = createNodeDisk();
+  const descriptions = (rows: { children: { kind: string; description: string }[] }[]): (string | undefined)[] =>
+    rows.map((story) => story.children.find((row) => row.kind === 'docLink')?.description);
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-doc-links-'));
+    for (const key of ['ACME-100', 'ACME-200']) {
+      await mkdir(join(folder, 'z-tickets', key), { recursive: true });
+      await writeFile(join(folder, 'z-tickets', key, 'ticket.md'), '**Type:** Story\n');
+    }
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('shows every Story not set and creates nothing while the file is not there', async () => {
+    const loaded = await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(descriptions(loaded.view.rows)).toEqual(['not set', 'not set']);
+    expect(loaded.view.warnings).toEqual([]);
+    await expect(readFile(join(folder, 'z-tickets', '.ticketree', 'doc-links.json'), 'utf8')).rejects.toThrow();
+  });
+
+  it('reads the link of the file in the state folder, and reads it again on a later activation, with ACME-200 not set', async () => {
+    const text = '{"version":1,"links":{"ACME-100":{"url":"https://docs.example/late-fees","name":"Late fees design"}}}';
+    await mkdir(join(folder, 'z-tickets', '.ticketree'), { recursive: true });
+    await writeFile(join(folder, 'z-tickets', '.ticketree', 'doc-links.json'), text);
+
+    const first = await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(descriptions(first.view.rows)).toEqual(['Late fees design', 'not set']);
+    // A later activation starts with nothing in memory: the link comes from the file.
+    const next = await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(descriptions(next.view.rows)).toEqual(['Late fees design', 'not set']);
+    expect(await readFile(join(folder, 'z-tickets', '.ticketree', 'doc-links.json'), 'utf8')).toBe(text);
+  });
+});
+
 describe('the disk adapter, with the file of the tab labels', () => {
   let folder: string;
   const disk = createNodeDisk();

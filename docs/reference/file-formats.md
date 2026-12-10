@@ -12,6 +12,7 @@ Os exemplos estão em `fixtures/workspace/z-tickets/`, no formato que as skills 
     GLOSSARY.md                 glossário de domínio das skills; não é lido
     .ticketree/                 state folder: um dos lugares em que a extensão grava
       story-colors.json         a cor de cada Story
+      doc-links.json            o link do doc de cada Story
       vscode-settings.json      o que a extensão gravou nas configurações do VS Code
     ACME-100/                   Story
       ticket.md                 issue file
@@ -109,6 +110,24 @@ A cor de cada Story, dada uma vez e gravada. A pasta `.ticketree` e o arquivo s�
 - A cor de uma Story cuja pasta sumiu continua no arquivo, e a Story volta com ela quando a pasta reaparece.
 - Arquivo ausente vale como vazio, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `colors` que não é objeto, cor que não é uma das quatro) dá o aviso `Could not read the Story colors.`; a extensão nunca o apaga nem o reescreve, e dá as cores em memória até a janela fechar.
 - Gravação que falha dá o aviso `Could not save the Story colors.`; as cores continuam em memória e a próxima leitura tenta gravar de novo.
+
+#### `doc-links.json`
+
+O link do doc de cada Story, que a linha `Doc` da Story mostra e abre (C4 do `DESIGN.md`). Por enquanto a extensão só lê este arquivo, e ele se edita à mão; uma edição aparece na leitura seguinte da árvore.
+
+```json
+{ "version": 1, "links": { "ACME-100": { "url": "https://docs.example/late-fees", "name": "Late fees design" } } }
+```
+
+| Campo | O que é |
+|---|---|
+| `version` | `1`. Outra versão torna o arquivo ilegível |
+| `links` | objeto da issue key inteira da Story para o link |
+| `url` | o endereço, sem os espaços de fora. Vale quando, sem os espaços, começa com `http://` ou `https://`, sem contar maiúsculas, e tem site depois: a mesma regra do endereço-base (`ticketree.issueUrlBase`) |
+| `name` | o nome, sem os espaços de fora; `""` quando ficou em branco, e então a linha mostra o site do endereço (o `hostname` que o `URL` dá: `docs.example`) |
+
+- O link de uma Story só aparece nela; o de uma Story cuja pasta sumiu fica no arquivo e volta com a pasta.
+- Arquivo ausente vale como sem links, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `links` que não é objeto, link que não é objeto, link sem `url` de texto, `name` que não é texto, `url` que não vale pela regra acima) dá o aviso `Could not read the doc links.`, a cada leitura da árvore enquanto a falha durar, e toda Story mostra `not set`. A extensão nunca o apaga nem o reescreve.
 
 #### `vscode-settings.json`
 

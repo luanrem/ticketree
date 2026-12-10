@@ -228,7 +228,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       expect(many.started).toHaveLength(10);
       expect(many.most()).toBe(4);
       const view = await readView(VIEW, manifest);
-      expect(view.rows[0]?.children.map((row) => row.description)).toEqual(Array(10).fill('●1'));
+      expect(view.rows[0]?.children.map((row) => row.description)).toEqual(['not set', ...Array<string>(10).fill('●1')]);
     });
 
     it('never has two readings of the same worktree at the same time, and shows the newest reading when the window gets the focus back twice', async () => {

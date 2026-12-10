@@ -19,8 +19,7 @@ describe('the pull-available scenario', () => {
 
   it('has the mouse over the row 202 shared-types, and over no other row', async () => {
     await pullAvailable.setup();
-    expect(pullAvailable.hover).toEqual([{ view: 'ticketree.stories', path: '1/1' }]);
-    expect(findRow(await stories(), '202 shared-types')?.path).toBe('1/1');
+    expect(pullAvailable.hover).toEqual([{ view: 'ticketree.stories', path: findRow(await stories(), '202 shared-types')?.path }]);
   });
 
   it('shows the Story 200 open, with 202 shared-types ⇣4 from remote, in the attention color', async () => {
