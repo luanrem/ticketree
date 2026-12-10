@@ -23,9 +23,19 @@ export interface FakeGitExports {
   getAPI(version: number): FakeGitApi;
 }
 
+/** The same object, with the name of each member read from it kept in `state.gitMembersRead`, as the ones that it does not have are. */
+function recorded<T extends object>(target: T): T {
+  return new Proxy(target, {
+    get(object, member, receiver) {
+      if (typeof member === 'string') state.gitMembersRead.add(member);
+      return Reflect.get(object, member, receiver);
+    },
+  });
+}
+
 /** The extension that is in the window now, made for the object `state.gitExtensionCurrent` holds. */
 function createGitExtension(owner: object) {
-  const api: FakeGitApi = {
+  const api: FakeGitApi = recorded<FakeGitApi>({
     get state() {
       return state.gitApiState;
     },
@@ -41,9 +51,9 @@ function createGitExtension(owner: object) {
       if (answer?.kind === 'error') return Promise.reject(new Error(answer.message));
       return Promise.resolve({ rootUri: root });
     },
-  };
+  });
 
-  const exports: FakeGitExports = {
+  const exports: FakeGitExports = recorded<FakeGitExports>({
     get enabled() {
       return state.gitExtensionEnabled;
     },
@@ -53,9 +63,9 @@ function createGitExtension(owner: object) {
       if (version !== 1) throw new Error(`No API version ${version} found.`);
       return api;
     },
-  };
+  });
 
-  return {
+  return recorded({
     id: GIT_ID,
     get isActive() {
       return state.gitExtensionActive;
@@ -69,7 +79,7 @@ function createGitExtension(owner: object) {
       if (state.gitExtensionActive) return Promise.resolve(exports);
       return new Promise((resolve) => state.gitActivationWaiting.push(() => resolve(exports)));
     },
-  };
+  });
 }
 
 function isCurrent(owner: object): boolean {

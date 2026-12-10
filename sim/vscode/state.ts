@@ -330,6 +330,8 @@ export interface HostState {
   gitApiStateChanged: EventEmitter<'uninitialized' | 'initialized'>;
   /** The folders that were asked of the VS Code Git to open as repositories, in order, whatever it answered. */
   openRepositoryRequests: string[];
+  /** The members read from the extension `vscode.git`, from its exports and from its API, each once, in the order they were first read. */
+  gitMembersRead: Set<string>;
   /** What the stage made the VS Code Git answer for a folder: nothing (`null`) or an error. A folder that is not here gets its repository. */
   openRepositoryAnswers: Map<string, { kind: 'null' } | { kind: 'error'; message: string }>;
   /** Fires whenever something a screen would show has changed. */
@@ -385,6 +387,7 @@ function createState(): HostState {
     gitApiState: 'initialized',
     gitApiStateChanged: new EventEmitter(),
     openRepositoryRequests: [],
+    gitMembersRead: new Set(),
     openRepositoryAnswers: new Map(),
     changed: new EventEmitter(),
     windowStateChanged: new EventEmitter(),

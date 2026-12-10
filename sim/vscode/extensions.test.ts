@@ -230,6 +230,67 @@ describe('the VS Code Git extension of the imitation', () => {
     });
   });
 
+  describe('the members that were read', () => {
+    it('is empty before anyone reads, and keeps each member read from the extension, from its exports and from its API, once and in the order it was read', () => {
+      expect(host.gitMembersRead).toEqual([]);
+      const extension = gitExtension();
+      expect(host.gitMembersRead).toEqual([]);
+      expect(extension.isActive).toBe(true);
+      const api = extension.exports.getAPI(1);
+      expect(api.state).toBe('initialized');
+      void api.state;
+      expect(host.gitMembersRead).toEqual(['isActive', 'exports', 'getAPI', 'state']);
+    });
+
+    it('keeps a member that the extension does not have, which is what a read of something it never offered looks like', () => {
+      const api = gitApi() as GitApi & { repositories?: unknown };
+      expect(api.repositories).toBeUndefined();
+      expect(host.gitMembersRead).toContain('repositories');
+    });
+
+    it('keeps the members of the call that were used, as the ones the extension uses are', async () => {
+      const extension = gitExtension();
+      const exports = await extension.activate();
+      exports.getAPI(1).onDidChangeState(() => undefined);
+      await exports.getAPI(1).openRepository(vscode.Uri.file('/workspace/a'));
+      expect(host.gitMembersRead).toEqual(expect.arrayContaining(['activate', 'getAPI', 'onDidChangeState', 'openRepository', 'then']));
+    });
+
+    it('keeps the `then` that waiting for a promise reads from the exports', async () => {
+      await gitExtension().activate();
+      expect(host.gitMembersRead).toContain('then');
+    });
+
+    it('keeps the members read from the extension that came back, as it does for the first one', () => {
+      host.removeGitExtension();
+      host.returnGitExtension();
+      expect(gitExtension().exports.getAPI(1).state).toBe('initialized');
+      expect(host.gitMembersRead).toEqual(['exports', 'getAPI', 'state']);
+    });
+
+    it('keeps the members read from an extension of before the one that came back', () => {
+      const before = gitExtension();
+      host.removeGitExtension();
+      host.returnGitExtension();
+      void before.exports.getAPI(1).state;
+      expect(host.gitMembersRead).toEqual(['exports', 'getAPI', 'state']);
+    });
+
+    it('forgets them on reset', () => {
+      void gitApi().state;
+      host.reset();
+      expect(host.gitMembersRead).toEqual([]);
+    });
+
+    it('changes nothing about what the members answer', async () => {
+      const extension = gitExtension();
+      expect(extension.id).toBe('vscode.git');
+      expect(extension.isActive).toBe(true);
+      expect(extension.exports.enabled).toBe(true);
+      expect(await extension.activate()).toBe(extension.exports);
+    });
+  });
+
   describe('when the stage makes a folder fail', () => {
     it('answers null for a folder it was told to refuse, and with the repository for the others', async () => {
       host.refuseToOpenRepository('/workspace/refused');
