@@ -44,7 +44,7 @@ Com a configuração ligada e sem a correção, o Pull de `ACME-202` avançava a
 
 ## Só dá para conferir aqui
 
-O que os testes e o simulador não provam. Tirado de "Só o dono confere" de `docs/features/13-sync-and-pull-corrections.md` e de `docs/reference/manual-checks.md`:
+O que os testes e o simulador não provam. Tirado de "Só o dono testa à mão" de `docs/features/13-sync-and-pull-corrections.md` e de `docs/reference/manual-checks.md`:
 
 - **`pnpm test` no Mac** (passos 1 e 2): a falha era do Mac do dono, com `ENOTEMPTY` na limpeza de um teste, em duas de três execuções. Os agentes não têm Mac, e a verificação do GitHub não roda em macOS. Os testes que ligam a extensão num sandbox agora a desligam e esperam o trabalho dela antes de apagar a pasta; só as 10 execuções seguidas mostram que a falha acabou.
 - **O `merge.autoStash` do Codespace** (passo 3): diz se a configuração que fazia o Pull deixar marcas de conflito está ligada onde o dono trabalha.
