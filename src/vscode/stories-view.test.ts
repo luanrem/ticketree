@@ -14,6 +14,7 @@ import { createFailingGit } from '../../sim/ports/failing-git.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
@@ -54,10 +55,10 @@ function liveDisk(files: Record<string, string>): DiskPort {
   };
 }
 
-function open(disk: DiskPort = createExampleDisk('/workspace'), folders = ['/workspace'], git: GitPort = createExampleGit('/workspace')): vscode.ExtensionContext {
+function open(disk: DiskPort = createExampleDisk('/workspace'), folders = ['/workspace'], git: GitPort = createExampleGit('/workspace'), turnOn = start): vscode.ExtensionContext {
   host.setWorkspaceFolders(folders);
   const context = host.createContext();
-  start(context, { disk, git: fetchedAt(git), clock: createManualClock() });
+  turnOn(context, { disk, git: fetchedAt(git), clock: createManualClock() });
   return context;
 }
 
@@ -765,6 +766,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
 });
 
 describe('the Stories view, with the real adapters and the sandbox', () => {
+  const turnedOn = createTurnedOn();
   let folder: string;
   let sandbox: Sandbox;
 
@@ -774,6 +776,7 @@ describe('the Stories view, with the real adapters and the sandbox', () => {
   });
 
   afterAll(async () => {
+    await turnedOn.turnOff();
     await rm(folder, { recursive: true, force: true });
   });
 
@@ -785,7 +788,7 @@ describe('the Stories view, with the real adapters and the sandbox', () => {
   it('delivers the Sub-task ACME-101 with the branch of its worktree, and ACME-102 with no worktree', async () => {
     // The machine's git configuration never counts (CODING_STANDARDS.md 15).
     const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
-    open(createNodeDisk(), [sandbox.workspace], git);
+    open(createNodeDisk(), [sandbox.workspace], git, turnedOn.start);
     const view = await readView(VIEW, manifest);
     const acme101 = findRow(view.rows, '101 billing-api');
     expect(acme101).toMatchObject({ icon: 'repo', iconColor: 'ticketree.storyBlue', contextValue: 'subtask', description: '' });

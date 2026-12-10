@@ -12,6 +12,7 @@ import { EXAMPLE_REFERENCES } from '../../sim/ports/example-references.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort, ReferenceReading } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
@@ -44,10 +45,10 @@ const workspaceLabels = (): unknown => vscode.workspace.getConfiguration(LABELS)
 const sandboxGit = (): GitPort => createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
 
 /** Starts the extension with the list and waits for its first reading of the Stories folder and of the Reference, which is when the entries are written. */
-async function open(list: unknown, disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace']): Promise<void> {
+async function open(list: unknown, disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace'], turnOn = start): Promise<void> {
   host.setWorkspaceFolders(folders);
   host.setConfiguration({ 'ticketree.referenceRepos': list });
-  const api = start(host.createContext(), { disk, git: fetchedAt(git), clock: createManualClock() });
+  const api = turnOn(host.createContext(), { disk, git: fetchedAt(git), clock: createManualClock() });
   await api.storyKeys();
   await readView(REFERENCE_VIEW, manifest);
 }
@@ -400,6 +401,7 @@ describe('the Reference locks and the REF/ tab labels, with the example workspac
 });
 
 describe('the Reference locks, with the real adapters and the sandbox', () => {
+  const turnedOn = createTurnedOn();
   let folder: string;
   let sandbox: Sandbox;
 
@@ -409,6 +411,7 @@ describe('the Reference locks, with the real adapters and the sandbox', () => {
   });
 
   afterAll(async () => {
+    await turnedOn.turnOff();
     await rm(folder, { recursive: true, force: true });
   });
 
@@ -418,7 +421,7 @@ describe('the Reference locks, with the real adapters and the sandbox', () => {
   });
 
   it('locks exactly the six Reference of the sandbox after the activation, and gives src/late-fee.ts of billing-api the label late-fee.ts · REF/billing-api', async () => {
-    await open(REFERENCE_REPOS, createNodeDisk(), sandboxGit(), [sandbox.workspace]);
+    await open(REFERENCE_REPOS, createNodeDisk(), sandboxGit(), [sandbox.workspace], turnedOn.start);
     expect(workspaceLocks()).toEqual(SIX_LOCKS);
     expect(workspaceLabels()).toEqual({ ...WORKTREE_LABELS, ...SIX_LABELS });
     const tab = host.openTab(new vscode.TabInputText(vscode.Uri.file(`${sandbox.reference('billing-api')}/src/late-fee.ts`)));
@@ -426,7 +429,7 @@ describe('the Reference locks, with the real adapters and the sandbox', () => {
   });
 
   it('gives a name that is no repo, a plain folder and a folder that does not exist neither a lock nor a label', async () => {
-    await open([...REFERENCE_REPOS, 'z-tickets', 'missing'], createNodeDisk(), sandboxGit(), [sandbox.workspace]);
+    await open([...REFERENCE_REPOS, 'z-tickets', 'missing'], createNodeDisk(), sandboxGit(), [sandbox.workspace], turnedOn.start);
     expect(workspaceLocks()).toEqual(SIX_LOCKS);
     expect(Object.keys(workspaceLabels() as object)).not.toContain('workspace/z-tickets/**');
   });

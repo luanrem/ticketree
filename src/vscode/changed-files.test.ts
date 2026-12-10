@@ -5,13 +5,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as vscode from 'vscode';
 import manifest from '../../package.json';
 import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/snapshot.ts';
+import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
 import type { GitPort } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
-import { start } from './start.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 
@@ -21,6 +21,7 @@ let folder: string;
 let sandbox: Sandbox;
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
 const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' } });
+const turnedOn = createTurnedOn();
 
 // One sandbox for both groups: building it is the slow part. A test that changes a worktree puts it back before it ends.
 beforeAll(async () => {
@@ -29,6 +30,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await turnedOn.turnOff();
   await rm(folder, { recursive: true, force: true });
 });
 
@@ -40,7 +42,7 @@ beforeEach(() => {
 describe('the changed files under a Sub-task, read from the sandbox', () => {
   async function subtask(label: string): Promise<RowSnapshot | undefined> {
     host.setWorkspaceFolders([sandbox.workspace]);
-    const api = start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), clock: createManualClock() });
+    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), clock: createManualClock() });
     await api.statusesRead();
     return findRow((await readView(VIEW, manifest)).rows, label);
   }
@@ -89,7 +91,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
 
   async function started(withGit: GitPort = git): Promise<void> {
     host.setWorkspaceFolders([sandbox.workspace]);
-    await start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(withGit), clock: createManualClock() }).statusesRead();
+    await turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(withGit), clock: createManualClock() }).statusesRead();
   }
 
   async function snapshot(label: string): Promise<RowSnapshot> {

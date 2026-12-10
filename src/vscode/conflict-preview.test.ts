@@ -9,6 +9,7 @@ import { changedFiles } from '../../sim/ports/changed-files.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { GitPort, WorktreeStatus } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
@@ -137,6 +138,7 @@ describe('the preview of a conflict on the rows of the Sub-tasks, with the examp
 });
 
 describe('the preview of a conflict on the tooltip of the rows of the Sub-tasks, with the sandbox', () => {
+  const turnedOn = createTurnedOn();
   let folder: string;
   let sandbox: Sandbox;
   // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -148,6 +150,7 @@ describe('the preview of a conflict on the tooltip of the rows of the Sub-tasks,
   });
 
   afterAll(async () => {
+    await turnedOn.turnOff();
     await rm(folder, { recursive: true, force: true });
   });
 
@@ -160,7 +163,7 @@ describe('the preview of a conflict on the tooltip of the rows of the Sub-tasks,
 
   it('lists the two files of ACME-201 in conflict below its line, in the order of git and with the whole path, and the line of what is not pushed after them', async () => {
     host.setWorkspaceFolders([sandbox.workspace]);
-    const api = start(host.createContext(), { disk: createNodeDisk(), git, clock: createManualClock() });
+    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git, clock: createManualClock() });
     await api.statusesRead();
     const lines = await tooltipOf('201 web-app');
     expect(lines.slice(lines.indexOf('5 commits behind main, conflict in 2 files:'))).toEqual([
@@ -173,7 +176,7 @@ describe('the preview of a conflict on the tooltip of the rows of the Sub-tasks,
 
   it('says 3 commits behind main, no conflicts expected on the tooltip of ACME-101 after its two files are committed, and the line has no list of files', async () => {
     host.setWorkspaceFolders([sandbox.workspace]);
-    const api = start(host.createContext(), { disk: createNodeDisk(), git, clock: createManualClock() });
+    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git, clock: createManualClock() });
     await api.statusesRead();
     expect(await tooltipOf('101 billing-api')).toContain('3 commits behind main');
     const tree = sandbox.worktree('ACME-100', 'ACME-101', 'billing-api');
