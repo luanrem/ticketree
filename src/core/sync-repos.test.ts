@@ -25,7 +25,7 @@ function subtask(key: string, repo: string, worktree?: string): Subtask {
 function story(key: string, ...subtasks: Subtask[]): Story {
   const parsed = parseIssueKey(key);
   if (!parsed) throw new Error(`not an issue key: ${key}`);
-  return { key: parsed, issue: undefined, subtasks };
+  return { key: parsed, issue: undefined, subtasks, folder: `${ROOT}/z-tickets/${key}`, notes: [] };
 }
 
 const modelOf = (...stories: Story[]): StoriesModel => ({ stories, otherFolders: [], diagnostics: [] });

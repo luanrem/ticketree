@@ -3,6 +3,7 @@ import { OPEN_COPY } from '../core/copy-target.ts';
 import { SET_DOC_LINK } from '../core/doc-links.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
 import { OPEN_LINK } from '../core/issue-link.ts';
+import { OPEN_NOTE } from '../core/notes.ts';
 import { contextValueOf, rowAddress, type Row } from '../core/row.ts';
 
 const COLLAPSIBLE_STATES = {
@@ -31,5 +32,9 @@ export function toTreeItem(row: Row): vscode.TreeItem {
   if (row.link !== undefined) item.command = { ...OPEN_LINK, arguments: [row] };
   // A click on the row Doc with no link does what its button `Set doc link…` does.
   else if (row.docLinkStory !== undefined) item.command = { ...SET_DOC_LINK, arguments: [row] };
+  // A click on a note opens it as a single click in the Explorer does: in the active column, as a preview, in the editor of its kind of file.
+  if (row.kind === 'noteFile' && row.file !== undefined) {
+    item.command = { ...OPEN_NOTE, arguments: [vscode.Uri.file(row.file), { viewColumn: vscode.ViewColumn.Active, preview: true }] };
+  }
   return item;
 }

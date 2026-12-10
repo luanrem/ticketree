@@ -10,6 +10,10 @@ export type RowKind =
   | 'issueLink'
   /** The row Doc of a Story, which opens its doc link in the browser; every Story has it, with `not set` when it has no link. */
   | 'docLink'
+  /** The row Notes of a Story, which holds its notes; only a Story with a note has it. */
+  | 'notes'
+  /** A note of a Story, inside Notes, which a click opens as a single click in the Explorer does. */
+  | 'noteFile'
   | 'subtask'
   /** A Sub-task with no worktree: the button "Sync this repo" can only be left out of it by the `contextValue`. */
   | 'subtask.noWorktree'
@@ -46,7 +50,7 @@ export interface Row {
   /** A theme colour id for the whole label, given by a file decoration at the address of the row (DESIGN.md principle 6); undefined for the default colour. */
   labelColor: string | undefined;
   /**
-   * The absolute path of the file that the row stands for, in a row that points to a file (`changedFile`, `activeFile`); undefined for any other. The row then
+   * The absolute path of the file that the row stands for, in a row that points to a file (`changedFile`, `activeFile`, `noteFile`); undefined for any other. The row then
    * gets the icon of the file from the theme, and the decorations of that address (the git letter, the badge and the color of the Story).
    */
   file: string | undefined;

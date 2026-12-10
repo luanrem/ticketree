@@ -18,7 +18,8 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Plan folder | (não aparece) | `planFolder` | A pasta dos plan tickets dentro de uma Sub-task. Configuração `ticketree.plan.folder`. |
 | Own plan | (não aparece) | `hasOwnPlan` | Uma pasta tem plano próprio quando a pasta de plano está diretamente dentro dela, com pelo menos um plan ticket. Decide se uma pasta sem issue file é Story. |
 | Issue file | (não aparece) | `IssueFile` | O `ticket.md` de uma Story ou Sub-task: a issue como foi buscada do rastreador, com a data da busca. |
-| Notes | Notes | `notes` | Os outros arquivos da pasta da Story (`spec.md`, ADRs, anotações). Ficam ao lado dos worktrees, nunca dentro. |
+| Notes | Notes | `notes` | Os outros arquivos da pasta da Story (`spec.md`, ADRs, anotações), em qualquer subpasta. Ficam ao lado dos worktrees, nunca dentro. Ficam fora o issue file da Story, as pastas com nome de issue direto na pasta da Story e o que é oculto. |
+| Note file | o caminho relativo à pasta da Story | `noteFile` | Uma nota, como linha dentro de `Notes`. |
 | Other folders | Other folders | `OtherFolder` | Tudo o que está na pasta das Stories e não é uma Story no layout aninhado. Só é listado. |
 
 ## As cópias do código

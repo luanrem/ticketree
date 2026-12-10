@@ -24,6 +24,7 @@ describe('the stories-basic scenario', () => {
     expect(tree(container?.views[1]?.rows ?? [])).toEqual([
       '100 Late fees on invoices |  | expanded',
       '  Doc | not set | none',
+      '  Notes | spec.md · 2 more | collapsed',
       '  101 billing-api | ↓3 ●2 | expanded',
       '    ACME-101-late-fee |  | none',
       '    src/late-fee.test.ts |  | none',
@@ -31,6 +32,7 @@ describe('the stories-basic scenario', () => {
       '  102 web-app | no worktree | none',
       '200 Invoice list filters |  | expanded',
       '  Doc | not set | none',
+      '  Notes | spec.md | collapsed',
       '  201 web-app | ↓5 · conflict in 2 files ↑2 | expanded',
       '    ACME-201-invoice-filters |  | none',
       '  202 shared-types | ⇣4 from remote | expanded',
@@ -45,8 +47,8 @@ describe('the stories-basic scenario', () => {
     const rows = (await collectWorkbench(manifest)).containers[0]?.views[1]?.rows ?? [];
     const colors = (list: RowSnapshot[]): string[][] => list.map((row) => [row.label, row.iconColor, ...row.children.map((child) => `${child.label}: ${child.iconColor}`)]);
     expect(colors(rows.slice(0, 3))).toEqual([
-      ['100 Late fees on invoices', 'ticketree.storyBlue', 'Doc: ', '101 billing-api: ticketree.storyBlue', '102 web-app: disabledForeground'],
-      ['200 Invoice list filters', 'ticketree.storyPurple', 'Doc: ', '201 web-app: ticketree.storyPurple', '202 shared-types: ticketree.storyPurple'],
+      ['100 Late fees on invoices', 'ticketree.storyBlue', 'Doc: ', 'Notes: ', '101 billing-api: ticketree.storyBlue', '102 web-app: disabledForeground'],
+      ['200 Invoice list filters', 'ticketree.storyPurple', 'Doc: ', 'Notes: ', '201 web-app: ticketree.storyPurple', '202 shared-types: ticketree.storyPurple'],
       ['300 Export invoices to CSV', 'ticketree.storyTeal'],
     ]);
   });

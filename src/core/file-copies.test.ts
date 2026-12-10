@@ -30,7 +30,7 @@ function subtask(story: string, name: string, repo = 'billing-api'): Subtask {
 
 function modelOf(...stories: [string, Subtask[]][]): StoriesModel {
   return {
-    stories: stories.map(([name, subtasks]): Story => ({ key: key(name), issue: undefined, subtasks })),
+    stories: stories.map(([name, subtasks]): Story => ({ key: key(name), issue: undefined, subtasks, folder: `${STORIES}/${name}`, notes: [] })),
     otherFolders: [],
     diagnostics: [],
   };

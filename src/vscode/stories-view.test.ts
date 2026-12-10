@@ -275,6 +275,7 @@ describe('the Stories view, Sub-tasks and branches', () => {
     ]);
     expect(rows[0]?.children.map((row) => [row.label, row.collapsible])).toEqual([
       ['Doc', 'none'],
+      ['Notes', 'collapsed'],
       ['101 billing-api', 'expanded'],
       ['102 web-app', 'none'],
     ]);

@@ -14,8 +14,8 @@ export const storiesBasic: Scenario = {
   // The buttons of a row show with the mouse over it.
   hover: [
     { view: 'ticketree.stories', path: '0' },
-    // 101 billing-api comes after the row Doc of the Story 100.
-    { view: 'ticketree.stories', path: '0/1' },
+    // 101 billing-api comes after the rows Doc and Notes of the Story 100.
+    { view: 'ticketree.stories', path: '0/2' },
   ],
   async setup() {
     host.setWorkspaceFolders(['/workspace']);

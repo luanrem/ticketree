@@ -90,7 +90,7 @@ describe('the row Doc of a Story, read from doc-links.json', () => {
   it('gives a Story with no link the row Doc, not set, with no tooltip, before every Sub-task', async () => {
     open();
     const rows = await storyRows();
-    expect(rows.map((row) => row.contextValue)).toEqual(['docLink', 'subtask', 'subtask.noWorktree']);
+    expect(rows.map((row) => row.contextValue)).toEqual(['docLink', 'notes', 'subtask', 'subtask.noWorktree']);
     expect(rows[0]).toMatchObject({
       label: 'Doc',
       description: 'not set',
@@ -105,7 +105,7 @@ describe('the row Doc of a Story, read from doc-links.json', () => {
 
   it('puts the row Doc after the row Jira, with the issue URL base', async () => {
     open({}, 'https://tracker.example/browse/');
-    expect((await storyRows()).map((row) => row.contextValue)).toEqual(['issueLink', 'docLink', 'subtask', 'subtask.noWorktree']);
+    expect((await storyRows()).map((row) => row.contextValue)).toEqual(['issueLink', 'docLink', 'notes', 'subtask', 'subtask.noWorktree']);
   });
 
   it('gives the row Doc the button edit with the tooltip Set doc link…, with a link and without one', async () => {

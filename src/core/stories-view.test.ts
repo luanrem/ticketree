@@ -99,11 +99,17 @@ describe('buildStoriesView, with the example data', () => {
     expect(ids(first.rows)).toEqual([
       'story:ACME-100',
       'docLink:ACME-100',
+      'notes:ACME-100',
+      'noteFile:ACME-100/spec.md',
+      'noteFile:ACME-100/docs/adr/0001-round-late-fees-per-invoice.md',
+      'noteFile:ACME-100/notes-kickoff.md',
       'subtask:ACME-100/ACME-101',
       'branch:ACME-100/ACME-101',
       'subtask:ACME-100/ACME-102',
       'story:ACME-200',
       'docLink:ACME-200',
+      'notes:ACME-200',
+      'noteFile:ACME-200/spec.md',
       'subtask:ACME-200/ACME-201',
       'branch:ACME-200/ACME-201',
       'subtask:ACME-200/ACME-202',
@@ -216,11 +222,13 @@ describe('loadStoriesView', () => {
     expect(rows.slice(0, 3).map((story) => story.children.map((row) => [row.label, row.iconColor]))).toEqual([
       [
         ['Doc', undefined],
+        ['Notes', undefined],
         ['101 billing-api', 'ticketree.storyBlue'],
         ['102 web-app', 'disabledForeground'],
       ],
       [
         ['Doc', undefined],
+        ['Notes', undefined],
         ['201 web-app', 'ticketree.storyPurple'],
         ['202 shared-types', 'ticketree.storyPurple'],
       ],
@@ -344,8 +352,8 @@ describe('buildStoriesView, Sub-tasks, with the example data', () => {
   it('orders the Sub-tasks of each Story by number, and gives the Story the rows of its Sub-tasks', async () => {
     const view = await exampleView();
     expect(view.rows.slice(0, 3).map((story) => story.children.map((row) => row.label))).toEqual([
-      ['Doc', '101 billing-api', '102 web-app'],
-      ['Doc', '201 web-app', '202 shared-types'],
+      ['Doc', 'Notes', '101 billing-api', '102 web-app'],
+      ['Doc', 'Notes', '201 web-app', '202 shared-types'],
       ['Doc', '301'],
     ]);
   });
@@ -936,7 +944,7 @@ describe('buildStoriesView, the issue link of a Story and of its Sub-tasks', () 
 
   it('gives the Story ACME-100, with the issue URL base, an issueLink row Jira with the whole key and the address it opens, before every Sub-task', async () => {
     const [story] = await exampleWithBase(BASE);
-    expect(story?.children.map((row) => row.kind)).toEqual(['issueLink', 'docLink', 'subtask', 'subtask.noWorktree']);
+    expect(story?.children.map((row) => row.kind)).toEqual(['issueLink', 'docLink', 'notes', 'subtask', 'subtask.noWorktree']);
     expect(story?.children[0]).toMatchObject({
       kind: 'issueLink',
       label: 'Jira',
@@ -961,7 +969,7 @@ describe('buildStoriesView, the issue link of a Story and of its Sub-tasks', () 
 
   it('gives every Sub-task, with a worktree or not, the address of its own issue for Open in Jira', async () => {
     const [story] = await exampleWithBase(BASE);
-    expect(story?.children.slice(2).map((row) => [row.label, row.jira])).toEqual([
+    expect(story?.children.filter((row) => row.kind.startsWith('subtask')).map((row) => [row.label, row.jira])).toEqual([
       ['101 billing-api', 'https://tracker.example/browse/ACME-101'],
       ['102 web-app', 'https://tracker.example/browse/ACME-102'],
     ]);
@@ -972,7 +980,7 @@ describe('buildStoriesView, the issue link of a Story and of its Sub-tasks', () 
     const all = (list: Row[]): Row[] => list.flatMap((row) => [row, ...all(row.children)]);
     expect(all(rows).filter((row) => row.kind === 'issueLink')).toEqual([]);
     expect(all(rows).filter((row) => row.link !== undefined || row.jira !== undefined)).toEqual([]);
-    expect(rows[0]?.children.map((row) => row.kind)).toEqual(['docLink', 'subtask', 'subtask.noWorktree']);
+    expect(rows[0]?.children.map((row) => row.kind)).toEqual(['docLink', 'notes', 'subtask', 'subtask.noWorktree']);
   });
 
   it('gives a Story with no Sub-task, with the issue URL base, the issueLink row and an arrow, closed', async () => {
@@ -996,7 +1004,7 @@ describe('buildStoriesView, the doc link of a Story', () => {
 
   it('gives every Story with no link a docLink row Doc, not set, with no tooltip and nothing to open, before every Sub-task', async () => {
     const rows = await exampleWithLinks(new Map());
-    expect(rows[0]?.children.map((row) => row.kind)).toEqual(['docLink', 'subtask', 'subtask.noWorktree']);
+    expect(rows[0]?.children.map((row) => row.kind)).toEqual(['docLink', 'notes', 'subtask', 'subtask.noWorktree']);
     expect(rows[0]?.children[0]).toMatchObject({
       id: 'docLink:ACME-100',
       kind: 'docLink',
@@ -1016,7 +1024,7 @@ describe('buildStoriesView, the doc link of a Story', () => {
 
   it('puts the docLink row after the issueLink row and before every Sub-task', async () => {
     const [story] = await exampleWithLinks(new Map(), 'https://tracker.example/browse/');
-    expect(story?.children.map((row) => row.kind)).toEqual(['issueLink', 'docLink', 'subtask', 'subtask.noWorktree']);
+    expect(story?.children.map((row) => row.kind)).toEqual(['issueLink', 'docLink', 'notes', 'subtask', 'subtask.noWorktree']);
   });
 
   it('gives ACME-100, with its link, the name, the address in the tooltip and the address that the click opens, and ACME-200 not set', async () => {
@@ -1071,5 +1079,79 @@ describe('loadStoriesView, the doc links', () => {
     expect(loaded.view.rows.slice(0, 3).map((story) => story.children[0]?.description)).toEqual(['not set', 'not set', 'not set']);
     expect(loaded.docLinks.size).toBe(0);
     expect(await disk.readText(FILE)).toBe('{"version":2,"links":{}}');
+  });
+});
+
+describe('buildStoriesView, the row Notes of a Story', () => {
+  const STORY = `${ROOT}/z-tickets/ACME-100`;
+  const storyFile = `Fetched from Jira on 2026-11-20\n\n**Type:** Story\n**Summary:** Late fees\n`;
+
+  it('gives ACME-100 the row Notes after Doc and before the Sub-tasks, closed, with the icon note, spec.md · 2 more and no tooltip', async () => {
+    const story = (await exampleView()).rows[0];
+    expect(story?.children.map((row) => row.kind)).toEqual(['docLink', 'notes', 'subtask', 'subtask.noWorktree']);
+    expect(story?.children[1]).toMatchObject({
+      id: 'notes:ACME-100',
+      kind: 'notes',
+      label: 'Notes',
+      highlights: [],
+      description: 'spec.md · 2 more',
+      icon: 'note',
+      iconColor: undefined,
+      file: undefined,
+      link: undefined,
+      tooltip: undefined,
+      initialState: 'collapsed',
+    });
+  });
+
+  it('gives the row Notes of ACME-100 one noteFile for each note, spec.md first and the rest in the order of the Explorer, labelled by the relative path', async () => {
+    const notes = (await exampleView()).rows[0]?.children[1];
+    expect(notes?.children.map((row) => row.label)).toEqual(['spec.md', 'docs/adr/0001-round-late-fees-per-invoice.md', 'notes-kickoff.md']);
+    expect(notes?.children[1]).toEqual({
+      id: 'noteFile:ACME-100/docs/adr/0001-round-late-fees-per-invoice.md',
+      kind: 'noteFile',
+      label: 'docs/adr/0001-round-late-fees-per-invoice.md',
+      highlights: [],
+      description: '',
+      icon: 'file',
+      iconColor: undefined,
+      labelColor: undefined,
+      file: `${STORY}/docs/adr/0001-round-late-fees-per-invoice.md`,
+      diff: undefined,
+      copy: undefined,
+      sync: undefined,
+      pull: undefined,
+      link: undefined,
+      jira: undefined,
+      docLinkStory: undefined,
+      tooltip: undefined,
+      initialState: 'none',
+      children: [],
+    });
+  });
+
+  it('gives ACME-200, with only spec.md, the description spec.md with no · 0 more, and ACME-300, with no note, no row Notes', async () => {
+    const [, acme200, acme300] = (await exampleView()).rows;
+    expect(acme200?.children.find((row) => row.kind === 'notes')?.description).toBe('spec.md');
+    expect(acme300?.children.map((row) => row.kind)).toEqual(['docLink', 'subtask.noWorktree']);
+  });
+
+  it('orders spec.md, meeting.md and docs/adr/0001-late-fee-cap.md as spec.md, docs/adr/0001-late-fee-cap.md, meeting.md', async () => {
+    const view = await viewOf({ [`${STORY}/ticket.md`]: storyFile, [`${STORY}/meeting.md`]: '', [`${STORY}/spec.md`]: '', [`${STORY}/docs/adr/0001-late-fee-cap.md`]: '' });
+    const notes = view.rows[0]?.children.find((row) => row.kind === 'notes');
+    expect(notes?.description).toBe('spec.md · 2 more');
+    expect(notes?.children.map((row) => row.label)).toEqual(['spec.md', 'docs/adr/0001-late-fee-cap.md', 'meeting.md']);
+  });
+
+  it('shows the path of the first note when it is in a subfolder, with no spec.md directly in the folder', async () => {
+    const view = await viewOf({ [`${STORY}/ticket.md`]: storyFile, [`${STORY}/notes-kickoff.md`]: '', [`${STORY}/docs/adr/0001-round-late-fees-per-invoice.md`]: '' });
+    expect(view.rows[0]?.children.find((row) => row.kind === 'notes')?.description).toBe('docs/adr/0001-round-late-fees-per-invoice.md · 1 more');
+  });
+
+  it('gives the rows Notes and noteFile ids that do not change between readings', async () => {
+    const files = { [`${STORY}/ticket.md`]: storyFile, [`${STORY}/spec.md`]: '' };
+    const ids = (view: StoriesView): string[] => view.rows[0]?.children.flatMap((row) => [row.id, ...row.children.map((child) => child.id)]) ?? [];
+    expect(ids(await viewOf(files))).toEqual(ids(await viewOf(files)));
+    expect(ids(await viewOf(files))).toEqual(['docLink:ACME-100', 'notes:ACME-100', 'noteFile:ACME-100/spec.md']);
   });
 });
