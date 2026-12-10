@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
-import { docLinkDescription, formatDocLinks, parseDocLinks, readDocLinks, type DocLink } from './doc-links.ts';
+import { addressAnswer, docLinkAddressError, docLinkBoxes, docLinkDescription, formatDocLinks, namedDocLink, parseDocLinks, readDocLinks, saveDocLink, withDocLink, type DocLink } from './doc-links.ts';
 import type { DiskPort } from './ports.ts';
 
 const linksOf = (entries: Record<string, DocLink>): Map<string, DocLink> => new Map(Object.entries(entries));
@@ -115,6 +115,136 @@ describe('readDocLinks', () => {
         kind: 'unreadable',
         warning: { text: 'Could not read the doc links.', button: 'Show output', outputLine: `${FILE}: EACCES: permission denied` },
       });
+    });
+  });
+});
+
+describe('docLinkAddressError', () => {
+  it.each([
+    ['https://docs.example/late-fees', undefined],
+    ['http://docs.example/late-fees', undefined],
+    ['HTTPS://docs.example/late-fees', undefined],
+    ['  https://docs.example/late-fees  ', undefined],
+    ['https://docs.example', undefined],
+    ['', undefined],
+    ['   ', undefined],
+    ['docs.example/late-fees', 'Enter an http or https address.'],
+    ['ftp://docs.example/late-fees', 'Enter an http or https address.'],
+    ['https://', 'Enter an http or https address.'],
+    ['http://', 'Enter an http or https address.'],
+    ['https:// docs.example', 'Enter an http or https address.'],
+    ['https:/docs.example', 'Enter an http or https address.'],
+    ['mailto:someone@docs.example', 'Enter an http or https address.'],
+  ])('answers %j with %j', (value, error) => {
+    expect(docLinkAddressError(value)).toBe(error);
+  });
+});
+
+describe('docLinkBoxes', () => {
+  it('titles both boxes with the short key and gives the first the placeholder and no value, for a Story with no link', () => {
+    expect(docLinkBoxes('ACME-100', undefined)).toEqual({
+      address: { title: 'Set doc link of 100', prompt: 'Enter the address of the doc.', placeHolder: 'https://docs.example/late-fees', value: '' },
+      name: { title: 'Set doc link of 100', prompt: 'Enter a name for the link, or leave it blank to use the host.', value: '' },
+    });
+  });
+
+  it('fills the boxes with the address and the name of the link there is, and the name in blank stays in blank', () => {
+    expect(docLinkBoxes('ACME-200', LATE_FEES)).toMatchObject({ address: { title: 'Set doc link of 200', value: 'https://docs.example/late-fees' }, name: { value: 'Late fees design' } });
+    expect(docLinkBoxes('ACME-200', { url: 'https://docs.example/filters', name: '' }).name.value).toBe('');
+  });
+});
+
+describe('addressAnswer', () => {
+  it.each([
+    ['an empty address', ''],
+    ['an address of only spaces', '   '],
+  ])('takes %s as removing the link, with no name to ask', (_what, text) => {
+    expect(addressAnswer(text)).toEqual({ kind: 'remove' });
+  });
+
+  it('asks the name for an address, kept without the spaces around it', () => {
+    expect(addressAnswer('  HTTPS://docs.example/late-fees ')).toEqual({ kind: 'askName', url: 'HTTPS://docs.example/late-fees' });
+  });
+});
+
+describe('namedDocLink', () => {
+  it.each([
+    ['a name', 'Late fees design', 'Late fees design'],
+    ['a name with spaces around it', '  Late fees design ', 'Late fees design'],
+    ['the name in blank', '', ''],
+    ['a name of only spaces', '   ', ''],
+  ])('keeps %s without the spaces around it', (_what, name, kept) => {
+    expect(namedDocLink('https://docs.example/late-fees', name)).toEqual({ url: 'https://docs.example/late-fees', name: kept });
+  });
+});
+
+describe('withDocLink', () => {
+  const FILTERS: DocLink = { url: 'https://docs.example/filters', name: '' };
+
+  it('adds the link of a Story and leaves the others as they were', () => {
+    expect(withDocLink(linksOf({ 'ACME-200': FILTERS }), 'ACME-100', LATE_FEES)).toEqual(linksOf({ 'ACME-200': FILTERS, 'ACME-100': LATE_FEES }));
+  });
+
+  it('changes the link a Story has', () => {
+    expect(withDocLink(linksOf({ 'ACME-100': FILTERS }), 'ACME-100', LATE_FEES)).toEqual(linksOf({ 'ACME-100': LATE_FEES }));
+  });
+
+  it('removes the link of a Story and keeps the one of a Story whose folder is gone', () => {
+    // ACME-900 has no folder in the Stories folder: nothing but the file knows it, and it stays for when the folder comes back.
+    expect(withDocLink(linksOf({ 'ACME-100': LATE_FEES, 'ACME-900': FILTERS }), 'ACME-100', undefined)).toEqual(linksOf({ 'ACME-900': FILTERS }));
+  });
+
+  it('leaves the list empty when the last link is removed', () => {
+    expect(withDocLink(linksOf({ 'ACME-100': LATE_FEES }), 'ACME-100', undefined)).toEqual(new Map());
+  });
+
+  it('does not change the links it was given', () => {
+    const links = linksOf({ 'ACME-100': LATE_FEES });
+    withDocLink(links, 'ACME-100', undefined);
+    expect(links).toEqual(linksOf({ 'ACME-100': LATE_FEES }));
+  });
+});
+
+describe('saveDocLink', () => {
+  const FILTERS_TEXT = '{"version":1,"links":{"ACME-900":{"url":"https://docs.example/filters","name":""}}}';
+
+  it('creates the state folder and the file for the first link, in the format of the file', async () => {
+    const disk = createMemoryDisk({ [`${ROOT}/ACME-100/ticket.md`]: '' });
+    expect(await saveDocLink(disk, ROOT, 'ACME-100', LATE_FEES)).toBeUndefined();
+    expect(JSON.parse((await disk.readText(FILE)) ?? '')).toEqual({ version: 1, links: { 'ACME-100': { url: 'https://docs.example/late-fees', name: 'Late fees design' } } });
+  });
+
+  it('creates neither the folder nor the file to remove a link when there is no file', async () => {
+    const disk = createMemoryDisk({ [`${ROOT}/ACME-100/ticket.md`]: '' });
+    expect(await saveDocLink(disk, ROOT, 'ACME-100', undefined)).toBeUndefined();
+    expect(await disk.isDirectory(`${ROOT}/.ticketree`)).toBe(false);
+  });
+
+  it('keeps in the file the link of a Story whose folder is gone, and gives it back when the folder comes back', async () => {
+    const disk = createMemoryDisk({ [FILE]: FILTERS_TEXT });
+    await saveDocLink(disk, ROOT, 'ACME-100', LATE_FEES);
+    expect(await readDocLinks(disk, ROOT)).toEqual({ kind: 'readable', links: linksOf({ 'ACME-900': { url: 'https://docs.example/filters', name: '' }, 'ACME-100': LATE_FEES }) });
+  });
+
+  it('leaves the file with the list empty, and does not delete it, when the last link is removed', async () => {
+    const disk = createMemoryDisk({ [FILE]: FILTERS_TEXT });
+    expect(await saveDocLink(disk, ROOT, 'ACME-900', undefined)).toBeUndefined();
+    expect(JSON.parse((await disk.readText(FILE)) ?? '')).toEqual({ version: 1, links: {} });
+  });
+
+  it('gives the read notice and does not write a file that cannot be read', async () => {
+    const writes: string[] = [];
+    const disk: DiskPort = { ...createMemoryDisk({ [FILE]: '{ nope' }), writeText: (path) => (writes.push(path), Promise.resolve()) };
+    expect(await saveDocLink(disk, ROOT, 'ACME-100', LATE_FEES)).toMatchObject({ text: 'Could not read the doc links.', button: 'Show output' });
+    expect(writes).toEqual([]);
+  });
+
+  it('gives the save notice with the path of the file and the first line of the error when the write fails', async () => {
+    const disk: DiskPort = { ...createMemoryDisk({}), writeText: () => Promise.reject(new Error('EACCES: permission denied, open\nmore detail')) };
+    expect(await saveDocLink(disk, ROOT, 'ACME-100', LATE_FEES)).toEqual({
+      text: 'Could not save the doc link.',
+      button: 'Show output',
+      outputLine: `${FILE}: EACCES: permission denied, open`,
     });
   });
 });

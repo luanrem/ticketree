@@ -5,7 +5,7 @@ import type * as vs from 'vscode';
 import { closeDocument, openDocument, saveDocument, setDocumentDirty } from './documents.ts';
 import type { Disposable } from './events.ts';
 import { globMatches } from './glob.ts';
-import { contextKeyValues, resetState, state, viewInProgress, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownMessage } from './state.ts';
+import { contextKeyValues, resetState, state, viewInProgress, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownInputBox, type ShownMessage } from './state.ts';
 import { activateTab, closeTab, openTab, type OpenTabOptions } from './tabs.ts';
 import { ExtensionMode, Selection, Uri } from './types.ts';
 
@@ -294,6 +294,16 @@ export const host = {
   /** Acts as the user answering a message. `choice` undefined closes it without picking a button. */
   answer(message: ShownMessage, choice: string | undefined): void {
     message.resolve(choice);
+  },
+
+  /** Acts as the user answering the next boxes of `window.showInputBox`, in order: a text is typed and confirmed, undefined is Esc. */
+  answerInputBoxes(...answers: (string | undefined)[]): void {
+    state.inputBoxAnswers.push(...answers);
+  },
+
+  /** The boxes of `window.showInputBox` the extension opened, in order, the closed ones too. */
+  get inputBoxes(): ShownInputBox[] {
+    return state.inputBoxes;
   },
 
   view(viewId: string): FakeTreeView | undefined {

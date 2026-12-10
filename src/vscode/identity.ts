@@ -32,6 +32,8 @@ export interface Reading {
 export interface IdentityReader {
   /** The newest reading; while one is in progress, the one that follows it. */
   latest(): Promise<Reading>;
+  /** Reads the Stories folder again at once, with no quiet time, and resolves when the tree has what was read: for a file the extension itself just wrote. */
+  readAgain(): Promise<void>;
   /** Fires after each reading that a change of the Stories folder or the focus of the window asked for, and when what was read of a worktree changed. */
   onDidRead: vscode.Event<void>;
   /** What was last read of each worktree, by the path of its folder; a worktree not read yet is not in it. It changes in place, so ask again at each use. */
@@ -202,5 +204,18 @@ export function createIdentityReader(
     await latest;
   };
 
-  return { latest: () => latest, statuses: () => states.statuses(), statusesRead, readWorktrees, onDidRead: read.event, onDidChangeLabelColors: labelColorsChanged.event, onDidChangeDecorations: decorationsChanged.event, onDidChangeWorktreeFiles: watch.onDidChangeFiles };
+  return {
+    latest: () => latest,
+    readAgain: async () => {
+      readAgain();
+      await latest;
+    },
+    statuses: () => states.statuses(),
+    statusesRead,
+    readWorktrees,
+    onDidRead: read.event,
+    onDidChangeLabelColors: labelColorsChanged.event,
+    onDidChangeDecorations: decorationsChanged.event,
+    onDidChangeWorktreeFiles: watch.onDidChangeFiles,
+  };
 }

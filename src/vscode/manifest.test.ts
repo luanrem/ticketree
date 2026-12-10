@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
 import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY } from '../core/copy-target.ts';
+import { SET_DOC_LINK } from '../core/doc-links.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
 import { OPEN_IN_JIRA } from '../core/issue-link.ts';
 import { DIAGNOSE } from '../core/no-access.ts';
@@ -131,7 +132,7 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Pull with repo-pull, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, and Open in Jira with no icon, all with the category Ticketree, and no other command', () => {
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Pull with repo-pull, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, and Set doc link… with edit, all with the category Ticketree, and no other command', () => {
     expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
       { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)', category: 'Ticketree' },
       { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)', category: 'Ticketree' },
@@ -144,6 +145,7 @@ describe('the manifest', () => {
       { command: 'ticketree.syncAll', title: 'Sync all repos', icon: '$(sync)', category: 'Ticketree' },
       { command: 'ticketree.diagnose', title: 'Diagnose', icon: '$(question)', category: 'Ticketree' },
       { command: 'ticketree.openInJira', title: 'Open in Jira', category: 'Ticketree' },
+      { command: 'ticketree.setDocLink', title: 'Set doc link…', icon: '$(edit)', category: 'Ticketree' },
     ]);
   });
 
@@ -155,7 +157,7 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, PULL, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, PULL, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -196,6 +198,10 @@ describe('the manifest', () => {
     ]);
   });
 
+  it('puts Set doc link… as the one button of a docLink row in the Stories view', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.setDocLink')).toEqual([{ command: 'ticketree.setDocLink', when: 'view == ticketree.stories && viewItem == docLink', group: 'inline' }]);
+  });
+
   it('puts Sync all repos in the title of the Stories view, in the group navigation, and nowhere else', () => {
     const menus = (manifest.contributes as { menus?: Record<string, { command: string; when?: string; group?: string }[]> }).menus;
     expect(menus?.['view/title']).toEqual([{ command: 'ticketree.syncAll', when: 'view == ticketree.stories', group: 'navigation' }]);
@@ -219,6 +225,7 @@ describe('the manifest', () => {
       { command: 'ticketree.syncStory', when: 'false' },
       { command: 'ticketree.diagnose', when: 'false' },
       { command: 'ticketree.openInJira', when: 'false' },
+      { command: 'ticketree.setDocLink', when: 'false' },
       { command: 'ticketree.openInReference', when: REFERENCE_COPY_KEY },
       { command: 'ticketree.compareWithReference', when: REFERENCE_COPY_KEY },
     ]);

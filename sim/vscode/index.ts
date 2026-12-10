@@ -16,6 +16,7 @@ import {
   type FakeTabGroup,
   type FakeTextEditor,
   type ProgressRequest,
+  type ShownInputBox,
   type ShownMessage,
   type TabGroupsChange,
   type TabsChange,
@@ -137,6 +138,26 @@ function showMessage(severity: ShownMessage['severity'], text: string, rest: unk
   });
 }
 
+/** Answers the box with the answers the test gave, in order: each text goes through `validateInput`, and a refused one keeps the box open for the next. With no answer left, the box stays open. */
+async function answerInputBox(box: ShownInputBox, validateInput: (value: string) => unknown): Promise<string | undefined> {
+  for (;;) {
+    if (state.inputBoxAnswers.length === 0) return new Promise<never>(() => undefined);
+    const answer = state.inputBoxAnswers.shift();
+    if (answer !== undefined) {
+      const message = await validateInput(answer);
+      if (typeof message === 'string' && message !== '') {
+        box.rejected.push({ value: answer, message });
+        state.changed.fire();
+        continue;
+      }
+    }
+    box.open = false;
+    box.answer = answer;
+    state.changed.fire();
+    return answer;
+  }
+}
+
 function registerView<T>(viewId: string, provider: vs.TreeDataProvider<T>): FakeTreeView<T> {
   const view = new FakeTreeView<T>(viewId, provider);
   provider.onDidChangeTreeData?.(() => state.changed.fire());
@@ -211,6 +232,14 @@ export const window = {
 
   showErrorMessage(message: string, ...rest: unknown[]): Promise<string | undefined> {
     return showMessage('error', message, rest);
+  },
+
+  /** Only `title`, `prompt`, `placeHolder`, `value` and a `validateInput` that answers with a text; Esc answers undefined. */
+  showInputBox(options: vs.InputBoxOptions = {}): Promise<string | undefined> {
+    const box: ShownInputBox = { title: options.title, prompt: options.prompt, placeHolder: options.placeHolder, value: options.value, rejected: [], answer: undefined, open: true };
+    state.inputBoxes.push(box);
+    state.changed.fire();
+    return answerInputBox(box, (value) => options.validateInput?.(value));
   },
 
   tabGroups: {
