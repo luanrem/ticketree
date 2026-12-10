@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { decorationKey, type StoriesIdentity } from '../core/file-identity.ts';
 import { firstLineOfFailure } from '../core/first-line.ts';
 import { ISSUE_URL_BASE_SETTING, ISSUE_URL_BASE_VALID_KEY, resolveIssueUrlBase } from '../core/issue-link.ts';
+import type { DocLinks } from '../core/doc-links.ts';
 import { changedLabelColors } from '../core/row.ts';
 import { loadStoriesView, rowsOf, type StoriesView, type WorktreeStatuses } from '../core/stories-view.ts';
 import { worktreePaths } from '../core/stories.ts';
@@ -20,10 +21,11 @@ import type { WorkspaceSettings } from './workspace-settings.ts';
 
 // A change comes in bursts: git writes many files to create a worktree. The Stories folder is read again once the burst is quiet.
 
-/** What one reading of the Stories folder gave: the view of the tree, and the identity that tells whose a file is. */
+/** What one reading of the Stories folder gave: the view of the tree, the identity that tells whose a file is, and the doc links read. */
 export interface Reading {
   view: StoriesView;
   identity: StoriesIdentity;
+  docLinks: DocLinks;
 }
 
 /** The only reader of the Stories folder: the tree and the decorations of the files both take what it read. */
@@ -140,6 +142,7 @@ export function createIdentityReader(
     const reading: Reading = loaded ?? {
       view: { rows: [], message: undefined, warnings: [], diagnostics: [], storyKeys: [] },
       identity: { model: { stories: [], otherFolders: [], diagnostics: [] }, colors: new Map() },
+      docLinks: new Map(),
     };
     for (const line of reading.view.diagnostics) output.appendLine(line);
     for (const warning of reading.view.warnings) showWarning(warning, output);
@@ -175,7 +178,7 @@ export function createIdentityReader(
   const rebuildRows = (): void => {
     latest = latest.then((current) => {
       if (disposed) return current;
-      const rows = rowsOf(current.identity.model, current.identity.colors, { statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all() }, issueUrlBase);
+      const rows = rowsOf(current.identity.model, current.identity.colors, { statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all() }, issueUrlBase, current.docLinks);
       // A status that shows nothing new is no change: the tree does not draw again for it.
       if (JSON.stringify(rows) === JSON.stringify(current.view.rows)) return current;
       const next: Reading = { ...current, view: { ...current.view, rows } };

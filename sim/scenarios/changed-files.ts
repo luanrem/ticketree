@@ -12,8 +12,8 @@ import type { Scenario } from './types.ts';
 export const changedFiles: Scenario = {
   id: 'changed-files',
   title: 'Changed files',
-  // ACME-101 is the first Sub-task of the first Story: its rows are 0/0/0 (the branch), 0/0/1 (src/late-fee.test.ts) and 0/0/2 (src/late-fee.ts).
-  hover: [{ view: 'ticketree.stories', path: '0/0/2' }],
+  // ACME-101 is the first Sub-task of the first Story, after its row Doc: its rows are 0/1/0 (the branch), 0/1/1 (src/late-fee.test.ts) and 0/1/2 (src/late-fee.ts).
+  hover: [{ view: 'ticketree.stories', path: '0/1/2' }],
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });

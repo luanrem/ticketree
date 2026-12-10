@@ -19,8 +19,7 @@ describe('the pull-running scenario', () => {
 
   it('has the mouse over the row 202 shared-types, and over no other row', async () => {
     await pullRunning.setup();
-    expect(pullRunning.hover).toEqual([{ view: 'ticketree.stories', path: '1/1' }]);
-    expect(findRow(await stories(), '202 shared-types')?.path).toBe('1/1');
+    expect(pullRunning.hover).toEqual([{ view: 'ticketree.stories', path: findRow(await stories(), '202 shared-types')?.path }]);
   });
 
   it('shows the row 202 shared-types in pulling…, with the icon loading~spin spinning for the capture to freeze, in the attention color of the reading', async () => {

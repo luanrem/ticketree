@@ -1,3 +1,4 @@
+import { docLinkDescription, readDocLinks, type DocLink, type DocLinks } from './doc-links.ts';
 import { fileDiffOf } from './file-diff.ts';
 import type { StoriesIdentity } from './file-identity.ts';
 import { indicatorsOf, SEVERITY_COLORS } from './indicators.ts';
@@ -58,6 +59,7 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
     pull: undefined,
     link: undefined,
     jira: undefined,
+    docLinkStory: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
@@ -92,6 +94,7 @@ function changedFileRows(storyKey: string, subtask: Subtask, status: WorktreeSta
       pull: undefined,
       link: undefined,
       jira: undefined,
+      docLinkStory: undefined,
       tooltip: undefined,
       initialState: 'none',
       children: [],
@@ -140,6 +143,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
     link: undefined,
     // Opening the issue does not touch the worktree, so every kind of Sub-task has it, the one with no worktree and the one being pulled too.
     jira: issueUrlBase === undefined ? undefined : issueAddress(issueUrlBase, subtask.key.key),
+    docLinkStory: undefined,
     tooltip: [tooltip, ...(indicators?.tooltip ?? [])].join('\n'),
     // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same.
     initialState: withWorktree ? 'expanded' : 'none',
@@ -166,19 +170,47 @@ function issueLinkRow(story: Story, issueUrlBase: string): Row {
     pull: undefined,
     link: address,
     jira: undefined,
+    docLinkStory: undefined,
     tooltip: address,
     initialState: 'none',
     children: [],
   };
 }
 
-function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktrees: StoriesWorktrees, issueUrlBase: string | undefined): Row {
+/** The row Doc of a Story: its click opens the doc link, and with no link it says `not set` and opens nothing. */
+function docLinkRow(story: Story, docLinks: DocLinks): Row {
+  const link = docLinks.get(story.key.key);
+  return {
+    id: `docLink:${story.key.key}`,
+    kind: 'docLink',
+    label: 'Doc',
+    highlights: [],
+    description: docLinkDescription(link),
+    icon: 'link-external',
+    iconColor: undefined,
+    labelColor: undefined,
+    file: undefined,
+    diff: undefined,
+    copy: undefined,
+    sync: undefined,
+    pull: undefined,
+    link: link?.url,
+    jira: undefined,
+    docLinkStory: story.key.key,
+    tooltip: link?.url,
+    initialState: 'none',
+    children: [],
+  };
+}
+
+function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktrees: StoriesWorktrees, issueUrlBase: string | undefined, docLinks: DocLinks): Row {
   const color = colorIdOf(story, colors);
   const { shortKey } = story.key;
   const summary = story.issue?.summary;
   const hasWorktree = story.subtasks.some((subtask) => subtask.worktree !== undefined);
   const children = [
     ...(issueUrlBase === undefined ? [] : [issueLinkRow(story, issueUrlBase)]),
+    docLinkRow(story, docLinks),
     ...story.subtasks.map((subtask) => subtaskRow(story.key.key, subtask, color, worktrees, issueUrlBase)),
   ];
   return {
@@ -197,6 +229,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     pull: undefined,
     link: undefined,
     jira: undefined,
+    docLinkStory: undefined,
     tooltip: tooltipOf(story.key.key, story.issue),
     initialState: children.length === 0 ? 'none' : hasWorktree ? 'expanded' : 'collapsed',
     children,
@@ -237,6 +270,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     pull: undefined,
     link: undefined,
     jira: undefined,
+    docLinkStory: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
@@ -260,6 +294,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     pull: undefined,
     link: undefined,
     jira: undefined,
+    docLinkStory: undefined,
     tooltip: undefined,
     initialState: 'collapsed',
     children: folders.map(otherFolderRow),
@@ -268,10 +303,16 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
 
 /**
  * The rows of the Stories view, the Stories first and Other folders last. With no status read for a worktree, its row shows no indicators. `issueUrlBase` is the issue URL base
- * when it is valid (`resolveIssueUrlBase`); without it, no Story has the row Jira and no Sub-task has `Open in Jira`.
+ * when it is valid (`resolveIssueUrlBase`); without it, no Story has the row Jira and no Sub-task has `Open in Jira`. `docLinks` are the doc links read, by the whole key of the Story.
  */
-export function rowsOf(model: StoriesModel, colors: ReadonlyMap<string, StoryColor>, worktrees: StoriesWorktrees = {}, issueUrlBase: string | undefined = undefined): Row[] {
-  const rows = model.stories.map((story) => storyRow(story, colors, worktrees, issueUrlBase));
+export function rowsOf(
+  model: StoriesModel,
+  colors: ReadonlyMap<string, StoryColor>,
+  worktrees: StoriesWorktrees = {},
+  issueUrlBase: string | undefined = undefined,
+  docLinks: DocLinks = new Map(),
+): Row[] {
+  const rows = model.stories.map((story) => storyRow(story, colors, worktrees, issueUrlBase, docLinks));
   if (model.otherFolders.length > 0) rows.push(otherFoldersRow(model.otherFolders));
   return rows;
 }
@@ -281,28 +322,31 @@ export function buildStoriesView(
   model: StoriesModel,
   settings: StoriesSettings,
   colors: ReadonlyMap<string, StoryColor>,
-  colorWarnings: Warning[],
+  fileWarnings: Warning[],
   worktrees: StoriesWorktrees = {},
   issueUrlBase: string | undefined = undefined,
+  docLinks: DocLinks = new Map(),
 ): StoriesView {
   return {
-    rows: rowsOf(model, colors, worktrees, issueUrlBase),
+    rows: rowsOf(model, colors, worktrees, issueUrlBase, docLinks),
     message: model.stories.length === 0 ? `No Stories found in ${settings.storiesFolder}.` : undefined,
-    warnings: [...warningsOf(model), ...colorWarnings],
+    warnings: [...warningsOf(model), ...fileWarnings],
     diagnostics: model.diagnostics,
     storyKeys: model.stories.map((story) => story.key.key),
   };
 }
 
-/** The view; what the same reading says about whose a file is; and the colors given so far in this window, which the next reading takes back. */
+/** The view; what the same reading says about whose a file is; the colors given so far in this window, which the next reading takes back; and the doc links read. */
 export interface LoadedStoriesView {
   view: StoriesView;
   identity: StoriesIdentity;
   remembered: Map<string, StoryColor>;
+  /** Empty when the file is not there or cannot be read. */
+  docLinks: Map<string, DocLink>;
 }
 
 /**
- * Reads the Stories folder, gives the Stories their colors and builds the view. With no workspace folder open it is the same as a
+ * Reads the Stories folder, gives the Stories their colors, reads their doc links and builds the view. With no workspace folder open it is the same as a
  * Stories folder that is not there. `remembered` is what the last reading gave back, and `worktrees` what is known of the worktrees: what was last read of each, the repos whose last fetch failed, and the Sub-tasks whose Pull is running. `issueUrlBase` is the issue URL base when it is valid.
  */
 export async function loadStoriesView(
@@ -316,9 +360,19 @@ export async function loadStoriesView(
 ): Promise<LoadedStoriesView> {
   if (workspaceRoot === undefined) {
     const identity: StoriesIdentity = { model: { stories: [], otherFolders: [], diagnostics: [] }, colors: new Map() };
-    return { view: buildStoriesView(identity.model, settings, identity.colors, []), identity, remembered: new Map(remembered) };
+    return { view: buildStoriesView(identity.model, settings, identity.colors, []), identity, remembered: new Map(remembered), docLinks: new Map() };
   }
   const model = await readStoriesFolder(disk, git, workspaceRoot, settings);
-  const resolved = await resolveStoryColors(disk, `${workspaceRoot}/${settings.storiesFolder}`, model.stories.map((story) => story.key.key), remembered);
-  return { view: buildStoriesView(model, settings, resolved.colors, resolved.warnings, worktrees, issueUrlBase), identity: { model, colors: resolved.colors }, remembered: resolved.remembered };
+  const storiesRoot = `${workspaceRoot}/${settings.storiesFolder}`;
+  const resolved = await resolveStoryColors(disk, storiesRoot, model.stories.map((story) => story.key.key), remembered);
+  const links = await readDocLinks(disk, storiesRoot);
+  // An unreadable file shows every Story with no link, until a reading finds it readable again.
+  const docLinks = links.kind === 'readable' ? links.links : new Map<string, DocLink>();
+  const warnings = links.kind === 'readable' ? resolved.warnings : [...resolved.warnings, links.warning];
+  return {
+    view: buildStoriesView(model, settings, resolved.colors, warnings, worktrees, issueUrlBase, docLinks),
+    identity: { model, colors: resolved.colors },
+    remembered: resolved.remembered,
+    docLinks,
+  };
 }

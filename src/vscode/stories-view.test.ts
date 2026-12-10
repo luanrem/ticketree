@@ -119,10 +119,11 @@ describe('the Stories view', () => {
     expect(children?.map((row) => [row.icon, row.contextValue, row.collapsible])).toEqual(Array(3).fill(['folder', 'otherFolder', 'none']));
   });
 
-  it('delivers a Story with no Sub-task with no arrow', async () => {
+  it('delivers a Story with no Sub-task closed, with its row Doc inside', async () => {
     open(createMemoryDisk({ '/workspace/z-tickets/ACME-400/': '' }));
     const workbench = await collectWorkbench(manifest);
-    expect(workbench.containers[0]?.views[1]?.rows[0]).toMatchObject({ collapsible: 'none', children: [] });
+    expect(workbench.containers[0]?.views[1]?.rows[0]).toMatchObject({ collapsible: 'collapsed' });
+    expect((await readView(VIEW, manifest)).rows[0]?.children.map((row) => [row.label, row.description])).toEqual([['Doc', 'not set']]);
   });
 
   it('shows the message and no rows when the Stories folder is empty', async () => {
@@ -273,6 +274,7 @@ describe('the Stories view, Sub-tasks and branches', () => {
       ['Other folders', 'collapsed'],
     ]);
     expect(rows[0]?.children.map((row) => [row.label, row.collapsible])).toEqual([
+      ['Doc', 'none'],
       ['101 billing-api', 'expanded'],
       ['102 web-app', 'none'],
     ]);
@@ -288,7 +290,7 @@ describe('the Stories view, Sub-tasks and branches', () => {
     host.setConfiguration({ 'ticketree.plan.repoMarker': '**Sub-task:**' });
     open(createMemoryDisk({ '/workspace/z-tickets/ACME-1/ACME-2/tickets/01-first.md': '**Repo:** `web-app`\n**Sub-task:** `ACME-2` (Story `ACME-1`)\n' }));
     const view = await readView(VIEW, manifest);
-    expect(view.rows[0]?.children.map((row) => row.label)).toEqual(['2 ACME-2']);
+    expect(view.rows[0]?.children.map((row) => row.label)).toEqual(['Doc', '2 ACME-2']);
   });
 });
 
@@ -595,7 +597,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
   it('announces the change and shows the new row when the watcher reports a new Sub-task folder in a Story', async () => {
     const files: Record<string, string> = { '/workspace/z-tickets/ACME-1/': '' };
     openChanging(files);
-    expect((await readView(VIEW, manifest)).rows[0]?.children).toEqual([]);
+    expect((await readView(VIEW, manifest)).rows[0]?.children.map((row) => row.label)).toEqual(['Doc']);
     const changes = countChanges();
 
     files[`${SUBTASK}/`] = '';
@@ -603,7 +605,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(changes.count).toBe(1);
-    expect((await readView(VIEW, manifest)).rows[0]?.children.map((row) => row.label)).toEqual(['2']);
+    expect((await readView(VIEW, manifest)).rows[0]?.children.map((row) => row.label)).toEqual(['Doc', '2']);
   });
 
   it('shows the Sub-task with a worktree when the watcher reports the .git entry the new worktree wrote', async () => {

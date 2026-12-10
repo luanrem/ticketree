@@ -74,6 +74,7 @@ describe('the contextValue of a row', () => {
     pull: undefined,
     link: undefined,
     jira: undefined,
+    docLinkStory: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
