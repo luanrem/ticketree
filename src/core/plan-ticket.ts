@@ -42,6 +42,8 @@ export type PlanBlockers =
 
 /** What the text of a plan ticket says about its progress. */
 export interface PlanTicketText {
+  /** The first line with text, without the `#` and the spaces at its start; undefined with no line with text, where the file name stands for it. */
+  title: string | undefined;
   /** Some line starts with the done marker. */
   done: boolean;
   /** The blocked-by line as the file writes it, without the spaces around it; undefined with no blocked-by line. */
@@ -77,13 +79,14 @@ function blockersOf(text: string): PlanBlockers {
 }
 
 /**
- * Reads the progress of a plan ticket from its text: whether it is done, its blocked-by line and what blocks it (docs/reference/file-formats.md).
+ * Reads a plan ticket from its text: its title, whether it is done, its blocked-by line and what blocks it (docs/reference/file-formats.md).
  * Skills write the file, so text that is not a plan ticket reads as not done and not blocked, and nothing throws.
  */
 export function readPlanTicket(text: string, markers: PlanMarkers): PlanTicketText {
   const lines = text.split(/\r?\n/);
+  const title = lines.map((line) => line.replace(/^[\s#]+/, '').trimEnd()).find((line) => line !== '');
   const done = markers.done !== '' && lines.some((line) => line.trimStart().startsWith(markers.done));
   const blockedByLine = lineStartingWith(lines, markers.blockedBy);
   const blockers = blockedByLine === undefined ? { kind: 'none' as const } : blockersOf(blockedByLine.slice(markers.blockedBy.length).trim());
-  return { done, blockedByLine, blockers };
+  return { title, done, blockedByLine, blockers };
 }

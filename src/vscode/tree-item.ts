@@ -3,7 +3,7 @@ import { OPEN_COPY } from '../core/copy-target.ts';
 import { SET_DOC_LINK } from '../core/doc-links.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
 import { OPEN_LINK } from '../core/issue-link.ts';
-import { OPEN_NOTE } from '../core/notes.ts';
+import { OPEN_FILE } from '../core/file-click.ts';
 import { contextValueOf, rowAddress, type Row } from '../core/row.ts';
 
 const COLLAPSIBLE_STATES = {
@@ -36,9 +36,9 @@ export function toTreeItem(row: Row): vscode.TreeItem {
   if (row.link !== undefined) item.command = { ...OPEN_LINK, arguments: [row] };
   // A click on the row Doc with no link does what its button `Set doc link…` does.
   else if (row.docLinkStory !== undefined) item.command = { ...SET_DOC_LINK, arguments: [row] };
-  // A click on a note opens its file the way the core says, in the editor of its kind of file.
-  if (row.note !== undefined) {
-    item.command = { ...OPEN_NOTE, arguments: [vscode.Uri.file(row.note.file), { viewColumn: VIEW_COLUMNS[row.note.column], preview: row.note.preview }] };
+  // A click on a note, or on the row Plan, opens its file the way the core says, in the editor of its kind of file.
+  if (row.fileClick !== undefined) {
+    item.command = { ...OPEN_FILE, arguments: [vscode.Uri.file(row.fileClick.file), { viewColumn: VIEW_COLUMNS[row.fileClick.column], preview: row.fileClick.preview }] };
   }
   return item;
 }

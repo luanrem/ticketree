@@ -80,12 +80,12 @@ describe('readPlanTicket', () => {
   const example = async (path: string): Promise<string> => (await createExampleDisk('/workspace').readText(`/workspace/z-tickets/${path}`)) ?? '';
 
   it.each([
-    ['ACME-100/ACME-101/tickets/01-calculate-late-fee.md', { done: false, blockedByLine: '**Blocked by:** None (can start immediately)', blockers: { kind: 'none' } }],
-    ['ACME-100/ACME-101/tickets/02-expose-late-fee-in-api.md', { done: false, blockedByLine: '**Blocked by:** 01: Calculate the late fee of an overdue invoice', blockers: { kind: 'some', numbers: ['01'], paths: [] } }],
-    ['ACME-100/ACME-101/tickets/04-record-fee-on-payment.md', { done: false, blockedByLine: '**Blocked by:** 02: Expose the late fee in the invoice resource', blockers: { kind: 'some', numbers: ['02'], paths: [] } }],
-    ['ACME-100/ACME-102/tickets/02-read-late-fee-from-api.md', { done: false, blockedByLine: '**Blocked by:** `../ACME-101/tickets/02-expose-late-fee-in-api.md`', blockers: { kind: 'some', numbers: [], paths: ['../ACME-101/tickets/02-expose-late-fee-in-api.md'] } }],
-    ['ACME-200/ACME-201/tickets/01-status-filter.md', { done: true, blockedByLine: '**Blocked by:** None (can start immediately)', blockers: { kind: 'none' } }],
-    ['ACME-200/ACME-201/tickets/02-keep-filter-in-url.md', { done: false, blockedByLine: '**Blocked by:** 01: Add a status filter to the invoice list', blockers: { kind: 'some', numbers: ['01'], paths: [] } }],
+    ['ACME-100/ACME-101/tickets/01-calculate-late-fee.md', { title: '01: Calculate the late fee of an overdue invoice', done: false, blockedByLine: '**Blocked by:** None (can start immediately)', blockers: { kind: 'none' } }],
+    ['ACME-100/ACME-101/tickets/02-expose-late-fee-in-api.md', { title: '02: Expose the late fee in the invoice resource', done: false, blockedByLine: '**Blocked by:** 01: Calculate the late fee of an overdue invoice', blockers: { kind: 'some', numbers: ['01'], paths: [] } }],
+    ['ACME-100/ACME-101/tickets/04-record-fee-on-payment.md', { title: '04: Record the late fee when the invoice is paid', done: false, blockedByLine: '**Blocked by:** 02: Expose the late fee in the invoice resource', blockers: { kind: 'some', numbers: ['02'], paths: [] } }],
+    ['ACME-100/ACME-102/tickets/02-read-late-fee-from-api.md', { title: '02: Read the late fee from the invoice resource', done: false, blockedByLine: '**Blocked by:** `../ACME-101/tickets/02-expose-late-fee-in-api.md`', blockers: { kind: 'some', numbers: [], paths: ['../ACME-101/tickets/02-expose-late-fee-in-api.md'] } }],
+    ['ACME-200/ACME-201/tickets/01-status-filter.md', { title: '01: Add a status filter to the invoice list', done: true, blockedByLine: '**Blocked by:** None (can start immediately)', blockers: { kind: 'none' } }],
+    ['ACME-200/ACME-201/tickets/02-keep-filter-in-url.md', { title: '02: Keep the chosen filter in the URL', done: false, blockedByLine: '**Blocked by:** 01: Add a status filter to the invoice list', blockers: { kind: 'some', numbers: ['01'], paths: [] } }],
   ])('reads the example plan ticket %s', async (path, expected) => {
     expect(read(await example(path))).toEqual(expected);
   });
@@ -142,7 +142,19 @@ describe('readPlanTicket', () => {
     expect(readPlanTicket('Depends on: 02\n**Blocked by:** 01\n', { ...MARKERS, blockedBy: 'Depends on:' }).blockers).toEqual({ kind: 'some', numbers: ['02'], paths: [] });
   });
 
+  it.each([
+    ['the heading of a plan ticket', '# 01: Calculate the late fee of an overdue invoice\n\n**Repo:** `billing-api`\n', '01: Calculate the late fee of an overdue invoice'],
+    ['a heading of another level, after blank lines', '\n  \n## 02: Keep the chosen filter in the URL  \n', '02: Keep the chosen filter in the URL'],
+    ['a first line that is not a heading', 'Rotate the logs\n# 01: Rotate the report logs\n', 'Rotate the logs'],
+    ['a heading with Windows line ends', '# 03: Show an empty state when no invoice matches\r\n**Done:**\r\n', '03: Show an empty state when no invoice matches'],
+    ['a line with only the #, before the heading', '#\n# 01: Calculate the late fee\n', '01: Calculate the late fee'],
+    ['no line with text', '\n   \n#\n', undefined],
+    ['an empty file', '', undefined],
+  ])('reads the title of %s', (_case, text, title) => {
+    expect(read(text).title).toBe(title);
+  });
+
   it('does not throw on text that is not a plan ticket', () => {
-    expect(read('\u0000 not a plan ticket �')).toEqual({ done: false, blockedByLine: undefined, blockers: { kind: 'none' } });
+    expect(read('\u0000 not a plan ticket �')).toEqual({ title: '\u0000 not a plan ticket �', done: false, blockedByLine: undefined, blockers: { kind: 'none' } });
   });
 });
