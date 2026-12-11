@@ -18,7 +18,7 @@ export interface SlowMergeTree {
 }
 
 /** The first `git` that the PATH finds. */
-function realGit(path: string | undefined): string {
+export function realGit(path: string | undefined): string {
   for (const folder of (path ?? '').split(delimiter)) {
     const candidate = join(folder, 'git');
     try {
