@@ -113,3 +113,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 12 O Pull | `docs/validation/12-pull.md` | não |
 | 13 As correções do Sync e do Pull | `docs/validation/13-sync-and-pull-corrections.md` | não |
 | 14 Os links e as notas da Story | `docs/validation/14-story-links-and-notes.md` | não |
+| 15 O progresso do plano | `docs/validation/15-plan-progress.md` | não |
