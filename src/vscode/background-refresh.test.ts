@@ -421,7 +421,7 @@ describe('the automatic fetch, with the real adapters and the sandbox', () => {
       await vi.waitFor(() => {
         expect(spy.fetched).toHaveLength(6);
         expect(fetchItem().text).toMatch(/^fetched /);
-      }, { timeout: 100_000, interval: 100 });
+      }, { timeout: 30_000, interval: 100 });
       after = await stateOf();
     });
 

@@ -183,7 +183,7 @@ describe('the preview of a conflict on the tooltip of the rows of the Sub-tasks,
     await sandbox.git(tree, 'commit', '--quiet', '-m', 'Add the late fee');
     // The window getting the focus back reads every worktree again.
     host.setWindowFocused(true);
-    await vi.waitFor(async () => expect(await tooltipOf('101 billing-api')).toContain('3 commits behind main, no conflicts expected'), { timeout: 60_000, interval: 100 });
+    await vi.waitFor(async () => expect(await tooltipOf('101 billing-api')).toContain('3 commits behind main, no conflicts expected'), { timeout: 30_000, interval: 100 });
     const lines = await tooltipOf('101 billing-api');
     expect(lines.slice(lines.indexOf('3 commits behind main, no conflicts expected'))).toEqual(['3 commits behind main, no conflicts expected', '1 commit not pushed']);
   });

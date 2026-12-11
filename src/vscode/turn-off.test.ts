@@ -106,7 +106,7 @@ describe('deleting the sandbox after the test, with the real adapters', () => {
     const slow = await installSlowMergeTree(folder, { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' }, 3_000);
     host.setWorkspaceFolders([sandbox.workspace]);
     turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(createNodeGit({ env: slow.env })), clock: createManualClock() });
-    await vi.waitFor(() => expect(rm(slow.started)).resolves.toBeUndefined(), { timeout: 60_000, interval: 20 });
+    await vi.waitFor(() => expect(rm(slow.started)).resolves.toBeUndefined(), { timeout: 30_000, interval: 20 });
     await turnedOn.turnOff();
     await expect(rm(folder, { recursive: true, force: true })).resolves.toBeUndefined();
   });
