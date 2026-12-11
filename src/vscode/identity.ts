@@ -6,7 +6,7 @@ import { ISSUE_URL_BASE_SETTING, ISSUE_URL_BASE_VALID_KEY, resolveIssueUrlBase }
 import type { DocLinks } from '../core/doc-links.ts';
 import { changedLabelColors } from '../core/row.ts';
 import { loadStoriesView, rowsOf, type StoriesView, type WorktreeStatuses } from '../core/stories-view.ts';
-import { createPrWatch } from '../core/pr-watch.ts';
+import { createPrWatch, type PrReadings } from '../core/pr-watch.ts';
 import { branchWorktrees, worktreePaths } from '../core/stories.ts';
 import type { StoryColor } from '../core/story-colors.ts';
 import { readsStoriesAgain, storiesWatchPattern, storyFolderNames, type WatchedChange } from '../core/stories-watch.ts';
@@ -39,10 +39,12 @@ export interface IdentityReader {
   latest(): Promise<Reading>;
   /** Reads the Stories folder again at once, with no quiet time, and resolves when the tree has what was read: for a file the extension itself just wrote. */
   readAgain(): Promise<void>;
-  /** Fires after each reading that a change of the Stories folder or the focus of the window asked for, and when what was read of a worktree changed. */
+  /** Fires after each reading that a change of the Stories folder or the focus of the window asked for, and when what was read of a worktree, or gh said of its pull request, changed its rows. */
   onDidRead: vscode.Event<void>;
   /** What was last read of each worktree, by the path of its folder; a worktree not read yet is not in it. It changes in place, so ask again at each use. */
   statuses(): WorktreeStatuses;
+  /** What gh last said of the pull requests of each worktree, by the path of its folder, as the rows show it. It changes in place, so ask again at each use. */
+  prs(): PrReadings;
   /** Resolves when the newest reading of the Stories folder has the status of each worktree read and shown in its rows. */
   statusesRead(): Promise<void>;
   /** Reads these worktrees again, as they are in the list, and resolves when their rows show what was read. A path that is not in the list is not read. */
@@ -237,6 +239,7 @@ export function createIdentityReader(
       await latest;
     },
     statuses: () => states.statuses(),
+    prs: () => prs.readings(),
     statusesRead,
     readWorktrees,
     askPrs: (paths) => prs.sync(paths),

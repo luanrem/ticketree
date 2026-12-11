@@ -1,8 +1,10 @@
+import { branchPrOf } from './branch-pr.ts';
 import { indicatorsOf } from './indicators.ts';
 import { keyAndSummary } from './issue-file.ts';
 import type { IssueKey } from './issue-key.ts';
 import type { NoAccess } from './no-access.ts';
 import type { DiskPort } from './ports.ts';
+import { currentPrReading, type PrReadings } from './pr-watch.ts';
 import type { ReferenceClone } from './reference-view.ts';
 import type { StoriesModel, Story, Subtask, Worktree } from './stories.ts';
 import { storyColorId, type StoryColor } from './story-colors.ts';
@@ -105,6 +107,8 @@ export interface HeldReading {
  * item takes the indicators of the row, and only the text has them, so the tooltip and the color stay the ones of the Story. `noAccess` are the repos whose last fetch failed, by name.
  * `held` are the readings the worktrees had, and the `no access` their repos had, when their Pull started, by whole Sub-task key such as `ACME-202`: while a Sub-task is there, the item is made with
  * those two and only them, so it says what it said before the Pull, whatever the last reading and the last fetch say, and it changes when the Sub-task leaves, as the row does.
+ * `prs` are what gh last said of each worktree, as the row of the pull request takes them: the text ends with the pull request that counts, after the indicators, and with
+ * no piece for `no PR` and `no access`. A Pull does not change the pull request, so this piece is never held: it follows the row.
  */
 export function fileItemOf(
   identity: StoriesIdentity,
@@ -113,6 +117,7 @@ export function fileItemOf(
   statuses: ReadonlyMap<string, WorktreeState> = new Map(),
   noAccess: ReadonlyMap<string, NoAccess> = new Map(),
   held: ReadonlyMap<string, HeldReading> = new Map(),
+  prs: PrReadings = new Map(),
 ): FileItem | undefined {
   if (!address) return undefined;
   const owner = ownerOfFile(identity.model, address, references);
@@ -131,11 +136,19 @@ export function fileItemOf(
   const state = clicked ? clicked.state : statuses.get(owner.worktree.path);
   const noAccessNow = clicked ? clicked.noAccess : noAccess.get(owner.worktree.name);
   const { description } = state ? indicatorsOf(state.status, noAccessNow, state.preview) : { description: '' };
+  const pieces = [`$(circle-filled) ${owner.subtask.key.shortKey}`, owner.worktree.name, ...(description === '' ? [] : [description]), ...prPiece(prs, owner.worktree)];
   return {
-    text: `$(circle-filled) ${owner.subtask.key.shortKey} · ${owner.worktree.name}${description === '' ? '' : ` · ${description}`}`,
+    text: pieces.join(' · '),
     colorId: color === undefined ? undefined : storyColorId(color),
     tooltip: keyAndSummary(owner.subtask.key.key, owner.subtask.issue),
   };
+}
+
+/** `PR #{n} {state}` for the pull request that counts for the branch the worktree is on, and nothing for `no PR`, `no access` and before gh answered (DESIGN.md C8). */
+function prPiece(prs: PrReadings, worktree: Worktree): string[] {
+  const reading = currentPrReading(prs, worktree);
+  const pr = reading?.kind === 'list' ? branchPrOf(reading.prs) : undefined;
+  return pr === undefined ? [] : [`PR #${pr.number} ${pr.state}`];
 }
 
 /** A text that is the same for two readings exactly when every file of a worktree gets the same decoration from both. */

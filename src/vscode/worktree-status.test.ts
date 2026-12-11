@@ -489,12 +489,12 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_101}/src/late-fee.ts`)));
       await opened(seen.git);
       const item = (): string[] => host.statusBarItems.filter((entry) => entry.visible && Number(entry.alignment) === Number(vscode.StatusBarAlignment.Left)).map((entry) => entry.text);
-      expect(item()).toEqual(['$(circle-filled) 101 · billing-api · ↓3 ●2']);
+      expect(item()).toEqual(['$(circle-filled) 101 · billing-api · ↓3 ●2 · PR #220 open']);
 
       seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: changedFiles(3) });
       touch(`${ACME_101}/src/third.ts`);
       await after(1000);
-      expect(item()).toEqual(['$(circle-filled) 101 · billing-api · ↓3 ●3']);
+      expect(item()).toEqual(['$(circle-filled) 101 · billing-api · ↓3 ●3 · PR #220 open']);
     });
 
     it('reads a worktree when the watcher says a file of it changed, and only that worktree', async () => {

@@ -270,7 +270,7 @@ describe('a repo whose fetch failed, with the example data', () => {
       await pressAll();
       await new Promise((resolve) => setTimeout(resolve, 0));
       const item = host.statusBarItems.find(({ visible, alignment }) => visible && Number(alignment) === Number(vscode.StatusBarAlignment.Left));
-      expect(item?.text).toBe('$(circle-filled) 101 · billing-api · ↓3 ●2 no access');
+      expect(item?.text).toBe('$(circle-filled) 101 · billing-api · ↓3 ●2 no access · PR #220 open');
     });
   });
 
