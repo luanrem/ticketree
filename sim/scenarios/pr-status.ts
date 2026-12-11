@@ -6,7 +6,7 @@ import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
 import { createExampleGh } from '../ports/example-gh.ts';
 import { createExampleGit } from '../ports/example-git.ts';
-import { EXAMPLE_WORKTREES, type ExampleWorktree } from '../ports/example-worktrees.ts';
+import { EXAMPLE_WORKTREES, type ExampleWorktree, status } from '../ports/example-worktrees.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
@@ -15,19 +15,7 @@ import type { Scenario } from './types.ts';
 const ACME_102: ExampleWorktree = {
   path: 'z-tickets/ACME-100/ACME-102/web-app',
   branch: { kind: 'branch', name: 'ACME-102-late-fee-row' },
-  status: {
-    kind: 'read',
-    branch: { kind: 'branch', name: 'ACME-102-late-fee-row' },
-    defaultBranch: 'main',
-    commit: '8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f3a5b7c9d91',
-    defaultCommit: '8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f3a5b7c9d91',
-    behindDefault: 0,
-    behindRemote: 0,
-    unpushed: 0,
-    localOnly: false,
-    localChanges: [],
-    shallow: false,
-  },
+  status: status('ACME-102-late-fee-row', { commit: '8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f3a5b7c9d91', defaultCommit: '8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f3a5b7c9d91' }, {}),
   file: 'src/index.ts',
   gitFolders: { gitDir: 'web-app/.git/worktrees/web-app1', commonDir: 'web-app/.git' },
   committed: {},

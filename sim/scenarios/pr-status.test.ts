@@ -4,12 +4,10 @@ import { collectWorkbench, findRow, type RowSnapshot } from '../host/snapshot.ts
 import { host } from '../vscode/host.ts';
 import { scenarios } from './index.ts';
 import { prStatus } from './pr-status.ts';
-import { openedRows } from './types.ts';
 
-/** The Stories view as the capture draws it: with the rows the scenario opens drawn open. */
+/** The Stories view as the capture draws it. */
 async function stories(): Promise<RowSnapshot[]> {
-  const toggled = new Set(openedRows(prStatus));
-  return (await collectWorkbench(manifest, { toggled })).containers[0]?.views[1]?.rows ?? [];
+  return (await collectWorkbench(manifest)).containers[0]?.views[1]?.rows ?? [];
 }
 
 /** The row with this label among the rows of the Sub-task with this label. */
@@ -46,13 +44,21 @@ describe('the pr-status scenario', () => {
     ]);
   });
 
-  it('shows 201 with its draft #58 and its checks failing, with no color', async () => {
+  it('shows 201 with its draft #58 and its checks failing, with no color and the button Open', async () => {
     await prStatus.setup();
-    const row = rowOf(await stories(), '201 web-app', 'PR #58');
-    expect([row?.contextValue, row?.icon, row?.iconColor, row?.description, row?.command]).toEqual(['pr', 'git-pull-request-draft', '', 'draft · CI failing', 'ticketree.openLink']);
+    expect(shown(rowOf(await stories(), '201 web-app', 'PR #58'))).toEqual([
+      'pr',
+      'git-pull-request-draft',
+      '',
+      'PR #58',
+      'draft · CI failing',
+      'ACME-201: filter the invoice list',
+      'ticketree.openLink',
+      [['Open', 'link-external']],
+    ]);
   });
 
-  it('opens 102, with a worktree of web-app on a branch with no pull request, and shows it no PR, dimmed, with no tooltip, no button and no click', async () => {
+  it('shows 102 open, with a worktree of web-app on a branch with no pull request, and shows it no PR, dimmed, with no tooltip, no button and no click', async () => {
     await prStatus.setup();
     expect(findRow(await stories(), '102 web-app')?.collapsible).toBe('expanded');
     expect(shown(rowOf(await stories(), '102 web-app', 'no PR'))).toEqual(['pr.none', 'git-pull-request', 'disabledForeground', 'no PR', '', '', '', []]);

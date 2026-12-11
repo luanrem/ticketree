@@ -12,7 +12,15 @@ A parte 1 usa o jeito A ou o B de `docs/validation/README.md`, com o workspace d
   - **B**, do mesmo repo ou de outro que o token alcança, numa branch sem PR;
   - **C**, de um repo privado que o token não alcança (o mesmo que deu `no access` na parte 6 de `docs/validation/09-sync.md`, se houver).
 
-  O worktree é criado da Reference do repo, com os comandos de "Start" de `docs/reference/git-commands.md`, como `git -C {repo} worktree add z-tickets/{Story}/{Sub-task}/{repo} {branch}` para uma branch que já existe.
+  O worktree é criado da Reference do repo, com os três comandos de "Start, branch existente" de `docs/reference/git-commands.md`, rodados da raiz do workspace:
+
+  ```
+  git -C {repo} remote set-branches --add origin {branch}
+  git -C {repo} fetch origin {branch}
+  git -C {repo} worktree add ../z-tickets/{Story}/{Sub-task}/{repo} {branch}
+  ```
+
+  Com `-C {repo}`, o caminho do worktree é relativo ao clone: por isso o `../`.
 - **Terminal:** Terminal, New Terminal. Nos comandos, `A`, `B` e `C` são as pastas dos três worktrees; defina-as uma vez no terminal, a partir da raiz do workspace: `A=z-tickets/{Story}/{Sub-task A}/{repo}`, e o mesmo para `B` e `C`.
 - **O canal de saída:** View, Output, e escolha `Ticketree` na lista do canto.
 - **Temas:** a linha de PR tem cor. Comece em `Dark Modern` e troque para `Light Modern` só nos passos que pedem (File, Preferences, Theme, Color Theme, ou `Ctrl+K Ctrl+T`).
@@ -35,7 +43,7 @@ A parte 1 usa o jeito A ou o B de `docs/validation/README.md`, com o workspace d
 | # | Faça | Deve aparecer |
 |---|---|---|
 | 6 | No terminal: `(cd $A && GH_PROMPT_DISABLED=1 gh pr list --head "$(git branch --show-current)" --state all --limit 100 --json number,title,state,isDraft,url,isCrossRepository,statusCheckRollup)`. Abra `fixtures/gh/pr-list-acme-101.json` do repositório do Ticketree (no GitHub, se não o tiver aqui) e compare. | Uma lista JSON com o seu PR. Cada PR tem os mesmos campos do arquivo gravado, com os mesmos nomes e os mesmos tipos: `number`, `title`, `state` (`OPEN`), `isDraft`, `url`, `isCrossRepository` (`false`) e `statusCheckRollup`, uma lista com `__typename`, e `status` e `conclusion` (`CheckRun`) ou `state` (`StatusContext`). **Anote** qualquer campo a mais, a menos ou com outro formato, e cole a saída no relato, sem o token. |
-| 7 | Abra o workspace de verdade, clique no ícone do Ticketree e abra a Story. Espere as linhas de PR. | Dentro da Sub-task A, entre a branch e o que vier depois: `PR #{n}  open · CI passing` (ou `CI failing`, `CI running`, conforme o CI do PR agora; com rascunho, `draft · …`). O número e o estado são os do PR no GitHub. O ícone de pull request na cor verde de "aprovado" quando aberto; o de rascunho sem cor. Dentro de B: `no PR`, com o ícone apagado (cinza) e nenhuma descrição. |
+| 7 | Abra o workspace de verdade, clique no ícone do Ticketree e abra a Story. Espere as linhas de PR. | Dentro da Sub-task A, entre a branch e o que vier depois: `PR #{n}  open · CI passing` (ou `CI failing`, `CI running`, conforme o CI do PR agora; com rascunho, `draft · …`). O número e o estado são os do PR no GitHub. O ícone de pull request na cor Certo (verde) quando aberto; o de rascunho sem cor. Dentro de B: `no PR`, com o ícone apagado (cinza) e nenhuma descrição. |
 | 8 | Passe o mouse sobre a linha do PR de A. Passe também sobre `no PR` de B. | Em A: o tooltip é o título do PR, e o botão `Open` (o ícone de link externo) aparece no fim da linha. Em B: nenhum tooltip e nenhum botão. |
 | 9 | Clique no botão `Open` da linha de A. Volte ao VS Code e clique na própria linha. | Cada acionamento abre uma vez, no navegador, a página do PR no GitHub (o mesmo endereço do `url` do passo 6). No Codespace pelo navegador, abre numa aba nova; se o VS Code perguntar antes de abrir um site, **anote** a pergunta. |
 | 10 | Clique em `no PR` de B. | Nada abre. |
