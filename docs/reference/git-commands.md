@@ -98,9 +98,17 @@ Marcas: **testado** = rodado no sandbox; **refeito** = além disso, conferido po
 | Clone local com `--depth` | Um caminho de pasta ignora `--depth`. | Para um clone raso de teste, usar `file://`. |
 | Clone com `--filter=blob:none` | Histórico completo e todas as branches, mas `worktree add`, `merge-tree` e `merge` precisam de rede e credencial. | É o clone recomendado no lugar do raso. |
 
+## Comandos do `gh`
+
+Marca: **não conferido** = nunca rodado contra o GitHub de verdade (aqui não há rede); o formato vem das saídas gravadas de `fixtures/gh/`, e o que o adaptador faz com ele é conferido por `src/node/gh.test.ts`, com um `gh` de mentira no `PATH`. A validação do dono no Codespace confere o comando (`docs/reference/manual-checks.md`).
+
+| Ação | Comando | Marca |
+|---|---|---|
+| Os PRs de uma branch | `gh pr list --head {branch} --state all --limit 100 --json number,title,state,isDraft,url,isCrossRepository,statusCheckRollup`, rodado na pasta do worktree, sem shell (`execFile`), com o ambiente da extensão, de onde o `gh` tira o token, mais `GH_PROMPT_DISABLED=1`, para o `gh` nunca parar pedindo nada. O `gh` acha o repo pelo remoto da pasta. A saída boa é uma lista JSON, vazia quando a branch não tem PR, em todos os estados (`OPEN`, `MERGED`, `CLOSED`; o rascunho é `OPEN` com `isDraft`). `--head` filtra só pelo nome da branch: o PR de um fork com a branch de mesmo nome vem junto, com `isCrossRepository` verdadeiro. É o único comando do `gh` que a extensão roda, e só lê. O processo é encerrado depois de 30 segundos, e a falha é `timed out after 30 seconds`; o `gh` que não inicia (`ENOENT`) é `gh is not installed`; saída diferente de 0 é a falha com o que o `gh` escreveu em `stderr`, inteiro; uma saída boa que não é a lista é `unexpected answer from gh` (`src/core/gh-pr-list.ts`). Atenção: uma pasta de trabalho que não existe também dá `ENOENT` (ver "Rodar o git numa pasta que não existe") | não conferido |
+
 ## O que não foi testado
 
-- `gh`, em qualquer comando.
+- `gh` contra o GitHub de verdade, em qualquer comando.
 - Hooks de commit de verdade, e se algum barra a mensagem padrão do merge.
 - A instalação de dependências de um repo real.
 - Qualquer coisa dentro do VS Code.

@@ -253,3 +253,40 @@ export interface GitPort {
    */
   readLastFetch(folder: string): Promise<LastFetchReading>;
 }
+
+/** What one check of a pull request says, as the core reads it from `statusCheckRollup`: passing, failing or still running. */
+export type CheckResult = 'passing' | 'failing' | 'running';
+
+/** A pull request of a branch, as `gh pr list --json` gives it: facts only, nothing here says which pull request counts or what to show. */
+export interface PullRequest {
+  number: number;
+  title: string;
+  /** As GitHub says it: a draft is `OPEN`, with `isDraft`. */
+  state: 'OPEN' | 'MERGED' | 'CLOSED';
+  isDraft: boolean;
+  /** The address of the pull request on GitHub. */
+  url: string;
+  /** The pull request comes from another repo, a fork, whose branch has the same name. */
+  isCrossRepository: boolean;
+  /** The result of each check, in the order gh gives them; empty when the pull request has none. */
+  checks: CheckResult[];
+}
+
+/** What `gh` says about the pull requests of a branch. */
+export type PrListReading =
+  /** Every pull request of the branch, in any state, as gh lists them; empty when the branch has none. */
+  | { kind: 'list'; prs: PullRequest[] }
+  /**
+   * `gh` did not run, failed, took too long or gave an answer the extension does not understand. `detail` is the error as gh wrote it, whole, or the text of the
+   * extension for the cases gh does not say (`gh is not installed`, `timed out after 30 seconds`, `unexpected answer from gh`).
+   */
+  | { kind: 'failed'; detail: string };
+
+/** `gh`, as the core sees it. It only reads: nothing here writes to a pull request. */
+export interface GhPort {
+  /**
+   * The pull requests of `branch`, in every state, asked in the folder of the worktree, whose remote tells gh which repo it is. A failure of `gh` is a reading, not an
+   * exception: the other worktrees go on.
+   */
+  listBranchPrs(worktree: string, branch: string): Promise<PrListReading>;
+}
