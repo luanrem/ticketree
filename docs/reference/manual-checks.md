@@ -106,6 +106,13 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - o tooltip de duas linhas: travado, o título do primeiro plan ticket não feito e, embaixo, a linha de bloqueio como está no arquivo, com as crases e os asteriscos sem virar formatação; e o lembrete `done means staged, not published` embaixo do título, quando o próximo depende de outra Sub-task (passos 9, 12, 19 e 22);
   - o clique na linha `Plan` abrindo o plan ticket em aba de prévia (o nome da aba em itálico), na coluna ativa, e o clique seguinte trocando o arquivo na mesma aba (passos 5, 10 e 15). Os testes conferem o pedido `vscode.open` com `preview: true`;
   - a linha `Plan` mudando na hora, sem recarregar a janela nem esperar a volta do foco, ao trocar a pasta de plano ou um dos três marcadores no `settings.json` (passos 26 a 35). Os testes imitam a mudança de configuração.
+- O PR de cada Sub-task contra o GitHub de verdade, no Codespace (`docs/validation/16-pr-status.md`, a spec da feature 16, "Decisões de teste"). No workspace de exemplo toda linha de PR diz `no access`, porque os remotos são pastas locais:
+  - o comando do `gh` (`docs/reference/git-commands.md`, "Os PRs de uma branch", não conferido) rodado no worktree de um repo de verdade, com a saída igual à gravada em `fixtures/gh` no formato: os mesmos campos, com os mesmos nomes e tipos, `isCrossRepository` e `statusCheckRollup` inclusive (passo 6);
+  - o PR de um repo que o token do ambiente alcança, com o estado (`open`, `draft`) e o CI (`CI passing`, `CI failing`, `CI running`) iguais aos do GitHub, o ícone e a cor nos dois temas, o título no tooltip, o pedaço ` · PR #{n} {estado}` no item Arquivo, e `no PR` numa branch sem PR (passos 7, 8, 11 e 13);
+  - o `no access` num repo que o token não alcança, e a mensagem de erro do `gh` nesse caso, no tooltip e no canal `Ticketree`. A mensagem ainda não está gravada: o dono a anota, e ela entra em `fixtures/gh` (passo 12);
+  - o clique na linha e o botão "Open" abrindo a página do PR no navegador, uma vez por acionamento, e nada abrindo em `no PR` e `no access` (passos 9 e 10). Os testes conferem o pedido `env.openExternal`;
+  - a linha mudando depois de um Sync do repo, depois de um push que faz o CI rodar de novo (pelo relógio de 5 minutos, sem Sync) e depois de trocar a branch do worktree no terminal (passos 14 a 17). Os testes imitam o `gh`, o relógio e a troca de branch;
+  - um repo com mais de um remoto: o `gh` pode pedir um repo padrão (`gh repo set-default`), e sem prompt isso é uma falha, com a linha em `no access` e o erro do `gh` no tooltip; depois do `gh repo set-default` e de um Sync, a linha mostra o PR (passo 18).
 - O prefixo `Ticketree: ` na paleta de comandos num VS Code de verdade (`docs/validation/06-where-am-i.md`, passo 25, e `docs/validation/09-sync.md`, passo 24): que `Ticketree: Sync all repos` aparece sempre, que `Ticketree: Open in Reference` e `Ticketree: Compare with Reference` aparecem com um arquivo de Sub-task que tem cópia na Reference, e que os botões das views e do topo do editor, e os tooltips deles, mostram só o título, sem o prefixo (`docs/reference/vscode-api.md`, "Título de um comando na paleta").
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.
 
@@ -113,7 +120,7 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
 
 - Os hooks de commit num worktree de verdade, e se algum barra a mensagem padrão do merge.
 - O tempo de clone e de criação de worktree com filtro de blobs, nos repos reais.
-- A mensagem de erro do `gh` num repo sem acesso.
+- A mensagem de erro do `gh` num repo sem acesso (`docs/validation/16-pr-status.md`, passo 12).
 - O formato real das linhas do `ticket.md` que as skills gravam.
 
 ## Fora do trabalho dos agentes

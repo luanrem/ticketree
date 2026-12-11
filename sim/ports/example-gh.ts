@@ -15,11 +15,14 @@ const RECORDED: Record<string, unknown> = {
 
 /**
  * A gh that answers by the branch, whatever the folder it is asked in, so that it serves the example workspace and the sandbox alike: the recorded list of the branch, read
- * as the adapter reads it, and an empty list, no pull request, for a branch with no recorded answer.
+ * as the adapter reads it, and an empty list, no pull request, for a branch with no recorded answer. `failing` gives, by the name of the repo, which is the last folder of
+ * the worktree, the error gh writes for every worktree of that repo, as when the token does not reach it.
  */
-export function createExampleGh(): GhPort {
+export function createExampleGh(failing: Record<string, string> = {}): GhPort {
   return {
-    listBranchPrs(_worktree, branch): Promise<PrListReading> {
+    listBranchPrs(worktree, branch): Promise<PrListReading> {
+      const detail = failing[worktree.replace(/\/+$/, '').split('/').pop() ?? ''];
+      if (detail !== undefined) return Promise.resolve({ kind: 'failed', detail });
       return Promise.resolve(readPrList(JSON.stringify(RECORDED[branch] ?? [])));
     },
   };

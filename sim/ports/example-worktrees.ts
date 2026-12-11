@@ -8,7 +8,7 @@ type Read = Extract<WorktreeStatus, { kind: 'read' }>;
  * What git says about a worktree on a branch of the sandbox that the remote has, level with `main`, with the counts that differ. The commits are made up: the real ones change
  * with each build of the sandbox, and src/node/worktree-status.test.ts checks that the real ones are two whole commits, as these are, and that they differ as these do.
  */
-function status(branch: string, commits: Pick<Read, 'commit' | 'defaultCommit'>, counts: Partial<Read>): WorktreeStatus {
+export function status(branch: string, commits: Pick<Read, 'commit' | 'defaultCommit'>, counts: Partial<Read>): WorktreeStatus {
   return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', ...commits, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, ...counts };
 }
 
