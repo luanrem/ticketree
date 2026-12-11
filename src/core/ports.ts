@@ -2,7 +2,10 @@
 
 export interface DiskEntry {
   name: string;
+  /** What the entry is, or what it points to when it is a symbolic link: a link to a folder is a folder, and one to a file, or to nothing, is a file. */
   kind: 'directory' | 'file';
+  /** Whether the entry is a symbolic link. */
+  link: boolean;
 }
 
 /** What the disk says about a text file, telling a file that is not there from one that cannot be read. */

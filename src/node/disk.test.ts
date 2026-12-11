@@ -7,6 +7,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import type { DiskEntry } from '../core/ports.ts';
 import { saveDocLink } from '../core/doc-links.ts';
+import { readNotes } from '../core/notes.ts';
 import { readStoriesFolder } from '../core/stories.ts';
 import { syncWorkspaceSettings } from '../core/workspace-settings.ts';
 import { loadStoriesView } from '../core/stories-view.ts';
@@ -33,13 +34,13 @@ describe('the disk adapter, against the sandbox', () => {
   it('lists the folders and files of the Stories folder', async () => {
     const entries = await disk.list(sandbox.storiesRoot);
     expect(byName(entries)).toEqual([
-      { name: 'ACME-100', kind: 'directory' },
-      { name: 'ACME-200', kind: 'directory' },
-      { name: 'ACME-300', kind: 'directory' },
-      { name: 'GLOSSARY.md', kind: 'file' },
-      { name: 'OPS-7', kind: 'directory' },
-      { name: '_retro', kind: 'directory' },
-      { name: 'scratch', kind: 'directory' },
+      { name: 'ACME-100', kind: 'directory', link: false },
+      { name: 'ACME-200', kind: 'directory', link: false },
+      { name: 'ACME-300', kind: 'directory', link: false },
+      { name: 'GLOSSARY.md', kind: 'file', link: false },
+      { name: 'OPS-7', kind: 'directory', link: false },
+      { name: '_retro', kind: 'directory', link: false },
+      { name: 'scratch', kind: 'directory', link: false },
     ]);
   });
 
@@ -104,14 +105,20 @@ describe('the disk adapter, against the sandbox', () => {
     }
   });
 
-  it('lists a symbolic link to a folder as a folder and a broken link as a file', async () => {
+  it('lists a symbolic link to a folder as a folder and one to a file, or a broken one, as a file, each marked as a link', async () => {
     const links = await mkdtemp(join(tmpdir(), 'ticketree-links-'));
     try {
+      await mkdir(join(links, 'folder'));
+      await writeFile(join(links, 'file.md'), '');
       await symlink(sandbox.storiesRoot, join(links, 'to-folder'));
+      await symlink(join(sandbox.storiesRoot, 'GLOSSARY.md'), join(links, 'to-file'));
       await symlink(join(links, 'nowhere'), join(links, 'broken'));
       expect(byName(await disk.list(links))).toEqual([
-        { name: 'broken', kind: 'file' },
-        { name: 'to-folder', kind: 'directory' },
+        { name: 'broken', kind: 'file', link: true },
+        { name: 'file.md', kind: 'file', link: false },
+        { name: 'folder', kind: 'directory', link: false },
+        { name: 'to-file', kind: 'file', link: true },
+        { name: 'to-folder', kind: 'directory', link: true },
       ]);
     } finally {
       await rm(links, { recursive: true, force: true });
@@ -122,6 +129,32 @@ describe('the disk adapter, against the sandbox', () => {
     const model = await readStoriesFolder(disk, createMemoryGit({}), sandbox.workspace, DEFAULT_STORIES_SETTINGS);
     expect(model.stories.map((story) => story.key.key)).toEqual(['ACME-100', 'ACME-200', 'ACME-300']);
     expect(model.otherFolders.map((other) => other.name)).toEqual(['_retro', 'OPS-7', 'scratch']);
+  });
+});
+
+describe('the disk adapter, with the notes of a Story that has a link to itself', () => {
+  let folder: string;
+  const disk = createNodeDisk();
+
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-notes-'));
+  });
+
+  afterEach(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('reads the notes to the end, each once, with nothing of docs/self and no line in the diagnostics', async () => {
+    const story = join(folder, 'z-tickets', 'ACME-100');
+    await mkdir(join(story, 'docs', 'adr'), { recursive: true });
+    await writeFile(join(story, 'ticket.md'), '# ACME-100');
+    await writeFile(join(story, 'spec.md'), '');
+    await writeFile(join(story, 'docs', 'adr', '0001-round-late-fees-per-invoice.md'), '');
+    await symlink(story, join(story, 'docs', 'self'));
+    const diagnostics: string[] = [];
+    const notes = await readNotes(disk, story, 'ticket.md', diagnostics);
+    expect([...notes].sort()).toEqual(['docs/adr/0001-round-late-fees-per-invoice.md', 'spec.md']);
+    expect(diagnostics).toEqual([]);
   });
 });
 

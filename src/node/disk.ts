@@ -28,7 +28,7 @@ export function createNodeDisk(): DiskPort {
         if (isMissing(error)) return [];
         throw error;
       });
-      return Promise.all(entries.map(async (entry) => ({ name: entry.name, kind: await kindOf(path, entry) })));
+      return Promise.all(entries.map(async (entry) => ({ name: entry.name, kind: await kindOf(path, entry), link: entry.isSymbolicLink() })));
     },
     async isDirectory(path) {
       // `stat` follows a link, so a link to a folder is a folder, as in `list`.

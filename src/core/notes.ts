@@ -35,7 +35,8 @@ function isHidden(name: string): boolean {
 
 /**
  * The paths, relative to the folder of the Story, of every file in it and in its subfolders, less the issue file directly in it, the folders of the first level named as an
- * issue (where the Sub-tasks and their worktrees are, ADR 0001) and all that is hidden. A folder that cannot be listed is left out, with a line in `diagnostics`.
+ * issue (where the Sub-tasks and their worktrees are, ADR 0001) and all that is hidden. A link to a folder is left out too, whatever it points to, with no line: it can point
+ * back to the Story, or to a whole repo; a link to a file is a note, by the path of the link. A folder that cannot be listed is left out, with a line in `diagnostics`.
  */
 export async function readNotes(disk: DiskPort, storyFolder: string, issueFile: string, diagnostics: string[]): Promise<string[]> {
   const notes: string[] = [];
@@ -53,7 +54,7 @@ export async function readNotes(disk: DiskPort, storyFolder: string, issueFile: 
       const path = relative === '' ? entry.name : `${relative}/${entry.name}`;
       if (entry.kind === 'file') {
         if (path !== issueFile) notes.push(path);
-      } else if (relative !== '' || parseIssueKey(entry.name) === undefined) {
+      } else if (!entry.link && (relative !== '' || parseIssueKey(entry.name) === undefined)) {
         await walk(path);
       }
     }

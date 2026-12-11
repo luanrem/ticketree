@@ -6,12 +6,12 @@ describe('the in-memory disk', () => {
 
   it('lists the folders and files directly inside a folder', async () => {
     expect(await disk.list('/ws')).toEqual([
-      { name: 'a', kind: 'directory' },
-      { name: 'empty', kind: 'directory' },
+      { name: 'a', kind: 'directory', link: false },
+      { name: 'empty', kind: 'directory', link: false },
     ]);
     expect(await disk.list('/ws/a')).toEqual([
-      { name: 'ticket.md', kind: 'file' },
-      { name: 'b', kind: 'directory' },
+      { name: 'ticket.md', kind: 'file', link: false },
+      { name: 'b', kind: 'directory', link: false },
     ]);
   });
 
@@ -53,15 +53,36 @@ describe('the in-memory disk', () => {
     const written = createMemoryDisk({});
     await written.writeText('/ws/z-tickets/.ticketree/colors.json', '{}');
     expect(await written.readText('/ws/z-tickets/.ticketree/colors.json')).toBe('{}');
-    expect(await written.list('/ws/z-tickets')).toEqual([{ name: '.ticketree', kind: 'directory' }]);
-    expect(await written.list('/ws/z-tickets/.ticketree')).toEqual([{ name: 'colors.json', kind: 'file' }]);
+    expect(await written.list('/ws/z-tickets')).toEqual([{ name: '.ticketree', kind: 'directory', link: false }]);
+    expect(await written.list('/ws/z-tickets/.ticketree')).toEqual([{ name: 'colors.json', kind: 'file', link: false }]);
   });
 
   it('replaces the text of a file that was there', async () => {
     const written = createMemoryDisk({ '/ws/a.json': 'old' });
     await written.writeText('/ws/a.json', 'new');
     expect(await written.readText('/ws/a.json')).toBe('new');
-    expect(await written.list('/ws')).toEqual([{ name: 'a.json', kind: 'file' }]);
+    expect(await written.list('/ws')).toEqual([{ name: 'a.json', kind: 'file', link: false }]);
+  });
+
+  it('lists a link to a folder as a folder and a link to a file, or to nothing, as a file, each marked as a link, and follows them', async () => {
+    const linked = createMemoryDisk(
+      { '/ws/story/spec.md': 'spec', '/ws/story/docs/adr.md': 'adr', '/ws/elsewhere/design.md': 'design' },
+      { '/ws/story/docs/self': '/ws/story', '/ws/story/design.md': '/ws/elsewhere/design.md', '/ws/story/broken': '/ws/nowhere' },
+    );
+    expect(await linked.list('/ws/story')).toEqual([
+      { name: 'spec.md', kind: 'file', link: false },
+      { name: 'docs', kind: 'directory', link: false },
+      { name: 'design.md', kind: 'file', link: true },
+      { name: 'broken', kind: 'file', link: true },
+    ]);
+    expect(await linked.list('/ws/story/docs')).toEqual([
+      { name: 'adr.md', kind: 'file', link: false },
+      { name: 'self', kind: 'directory', link: true },
+    ]);
+    expect(await linked.list('/ws/story/docs/self/docs')).toEqual(await linked.list('/ws/story/docs'));
+    expect(await linked.isDirectory('/ws/story/docs/self')).toBe(true);
+    expect(await linked.readText('/ws/story/design.md')).toBe('design');
+    expect(await linked.readText('/ws/story/broken')).toBeUndefined();
   });
 
   it('fails to write over a folder', async () => {

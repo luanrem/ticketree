@@ -20,10 +20,11 @@ export function storiesWatchPattern(settings: Pick<StoriesSettings, 'storiesFold
  * of each folder inside a Sub-task, the plan folder and the plan tickets, and every note, at any depth of a Story, out of the folders of
  * the first level named as an issue and out of what is hidden.
  *
- * It stops there on purpose. What is inside a worktree is not read by the tree, and a saved code file must not read it again. The `.git`
- * entry is in because it is the last thing git writes when it creates a worktree, and the tree asks git whether a folder is one; a folder
- * inside a Sub-task counts only when it goes away, because a removed worktree is told as its folder alone, and a file saved directly in
- * a Sub-task does not count. A branch switch writes only inside the worktree, so it shows at the next focus of the window.
+ * It stops there on purpose. What is inside a worktree, or deeper than the first level of a folder that is not a Story, is not read by the
+ * tree, and a saved code file must not read it again. The `.git` entry is in because it is the last thing git writes when it creates a
+ * worktree, and the tree asks git whether a folder is one; a folder inside a Sub-task counts only when it goes away, because a removed
+ * worktree is told as its folder alone, and a file saved directly in a Sub-task does not count. A branch switch writes only inside the
+ * worktree, so it shows at the next focus of the window.
  */
 export function readsStoriesAgain(
   workspaceRoot: string,
@@ -34,9 +35,12 @@ export function readsStoriesAgain(
   const storiesRoot = `${workspaceRoot.replace(/\/+$/, '')}/${settings.storiesFolder}/`;
   if (!path.startsWith(storiesRoot)) return false;
   const names = path.slice(storiesRoot.length).split('/');
-  const [, second, third, fourth, ...deeper] = names;
+  const [first = '', second, third, fourth, ...deeper] = names;
   // A folder of the Stories folder, or what is directly in it.
   if (second === undefined || third === undefined) return true;
+
+  // Deeper in a folder that is not a Story, such as one of Other folders or the state folder: the tree reads nothing there.
+  if (parseIssueKey(first) === undefined) return false;
 
   // Under a Story, out of its Sub-tasks: what is hidden, such as `.obsidian/`, is not a note, and neither is all inside it.
   if (parseIssueKey(second) === undefined) return !names.slice(1).some((name) => name.startsWith('.'));

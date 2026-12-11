@@ -1148,6 +1148,17 @@ describe('buildStoriesView, the row Notes of a Story', () => {
     expect(view.rows[0]?.children.find((row) => row.kind === 'notes')?.description).toBe('docs/adr/0001-round-late-fees-per-invoice.md · 1 more');
   });
 
+  it('takes in a link to a file as a note, by the path of the link, in the usual order, and its noteFile opens the path of the link', async () => {
+    const disk = createMemoryDisk(
+      { [`${STORY}/ticket.md`]: storyFile, [`${STORY}/spec.md`]: '', [`${STORY}/meeting.md`]: '', [`${ROOT}/shared/design.md`]: '' },
+      { [`${STORY}/design.md`]: `${ROOT}/shared/design.md` },
+    );
+    const view = (await loadStoriesView(disk, createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS, new Map())).view;
+    const notes = view.rows[0]?.children.find((row) => row.kind === 'notes');
+    expect(notes?.children.map((row) => row.label)).toEqual(['spec.md', 'design.md', 'meeting.md']);
+    expect(notes?.children[1]?.file).toBe(`${STORY}/design.md`);
+  });
+
   it('gives the rows Notes and noteFile ids that do not change between readings', async () => {
     const files = { [`${STORY}/ticket.md`]: storyFile, [`${STORY}/spec.md`]: '' };
     const ids = (view: StoriesView): string[] => view.rows[0]?.children.flatMap((row) => [row.id, ...row.children.map((child) => child.id)]) ?? [];
