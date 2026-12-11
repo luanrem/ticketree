@@ -38,6 +38,8 @@ Na Stories folder há ainda três pastas que não são Story e caem em "Other fo
 
 O plano de `ACME-101` tem quatro plan tickets, nenhum feito. O de `ACME-201` tem três, o primeiro feito. O de `ACME-102` tem dois; o segundo é travado por um plan ticket de `ACME-101`.
 
+O cenário `plan-progress` (`sim/scenarios/plan-progress.ts`) acrescenta, no disco de exemplo do simulador, a linha `**Done:** 2026-11-24, {mensagem}` no fim do `01` de `ACME-102` e do `02` e do `03` de `ACME-201`, para mostrar o plano travado e o completo. O sandbox não muda.
+
 ## Os PRs gravados
 
 | Sub-task | PR | Estado |
