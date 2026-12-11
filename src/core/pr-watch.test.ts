@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import type { GhPort, PrListReading, PullRequest } from './ports.ts';
-import { createPrWatch, type BranchWorktree, type PrWatch } from './pr-watch.ts';
+import { PR_REREAD_INTERVAL_MS, createPrWatch, type BranchWorktree, type PrWatch } from './pr-watch.ts';
 
 const BILLING = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
 const WEB_APP = '/workspace/z-tickets/ACME-200/ACME-201/web-app';
@@ -44,12 +45,13 @@ function heldGh() {
   return { gh, questions, asked };
 }
 
-function watched(): { watch: PrWatch; changes: () => number; lines: string[] } & ReturnType<typeof heldGh> {
+function watched(): { watch: PrWatch; changes: () => number; lines: string[]; clock: ManualClock } & ReturnType<typeof heldGh> {
   const held = heldGh();
+  const clock = createManualClock();
   let changes = 0;
   const lines: string[] = [];
-  const watch = createPrWatch({ gh: held.gh, changed: () => changes++, log: (line) => lines.push(line) });
-  return { ...held, watch, changes: () => changes, lines };
+  const watch = createPrWatch({ gh: held.gh, clock, changed: () => changes++, log: (line) => lines.push(line) });
+  return { ...held, watch, changes: () => changes, lines, clock };
 }
 
 describe('the watch of the pull requests, when it asks gh', () => {
@@ -113,6 +115,7 @@ describe('the watch of the pull requests, when it asks gh', () => {
     const lines: string[] = [];
     const watch = createPrWatch({
       gh: held.gh,
+      clock: createManualClock(),
       changed: () => {
         throw new Error('rows failed\nat somewhere');
       },
@@ -280,5 +283,125 @@ describe('the watch of the pull requests, turned off', () => {
     expect(asked()).toHaveLength(1);
     expect(watch.readings().size).toBe(0);
     expect(changes()).toBe(0);
+  });
+});
+
+/** A pull request of a branch in this state, with no checks. */
+function prIn(number: number, state: 'open' | 'draft' | 'merged' | 'closed'): PullRequest {
+  return { ...pr(number), state: state === 'merged' ? 'MERGED' : state === 'closed' ? 'CLOSED' : 'OPEN', isDraft: state === 'draft' };
+}
+
+const failure: PrListReading = { kind: 'failed', detail: 'HTTP 502: Bad Gateway' };
+
+/** Answers every question that is held, in order, until none is left, with what `answer` gives for its path. */
+async function answerAll(held: Pick<ReturnType<typeof heldGh>, 'questions'>, answer: (path: string) => PrListReading, from = 0): Promise<number> {
+  let index = from;
+  for (; index < held.questions.length; index++) {
+    const question = held.questions[index];
+    await question?.answer(answer(question.worktree));
+  }
+  return index;
+}
+
+describe('the watch of the pull requests, every 5 minutes', () => {
+  it('asks again, every 5 minutes from when it was made, for each worktree whose pull request is open or a draft, and for none that is merged, closed or has none', async () => {
+    const all = watched();
+    const { watch, asked, clock } = all;
+    const fourth = '/workspace/z-tickets/ACME-300/ACME-301/billing-api';
+    const answers = new Map<string, PrListReading>([
+      [BILLING, list(prIn(220, 'open'))],
+      [WEB_APP, list(prIn(58, 'draft'))],
+      [SHARED_TYPES, list(prIn(31, 'merged'))],
+      [fourth, list(prIn(12, 'closed'))],
+    ]);
+    const fifth = '/workspace/z-tickets/ACME-300/ACME-302/web-app';
+    watch.worktrees([billing(), webApp(), sharedTypes(), { path: fourth, branch: 'ACME-301-old' }, { path: fifth, branch: 'ACME-302-none' }]);
+    let answered = await answerAll(all, (path) => answers.get(path) ?? list());
+    expect(asked()).toHaveLength(5);
+
+    await clock.advance(PR_REREAD_INTERVAL_MS - 1);
+    expect(asked()).toHaveLength(5);
+    await clock.advance(1);
+    answered = await answerAll(all, (path) => answers.get(path) ?? list(), answered);
+    expect(asked().slice(5)).toEqual([`${BILLING} @ ACME-101-late-fee`, `${WEB_APP} @ ACME-201-invoice-filters`]);
+
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    await answerAll(all, (path) => answers.get(path) ?? list(), answered);
+    expect(asked().slice(7)).toEqual([`${BILLING} @ ACME-101-late-fee`, `${WEB_APP} @ ACME-201-invoice-filters`]);
+  });
+
+  it('stops asking for a pull request that was open and is merged at the reading of the cycle', async () => {
+    const all = watched();
+    const { watch, asked, clock } = all;
+    watch.worktrees([billing()]);
+    const answered = await answerAll(all, () => list(prIn(220, 'open')));
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    await answerAll(all, () => list(prIn(220, 'merged')), answered);
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    expect(asked()).toHaveLength(2);
+  });
+
+  it('asks again for a no access whose last good reading on the same branch was open or a draft, every 5 minutes while it fails, writing a line each time, and shows the data again when one goes well', async () => {
+    const all = watched();
+    const { watch, asked, clock, lines } = all;
+    watch.worktrees([webApp()]);
+    let answered = await answerAll(all, () => list(prIn(58, 'draft')));
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    answered = await answerAll(all, () => failure, answered);
+    expect(watch.readings().get(WEB_APP)?.reading).toEqual(failure);
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    answered = await answerAll(all, () => failure, answered);
+    expect(lines).toEqual([`${WEB_APP}: HTTP 502: Bad Gateway`, `${WEB_APP}: HTTP 502: Bad Gateway`]);
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    await answerAll(all, () => list(prIn(58, 'draft')), answered);
+    expect(asked()).toHaveLength(4);
+    expect(watch.readings().get(WEB_APP)?.reading).toEqual(list(prIn(58, 'draft')));
+  });
+
+  it('does not ask again for a no access that never went well on its branch', async () => {
+    const all = watched();
+    const { watch, asked, clock } = all;
+    watch.worktrees([webApp()]);
+    await answerAll(all, () => failure);
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    expect(asked()).toHaveLength(1);
+  });
+
+  it('does not ask again for a no access whose last good reading was merged, closed or no pull request', async () => {
+    for (const before of [list(prIn(58, 'merged')), list(prIn(58, 'closed')), list()]) {
+      const all = watched();
+    const { watch, asked, clock } = all;
+      // The worktree enters again while its question is on: the second question, for the same branch, fails.
+      watch.worktrees([webApp()]);
+      watch.worktrees([webApp()]);
+      const answered = await answerAll(all, (path) => (asked().length === 1 && path === WEB_APP ? before : failure));
+      expect(watch.readings().get(WEB_APP)?.reading).toEqual(failure);
+      await clock.advance(PR_REREAD_INTERVAL_MS);
+      expect(asked()).toHaveLength(answered);
+    }
+  });
+
+  it('forgets that the pull request was open when the worktree goes to another branch, also when it comes back', async () => {
+    const all = watched();
+    const { watch, asked, clock } = all;
+    watch.worktrees([webApp()]);
+    let answered = await answerAll(all, () => list(prIn(58, 'draft')));
+    // Back before the other branch is asked: no reading that went well on it says anything.
+    watch.worktrees([webApp('ACME-201-other')]);
+    watch.worktrees([webApp()]);
+    answered = await answerAll(all, () => failure, answered);
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    expect(asked()).toHaveLength(answered);
+  });
+
+  it('cancels its clock when it is disposed, and asks nothing after', async () => {
+    const all = watched();
+    const { watch, asked, clock } = all;
+    watch.worktrees([billing()]);
+    await answerAll(all, () => list(prIn(220, 'open')));
+    watch.dispose();
+    expect(clock.pending()).toBe(0);
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    expect(asked()).toHaveLength(1);
   });
 });

@@ -1,6 +1,11 @@
+import { branchPrOf } from './branch-pr.ts';
+import type { Clock, Timer } from './clock.ts';
 import { firstLineOfFailure } from './first-line.ts';
 import { worktreeFailureLine } from './output-lines.ts';
 import type { GhPort, PrListReading } from './ports.ts';
+
+/** How often the pull requests that are open or a draft are asked again, from when the watch is made (docs/features/16-pr-status.md). It is not set by the user. */
+export const PR_REREAD_INTERVAL_MS = 5 * 60 * 1000;
 
 /** What gh last said about the pull requests of a worktree, with the branch it was asked for: the row shows it only while the worktree is on that branch. */
 export interface PrReading {
@@ -19,6 +24,8 @@ export interface BranchWorktree {
 
 export interface PrWatchOptions {
   gh: GhPort;
+  /** The clock of the cycle of 5 minutes. */
+  clock: Clock;
   /** Called when the reading of some worktree changed, or was dropped: whoever shows the rows builds them again. */
   changed(): void;
   /**
@@ -39,7 +46,7 @@ export interface PrWatch {
   worktrees(list: readonly BranchWorktree[]): void;
   /** Resolves when no question waits and none is on. */
   idle(): Promise<void>;
-  /** From now on nothing is asked, kept or told. */
+  /** From now on nothing is asked, kept or told, and the clock of the cycle is cancelled. */
   dispose(): void;
 }
 
@@ -48,9 +55,14 @@ export interface PrWatch {
  * One question at a time, in a queue: a worktree that waits in it does not enter again, and one that is being asked enters again and is asked after the answer, since the
  * answer may not be for what is wanted now. A question is for the branch the worktree is on when its turn comes, and an answer for a branch the worktree is not on any more
  * is dropped. It never throws: a failure of gh is a reading, which also writes its line with `log`, and an error of `changed` goes to `log`.
+ * Every 5 minutes from when it is made, one clock puts in the queue each worktree whose pull request is open or a draft, and each one in no access whose last reading that went
+ * well, for the same path and branch, was open or a draft. A change of branch forgets what the branch before was, also when the worktree comes back to it.
  */
 export function createPrWatch(options: PrWatchOptions): PrWatch {
   const readings = new Map<string, PrReading>();
+  // Whether the last reading that went well of each worktree, by its path, was an open pull request or a draft, with the branch it was for.
+  const lastGood = new Map<string, { branch: string; open: boolean }>();
+  let timer: Timer | undefined;
   // The branch of each worktree of the last reading of the Stories, by its path.
   let branches = new Map<string, string>();
   const waiting: string[] = [];
@@ -85,6 +97,7 @@ export function createPrWatch(options: PrWatchOptions): PrWatch {
         // Each question that failed has its line, with the same first line as the tooltip of the row, also when it failed as the last one did.
         if (reading.kind === 'failed') options.log(worktreeFailureLine(path, firstLineOfFailure(reading.detail)));
         if (branches.get(path) !== branch) continue;
+        if (reading.kind === 'list') lastGood.set(path, { branch, open: isOpen(reading) });
         const next: PrReading = { branch, reading };
         const before = readings.get(path);
         readings.set(path, next);
@@ -104,11 +117,27 @@ export function createPrWatch(options: PrWatchOptions): PrWatch {
     drained = drain();
   };
 
+  /** Whether the worktree is asked again by the cycle: its pull request is open or a draft, or it is in no access and was open or a draft the last time it went well. */
+  const rereads = (path: string, { branch, reading }: PrReading): boolean => {
+    if (reading.kind === 'list') return isOpen(reading);
+    const good = lastGood.get(path);
+    return good?.branch === branch && good.open;
+  };
+
+  const cycle = (): void => {
+    timer = options.clock.after(PR_REREAD_INTERVAL_MS, () => {
+      for (const [path, known] of readings) if (rereads(path, known)) enqueue(path);
+      cycle();
+    });
+  };
+  cycle();
+
   return {
     readings: () => readings,
     worktrees(list) {
       if (disposed) return;
       branches = new Map(list.map(({ path, branch }) => [path, branch]));
+      for (const [path, good] of lastGood) if (branches.get(path) !== good.branch) lastGood.delete(path);
       let dropped = false;
       for (const [path, known] of readings) {
         if (branches.get(path) === known.branch) continue;
@@ -127,6 +156,13 @@ export function createPrWatch(options: PrWatchOptions): PrWatch {
     dispose() {
       disposed = true;
       waiting.length = 0;
+      timer?.cancel();
     },
   };
+}
+
+/** Whether the pull request that counts for the branch is open or a draft. */
+function isOpen(reading: Extract<PrListReading, { kind: 'list' }>): boolean {
+  const state = branchPrOf(reading.prs)?.state;
+  return state === 'open' || state === 'draft';
 }
