@@ -402,7 +402,7 @@ O resumo da Story mostra só o estado mais urgente, nesta ordem: `needs permissi
   - `Could not update the settings of the workspace: {primeira linha do erro}`, quando a gravação das configurações do workspace falha de um jeito que a extensão não espera;
   - `Could not read the worktree {caminho do worktree}: {primeira linha do erro}`, quando os vigias não leem um worktree;
   - `Could not watch the worktrees: {primeira linha do erro}`, quando os vigias dos worktrees não se montam;
-  - `{caminho onde a busca rodou}: {primeira linha do erro}`, quando um erro escapa da busca de um repo na fila do Sync (o mesmo formato do "Erro da busca do Sync");
+  - `{caminho onde a busca rodou}: {primeira linha do erro}`, quando um erro escapa da busca de um repo na fila do Sync, ou do pedido dos PRs de um repo cuja busca já terminou na rodada quando um clique o pede (o mesmo formato do "Erro da busca do Sync");
   - `{primeira linha do erro}`, sozinha, quando uma rodada da busca automática falha;
   - `{primeira linha do erro}`, sozinha, quando a busca automática não lê os repos;
   - `{primeira linha do erro}`, sozinha, quando a leitura da hora da última busca falha por inteiro;

@@ -96,17 +96,17 @@ function harness(behavior: Behavior = {}): Harness {
         return Promise.resolve(behavior.advanceResult?.(nameOf(folder)) ?? { kind: 'advanced' });
       },
     },
-    async repoDone(done, outcome, clicked) {
+    async repoDone(done, outcome, askedByClick) {
       events.push(`repo done:${done.name}`);
       outcomes.set(done.name, outcome);
-      byClick.set(done.name, clicked);
+      byClick.set(done.name, askedByClick);
       if (behavior.failReread !== undefined && behavior.failReread === done.name) throw behavior.failRereadWith ?? new Error(`could not read ${done.name}`);
       await behavior.holdReread?.[done.name];
       events.push(`reread:${done.name}`);
     },
     progress: (value) => progress.push(value),
     clicked: () => (clicks.push(progress.length), clickEvents.push(events.length)),
-    clickedDone: (done) => clickedDone.push(done.name),
+    clickedDone: (done) => (clickedDone.push(done.name), Promise.resolve()),
     log: (line) => log.push(line),
     wait(milliseconds) {
       events.push(`wait:${milliseconds}`);
@@ -485,6 +485,45 @@ describe('the Sync queue', () => {
       expect(clickedDone).toEqual(['admin-tools', 'billing-api']);
       expect(byClick.get('docs-site')).toBe(true);
       expect(byClick.get('billing-api')).toBe(false);
+    });
+
+    it('tells at once a click that asks for a repo of a round of the clock while it is being read again, after its fetch', async () => {
+      const hold = gate();
+      const { queue, events, clickedDone, byClick } = harness({ holdReread: { 'billing-api': hold.promise } });
+      const round = queue.request([repo('billing-api'), repo('web-app')], 'clock');
+      await settle();
+      expect(events.at(-1)).toBe('repo done:billing-api');
+      void queue.request([repo('billing-api')], 'click');
+      expect(clickedDone).toEqual(['billing-api']);
+      hold.open();
+      await round;
+      expect(fetched(events)).toEqual(['billing-api', 'web-app']);
+      expect(byClick.get('billing-api')).toBe(false);
+      expect(clickedDone).toEqual(['billing-api']);
+    });
+
+    it('logs the failure of telling a click for a repo whose fetch is over, with the folder of the fetch, and goes on', async () => {
+      const hold = gate();
+      const log: string[] = [];
+      const queue = createSyncQueue({
+        git: {
+          fetch: async (folder) => (folder === '/ws/web-app' ? hold.promise.then(() => FETCHED) : FETCHED),
+          readReference: () => Promise.resolve(UP_TO_DATE),
+          advanceReference: () => Promise.resolve({ kind: 'advanced' }),
+        },
+        repoDone: () => Promise.resolve(),
+        clickedDone: (done) => Promise.reject(new Error(done.name === 'admin-tools' ? TWO_LINE_ERROR : 'unexpected')),
+        log: (line) => log.push(line),
+        wait: () => Promise.resolve(),
+      });
+      const round = queue.request([repo('admin-tools'), repo('web-app')], 'clock');
+      await settle();
+      void queue.request([repo('admin-tools')], 'click');
+      await settle();
+      expect(log).toEqual([`/ws/admin-tools: ${TWO_LINE_LOG}`]);
+      hold.open();
+      await round;
+      expect(log).toEqual([`/ws/admin-tools: ${TWO_LINE_LOG}`]);
     });
 
     it('tells a click for a repo that a click already asked for and whose step is over', async () => {

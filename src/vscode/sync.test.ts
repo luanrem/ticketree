@@ -557,6 +557,9 @@ describe('the pull requests asked again at the Sync, with the example data', () 
 
   const questions = (events: string[]): string[] => events.filter((event) => event.startsWith('gh:'));
 
+  /** The index of the end of the fetch of the repo among the events; -1 when it was not fetched. */
+  const fetchedOf = (events: string[], name: string): number => events.findIndex((event) => event.startsWith('fetched:') && event.endsWith(`/${name}`));
+
   it('asks again for ACME-202 and ACME-201 at Sync this Story on the Story 200, whatever their rows, and takes ACME-202 from no PR to the pull request opened since', async () => {
     const events: string[] = [];
     const answers = new Map<string, PrListReading>();
@@ -587,11 +590,10 @@ describe('the pull requests asked again at the Sync, with the example data', () 
 
     await pressAll();
     await tracked.letAllGo();
-    const fetchedOf = (name: string): number => events.findIndex((event) => event.startsWith('fetched:') && event.endsWith(`/${name}`));
     expect(questions(events)).toEqual([`gh:${BILLING}`, `gh:${SHARED_TYPES}`, `gh:${WEB_APP}`]);
-    expect(events.indexOf(`gh:${BILLING}`)).toBeGreaterThan(fetchedOf('billing-api'));
-    expect(events.indexOf(`gh:${SHARED_TYPES}`)).toBeGreaterThan(fetchedOf('shared-types'));
-    expect(events.indexOf(`gh:${WEB_APP}`)).toBeGreaterThan(fetchedOf('web-app'));
+    expect(events.indexOf(`gh:${BILLING}`)).toBeGreaterThan(fetchedOf(events, 'billing-api'));
+    expect(events.indexOf(`gh:${SHARED_TYPES}`)).toBeGreaterThan(fetchedOf(events, 'shared-types'));
+    expect(events.indexOf(`gh:${WEB_APP}`)).toBeGreaterThan(fetchedOf(events, 'web-app'));
   });
 
   it('asks again for the worktrees of a repo whose fetch failed', async () => {
@@ -635,7 +637,7 @@ describe('the pull requests asked again at the Sync, with the example data', () 
       await clock.advance(15 * 60_000);
       await settle();
       expect(events.filter((event) => event.startsWith('fetched:'))).toHaveLength(6);
-      expect(events.some((event) => event.endsWith('/billing-api') && event.startsWith('fetched:'))).toBe(true);
+      expect(fetchedOf(events, 'billing-api')).toBeGreaterThanOrEqual(0);
       expect(questions(events)).toEqual([]);
     });
 
@@ -654,8 +656,8 @@ describe('the pull requests asked again at the Sync, with the example data', () 
       await press;
       await tracked.letAllGo();
       expect(questions(events)).toEqual([`gh:${SHARED_TYPES}`, `gh:${WEB_APP}`]);
-      expect(events.indexOf(`gh:${SHARED_TYPES}`)).toBeGreaterThan(events.findIndex((event) => event.startsWith('fetched:') && event.endsWith('/shared-types')));
-      expect(events.indexOf(`gh:${WEB_APP}`)).toBeGreaterThan(events.findIndex((event) => event.startsWith('fetched:') && event.endsWith('/web-app')));
+      expect(events.indexOf(`gh:${SHARED_TYPES}`)).toBeGreaterThan(fetchedOf(events, 'shared-types'));
+      expect(events.indexOf(`gh:${WEB_APP}`)).toBeGreaterThan(fetchedOf(events, 'web-app'));
     });
 
     it('asks at once for the worktrees of a repo whose fetch is over in the cycle when Sync this Story asks for it, and after its fetch for the one that is on', async () => {
@@ -673,7 +675,7 @@ describe('the pull requests asked again at the Sync, with the example data', () 
       await clock.advance(15 * 60_000);
       await press;
       await tracked.letAllGo();
-      const fetchedWebApp = events.findIndex((event) => event.startsWith('fetched:') && event.endsWith('/web-app'));
+      const fetchedWebApp = fetchedOf(events, 'web-app');
       expect(questions(events)).toEqual([`gh:${SHARED_TYPES}`, `gh:${WEB_APP}`]);
       expect(events.indexOf(`gh:${SHARED_TYPES}`)).toBeLessThan(fetchedWebApp);
       expect(events.indexOf(`gh:${WEB_APP}`)).toBeGreaterThan(fetchedWebApp);
