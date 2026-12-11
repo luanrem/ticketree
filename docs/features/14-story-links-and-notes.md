@@ -144,7 +144,7 @@ Treze achados da revisão desta feature (SOF-288, SOF-284, SOF-290, SOF-291, SOF
 5. **O C11 do `DESIGN.md` cita "link que não é objeto"** entre os casos que tornam o `doc-links.json` ilegível, como o `docs/reference/file-formats.md` (SOF-285, SOF-302).
 6. **O clique da nota vem de um campo da linha** (SOF-289, SOF-304, PR #131). O núcleo põe na `noteFile`, e só nela, o campo `note`, com o arquivo e o jeito de abrir (coluna ativa, prévia). A camada fina monta o `vscode.open` a partir dele, sem olhar o tipo da linha. O clique continua o mesmo.
 7. **As linhas de falha do canal saem do núcleo** (SOF-282, SOF-305, PR #129). Cada linha de falha do canal `Ticketree` que a camada fina montava com texto próprio vem de uma função do núcleo, uma por linha, em `src/core/output-lines.ts`, com teste do texto contra o C11. A camada fina só escreve a linha, e nenhum `appendLine` de `src/vscode` recebe texto montado ali. Nenhum texto mudou: todos já eram iguais aos do C11. A regra 10 do `CODING_STANDARDS.md` continua como estava.
-8. **A imitação avisa a extensão quando um teste muda a configuração** (SOF-280, SOF-306, PR #133). `host.setConfiguration` dispara `workspace.onDidChangeConfiguration`, nos dois níveis, com `affectsConfiguration` verdadeiro para cada chave gravada, para as seções acima dela e para as chaves abaixo dela (o nome do teste, que dizia "only", foi corrigido na segunda rodada). `env.openExternal` da imitação ganhou teste próprio (SOF-281). Nenhum teste da suíte dependia da mudança em silêncio.
+8. **A imitação avisa a extensão quando um teste muda a configuração** (SOF-280, SOF-306, PR #133). `host.setConfiguration` dispara `workspace.onDidChangeConfiguration`, nos dois níveis, com `affectsConfiguration` como o VS Code: verdadeiro para cada chave gravada e para as seções acima dela, e falso para uma chave abaixo dela (o nome do teste, que dizia "only", foi corrigido na segunda rodada; o verdadeiro para a chave abaixo foi desfeito na terceira). `env.openExternal` da imitação ganhou teste próprio (SOF-281). Nenhum teste da suíte dependia da mudança em silêncio.
 9. **Os testes do arquivo dos links não dependem da ordem** (SOF-286, SOF-287, SOF-302). Os dois testes do `doc-links.json` em `src/node/disk.test.ts` criam e apagam a pasta em cada teste. O teste da recusa e do aceite de `HTTPS://` em `src/vscode/doc-link.test.ts` virou dois, e cada um termina com as caixas fechadas.
 10. **Os documentos** (SOF-292, SOF-291, SOF-283, SOF-307, PR #132). O `fixtures/README.md` registra o endereço-base das issues, o endereço e o nome do doc e o `doc-links.json` de exemplo. No roteiro 14, os passos 2 e 4 aceitam que nenhum menu apareça; o passo que mexe em `late-fee.ts` guarda uma cópia em `/tmp` e a devolve; uma frase diz que o `Open in Jira` durante um Pull é provado pelos testes; e há os dois passos novos, o do endereço com espaços e o do atalho de pasta. O roteiro 01 cita as linhas `Doc  not set` e `Notes` nos passos 4 a 6.
 
@@ -173,7 +173,7 @@ Três achados das correções acima (SOF-309, SOF-308 e SOF-310, aprovados na tr
 
 1. **O vigia das Stories segue a regra de Story da leitura da árvore** (SOF-309, SOF-319, PR #137). Conta como Story a pasta do primeiro nível que a última leitura da árvore tomou como Story, pelo último trecho do caminho dela. Uma pasta com nome de issue que caiu em `Other folders`, como `OPS-7`, é tratada como as outras de `Other folders`: uma mudança dentro de uma subpasta dela não relê a árvore; o que está direto nela, e a pasta mesma, relê. Antes de a primeira leitura terminar, toda pasta com nome de issue conta como Story, como antes. Uma leitura que falha por inteiro (a que escreve `Could not read z-tickets: …`) não troca os nomes que o vigia usa; sem nenhuma leitura boa ainda, vale o nome. Uma consequência do C4: uma mudança dentro de `OPS-7/tickets/` não relê a árvore, e se o último plan ticket for apagado com a pasta `tickets/` ficando, `OPS-7` só passa a Story na volta do foco. O C4 do `DESIGN.md`, "Quando as linhas da Story se releem", e o comentário do vigia dizem a regra.
 2. **O C11 lista as duas linhas `{caminho do worktree}: {primeira linha do erro}` que o canal já escrevia** (SOF-308, SOF-320, PR #138): a da leitura do status de um worktree que falha (C5, "Leitura que falhou"), a cada leitura enquanto a falha durar, e a do git que não dá as pastas do git de um worktree, pedidas de novo quando a lista de worktrees muda. O texto não mudou, e o teste das linhas de falha do núcleo confere os dois.
-3. **O nome do teste do evento da configuração da imitação diz a regra que o código segue** (SOF-310, SOF-320). Perdeu o "only": a mudança afeta cada chave gravada, as seções acima dela e as chaves abaixo dela, e o teste ganhou um caso com uma chave abaixo da gravada, nas duas camadas. A imitação não mudou.
+3. **O nome do teste do evento da configuração da imitação diz a regra que o código segue** (SOF-310, SOF-320). Perdeu o "only". Esta rodada também prendeu num teste o verdadeiro para uma chave abaixo da gravada, que a imitação dava e o VS Code não dá; a terceira rodada o desfez, e hoje a mudança afeta cada chave gravada e as seções acima dela, e não as chaves abaixo (ver "Mudanças da terceira rodada de correções").
 
 Decisões do dono (SOF-317):
 
@@ -186,6 +186,23 @@ Decisões do dono (SOF-317):
 Decisão do planejamento:
 
 - Uma leitura que falha por inteiro não troca os nomes de Story que o vigia usa: ela dá um modelo vazio, e usá-lo faria o vigia ignorar toda nota de toda Story até a próxima leitura boa.
+
+## Mudanças da terceira rodada de correções (SOF-328)
+
+Um achado da segunda rodada (SOF-323, aprovado na triagem SOF-325) entrou na feature de correções SOF-328, que não tem documento próprio. Foi um ticket: SOF-330 (PR #142). Nada muda na tela nem no que a extensão faz: nenhum cenário novo do simulador e nenhum passo novo no roteiro 14, que continua "Validado pelo dono: não".
+
+1. **A imitação responde ao `affectsConfiguration` como o VS Code** (SOF-323, SOF-330, PR #142). Depois de `host.setConfiguration`, nos dois níveis, o evento dá verdadeiro para cada chave gravada e para as seções acima dela, comparando o nome inteiro até um ponto, e falso para tudo o mais. Com `demo.issueUrlBase` gravada: verdadeiro para `demo.issueUrlBase` e `demo`; falso para `demo.issueUrlBase.x` (chave abaixo), `demo.issue` (pedaço do nome sem ponto), `demo.size` (chave irmã) e `other`. Antes, a imitação dava verdadeiro para a chave abaixo, e a segunda rodada tinha prendido isso num teste; quem usa não via diferença, porque a extensão só pergunta por `ticketree.issueUrlBase` e pelas seções acima dela. O teste da imitação ganhou o caso `demo.issue`, e o nome e o comentário dizem "cada chave gravada e as seções acima dela".
+2. **A regra está em `docs/reference/vscode-api.md`**, na linha "Evento de mudança da configuração", com a marca "código" (lida em `ConfigurationChangeEvent`, no fonte do VS Code), sem teste no VS Code de verdade.
+
+Decisões do dono (SOF-329):
+
+- A imitação dá falso para uma chave abaixo da gravada, como o VS Code; isso desfaz parte da correção 3 da segunda rodada.
+- O teste ganha o caso de um pedaço do nome sem ponto, que dá falso.
+- A regra fica escrita em `docs/reference/vscode-api.md`, no mesmo pedido de código.
+- Basta o teste da imitação, sem prova no VS Code de verdade.
+- O documento da feature 14 é corrigido no fechamento.
+- Um ticket só.
+- Só testes automáticos, sem passo novo no roteiro de validação.
 
 ## O que fica com o dono
 
