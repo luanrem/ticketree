@@ -71,7 +71,7 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
 
 /** The row Plan of a Sub-task: how many plan tickets are done and which is the next released, whose file a click opens. Undefined with no plan. */
 function planRow(storyKey: string, subtask: Subtask): Row | undefined {
-  const progress = planProgressOf(subtask.plan);
+  const progress = planProgressOf(subtask.plan, subtask.blockerFiles);
   if (progress === undefined) return undefined;
   return {
     id: `plan:${storyKey}/${subtask.key.key}`,

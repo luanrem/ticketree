@@ -12,6 +12,12 @@ export interface PlanTicket {
   text: PlanTicketText | undefined;
 }
 
+/**
+ * What the file a blocker by path points to is, as the Stories folder was read: `done` with the done line; `outside` for an absolute path, or one
+ * that goes out of the Stories folder, which is not read.
+ */
+export type BlockerFile = 'done' | 'notDone' | 'missing' | 'unreadable' | 'outside';
+
 /** `next` while some plan ticket is released, `complete` when all are done, `blocked` when some are not done and none is released. */
 export type PlanState = 'next' | 'blocked' | 'complete';
 
@@ -26,7 +32,10 @@ export interface PlanProgress {
   description: string;
   /** The plan ticket a click on the row opens: the next; blocked, the first not done; all done, the last. */
   opens: PlanTicket;
-  /** The title of the plan ticket the row opens, and blocked, its blocked-by line under it as the file writes it. */
+  /**
+   * The title of the plan ticket the row opens; under it, blocked, its blocked-by line as the file writes it, and with a next blocked by a path,
+   * the reminder that done there means staged.
+   */
   tooltip: string;
 }
 
@@ -34,30 +43,37 @@ const isDone = (ticket: PlanTicket): boolean => ticket.text?.done === true;
 
 /**
  * Whether every blocker of the plan ticket is released. A number is released when every plan ticket of the plan with it is done, and blocks when the
- * plan has none; a path, free text and a plan ticket that could not be read always block.
+ * plan has none; a path is released when its file is done, and blocks otherwise, or when nothing is known of it; free text and a plan ticket that
+ * could not be read always block.
  */
-function isReleased(ticket: PlanTicket, plan: readonly PlanTicket[]): boolean {
+function isReleased(ticket: PlanTicket, plan: readonly PlanTicket[], blockerFiles: ReadonlyMap<string, BlockerFile>): boolean {
   const blockers = ticket.text?.blockers;
   if (blockers === undefined || blockers.kind === 'freeText') return false;
   if (blockers.kind === 'none') return true;
-  if (blockers.paths.length > 0) return false;
+  if (!blockers.paths.every((path) => blockerFiles.get(path) === 'done')) return false;
   return blockers.numbers.every((number) => {
     const same = plan.filter((other) => other.number === number);
     return same.length > 0 && same.every(isDone);
   });
 }
 
+/** The next waits for another Sub-task when some blocker of it is a path, and done there means staged (DESIGN.md C4). */
+const STAGED_REMINDER = 'done means staged, not published';
+
 /** The title of a plan ticket: the first line of its text with text, or its file name with none, or when it could not be read. */
 const titleOf = (ticket: PlanTicket): string => ticket.text?.title ?? ticket.name;
 
-/** The progress of a plan, from its plan tickets in the order of the plan (by number, then by name); undefined for a plan with no plan ticket, which has no row Plan. */
-export function planProgressOf(tickets: readonly PlanTicket[]): PlanProgress | undefined {
+/**
+ * The progress of a plan, from its plan tickets in the order of the plan (by number, then by name) and what each file their blockers by path point to
+ * is, by the path as written; undefined for a plan with no plan ticket, which has no row Plan.
+ */
+export function planProgressOf(tickets: readonly PlanTicket[], blockerFiles: ReadonlyMap<string, BlockerFile>): PlanProgress | undefined {
   const last = tickets.at(-1);
   if (last === undefined) return undefined;
   const total = tickets.length;
   const done = tickets.filter(isDone).length;
   if (done === total) return { done, total, state: 'complete', next: undefined, description: `${total} of ${total} done`, opens: last, tooltip: titleOf(last) };
-  const next = tickets.find((ticket) => !isDone(ticket) && isReleased(ticket, tickets));
+  const next = tickets.find((ticket) => !isDone(ticket) && isReleased(ticket, tickets, blockerFiles));
   if (next === undefined) {
     // Some plan ticket is not done, since not all are.
     const first = tickets.find((ticket) => !isDone(ticket)) ?? last;
@@ -65,5 +81,7 @@ export function planProgressOf(tickets: readonly PlanTicket[]): PlanProgress | u
     const tooltip = blockedByLine === undefined ? titleOf(first) : `${titleOf(first)}\n${blockedByLine}`;
     return { done, total, state: 'blocked', next: undefined, description: `${done} of ${total} done · blocked`, opens: first, tooltip };
   }
-  return { done, total, state: 'next', next, description: `${done} of ${total} done · next ${next.number}`, opens: next, tooltip: titleOf(next) };
+  const fromOutside = next.text?.blockers.kind === 'some' && next.text.blockers.paths.length > 0;
+  const tooltip = fromOutside ? `${titleOf(next)}\n${STAGED_REMINDER}` : titleOf(next);
+  return { done, total, state: 'next', next, description: `${done} of ${total} done · next ${next.number}`, opens: next, tooltip };
 }

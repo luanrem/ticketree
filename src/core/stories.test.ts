@@ -420,6 +420,72 @@ describe('readStoriesFolder, the plan of a Sub-task', () => {
   });
 });
 
+describe('readStoriesFolder, the files the blockers by path point to', () => {
+  const ACME_101 = `${STORY}/ACME-101/tickets`;
+  const ACME_102 = `${STORY}/ACME-102/tickets`;
+  const OF_ACME_101 = '../ACME-101/tickets/02-expose-late-fee-in-api.md';
+  const waiting = (path: string): string => `# 02: Read the late fee from the invoice resource\n\n**Blocked by:** \`${path}\`\n`;
+
+  /** Reads the Stories folder from the disk and gives what ACME-102 knows of the files its blockers by path point to. */
+  async function blockerFilesOf(disk: DiskPort): Promise<[string, string][]> {
+    const model = await readStoriesFolder(disk, createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS);
+    const subtask = model.stories[0]?.subtasks.find((one) => one.key.key === 'ACME-102');
+    return [...(subtask?.blockerFiles ?? [])];
+  }
+
+  it('takes the 02 of ACME-101 of the example data, which the 02 of ACME-102 waits for, as not done', async () => {
+    expect(await blockerFilesOf(createExampleDisk(ROOT))).toEqual([[OF_ACME_101, 'notDone']]);
+  });
+
+  it('takes the 02 of ACME-101 as done once it has the done line, even if its work is only staged', async () => {
+    const disk = createExampleDisk(ROOT);
+    const file = `${ACME_101}/02-expose-late-fee-in-api.md`;
+    await disk.writeText(file, `${(await disk.readText(file)) ?? ''}\n**Done:** 2026-11-21, ACME-101: expose the late fee\n`);
+    expect(await blockerFilesOf(disk)).toEqual([[OF_ACME_101, 'done']]);
+  });
+
+  it('takes a path to a file that does not exist as missing', async () => {
+    const disk = createMemoryDisk({ [`${ACME_102}/02-b.md`]: waiting('../ACME-101/tickets/09-gone.md') });
+    expect(await blockerFilesOf(disk)).toEqual([['../ACME-101/tickets/09-gone.md', 'missing']]);
+  });
+
+  it('takes an absolute path, and a path that goes out of the Stories folder, as outside, and does not read the file', async () => {
+    const absolute = `${ROOT}/README.md`;
+    const out = '../../../README.md';
+    const memory = createMemoryDisk({
+      [`${ACME_102}/01-a.md`]: waiting(absolute),
+      [`${ACME_102}/02-b.md`]: waiting(out),
+      [`${ROOT}/README.md`]: '**Done:** 2026-11-21\n',
+    });
+    const read: string[] = [];
+    const disk: DiskPort = {
+      ...memory,
+      readText: (path) => (read.push(path), memory.readText(path)),
+      tryReadText: (path) => (read.push(path), memory.tryReadText(path)),
+      tryReadBytes: (path) => (read.push(path), memory.tryReadBytes(path)),
+    };
+    expect(await blockerFilesOf(disk)).toEqual([
+      [absolute, 'outside'],
+      [out, 'outside'],
+    ]);
+    expect(read).not.toContain(`${ROOT}/README.md`);
+  });
+
+  it('takes a file that exists and cannot be read as unreadable', async () => {
+    const memory = createMemoryDisk({ [`${ACME_102}/02-b.md`]: waiting(OF_ACME_101), [`${ACME_101}/02-expose-late-fee-in-api.md`]: '' });
+    const disk: DiskPort = {
+      ...memory,
+      tryReadText: (path) => (path.startsWith(ACME_101) ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : memory.tryReadText(path)),
+    };
+    expect(await blockerFilesOf(disk)).toEqual([[OF_ACME_101, 'unreadable']]);
+  });
+
+  it('knows no file for a Sub-task whose plan has no blocker by path', async () => {
+    const model = await readStoriesFolder(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
+    expect(model.stories[0]?.subtasks.find((one) => one.key.key === 'ACME-101')?.blockerFiles.size).toBe(0);
+  });
+});
+
 describe('readStoriesFolder, the Sub-tasks of the example data', () => {
   it('finds ACME-101 with a worktree in billing-api, ACME-102 with the plan of web-app and ACME-301 with neither', async () => {
     const model = await readStoriesFolder(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);

@@ -92,6 +92,15 @@ Plan ticket é só o arquivo direto na pasta de plano cujo nome são dois dígit
 | `` `../ACME-101/tickets/02-expose-late-fee-in-api.md` `` | o arquivo `../ACME-101/tickets/02-expose-late-fee-in-api.md` |
 | `waiting for the design review` | texto livre, trava |
 
+**O bloqueio pelo caminho.** O caminho parte da pasta da Sub-task do plan ticket que o escreve, com `/` entre as pastas: `../ACME-101/tickets/02-expose-late-fee-in-api.md`, na `ACME-102`, é o `02` de `ACME-101`. Ele fica liberado quando aquele arquivo existe e tem a linha de feito, julgada pelo mesmo marcador de feito dos plan tickets, mesmo que o trabalho de lá esteja só staged. Travam:
+
+- o arquivo que não existe;
+- o arquivo que existe e não se lê;
+- o caminho absoluto (`/…`, `\…` ou com letra de drive, `C:…`);
+- o caminho que, em algum ponto, sai da pasta das Stories (`../../../README.md`, a partir de uma Sub-task), mesmo que volte para dentro dela depois.
+
+O arquivo do caminho absoluto e do que sai da pasta das Stories não é lido.
+
 O que cada bloqueio trava, e qual é o próximo plan ticket, está no `DESIGN.md` (C4, "Plano").
 
 Os três marcadores e o nome da pasta são configuráveis (ver `settings.md`).
