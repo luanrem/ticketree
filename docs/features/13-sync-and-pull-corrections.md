@@ -139,7 +139,7 @@ O planejamento (SOF-222) respondeu os dez itens que estavam em aberto e as escol
 12. **O ADR 0009 é emendado, não substituído:** os quatro lugares continuam os únicos onde a extensão guarda dados dela, e um parágrafo diz o que o git muda nos repos.
 13. **O guia de tela ganha a ressalva do clone `--filter=blob:none`** no Pull; o botão Pull continua num repo `no access`.
 14. **Nos documentos de features entregues**, a linha passa a dizer o que o código faz, com uma nota da feature que mudou.
-15. **As duas linhas da prévia de conflito** (`git reported a conflict without naming a file` e `git failed`) entram no guia de tela, com o texto de hoje.
+15. **As duas linhas da prévia de conflito** (`git reported a conflict without naming a file` e `git failed`) entram no guia de tela, com o texto de hoje. O `git failed` só passou a sair de fato nas correções desta feature (SOF-278): antes, o adaptador mostrava a linha `Command failed: …` que o Node monta. Agora a regra vale para todo erro mudo do git (ver "Mudanças das correções de 2026-12").
 16. **Os nove testes são conferidos um a um** na spec, e de novo na vez da feature.
 17. **Cada parte é verificada onde este documento propõe;** o roteiro do dono traz as 10 execuções no Mac, o `merge.autoStash` do Codespace e o Pull com a configuração ligada.
 18. **Quando escrever:** a spec saiu com os tickets, na vez da feature.
@@ -170,6 +170,31 @@ Conferidos um a um na `main`, lendo o teste e o código que ele exercita: sete c
 ## O que fica com o dono
 
 O critério de `pnpm test` 10 vezes seguidas no Mac fica aberto até o dono rodar o roteiro. Os agentes não têm Mac, e a verificação do GitHub não roda em macOS. O teste da causa mostra a mesma falha (`ENOTEMPTY`) na máquina dos agentes sem a correção, e some com ela; só as 10 execuções no Mac mostram que a falha de lá acabou. O roteiro é `docs/validation/13-sync-and-pull-corrections.md`, e a pendência está em `docs/reference/manual-checks.md`.
+
+## Mudanças das correções de 2026-12 (SOF-278)
+
+Quatro achados da revisão desta feature (SOF-268, SOF-267, SOF-265 e SOF-266, aprovados na triagem SOF-271) entraram na feature de correções SOF-278, que não tem documento próprio. Foram dois tickets (SOF-295, PR #126, e SOF-296, PR #125). Esta rodada não tem roteiro de validação, item na lista do dono nem linha nova no índice: o estado que muda para quem usa só aparece com um git que falha sem escrever nada, que o dono não consegue provocar à mão no sandbox, e os testes do adaptador provam com um git de mentira. Nenhuma view, linha, ícone ou cor muda, e não há cenário novo do simulador.
+
+1. **O erro mudo do git diz `git failed`** (SOF-268, SOF-295, PR #126). Quando o git rodava e saía com falha sem escrever nada, o adaptador usava a mensagem do erro do Node, que é a linha com o comando inteiro (`Command failed: git merge-tree …`). Ela chegava ao aviso do Pull, ao canal de saída (busca, prévia, avanço, leituras), ao tooltip do `no access` e ao bloco do Diagnose. Agora a primeira linha de uma falha é, nesta ordem: a primeira linha com texto do que o git escreveu no erro; se o git não começou a rodar (o código do erro é um texto, como `ENOENT`), a primeira linha da mensagem do sistema; senão, `git failed`, a constante `GIT_FAILED` que o núcleo já usava para a recusa sem linha. O erro inteiro é o que o git escreveu, aparado; ou a mensagem do sistema, se o git não começou; ou vazio. A mensagem `Command failed: …` nunca é usada. O aviso do Pull fica `Pull failed in shared-types (202). git failed`, e o canal só com a linha da pasta.
+2. **O bloco do Diagnose termina com `git failed`** quando o erro inteiro da busca não tem texto, depois de `Command: git fetch --prune origin` (SOF-295, núcleo).
+3. **As guardas dos pedidos ao git num lugar só** (SOF-265, SOF-295, PR #126). A busca, a prévia de conflito, o avanço da Reference e o Pull passam por um pedido com guardas, interno ao adaptador (`guarded` em `src/node/git.ts`): o ambiente com `GIT_TERMINAL_PROMPT=0` por cima, a saída sem limite, o limite de tempo de cada pedido (o Pull não tem) e a leitura de "parado pelo limite". Os textos dos limites, as opções de tempo do adaptador e os valores padrão não mudaram.
+4. **O teste da causa em `turn-off.test.ts` limpa mesmo quando falha** (SOF-267, SOF-296, PR #125). Um `afterEach` no bloco dele desliga a extensão e apaga a pasta temporária com `force`. O corpo do teste continua conferindo que apagar a pasta, com a extensão desligada, resolve sem erro.
+5. **O teste antigo dos pedidos ao Git perdeu a Reference do nome** (SOF-266, SOF-296, PR #125). Ele nunca configurava `ticketree.referenceRepos`, e agora se chama `asks for no Sub-task without a worktree and no folder of Other folders`. O comentário diz que a Reference é provada no teste de baixo, o da SOF-262 (item 1 de "Os nove testes").
+
+Decisões do dono (SOF-279, 2026-12-10):
+
+- Quando o git falha sem escrever nenhuma mensagem, a extensão mostra `git failed`, e não a linha `Command failed: …` do Node, nem `git failed (exit code 128)`.
+- Esse texto vale para todo erro mudo do git, e não só para os três lugares em que o guia de tela já falava em `git failed` (o Pull, a prévia e o avanço): inclui o tooltip do `no access`, o bloco do Diagnose e as leituras (a branch, o worktree, a Reference, o arquivo no último commit, a hora da última busca e as pastas do git de um worktree).
+
+Decisões do planejamento:
+
+- O git que não começa a rodar mantém a mensagem do sistema (`spawn git ENOENT`), que já diz o motivo.
+- O erro inteiro de um git mudo é vazio, e não `git failed`: com `git failed` nele, o canal do Pull repetiria a linha embaixo da linha da pasta. Quem mostra uma linha dele (o núcleo) diz `git failed`.
+- O `git failed` do adaptador é a constante do núcleo, e não uma cópia.
+- O pedido com guardas serve também ao Pull, que repetia o ambiente sem senha e a saída sem limite.
+- As opções de tempo do adaptador continuam separadas (`fetchTimeoutMs`, `previewTimeoutMs`, `advanceTimeoutMs`): juntá-las num objeto mexeria em dez testes sem mudar nada para quem usa.
+- O gancho de fim é um `afterEach`, no molde dos outros arquivos de teste da camada fina, e não um `try/finally`.
+- O teste antigo dos pedidos ao Git não passa a configurar a Reference, para não duplicar a prova do teste de baixo.
 
 ## Em aberto
 
