@@ -384,6 +384,11 @@ describe('readStoriesFolder, the notes of a Story', () => {
     return { notes: [...(model.stories[0]?.notes ?? [])].sort(), diagnostics: model.diagnostics };
   }
 
+  async function notesInOrder(files: Record<string, string>, links: Record<string, string>): Promise<{ notes: readonly string[]; diagnostics: string[] }> {
+    const model = await readStoriesFolder(createMemoryDisk(files, links), createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS);
+    return { notes: model.stories[0]?.notes ?? [], diagnostics: model.diagnostics };
+  }
+
   it('reads the notes of ACME-100 of the example data, each by its path relative to the folder of the Story', async () => {
     const model = await readStoriesFolder(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
     expect(model.stories.map((story) => [...story.notes].sort())).toEqual([
@@ -436,6 +441,21 @@ describe('readStoriesFolder, the notes of a Story', () => {
   it('gives a Story with only its ticket.md no notes, and an empty folder none either', async () => {
     const { notes } = await notesOfStory({ [`${STORY}/ticket.md`]: issueFile('Story'), [`${STORY}/docs/`]: '' });
     expect(notes).toEqual([]);
+  });
+
+  it('leaves out a link to a folder, the Story itself (docs/self) or a whole repo (billing-code), and all inside it, at any depth, with no line in the diagnostics', async () => {
+    const { notes, diagnostics } = await notesInOrder(
+      {
+        [`${STORY}/ticket.md`]: issueFile('Story'),
+        [`${STORY}/spec.md`]: '',
+        [`${STORY}/docs/adr/0001-round-late-fees-per-invoice.md`]: '',
+        [`${ROOT}/code/billing-api/package.json`]: '{}',
+        [`${ROOT}/code/billing-api/node_modules/left-pad/index.js`]: '',
+      },
+      { [`${STORY}/billing-code`]: `${ROOT}/code/billing-api`, [`${STORY}/docs/self`]: STORY },
+    );
+    expect(notes).toEqual(['spec.md', 'docs/adr/0001-round-late-fees-per-invoice.md']);
+    expect(diagnostics).toEqual([]);
   });
 
   it('leaves out a folder of the notes that cannot be listed, keeps the other notes, and says the folder and the first line of the error in the diagnostics', async () => {

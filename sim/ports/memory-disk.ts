@@ -13,13 +13,30 @@ function textOf(content: string | Uint8Array | undefined): string | undefined {
   return content === undefined || typeof content === 'string' ? content : new TextDecoder().decode(content);
 }
 
+/** As many links in a row as the real disk follows before it gives up. */
+const MOST_LINKS = 40;
+
 /**
  * `files` maps a path to its text, or to its bytes for a file that is not text. The folders are the paths above the files.
- * A path that ends with `/` is an empty folder.
+ * A path that ends with `/` is an empty folder. `links` maps the path of a symbolic link to the path it points to, which can be
+ * a folder, a file or nothing; the disk follows a link as the real one does.
  */
-export function createMemoryDisk(files: Record<string, string | Uint8Array>): DiskPort {
+export function createMemoryDisk(files: Record<string, string | Uint8Array>, links: Record<string, string> = {}): DiskPort {
   const children = new Map<string, Map<string, DiskEntry['kind']>>();
   const contents = new Map<string, string | Uint8Array>();
+  const targets = new Map(Object.entries(links).map(([path, target]) => [normalize(path), normalize(target)]));
+
+  /** The path with every link in it replaced by what it points to. */
+  const resolve = (path: string): string => {
+    let resolved = normalize(path);
+    for (let followed = 0; followed < MOST_LINKS; followed += 1) {
+      const parts = resolved.split('/');
+      const at = parts.findIndex((_name, index) => targets.has(parts.slice(0, index + 1).join('/')));
+      if (at === -1) return resolved;
+      resolved = normalize(`${targets.get(parts.slice(0, at + 1).join('/')) ?? ''}/${parts.slice(at + 1).join('/')}`);
+    }
+    return resolved;
+  };
 
   const addPath = (path: string, emptyFolder: boolean): void => {
     const parts = normalize(path).split('/');
@@ -37,31 +54,42 @@ export function createMemoryDisk(files: Record<string, string | Uint8Array>): Di
     addPath(path, emptyFolder);
   }
 
+  // A link is listed in its folder; its kind is the one of what it points to, which `list` asks when it lists it.
+  for (const path of targets.keys()) addPath(path, false);
+
   const isFolder = (path: string): boolean => {
-    const parts = normalize(path).split('/');
+    const parts = resolve(path).split('/');
     return children.get(parts.slice(0, -1).join('/'))?.get(parts[parts.length - 1] ?? '') === 'directory';
   };
 
   return {
-    list: (path) => Promise.resolve([...(children.get(normalize(path)) ?? [])].map(([name, kind]) => ({ name, kind }))),
+    list(path) {
+      const folder = resolve(path);
+      return Promise.resolve(
+        [...(children.get(folder) ?? [])].map(([name, kind]) => {
+          const entry = folder === '' ? name : `${folder}/${name}`;
+          return targets.has(entry) ? { name, kind: isFolder(entry) ? 'directory' : 'file', link: true } : { name, kind, link: false };
+        }),
+      );
+    },
     isDirectory: (path) => Promise.resolve(isFolder(path)),
-    readText: (path) => Promise.resolve(textOf(contents.get(normalize(path)))),
+    readText: (path) => Promise.resolve(textOf(contents.get(resolve(path)))),
     tryReadText(path) {
-      const text = textOf(contents.get(normalize(path)));
+      const text = textOf(contents.get(resolve(path)));
       if (text !== undefined) return Promise.resolve({ kind: 'text', text });
       // What is there and is not a file is a folder; the real disk cannot read a folder as text either.
       return Promise.resolve(isFolder(path) ? { kind: 'failed', detail: 'EISDIR: illegal operation on a directory, read' } : { kind: 'missing' });
     },
     tryReadBytes(path) {
-      const content = contents.get(normalize(path));
+      const content = contents.get(resolve(path));
       if (content !== undefined) return Promise.resolve({ kind: 'bytes', bytes: typeof content === 'string' ? new TextEncoder().encode(content) : content });
       return Promise.resolve(isFolder(path) ? { kind: 'failed', detail: 'EISDIR: illegal operation on a directory, read' } : { kind: 'missing' });
     },
     writeText(path, text) {
-      const key = normalize(path);
+      const key = resolve(path);
       if (isFolder(path)) return Promise.reject(new Error(`EISDIR: illegal operation on a directory, open '${path}'`));
       contents.set(key, text);
-      addPath(path, false);
+      addPath(key, false);
       return Promise.resolve();
     },
   };
