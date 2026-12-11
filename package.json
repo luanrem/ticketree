@@ -304,6 +304,16 @@
           "type": "string",
           "default": "**Repo:**",
           "description": "The start of the line of a plan ticket that says the repo."
+        },
+        "ticketree.plan.doneMarker": {
+          "type": "string",
+          "default": "**Done:**",
+          "description": "The start of the line that marks a plan ticket as done."
+        },
+        "ticketree.plan.blockedByMarker": {
+          "type": "string",
+          "default": "**Blocked by:**",
+          "description": "The start of the line of a plan ticket that says what blocks it."
         }
       }
     },

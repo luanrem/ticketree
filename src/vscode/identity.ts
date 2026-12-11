@@ -20,6 +20,9 @@ import { createWorktreeStates } from './worktree-states.ts';
 import { watchWorktrees } from './worktree-watchers.ts';
 import type { WorkspaceSettings } from './workspace-settings.ts';
 
+/** The section of the settings of the plan: its folder and the markers a plan ticket is read by. */
+const PLAN_SETTINGS = 'ticketree.plan';
+
 // A change comes in bursts: git writes many files to create a worktree. The Stories folder is read again once the burst is quiet.
 
 /** What one reading of the Stories folder gave: the view of the tree, the identity that tells whose a file is, and the doc links read. */
@@ -74,14 +77,15 @@ function announceChanges(context: vscode.ExtensionContext, storyNames: () => rea
   );
 
   // A new setting for the Stories folder is not watched until the window is loaded again; the reading already follows it at the next focus.
+  // The plan folder is the one of the settings at each change the watcher hears, so a new one counts at once.
   const folder = vscode.workspace.workspaceFolders?.[0];
   if (folder) {
-    const settings = currentSettings();
-    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, storiesWatchPattern(settings)));
+    const { storiesFolder } = currentSettings();
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, storiesWatchPattern({ storiesFolder })));
     const heard =
       (change: WatchedChange) =>
       (uri: vscode.Uri): void => {
-        if (readsStoriesAgain(folder.uri.path, uri.path, change, settings, storyNames())) soon();
+        if (readsStoriesAgain(folder.uri.path, uri.path, change, { storiesFolder, planFolder: currentSettings().planFolder }, storyNames())) soon();
       };
     context.subscriptions.push(watcher, watcher.onDidCreate(heard('created')), watcher.onDidChange(heard('changed')), watcher.onDidDelete(heard('deleted')));
   }
@@ -178,11 +182,12 @@ export function createIdentityReader(
     });
   };
   announceChanges(context, () => storyNames, readAgain);
-  // A new issue URL base changes the rows at once: no quiet time, and no wait for the return of the focus.
+  // A new issue URL base, plan folder or marker of a plan ticket changes the rows at once: no quiet time, and no wait for the return of the focus.
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (!event.affectsConfiguration(ISSUE_URL_BASE_SETTING)) return;
-      issueUrlBase = applyIssueUrlBase(output);
+      const issueUrlBaseChanged = event.affectsConfiguration(ISSUE_URL_BASE_SETTING);
+      if (!issueUrlBaseChanged && !event.affectsConfiguration(PLAN_SETTINGS)) return;
+      if (issueUrlBaseChanged) issueUrlBase = applyIssueUrlBase(output);
       readAgain();
     }),
   );

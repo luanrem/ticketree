@@ -102,12 +102,27 @@ describe('the manifest', () => {
     expect(properties['ticketree.plan.repoMarker']?.default).toBe('**Repo:**');
   });
 
+  it('declares the done marker and the blocked-by marker of a plan ticket as text, with their defaults and descriptions', () => {
+    expect(properties['ticketree.plan.doneMarker']).toEqual({
+      type: 'string',
+      default: '**Done:**',
+      description: 'The start of the line that marks a plan ticket as done.',
+    });
+    expect(properties['ticketree.plan.blockedByMarker']).toEqual({
+      type: 'string',
+      default: '**Blocked by:**',
+      description: 'The start of the line of a plan ticket that says what blocks it.',
+    });
+  });
+
   it('declares the defaults the core falls back to', () => {
     expect(DEFAULT_STORIES_SETTINGS).toEqual({
       storiesFolder: properties['ticketree.storiesFolder']?.default,
       storyIssueTypes: properties['ticketree.storyIssueTypes']?.default,
       planFolder: properties['ticketree.plan.folder']?.default,
       repoMarker: properties['ticketree.plan.repoMarker']?.default,
+      doneMarker: properties['ticketree.plan.doneMarker']?.default,
+      blockedByMarker: properties['ticketree.plan.blockedByMarker']?.default,
     });
   });
 

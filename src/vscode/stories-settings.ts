@@ -9,5 +9,7 @@ export function currentSettings(): StoriesSettings {
     storyIssueTypes: settings.get('storyIssueTypes'),
     planFolder: settings.get('plan.folder'),
     repoMarker: settings.get('plan.repoMarker'),
+    doneMarker: settings.get('plan.doneMarker'),
+    blockedByMarker: settings.get('plan.blockedByMarker'),
   });
 }

@@ -109,6 +109,17 @@ describe('what a change in the Stories folder reads the tree again for', () => {
     expect(readsAgain('work/stories/ACME-100/ACME-101/tickets/01-late-fee.md', 'changed', settings)).toBe(false);
     expect(readsAgain('z-tickets/ACME-100', 'created', settings)).toBe(false);
   });
+
+  describe('after the plan folder of the settings changed from tickets to plan', () => {
+    const settings = { ...DEFAULT_STORIES_SETTINGS, planFolder: 'plan' };
+    it.each([
+      ['a plan ticket saved in the new plan folder of a Sub-task', 'z-tickets/ACME-200/ACME-201/plan/01-status-filter.md', true],
+      ['the new plan folder of a Sub-task', 'z-tickets/ACME-200/ACME-201/plan', true],
+      ['a plan ticket saved in the old plan folder of a Sub-task', 'z-tickets/ACME-200/ACME-201/tickets/01-status-filter.md', false],
+    ])('%s: %s', (_what, path, expected) => {
+      for (const [, names] of BOTH) expect(readsAgain(path, 'changed', settings, names)).toBe(expected);
+    });
+  });
 });
 
 describe('the names of the Story folders', () => {

@@ -406,6 +406,22 @@ describe('readStoriesFolder, the plan of a Sub-task', () => {
     expect(listed.filter((path) => path === plan)).toHaveLength(1);
   });
 
+  it('reads a plan ticket by the done marker and the blocked-by marker of the settings: with **Completed:**, a **Done:** line does not count and a **Completed:** line does', async () => {
+    const model = await read(
+      {
+        [`${plan}/01-first.md`]: '# 01\n\n**Done:** 2026-11-21\n',
+        [`${plan}/02-second.md`]: '# 02\n\n**Completed:** 2026-11-21\n',
+        [`${plan}/03-third.md`]: '# 03\n\n**Blocked by:** 01\n\nWaits for: 02\n',
+      },
+      { doneMarker: '**Completed:**', blockedByMarker: 'Waits for:' },
+    );
+    expect(model.stories[0]?.subtasks[0]?.plan.map((ticket) => [ticket.name, ticket.text?.done, ticket.text?.blockedByLine])).toEqual([
+      ['01-first.md', false, undefined],
+      ['02-second.md', true, undefined],
+      ['03-third.md', false, 'Waits for: 02'],
+    ]);
+  });
+
   it('keeps reading the tree when a plan ticket cannot be read', async () => {
     const memory = createMemoryDisk({ [`${plan}/01-first.md`]: '', [`${plan}/02-second.md`]: '' });
     const disk: DiskPort = {
@@ -461,8 +477,8 @@ describe('readStoriesFolder, the files the blockers by path point to', () => {
   const waiting = (path: string): string => `# 02: Read the late fee from the invoice resource\n\n**Blocked by:** \`${path}\`\n`;
 
   /** Reads the Stories folder from the disk and gives what ACME-102 knows of the files its blockers by path point to. */
-  async function blockerFilesOf(disk: DiskPort): Promise<[string, string][]> {
-    const model = await readStoriesFolder(disk, createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS);
+  async function blockerFilesOf(disk: DiskPort, settings: Partial<StoriesSettings> = {}): Promise<[string, string][]> {
+    const model = await readStoriesFolder(disk, createMemoryGit({}), ROOT, { ...DEFAULT_STORIES_SETTINGS, ...settings });
     const subtask = model.stories[0]?.subtasks.find((one) => one.key.key === 'ACME-102');
     return [...(subtask?.blockerFiles ?? [])];
   }
@@ -476,6 +492,14 @@ describe('readStoriesFolder, the files the blockers by path point to', () => {
     const file = `${ACME_101}/02-expose-late-fee-in-api.md`;
     await disk.writeText(file, `${(await disk.readText(file)) ?? ''}\n**Done:** 2026-11-21, ACME-101: expose the late fee\n`);
     expect(await blockerFilesOf(disk)).toEqual([[OF_ACME_101, 'done']]);
+  });
+
+  it('judges the file by the done marker of the settings, like a plan ticket', async () => {
+    const disk = createExampleDisk(ROOT);
+    const file = `${ACME_101}/02-expose-late-fee-in-api.md`;
+    await disk.writeText(file, `${(await disk.readText(file)) ?? ''}\n**Completed:** 2026-11-21\n`);
+    expect(await blockerFilesOf(disk)).toEqual([[OF_ACME_101, 'notDone']]);
+    expect(await blockerFilesOf(disk, { doneMarker: '**Completed:**' })).toEqual([[OF_ACME_101, 'done']]);
   });
 
   it('takes a path to a file that does not exist as missing', async () => {
