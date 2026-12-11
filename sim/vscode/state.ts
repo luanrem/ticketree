@@ -440,6 +440,13 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** Tells the extension that these settings changed: each affects itself, the sections above it and the keys below it. */
+export function fireConfigurationChanged(keys: string[]): void {
+  state.configurationChanged.fire({
+    affectsConfiguration: (asked) => keys.some((full) => full === asked || full.startsWith(`${asked}.`) || asked.startsWith(`${full}.`)),
+  });
+}
+
 /** The value of a setting: the workspace over the user over the default; objects of the levels are merged, key by key. */
 export function configurationValue(full: string): unknown {
   const levels = [state.configurationDefaults, state.userConfiguration, state.configuration].filter((level) => level.has(full)).map((level) => level.get(full));

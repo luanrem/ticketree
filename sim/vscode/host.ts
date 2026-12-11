@@ -5,7 +5,7 @@ import type * as vs from 'vscode';
 import { closeDocument, openDocument, saveDocument, setDocumentDirty } from './documents.ts';
 import type { Disposable } from './events.ts';
 import { globMatches } from './glob.ts';
-import { contextKeyValues, resetState, state, viewInProgress, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownInputBox, type ShownMessage } from './state.ts';
+import { contextKeyValues, fireConfigurationChanged, resetState, state, viewInProgress, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownInputBox, type ShownMessage } from './state.ts';
 import { activateTab, closeTab, openTab, type OpenTabOptions } from './tabs.ts';
 import { ExtensionMode, Selection, Uri } from './types.ts';
 
@@ -79,10 +79,14 @@ export const host = {
     state.changed.fire();
   },
 
-  /** Sets settings as if they were in the settings of the workspace, or, with `'user'`, in the user settings. */
+  /**
+   * Sets settings as if the user wrote them in the settings of the workspace, or, with `'user'`, in the user settings,
+   * and tells the extension, as VS Code does when settings.json changes.
+   */
   setConfiguration(values: Record<string, unknown>, level: 'workspace' | 'user' = 'workspace'): void {
     const target = level === 'user' ? state.userConfiguration : state.configuration;
     for (const [key, value] of Object.entries(values)) target.set(key, value);
+    fireConfigurationChanged(Object.keys(values));
     state.changed.fire();
   },
 
