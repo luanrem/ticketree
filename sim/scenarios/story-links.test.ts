@@ -34,7 +34,7 @@ describe('the story-links scenario', () => {
       ['docLink', 'link-external', 'Doc', 'Late fees design', 'https://docs.example/late-fees', 'none'],
       ['notes', 'note', 'Notes', 'spec.md · 2 more', '', 'expanded'],
       ['subtask', 'repo', '101 billing-api', '↓3 ●2', expect.any(String), 'expanded'],
-      ['subtask.noWorktree', 'repo', '102 web-app', 'no worktree', expect.any(String), 'none'],
+      ['subtask.noWorktree', 'repo', '102 web-app', 'no worktree', expect.any(String), 'collapsed'],
     ]);
     expect(rows[2]?.children.map((row) => [row.contextValue, row.label, row.description])).toEqual([
       ['noteFile', 'spec.md', ''],

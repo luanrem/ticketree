@@ -19,7 +19,7 @@ function exampleModel(): Promise<StoriesModel> {
 function subtask(key: string, repo: string, worktree?: string): Subtask {
   const parsed = parseIssueKey(key);
   if (!parsed) throw new Error(`not an issue key: ${key}`);
-  return { key: parsed, issue: undefined, repo, worktree: worktree === undefined ? undefined : { name: repo, path: worktree, branch: { kind: 'branch', name: `${key}-work` } } };
+  return { key: parsed, issue: undefined, repo, worktree: worktree === undefined ? undefined : { name: repo, path: worktree, branch: { kind: 'branch', name: `${key}-work` } }, plan: [] };
 }
 
 function story(key: string, ...subtasks: Subtask[]): Story {

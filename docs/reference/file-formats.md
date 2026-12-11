@@ -64,11 +64,34 @@ Escrito por uma skill, um por arquivo, numerado em ordem de dependência.
 | Linha | Vira |
 |---|---|
 | `**Repo:**` | o repo de uma Sub-task que ainda não tem worktree |
-| `**Blocked by:**` | o bloqueio: `None…` é livre; um número (`01: …`) é um plan ticket da mesma Sub-task; um caminho (`../ACME-101/tickets/02-….md`) é de outra Sub-task; texto livre é tratado como travado |
-| `**Done:** <data>, <mensagem>` | feito, e a mensagem de commit sugerida. É a última linha do arquivo e só existe depois de implementado |
+| `**Blocked by:**` | o bloqueio: `None…` é livre; um número (`01: …`) é um plan ticket da mesma Sub-task; um caminho (`../ACME-101/tickets/02-….md`) é de outra Sub-task; texto livre é tratado como travado. Como a linha é lida, abaixo |
+| `**Done:** <data>, <mensagem>` | feito, e a mensagem de commit sugerida. Só existe depois de implementado; as skills a gravam no fim do arquivo, mas ela vale em qualquer lugar. Como a linha é lida, abaixo |
 | `**Status:**` | nada. Nenhuma skill lê nem altera essa linha |
 
 "Feito" quer dizer que a mudança ficou staged. Não quer dizer comitado, enviado nem publicado.
+
+Plan ticket é só o arquivo direto na pasta de plano cujo nome são dois dígitos, um hífen e o resto, terminando em `.md` (sem contar maiúsculas na extensão): `01-calculate-late-fee.md` é; `README.md`, `01-notes.txt`, `1-intro.md` e uma subpasta `05-old/` não são. O número do plan ticket são os dois dígitos do nome, como estão escritos.
+
+**A linha de feito.** O plan ticket está feito quando alguma linha, sem os espaços do começo, começa com o marcador de feito, em qualquer lugar do arquivo. Vale com recuo (`   **Done:** 2026-11-21`) e sem nada depois do marcador (`**Done:**` sozinho). O marcador só vale no começo da linha: uma frase que cita `**Done:**` no meio do texto não conta.
+
+**A linha de bloqueio.** É a primeira linha que, sem os espaços do começo, começa com o marcador de bloqueio; o texto dela é o que vem depois do marcador, sem os espaços de fora. Ela é lida assim:
+
+1. Sem linha de bloqueio, o plan ticket não tem bloqueio.
+2. Um texto que começa com `none`, em qualquer caixa, sozinho ou seguido de algo que não é letra, também não tem bloqueio: `None (can start immediately)`, `none` e `NONE.` contam; `Nonetheless …` não.
+3. Senão, o texto é dividido nas vírgulas e nos pontos e vírgulas. Em cada pedaço, sem os espaços de fora e sem as crases de fora: se começa com dois dígitos que não são seguidos de outro dígito, é um bloqueio pelo plan ticket desse número do mesmo plano; senão, se termina em `.md` e não tem espaço, é um bloqueio pelo arquivo desse caminho, que parte da pasta da Sub-task; senão, o pedaço não traz bloqueio (é título ou texto).
+4. Uma linha de bloqueio de que nenhum pedaço traz bloqueio é texto livre (`waiting for the design review`), e trava.
+
+| Texto depois do marcador | Bloqueios |
+|---|---|
+| `None (can start immediately)` | nenhum |
+| `01: Rotate logs older than 30 days` | o `01`; o `30` do título não conta |
+| `01: Calculate the late fee, 03: Round the late fee` | o `01` e o `03` |
+| `01: Calculate the late fee, rounded per invoice` | o `01`; o pedaço sem número é do título |
+| `01: Update README.md` | o `01`; o pedaço começa com número |
+| `` `../ACME-101/tickets/02-expose-late-fee-in-api.md` `` | o arquivo `../ACME-101/tickets/02-expose-late-fee-in-api.md` |
+| `waiting for the design review` | texto livre, trava |
+
+O que cada bloqueio trava, e qual é o próximo plan ticket, está no `DESIGN.md` (C4, "Plano").
 
 Os três marcadores e o nome da pasta são configuráveis (ver `settings.md`).
 

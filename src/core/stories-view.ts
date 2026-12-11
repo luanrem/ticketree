@@ -6,6 +6,7 @@ import { keyAndSummary } from './issue-file.ts';
 import { issueAddress } from './issue-link.ts';
 import { compareNames } from './issue-key.ts';
 import { notesOf, type Notes } from './notes.ts';
+import { planProgressOf } from './plan-progress.ts';
 import type { NoAccess } from './no-access.ts';
 import type { DiskPort, GitPort, WorktreeStatus } from './ports.ts';
 import { pullApplies } from './pull.ts';
@@ -51,6 +52,34 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
     highlights: [],
     description: '',
     icon: 'git-branch',
+    iconColor: undefined,
+    labelColor: undefined,
+    file: undefined,
+    diff: undefined,
+    copy: undefined,
+    sync: undefined,
+    pull: undefined,
+    link: undefined,
+    jira: undefined,
+    docLinkStory: undefined,
+    note: undefined,
+    tooltip: undefined,
+    initialState: 'none',
+    children: [],
+  };
+}
+
+/** The row Plan of a Sub-task: how many plan tickets are done and which is the next released. Undefined with no plan. */
+function planRow(storyKey: string, subtask: Subtask): Row | undefined {
+  const progress = planProgressOf(subtask.plan);
+  if (progress === undefined) return undefined;
+  return {
+    id: `plan:${storyKey}/${subtask.key.key}`,
+    kind: 'plan',
+    label: 'Plan',
+    highlights: [],
+    description: progress.description,
+    icon: 'checklist',
     iconColor: undefined,
     labelColor: undefined,
     file: undefined,
@@ -121,6 +150,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
   const { shortKey } = subtask.key;
   const withWorktree = subtask.worktree !== undefined;
   const branch = branchRow(storyKey, subtask);
+  const plan = planRow(storyKey, subtask);
   // A worktree that was not read yet, or whose reading failed, shows no indicators: the row is as it is without them.
   const state = subtask.worktree && worktrees.statuses?.get(subtask.worktree.path);
   const status = state?.status;
@@ -149,9 +179,9 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
     docLinkStory: undefined,
     note: undefined,
     tooltip: [tooltip, ...(indicators?.tooltip ?? [])].join('\n'),
-    // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same.
-    initialState: withWorktree ? 'expanded' : 'none',
-    children: [...(branch ? [branch] : []), ...changedFileRows(storyKey, subtask, status)],
+    // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same. One with no worktree only has the row Plan, closed.
+    initialState: withWorktree ? 'expanded' : plan ? 'collapsed' : 'none',
+    children: [...(branch ? [branch] : []), ...(plan ? [plan] : []), ...changedFileRows(storyKey, subtask, status)],
   };
 }
 

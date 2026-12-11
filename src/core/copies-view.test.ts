@@ -29,7 +29,7 @@ function copy(name: string, { story = 'ACME-100', active = false, comparison, su
   const worktree = { name: repo, path: `${STORIES}/${story}/${name}/${repo}`, branch: { kind: 'branch', name: `${name}-work` } } as const;
   return {
     story: { key: key(story), issue: undefined, subtasks: [], folder: `${STORIES}/${story}`, notes: [] },
-    subtask: { key: key(name), issue: summary === undefined ? undefined : readIssueFile(`Summary: ${summary}\n`), repo, worktree },
+    subtask: { key: key(name), issue: summary === undefined ? undefined : readIssueFile(`Summary: ${summary}\n`), repo, worktree, plan: [] },
     path: `${worktree.path}/src/late-fee.ts`,
     active,
     comparison,

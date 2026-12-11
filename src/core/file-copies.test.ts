@@ -25,6 +25,7 @@ function subtask(story: string, name: string, repo = 'billing-api'): Subtask {
     issue: undefined,
     repo,
     worktree: { name: repo, path: `${STORIES}/${story}/${name}/${repo}`, branch: { kind: 'branch', name: `${name}-work` } },
+    plan: [],
   };
 }
 
