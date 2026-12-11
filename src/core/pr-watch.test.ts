@@ -405,3 +405,76 @@ describe('the watch of the pull requests, every 5 minutes', () => {
     expect(asked()).toHaveLength(1);
   });
 });
+
+describe('the watch of the pull requests, at the Sync the user asked for', () => {
+  it('asks again for every worktree it is handed, whatever the reading: open, draft, merged, closed, no pull request and no access', async () => {
+    const all = watched();
+    const { watch, asked } = all;
+    const merged = '/workspace/z-tickets/ACME-300/ACME-301/billing-api';
+    const closed = '/workspace/z-tickets/ACME-300/ACME-302/web-app';
+    const noPr = '/workspace/z-tickets/ACME-300/ACME-303/shared-types';
+    const answers = new Map<string, PrListReading>([
+      [BILLING, list(prIn(220, 'open'))],
+      [WEB_APP, list(prIn(58, 'draft'))],
+      [SHARED_TYPES, failure],
+      [merged, list(prIn(31, 'merged'))],
+      [closed, list(prIn(12, 'closed'))],
+      [noPr, list()],
+    ]);
+    const paths = [BILLING, WEB_APP, SHARED_TYPES, merged, closed, noPr];
+    watch.worktrees([billing(), webApp(), sharedTypes(), { path: merged, branch: 'ACME-301-old' }, { path: closed, branch: 'ACME-302-gone' }, { path: noPr, branch: 'ACME-303-new' }]);
+    const answered = await answerAll(all, (path) => answers.get(path) ?? list());
+    watch.sync(paths);
+    await answerAll(all, () => list(), answered);
+    expect(asked().slice(answered)).toEqual([
+      `${BILLING} @ ACME-101-late-fee`,
+      `${WEB_APP} @ ACME-201-invoice-filters`,
+      `${SHARED_TYPES} @ ACME-202-filter-types`,
+      `${merged} @ ACME-301-old`,
+      `${closed} @ ACME-302-gone`,
+      `${noPr} @ ACME-303-new`,
+    ]);
+  });
+
+  it('shows the pull request that a worktree with none has after the answer, and tells it', async () => {
+    const all = watched();
+    const { watch, changes } = all;
+    watch.worktrees([sharedTypes()]);
+    const answered = await answerAll(all, () => list());
+    watch.sync([SHARED_TYPES]);
+    await answerAll(all, () => list(prIn(31, 'open')), answered);
+    expect(watch.readings().get(SHARED_TYPES)?.reading).toEqual(list(prIn(31, 'open')));
+    expect(changes()).toBe(2);
+  });
+
+  it('does not put again in the queue a worktree that waits there, and puts again the one being asked, once', async () => {
+    const { watch, questions, asked } = watched();
+    watch.worktrees([billing(), webApp()]);
+    watch.sync([BILLING, WEB_APP]);
+    watch.sync([BILLING, WEB_APP]);
+    await questions[0]?.answer(list());
+    await questions[1]?.answer(list());
+    await questions[2]?.answer(list());
+    expect(asked()).toEqual([`${BILLING} @ ACME-101-late-fee`, `${WEB_APP} @ ACME-201-invoice-filters`, `${BILLING} @ ACME-101-late-fee`]);
+  });
+
+  it('asks nothing for a path that is not a worktree on a branch of the last reading of the Stories', async () => {
+    const all = watched();
+    const { watch, asked } = all;
+    watch.worktrees([billing()]);
+    const answered = await answerAll(all, () => list());
+    watch.sync([WEB_APP]);
+    await watch.idle();
+    expect(asked()).toHaveLength(answered);
+  });
+
+  it('asks nothing after it is disposed', async () => {
+    const all = watched();
+    const { watch, asked } = all;
+    watch.worktrees([billing()]);
+    const answered = await answerAll(all, () => list());
+    watch.dispose();
+    watch.sync([BILLING]);
+    expect(asked()).toHaveLength(answered);
+  });
+});

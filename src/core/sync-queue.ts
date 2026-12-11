@@ -33,8 +33,11 @@ export interface SyncQueueOptions {
   /**
    * Called when a repo was fetched, or its fetch failed, and its Reference advanced or left alone. The Reference and the worktrees of the repo
    * are read again here, and the step of the repo is over when this resolves: the next fetch starts after it.
+   * `clicked` says whether a click asked for the repo in the round, before or during its step: a round of the clock that a click entered has repos of both.
    */
-  repoDone(repo: SyncRepo, outcome: SyncOutcome): Promise<void>;
+  repoDone(repo: SyncRepo, outcome: SyncOutcome, clicked: boolean): Promise<void>;
+  /** Called at once when a click asks for a repo whose step is over in the round: the queue does not fetch it again, so this is the only word of that click for it. */
+  clickedDone?(repo: SyncRepo): void;
   /** Tells where the round is each time that changes; undefined when the round is over. */
   progress?(progress: SyncProgress | undefined): void;
   /** Tells that a request of a click entered the round, once in each round: the first one, which may be the one that started it. */
@@ -68,6 +71,9 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
   let clicked = false;
   // The names of the repos that entered the round, whether they wait, are being fetched or are over: each is fetched once per round, and counted once in the total.
   const entered = new Set<string>();
+  // The names of the repos that a click asked for in the round, and of those whose step is over in it.
+  const askedByClick = new Set<string>();
+  const done = new Set<string>();
   let finished = 0;
   let total = 0;
   let drained: Promise<void> = Promise.resolve();
@@ -100,7 +106,7 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
   const step = async (repo: SyncRepo): Promise<void> => {
     const fetched = await fetch(repo);
     const advanced = fetched.kind === 'fetched' && repo.advance ? await advance(repo) : undefined;
-    await options.repoDone(repo, { fetch: fetched, advance: advanced });
+    await options.repoDone(repo, { fetch: fetched, advance: advanced }, askedByClick.has(repo.name));
   };
 
   const run = async (): Promise<void> => {
@@ -113,12 +119,15 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
           // The queue never stops for one repo: an error that escaped the port, or the reading again, is told and the next repo is fetched.
           options.log(`${next.folder}: ${firstLineOfFailure(error)}`);
         }
+        done.add(next.name);
         finished++;
       }
     } finally {
       active = false;
       clicked = false;
       entered.clear();
+      askedByClick.clear();
+      done.clear();
       finished = 0;
       total = 0;
     }
@@ -135,6 +144,15 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
     request(repos, origin = 'click') {
       const fresh = new Map<string, SyncRepo>();
       for (const repo of repos) if (!entered.has(repo.name) && !fresh.has(repo.name)) fresh.set(repo.name, repo);
+      if (origin === 'click') {
+        // A repo whose step is over is not fetched again in the round: the click is told for it now, once per repo, in alphabetical order.
+        const over = new Map<string, SyncRepo>();
+        for (const repo of repos) {
+          if (done.has(repo.name)) over.set(repo.name, repo);
+          else askedByClick.add(repo.name);
+        }
+        for (const repo of [...over.values()].sort((a, b) => compareNames(a.name, b.name))) options.clickedDone?.(repo);
+      }
       // A click counts even when every repo it asks for is in the round already: the user asked, and the bar of progress follows the user.
       const tellClick = (): void => {
         if (origin !== 'click' || repos.length === 0 || !active || clicked) return;

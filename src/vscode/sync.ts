@@ -93,13 +93,23 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
     },
     log: (line) => output.appendLine(line),
     wait: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
-    async repoDone(repo, outcome) {
+    async repoDone(repo, outcome, clicked) {
       // A fetch that failed puts the repo out of access, one that worked gives it back, and the rereading below shows it: the Reference, the Sub-tasks and the status bar.
       noAccess.fetched(repo, outcome.fetch);
       // The worktrees are listed from the newest reading of the Stories folder, so one made since the window opened is read too.
       const { identity } = await reader.latest();
+      const worktrees = worktreesOfRepo(identity.model, repo.name);
+      // A repo a click asked for has the pull request of each of its worktrees asked again, whether the fetch went well or not; the step does not wait for the answers, nor does the bar of progress. The automatic fetch asks nothing.
+      if (clicked) reader.askPrs(worktrees);
       // A repo fetched through a worktree has no row in the Reference view: there is nothing there to read again.
-      await Promise.all([repo.advance ? references.reread() : undefined, reader.readWorktrees(worktreesOfRepo(identity.model, repo.name))]);
+      await Promise.all([repo.advance ? references.reread() : undefined, reader.readWorktrees(worktrees)]);
+    },
+    clickedDone(repo) {
+      // The queue does not fetch again a repo whose step is over in the round: its pull requests are asked again now.
+      reader.latest().then(
+        ({ identity }) => reader.askPrs(worktreesOfRepo(identity.model, repo.name)),
+        (error: unknown) => output.appendLine(`${repo.folder}: ${firstLineOfFailure(error)}`),
+      );
     },
   });
 

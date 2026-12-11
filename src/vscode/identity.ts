@@ -47,6 +47,8 @@ export interface IdentityReader {
   statusesRead(): Promise<void>;
   /** Reads these worktrees again, as they are in the list, and resolves when their rows show what was read. A path that is not in the list is not read. */
   readWorktrees(paths: readonly string[]): Promise<void>;
+  /** Asks gh again for the pull request of these worktrees, whatever their rows show, without waiting for the answers: the rows change when they come. For the Sync the user asked for. */
+  askPrs(paths: readonly string[]): void;
   /** Fires with the addresses of the rows whose label color changed, in a reading of the Stories folder or of a worktree (DESIGN.md principle 6). */
   onDidChangeLabelColors: vscode.Event<vscode.Uri[]>;
   /** Fires after a reading that changed what some file is decorated with. The first reading, at the start, is not a change. */
@@ -237,6 +239,7 @@ export function createIdentityReader(
     statuses: () => states.statuses(),
     statusesRead,
     readWorktrees,
+    askPrs: (paths) => prs.sync(paths),
     onDidRead: read.event,
     onDidChangeLabelColors: labelColorsChanged.event,
     onDidChangeDecorations: decorationsChanged.event,
