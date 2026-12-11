@@ -1,0 +1,82 @@
+import { LAST_FETCH_KEY } from './last-fetch.ts';
+
+/*
+ * The lines of failure of the output channel `Ticketree` that the thin layer writes for a step of its own that failed (DESIGN.md C11,
+ * "Linhas de falha do canal de saída"). Each one takes what changes, and the first line of the error as `firstLineOfFailure` gives it,
+ * with no user and no password in an address.
+ */
+
+/** When the File item of the status bar (C8) cannot be made. */
+export function fileItemFailureLine(firstLine: string): string {
+  return `Could not show the file item: ${firstLine}`;
+}
+
+/** When the decoration of a file in the Explorer or in a tab fails. */
+export function decorationFailureLine(path: string, firstLine: string): string {
+  return `Could not decorate ${path}: ${firstLine}`;
+}
+
+/** When VS Code does not take the context key of the buttons at the top of the editor (C7). */
+export function editorButtonsContextFailureLine(firstLine: string): string {
+  return `Could not set the context of the buttons at the top of the editor: ${firstLine}`;
+}
+
+/** When the reading of the copies of the active file, for the view `Where am I`, fails as a whole. */
+export function copiesReadingFailureLine(firstLine: string): string {
+  return `Could not read the copies of the active file: ${firstLine}`;
+}
+
+/** When VS Code does not take the context key `ticketree.issueUrlBaseValid` (C14). */
+export function issueLinkContextFailureLine(firstLine: string): string {
+  return `Could not set the context of Open in Jira: ${firstLine}`;
+}
+
+/** When the reading of the worktrees fails as a whole. */
+export function worktreesReadingFailureLine(firstLine: string): string {
+  return `Could not read the worktrees: ${firstLine}`;
+}
+
+/** When the reading of the Stories folder fails as a whole: `Could not read z-tickets: …`. */
+export function storiesFolderReadingFailureLine(storiesFolder: string, firstLine: string): string {
+  return `Could not read ${storiesFolder}: ${firstLine}`;
+}
+
+/** When the reading of the Reference repos fails as a whole. */
+export function referenceReposReadingFailureLine(firstLine: string): string {
+  return `Could not read the Reference repos: ${firstLine}`;
+}
+
+/** When VS Code does not show a notice. */
+export function noticeFailureLine(firstLine: string): string {
+  return `Could not show a notice: ${firstLine}`;
+}
+
+/** When the writing of the settings of the workspace fails in a way the extension does not expect. */
+export function workspaceSettingsFailureLine(firstLine: string): string {
+  return `Could not update the settings of the workspace: ${firstLine}`;
+}
+
+/** When the watchers do not read a worktree. */
+export function worktreeReadingFailureLine(worktree: string, firstLine: string): string {
+  return `Could not read the worktree ${worktree}: ${firstLine}`;
+}
+
+/** When the watchers of the worktrees cannot be set up. */
+export function worktreesWatchingFailureLine(firstLine: string): string {
+  return `Could not watch the worktrees: ${firstLine}`;
+}
+
+/** When git fails on a worktree: its status, its git folders, or the preview of conflict (C5). */
+export function worktreeFailureLine(worktree: string, firstLine: string): string {
+  return `${worktree}: ${firstLine}`;
+}
+
+/** When the time of the last fetch cannot be stored in the workspace state. */
+export function lastFetchStoringFailureLine(firstLine: string): string {
+  return `${LAST_FETCH_KEY}: ${firstLine}`;
+}
+
+/** When the bar of progress of a view does not open: `ticketree.stories: …`. */
+export function progressFailureLine(viewId: string, firstLine: string): string {
+  return `${viewId}: ${firstLine}`;
+}

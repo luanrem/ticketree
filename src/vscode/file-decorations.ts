@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { decorateFile } from '../core/file-identity.ts';
 import { firstLineOfFailure } from '../core/first-line.ts';
+import { decorationFailureLine } from '../core/output-lines.ts';
 import type { IdentityReader } from './identity.ts';
 import type { Ports } from './start.ts';
 
@@ -15,7 +16,7 @@ export function registerFileDecorations(context: vscode.ExtensionContext, ports:
       const { identity } = await reader.latest();
       const address = { scheme: uri.scheme, path: uri.fsPath };
       const decoration = await decorateFile(ports.disk, identity, address).catch((error: unknown) => {
-        output.appendLine(`Could not decorate ${address.path}: ${firstLineOfFailure(error)}`);
+        output.appendLine(decorationFailureLine(address.path, firstLineOfFailure(error)));
         return undefined;
       });
       if (!decoration) return undefined;
