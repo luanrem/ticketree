@@ -12,6 +12,10 @@ const COLLAPSIBLE_STATES = {
   expanded: vscode.TreeItemCollapsibleState.Expanded,
 } as const;
 
+const VIEW_COLUMNS = {
+  active: vscode.ViewColumn.Active,
+} as const;
+
 /** Converts a row of the core into a TreeItem. It decides nothing. */
 export function toTreeItem(row: Row): vscode.TreeItem {
   const item = new vscode.TreeItem({ label: row.label, highlights: row.highlights }, COLLAPSIBLE_STATES[row.initialState]);
@@ -32,9 +36,9 @@ export function toTreeItem(row: Row): vscode.TreeItem {
   if (row.link !== undefined) item.command = { ...OPEN_LINK, arguments: [row] };
   // A click on the row Doc with no link does what its button `Set doc link…` does.
   else if (row.docLinkStory !== undefined) item.command = { ...SET_DOC_LINK, arguments: [row] };
-  // A click on a note opens it as a single click in the Explorer does: in the active column, as a preview, in the editor of its kind of file.
-  if (row.kind === 'noteFile' && row.file !== undefined) {
-    item.command = { ...OPEN_NOTE, arguments: [vscode.Uri.file(row.file), { viewColumn: vscode.ViewColumn.Active, preview: true }] };
+  // A click on a note opens its file the way the core says, in the editor of its kind of file.
+  if (row.note !== undefined) {
+    item.command = { ...OPEN_NOTE, arguments: [vscode.Uri.file(row.note.file), { viewColumn: VIEW_COLUMNS[row.note.column], preview: row.note.preview }] };
   }
   return item;
 }

@@ -70,6 +70,7 @@ function copySubtaskRow(copy: SubtaskCopy, colors: ReadonlyMap<string, StoryColo
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
+    note: undefined,
     tooltip: keyAndSummary(copy.subtask.key.key, copy.subtask.issue),
     initialState: 'none',
     children: [],
@@ -100,6 +101,7 @@ function copyReferenceRow(reference: NonNullable<FileCopies['reference']>): Row 
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
+    note: undefined,
     // Every reason, even when there is one only: the row says the first and the tooltip says them all.
     tooltip: alert ? reasons.join('\n') : undefined,
     initialState: 'none',
@@ -148,6 +150,7 @@ export function buildCopiesView(copies: FileCopies | undefined, colors: Readonly
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
+    note: undefined,
     tooltip: undefined,
     initialState: children.length === 0 ? 'none' : 'expanded',
     children,

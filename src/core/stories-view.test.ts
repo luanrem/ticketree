@@ -1016,6 +1016,7 @@ describe('buildStoriesView, the doc link of a Story', () => {
       tooltip: undefined,
       link: undefined,
       docLinkStory: 'ACME-100',
+      note: undefined,
       initialState: 'none',
       children: [],
     });
@@ -1035,6 +1036,7 @@ describe('buildStoriesView, the doc link of a Story', () => {
       tooltip: 'https://docs.example/late-fees',
       link: 'https://docs.example/late-fees',
       docLinkStory: 'ACME-100',
+      note: undefined,
     });
     expect(rows[1]?.children[0]).toMatchObject({ kind: 'docLink', description: 'not set', tooltip: undefined, link: undefined, docLinkStory: 'ACME-200' });
   });
@@ -1124,10 +1126,18 @@ describe('buildStoriesView, the row Notes of a Story', () => {
       link: undefined,
       jira: undefined,
       docLinkStory: undefined,
+      note: { file: `${STORY}/docs/adr/0001-round-late-fees-per-invoice.md`, column: 'active', preview: true },
       tooltip: undefined,
       initialState: 'none',
       children: [],
     });
+  });
+
+  it('gives the click of a note only to the noteFile rows', async () => {
+    const all = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...all(row.children)]);
+    const withNote = all((await exampleView()).rows).filter((row) => row.note !== undefined);
+    expect(withNote.map((row) => row.kind)).toEqual(['noteFile', 'noteFile', 'noteFile', 'noteFile']);
+    expect(withNote.map((row) => row.note?.file)).toEqual(withNote.map((row) => row.file));
   });
 
   it('gives ACME-200, with only spec.md, the description spec.md with no · 0 more, and ACME-300, with no note, no row Notes', async () => {
@@ -1157,6 +1167,7 @@ describe('buildStoriesView, the row Notes of a Story', () => {
     const notes = view.rows[0]?.children.find((row) => row.kind === 'notes');
     expect(notes?.children.map((row) => row.label)).toEqual(['spec.md', 'design.md', 'meeting.md']);
     expect(notes?.children[1]?.file).toBe(`${STORY}/design.md`);
+    expect(notes?.children[1]?.note?.file).toBe(`${STORY}/design.md`);
   });
 
   it('gives the rows Notes and noteFile ids that do not change between readings', async () => {

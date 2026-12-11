@@ -1,5 +1,6 @@
 import type { CopyTarget } from './copy-target.ts';
 import type { FileDiff } from './file-diff.ts';
+import type { NoteClick } from './notes.ts';
 import type { PullTarget } from './pull.ts';
 import type { SyncScope } from './sync-repos.ts';
 
@@ -68,6 +69,8 @@ export interface Row {
   jira: string | undefined;
   /** The whole key of the Story whose doc link the row is, in a `docLink` row; undefined for any other. */
   docLinkStory: string | undefined;
+  /** What a click on the row opens, in a `noteFile` row; undefined for any other. The thin layer then gives the row the command `OPEN_NOTE`. */
+  note: NoteClick | undefined;
   /** Undefined for no tooltip. */
   tooltip: string | undefined;
   /** `none` is a row with no arrow. */
