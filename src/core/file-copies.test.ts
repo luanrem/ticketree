@@ -26,6 +26,7 @@ function subtask(story: string, name: string, repo = 'billing-api'): Subtask {
     repo,
     worktree: { name: repo, path: `${STORIES}/${story}/${name}/${repo}`, branch: { kind: 'branch', name: `${name}-work` } },
     plan: [],
+    blockerFiles: new Map(),
   };
 }
 

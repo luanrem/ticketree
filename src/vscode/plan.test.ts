@@ -103,6 +103,26 @@ describe('the row Plan of a Sub-task', () => {
     expect(await clickPlan('102 web-app')).toEqual([{ target: vscode.Uri.file(`${STORY}/ACME-102/tickets/02-read-late-fee-from-api.md`).toString(), options: ACTIVE_PREVIEW }]);
   });
 
+  it('moves the row Plan of ACME-102 from 1 of 2 done · blocked to 1 of 2 done · next 02 when the 02 of ACME-101, which it waits for, gets the done line, with no command', async () => {
+    const disk = createExampleDisk('/workspace');
+    await markDone(disk, `${STORY}/ACME-102/tickets/01-late-fee-row.md`);
+    await open(disk);
+    expect(await planRow('102 web-app')).toMatchObject({
+      description: '1 of 2 done · blocked',
+      tooltip: '02: Read the late fee from the invoice resource\n**Blocked by:** `../ACME-101/tickets/02-expose-late-fee-in-api.md`',
+    });
+
+    const ticket = `${STORY}/ACME-101/tickets/02-expose-late-fee-in-api.md`;
+    await markDone(disk, ticket);
+    expect(host.fireWatchers('changed', ticket, 'z-tickets')).toBe(1);
+    await vi.advanceTimersByTimeAsync(QUIET_TIME_MS);
+
+    expect(await planRow('102 web-app')).toMatchObject({
+      description: '1 of 2 done · next 02',
+      tooltip: '02: Read the late fee from the invoice resource\ndone means staged, not published',
+    });
+  });
+
   it('asks vscode.open for the last plan ticket when the whole plan is done: the 03 of ACME-201', async () => {
     const disk = createExampleDisk('/workspace');
     const plan = '/workspace/z-tickets/ACME-200/ACME-201/tickets';
