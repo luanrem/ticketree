@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { globMatches } from '../../sim/vscode/glob.ts';
 import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
-import { readsStoriesAgain, storiesWatchPattern, type WatchedChange } from './stories-watch.ts';
+import { createExampleDisk } from '../../sim/ports/example-disk.ts';
+import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { readStoriesFolder } from './stories.ts';
+import { readsStoriesAgain, storiesWatchPattern, storyFolderNames, type WatchedChange } from './stories-watch.ts';
 
 const ROOT = '/workspace';
 
-const readsAgain = (path: string, change: WatchedChange = 'changed', settings = DEFAULT_STORIES_SETTINGS): boolean =>
-  readsStoriesAgain(ROOT, `${ROOT}/${path}`, change, settings);
+const STORY_NAMES = ['ACME-100', 'ACME-200', 'ACME-300'];
+
+const readsAgain = (path: string, change: WatchedChange = 'changed', settings = DEFAULT_STORIES_SETTINGS, storyNames?: readonly string[]): boolean =>
+  readsStoriesAgain(ROOT, `${ROOT}/${path}`, change, settings, storyNames);
+
+/** Before the first reading, with no names, and after it, with the names of the Stories of the example data. */
+const BOTH = [
+  ['before the first reading', undefined],
+  ['with the names of the last reading', STORY_NAMES],
+] as const;
 
 describe('the pattern of the Stories folder watcher', () => {
   it('covers the Stories folder of the settings at any depth', () => {
@@ -36,12 +47,14 @@ describe('what a change in the Stories folder reads the tree again for', () => {
     ['a ticket.md in a subfolder with no issue name', 'z-tickets/ACME-100/docs/ticket.md'],
     ['a folder named as an issue deeper than the first level', 'z-tickets/ACME-100/docs/ACME-150/notes.md'],
   ])('reads it again for %s', (_what, path) => {
-    for (const change of ['created', 'changed', 'deleted'] as const) expect(readsAgain(path, change)).toBe(true);
+    for (const [, names] of BOTH) for (const change of ['created', 'changed', 'deleted'] as const) expect(readsAgain(path, change, DEFAULT_STORIES_SETTINGS, names)).toBe(true);
   });
 
   it('reads it again when a folder inside a Sub-task goes away, as a removed worktree does, and not when one is created: the .git entry the worktree writes is', () => {
-    expect(readsAgain('z-tickets/ACME-100/ACME-101/billing-api', 'deleted')).toBe(true);
-    expect(readsAgain('z-tickets/ACME-100/ACME-101/billing-api', 'created')).toBe(false);
+    for (const [, names] of BOTH) {
+      expect(readsAgain('z-tickets/ACME-100/ACME-101/billing-api', 'deleted', DEFAULT_STORIES_SETTINGS, names)).toBe(true);
+      expect(readsAgain('z-tickets/ACME-100/ACME-101/billing-api', 'created', DEFAULT_STORIES_SETTINGS, names)).toBe(false);
+    }
   });
 
   it.each([
@@ -57,7 +70,33 @@ describe('what a change in the Stories folder reads the tree again for', () => {
     ['a file next to the Stories folder', 'src/index.ts'],
     ['a folder with a name that starts like the Stories folder', 'z-tickets-old/ACME-100'],
   ])('does not read it again for %s', (_what, path) => {
-    for (const change of ['created', 'changed'] as const) expect(readsAgain(path, change)).toBe(false);
+    for (const [, names] of BOTH) for (const change of ['created', 'changed'] as const) expect(readsAgain(path, change, DEFAULT_STORIES_SETTINGS, names)).toBe(false);
+  });
+
+  describe('in a folder named as an issue that the last reading did not take as a Story, such as OPS-7 in Other folders', () => {
+    it.each([
+      ['the folder itself', 'z-tickets/OPS-7'],
+      ['its issue file', 'z-tickets/OPS-7/ticket.md'],
+      ['a file directly in it', 'z-tickets/OPS-7/notes.md'],
+    ])('reads it again for %s', (_what, path) => {
+      for (const change of ['created', 'changed', 'deleted'] as const) expect(readsAgain(path, change, DEFAULT_STORIES_SETTINGS, STORY_NAMES)).toBe(true);
+    });
+
+    it.each([
+      ['a plan ticket in it', 'z-tickets/OPS-7/tickets/01-x.md'],
+      ['a file deep in it', 'z-tickets/OPS-7/docs/adr/0001-x.md'],
+    ])('does not read it again for %s', (_what, path) => {
+      for (const change of ['created', 'changed', 'deleted'] as const) expect(readsAgain(path, change, DEFAULT_STORIES_SETTINGS, STORY_NAMES)).toBe(false);
+    });
+
+    it('still reads it again for a note deep in a Story of the last reading', () => {
+      expect(readsAgain('z-tickets/ACME-100/docs/adr/0002-x.md', 'created', DEFAULT_STORIES_SETTINGS, STORY_NAMES)).toBe(true);
+    });
+
+    it('counts it as a Story before the first reading, by its name', () => {
+      expect(readsAgain('z-tickets/OPS-7/docs/adr/0001-x.md', 'created')).toBe(true);
+      expect(readsAgain('z-tickets/OPS-7/tickets/01-x.md', 'created')).toBe(true);
+    });
   });
 
   it('does not read it again for a path outside the workspace root', () => {
@@ -69,5 +108,12 @@ describe('what a change in the Stories folder reads the tree again for', () => {
     expect(readsAgain('work/stories/ACME-100/ACME-101/plan/01-late-fee.md', 'changed', settings)).toBe(true);
     expect(readsAgain('work/stories/ACME-100/ACME-101/tickets/01-late-fee.md', 'changed', settings)).toBe(false);
     expect(readsAgain('z-tickets/ACME-100', 'created', settings)).toBe(false);
+  });
+});
+
+describe('the names of the Story folders', () => {
+  it('are the last part of the folder of each Story the reading took, so OPS-7 of Other folders is not one', async () => {
+    const model = await readStoriesFolder(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
+    expect(storyFolderNames(model)).toEqual(STORY_NAMES);
   });
 });

@@ -8,7 +8,7 @@ import { changedLabelColors } from '../core/row.ts';
 import { loadStoriesView, rowsOf, type StoriesView, type WorktreeStatuses } from '../core/stories-view.ts';
 import { worktreePaths } from '../core/stories.ts';
 import type { StoryColor } from '../core/story-colors.ts';
-import { readsStoriesAgain, storiesWatchPattern, type WatchedChange } from '../core/stories-watch.ts';
+import { readsStoriesAgain, storiesWatchPattern, storyFolderNames, type WatchedChange } from '../core/stories-watch.ts';
 import type { GitOpenRequests } from './git-open-requests.ts';
 import type { NoAccessStates } from './no-access.ts';
 import type { PullingStates } from './pulling.ts';
@@ -53,9 +53,10 @@ export interface IdentityReader {
 
 /**
  * Says the Stories folder may have changed when something in it that the tree reads changes and when the window gets the focus back, once per burst.
+ * `storyNames` hands the names of the Story folders of the last reading that gave a model, and nothing before the first one.
  * Everything it creates goes to `context.subscriptions`.
  */
-function announceChanges(context: vscode.ExtensionContext, onChange: () => void): void {
+function announceChanges(context: vscode.ExtensionContext, storyNames: () => readonly string[] | undefined, onChange: () => void): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const soon = (): void => {
     clearTimeout(timer);
@@ -80,7 +81,7 @@ function announceChanges(context: vscode.ExtensionContext, onChange: () => void)
     const heard =
       (change: WatchedChange) =>
       (uri: vscode.Uri): void => {
-        if (readsStoriesAgain(folder.uri.path, uri.path, change, settings)) soon();
+        if (readsStoriesAgain(folder.uri.path, uri.path, change, settings, storyNames())) soon();
       };
     context.subscriptions.push(watcher, watcher.onDidCreate(heard('created')), watcher.onDidChange(heard('changed')), watcher.onDidDelete(heard('deleted')));
   }
@@ -128,12 +129,15 @@ export function createIdentityReader(
   let colorMemory: ReadonlyMap<string, StoryColor> = new Map();
   // Read when the extension turns on and at each change of the setting, and not at each reading, so that the line that says why it does not count goes out once per change.
   let issueUrlBase = applyIssueUrlBase(output);
+  // The Story folders of the last reading that gave a model, for the watcher: a reading that failed does not change them.
+  let storyNames: string[] | undefined;
 
   const readOnce = async (): Promise<Reading> => {
     const settings = currentSettings();
     const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory, { statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all() }, issueUrlBase).then(
       (result) => {
         colorMemory = result.remembered;
+        storyNames = storyFolderNames(result.identity.model);
         // The worktrees are read without the view waiting for them: the rows show what was last read of each, and again when a reading arrives.
         const worktrees = worktreePaths(result.identity.model);
         gitOpenRequests.list(worktrees);
@@ -173,7 +177,7 @@ export function createIdentityReader(
       return next;
     });
   };
-  announceChanges(context, readAgain);
+  announceChanges(context, () => storyNames, readAgain);
   // A new issue URL base changes the rows at once: no quiet time, and no wait for the return of the focus.
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((event) => {

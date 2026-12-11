@@ -108,6 +108,42 @@ describe('the row Notes of a Story and its notes', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it('does not read the tree again when a file is created deep in OPS-7, a folder named as an issue in Other folders, and reads it again for a note deep in ACME-100', async () => {
+    const disk = createExampleDisk('/workspace');
+    open(disk);
+    await notesRow();
+    const read = vi.fn();
+    host.view(VIEW)?.provider.onDidChangeTreeData?.(read);
+
+    await disk.writeText('/workspace/z-tickets/OPS-7/docs/notes.md', '# Notes\n');
+    expect(host.fireWatchers('created', '/workspace/z-tickets/OPS-7/docs/notes.md', 'z-tickets')).toBe(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(read).not.toHaveBeenCalled();
+
+    await disk.writeText(`${STORY}/docs/adr/0002-x.md`, '# Second decision\n');
+    expect(host.fireWatchers('created', `${STORY}/docs/adr/0002-x.md`, 'z-tickets')).toBe(1);
+    await vi.advanceTimersByTimeAsync(QUIET_TIME_MS);
+    expect((await notesRow())?.description).toBe('spec.md · 3 more');
+  });
+
+  it('keeps the Stories the watcher counts after a reading of the Stories folder that failed: a note deep in ACME-100 still reads the tree again', async () => {
+    const example = createExampleDisk('/workspace');
+    let failing = false;
+    open({ ...example, list: (path) => (failing && path === '/workspace/z-tickets' ? Promise.reject(new Error('EACCES: permission denied')) : example.list(path)) });
+    await notesRow();
+
+    failing = true;
+    host.setWindowFocused(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(host.outputLines('Ticketree')).toEqual(['Could not read z-tickets: EACCES: permission denied']);
+
+    failing = false;
+    await example.writeText(`${STORY}/docs/adr/0002-x.md`, '# Second decision\n');
+    expect(host.fireWatchers('created', `${STORY}/docs/adr/0002-x.md`, 'z-tickets')).toBe(1);
+    await vi.advanceTimersByTimeAsync(QUIET_TIME_MS);
+    expect((await notesRow())?.description).toBe('spec.md · 3 more');
+  });
+
   it('leaves out a folder of the notes that cannot be listed, shows the other notes, and writes the folder and the first line of the error to the output channel at each reading, with no notice', async () => {
     const example = createExampleDisk('/workspace');
     const failing = `${STORY}/docs`;
