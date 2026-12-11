@@ -182,4 +182,65 @@ describe('the row Plan of a Sub-task', () => {
     expect(host.outputLines('Ticketree')).toEqual([line, line]);
     expect(host.messages).toEqual([]);
   });
+
+  describe('when a setting of the plan changes', () => {
+    const ACME_201 = '/workspace/z-tickets/ACME-200/ACME-201';
+
+    /** Changes a setting of the plan as the user does in the settings, which fires the change of the configuration, with no quiet time and no focus. */
+    async function changePlanSetting(name: string, value: string): Promise<void> {
+      await vscode.workspace.getConfiguration('ticketree').update(`plan.${name}`, value);
+    }
+
+    it('moves ACME-201 from 1 of 3 done · next 02 to 0 of 3 done · next 01 at once when the done marker becomes **Completed:**', async () => {
+      await open();
+      expect((await planRow('201 web-app'))?.description).toBe('1 of 3 done · next 02');
+      await changePlanSetting('doneMarker', '**Completed:**');
+      expect((await planRow('201 web-app'))?.description).toBe('0 of 3 done · next 01');
+    });
+
+    it('moves ACME-102 from blocked to next 02 at once when the blocked-by marker becomes one its plan tickets do not write', async () => {
+      const disk = createExampleDisk('/workspace');
+      await markDone(disk, `${STORY}/ACME-102/tickets/01-late-fee-row.md`);
+      await open(disk);
+      expect((await planRow('102 web-app'))?.description).toBe('1 of 2 done · blocked');
+      await changePlanSetting('blockedByMarker', 'Waits for:');
+      expect((await planRow('102 web-app'))?.description).toBe('1 of 2 done · next 02');
+    });
+
+    it('takes the repo out of the label of ACME-102, with no worktree, at once when the repo marker becomes one its plan tickets do not write', async () => {
+      await open();
+      expect(await subtask('102 web-app')).toBeDefined();
+      await changePlanSetting('repoMarker', 'Repository:');
+      expect(await subtask('102')).toBeDefined();
+    });
+
+    it('reads the plan of ACME-201 from the new plan folder at once when the plan folder changes', async () => {
+      const disk = createExampleDisk('/workspace');
+      await disk.writeText(`${ACME_201}/plan/01-first.md`, '# 01: First\n');
+      await open(disk);
+      await changePlanSetting('folder', 'plan');
+      expect((await planRow('201 web-app'))?.description).toBe('0 of 1 done · next 01');
+    });
+
+    it('reads the tree again for a plan ticket saved in the new plan folder, and not for one saved in the old, once the plan folder changed', async () => {
+      const disk = createExampleDisk('/workspace');
+      const first = `${ACME_201}/plan/01-first.md`;
+      await disk.writeText(first, '# 01: First\n');
+      await open(disk);
+      await changePlanSetting('folder', 'plan');
+      expect((await planRow('201 web-app'))?.description).toBe('0 of 1 done · next 01');
+
+      // The plan ticket of the new folder gets the done line with no word from the watcher: only a reading of the tree shows it.
+      await markDone(disk, first);
+      const old = `${ACME_201}/tickets/02-keep-filter-in-url.md`;
+      await markDone(disk, old);
+      expect(host.fireWatchers('changed', old, 'z-tickets')).toBe(1);
+      await vi.advanceTimersByTimeAsync(QUIET_TIME_MS);
+      expect((await planRow('201 web-app'))?.description).toBe('0 of 1 done · next 01');
+
+      expect(host.fireWatchers('changed', first, 'z-tickets')).toBe(1);
+      await vi.advanceTimersByTimeAsync(QUIET_TIME_MS);
+      expect((await planRow('201 web-app'))?.description).toBe('1 of 1 done');
+    });
+  });
 });

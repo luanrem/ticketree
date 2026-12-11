@@ -28,9 +28,6 @@ export interface PlanMarkers {
   blockedBy: string;
 }
 
-/** The markers the skills write, which the plan tickets are read by while they are not settings. */
-export const DEFAULT_PLAN_MARKERS: PlanMarkers = { done: '**Done:**', blockedBy: '**Blocked by:**' };
-
 /** What blocks a plan ticket, from its blocked-by line. */
 export type PlanBlockers =
   /** No blocked-by line, or one that says `none`. */

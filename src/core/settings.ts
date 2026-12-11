@@ -8,6 +8,10 @@ export interface StoriesSettings {
   planFolder: string;
   /** The start of the line of a plan ticket that says the repo. */
   repoMarker: string;
+  /** The start of the line that marks a plan ticket as done. */
+  doneMarker: string;
+  /** The start of the line of a plan ticket that says what blocks it. */
+  blockedByMarker: string;
 }
 
 export const DEFAULT_STORIES_SETTINGS: StoriesSettings = {
@@ -15,6 +19,8 @@ export const DEFAULT_STORIES_SETTINGS: StoriesSettings = {
   storyIssueTypes: ['Story'],
   planFolder: 'tickets',
   repoMarker: '**Repo:**',
+  doneMarker: '**Done:**',
+  blockedByMarker: '**Blocked by:**',
 };
 
 /** Fills what is missing or has the wrong type with the default, so a bad value in settings.json cannot break the tree. */
@@ -26,5 +32,7 @@ export function resolveStoriesSettings(raw: { [K in keyof StoriesSettings]?: unk
     storyIssueTypes: types ?? DEFAULT_STORIES_SETTINGS.storyIssueTypes,
     planFolder: text(raw.planFolder, DEFAULT_STORIES_SETTINGS.planFolder),
     repoMarker: text(raw.repoMarker, DEFAULT_STORIES_SETTINGS.repoMarker),
+    doneMarker: text(raw.doneMarker, DEFAULT_STORIES_SETTINGS.doneMarker),
+    blockedByMarker: text(raw.blockedByMarker, DEFAULT_STORIES_SETTINGS.blockedByMarker),
   };
 }

@@ -4,7 +4,7 @@ import { readIssueFile, type IssueFile } from './issue-file.ts';
 import { readNotes } from './notes.ts';
 import { blockerPath } from './blocker-path.ts';
 import type { BlockerFile, PlanTicket } from './plan-progress.ts';
-import { DEFAULT_PLAN_MARKERS, planTicketNumber, readPlanTicket, readPlanTicketRepo } from './plan-ticket.ts';
+import { planTicketNumber, type PlanMarkers, readPlanTicket, readPlanTicketRepo } from './plan-ticket.ts';
 import type { BranchReading, DiskPort, GitPort } from './ports.ts';
 import type { StoriesSettings } from './settings.ts';
 
@@ -66,6 +66,11 @@ export function worktreePaths(model: StoriesModel): string[] {
   return model.stories.flatMap((story) => story.subtasks.flatMap((subtask) => (subtask.worktree ? [subtask.worktree.path] : [])));
 }
 
+/** The markers of the settings that a plan ticket, and a file a blocker points to, are read by. */
+function planMarkers(settings: StoriesSettings): PlanMarkers {
+  return { done: settings.doneMarker, blockedBy: settings.blockedByMarker };
+}
+
 /** A folder has its own plan when the plan folder is directly inside it and holds at least one plan ticket. */
 async function hasOwnPlan(disk: DiskPort, folder: string, planFolder: string): Promise<boolean> {
   const entries = await disk.list(`${folder}/${planFolder}`);
@@ -100,7 +105,7 @@ async function readPlan(
     const path = `${planFolder}/${name}`;
     const reading = await disk.tryReadText(path);
     if (reading.kind === 'failed') diagnostics.push(`${path}: ${reading.detail}`);
-    plan.push({ name, path, number, text: reading.kind === 'text' ? readPlanTicket(reading.text, DEFAULT_PLAN_MARKERS) : undefined });
+    plan.push({ name, path, number, text: reading.kind === 'text' ? readPlanTicket(reading.text, planMarkers(settings)) : undefined });
   }
   plan.sort((a, b) => Number(a.number) - Number(b.number) || compareNames(a.name, b.name));
   if (withWorktree) return { plan, repo: '' };
@@ -119,6 +124,7 @@ async function readBlockerFiles(
   folder: string,
   storiesRoot: string,
   plan: readonly PlanTicket[],
+  markers: PlanMarkers,
   diagnostics: string[],
 ): Promise<Map<string, BlockerFile>> {
   const files = new Map<string, BlockerFile>();
@@ -128,20 +134,20 @@ async function readBlockerFiles(
     for (const written of blockers.paths) {
       if (files.has(written)) continue;
       const path = blockerPath(folder, storiesRoot, written);
-      files.set(written, path === undefined ? 'outside' : await readBlockerFile(disk, path, diagnostics));
+      files.set(written, path === undefined ? 'outside' : await readBlockerFile(disk, path, markers, diagnostics));
     }
   }
   return files;
 }
 
-async function readBlockerFile(disk: DiskPort, path: string, diagnostics: string[]): Promise<BlockerFile> {
+async function readBlockerFile(disk: DiskPort, path: string, markers: PlanMarkers, diagnostics: string[]): Promise<BlockerFile> {
   const reading = await disk.tryReadText(path);
   if (reading.kind === 'missing') return 'missing';
   if (reading.kind === 'failed') {
     diagnostics.push(`${path}: ${reading.detail}`);
     return 'unreadable';
   }
-  return readPlanTicket(reading.text, DEFAULT_PLAN_MARKERS).done ? 'done' : 'notDone';
+  return readPlanTicket(reading.text, markers).done ? 'done' : 'notDone';
 }
 
 /** The first folder of the Sub-task, in alphabetical order, that git confirms is the root of a worktree. */
@@ -181,7 +187,7 @@ async function readSubtasks(
 
     const worktree = await findWorktree(disk, git, folder, settings, diagnostics);
     const { plan, repo } = await readPlan(disk, folder, settings, worktree !== undefined, diagnostics);
-    const blockerFiles = await readBlockerFiles(disk, folder, storiesRoot, plan, diagnostics);
+    const blockerFiles = await readBlockerFiles(disk, folder, storiesRoot, plan, planMarkers(settings), diagnostics);
     subtasks.push({ key, issue, repo: worktree?.name ?? repo, worktree, plan, blockerFiles });
   }
   return subtasks.sort((a, b) => a.key.number - b.key.number || compareNames(a.key.key, b.key.key));
