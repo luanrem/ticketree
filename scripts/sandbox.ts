@@ -9,6 +9,7 @@ import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { withoutPaperclipLauncher } from './direct-git.ts';
 
 const run = promisify(execFile);
 const projectRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -236,6 +237,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error('Usage: node scripts/sandbox.ts <folder>');
     process.exit(1);
   }
+  process.env.PATH = withoutPaperclipLauncher(process.env.PATH);
   const sandbox = await buildSandbox(target);
   console.log(`Sandbox ready. Open this folder as the workspace: ${sandbox.workspace}`);
 }

@@ -1,7 +1,10 @@
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, REFERENCE_REPOS, type Sandbox } from './sandbox.ts';
 
@@ -72,6 +75,15 @@ describe('the sandbox', () => {
     }
   });
 
+  it('makes every commit as Sandbox <sandbox@example.test>, dated 2026-11-01 (UTC)', async () => {
+    const log = await sandbox.git(sandbox.reference('billing-api'), 'log', '-1', '--format=%an <%ae>|%cn <%ce>|%aI|%cI');
+    const [author, committer, authored, committed] = log.split('|');
+    expect(author).toBe('Sandbox <sandbox@example.test>');
+    expect(committer).toBe('Sandbox <sandbox@example.test>');
+    expect(authored).toMatch(/^2026-11-01T\d\d:\d\d:\d\d(Z|\+00:00)$/);
+    expect(committed).toMatch(/^2026-11-01T\d\d:\d\d:\d\d(Z|\+00:00)$/);
+  });
+
   it('makes docs-site a shallow clone', async () => {
     expect(await sandbox.git(sandbox.reference('docs-site'), 'rev-parse', '--is-shallow-repository')).toBe('true');
     expect(await sandbox.git(sandbox.reference('billing-api'), 'rev-parse', '--is-shallow-repository')).toBe('false');
@@ -112,5 +124,31 @@ describe('the sandbox', () => {
         await expect(toplevel(path)).rejects.toMatchObject({ code: 128 });
       }
     });
+  });
+});
+
+// `pnpm sandbox` runs inside a Paperclip run too, where the first `git` of the PATH is the launcher that hands over the GitHub credential.
+describe('pnpm sandbox', () => {
+  let folder: string;
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-paperclip-github-runtime-'));
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('builds the workspace past a launcher of Paperclip first in the PATH', async () => {
+    const launcher = join(folder, 'bin');
+    await mkdir(launcher, { recursive: true });
+    await writeFile(join(launcher, 'git'), '#!/bin/sh\nexit 1\n');
+    await chmod(join(launcher, 'git'), 0o755);
+    const target = join(folder, 'sandbox');
+    const script = join(dirname(fileURLToPath(import.meta.url)), 'sandbox.ts');
+
+    await promisify(execFile)(process.execPath, [script, target], { env: { ...process.env, PATH: `${launcher}${delimiter}${process.env.PATH ?? ''}` } });
+
+    expect((await readdir(join(target, 'workspace'))).sort()).toEqual(['.vscode', ...REFERENCE_REPOS, 'z-tickets']);
   });
 });

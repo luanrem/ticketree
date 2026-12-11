@@ -47,7 +47,7 @@ A máquina tem Node 24 e pnpm. Os scripts são TypeScript rodado direto pelo Nod
 | `pnpm install` | Instala as dependências |
 | `pnpm typecheck` | Confere os tipos |
 | `pnpm lint` | Roda o lint, que também impõe a direção dos imports entre as camadas |
-| `pnpm test` | Roda todos os testes. Um arquivo só: `pnpm test src/core/arquivo.test.ts` |
+| `pnpm test` | Roda todos os testes. Um arquivo só: `pnpm test src/core/arquivo.test.ts`. Os testes tiram do PATH a pasta do atalho do Paperclip (`paperclip-github-runtime`) e chamam o git de verdade; commit, push e `gh` continuam pelo atalho |
 | `pnpm test:vscode` | Roda o teste dentro de um VS Code de verdade: monta o sandbox numa pasta temporária, baixa o VS Code e abre a extensão nele. Só roda na verificação do GitHub (`xvfb-run -a pnpm test:vscode`); aqui não há VS Code nem rede para os testes |
 | `pnpm build` | Gera `dist/extension.cjs` e a página do simulador em `dist/sim/` |
 | `pnpm shot` | Captura de tela: gera a página, abre num Chromium da máquina e grava uma imagem por cenário e por tema em `shots/`. O navegador vem de `CHROME_PATH`; sem ela, `/usr/bin/chromium-headless-shell` |
