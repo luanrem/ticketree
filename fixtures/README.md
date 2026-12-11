@@ -40,6 +40,8 @@ O plano de `ACME-101` tem quatro plan tickets, nenhum feito. O de `ACME-201` tem
 
 O cenário `plan-progress` (`sim/scenarios/plan-progress.ts`) acrescenta, no disco de exemplo do simulador, a linha `**Done:** 2026-11-24, {mensagem}` no fim do `01` de `ACME-102` e do `02` e do `03` de `ACME-201`, para mostrar o plano travado e o completo. O sandbox não muda.
 
+O cenário `pr-status` (`sim/scenarios/pr-status.ts`) acrescenta, no git e no disco de exemplo do simulador, um worktree de `ACME-102` em `web-app`, na branch `ACME-102-late-fee-row`, em dia com a `main` e sem alteração, que não tem PR (`no PR`), e faz o `gh` de exemplo falhar para `shared-types` com o texto montado `HTTP 404: Not Found` (`no access` em `ACME-202`). A mensagem de verdade do `gh` num repo sem acesso não está gravada. O sandbox não muda.
+
 ## Os PRs gravados
 
 Cada arquivo é a lista dos PRs da branch, com um PR ou nenhum. Nenhum PR gravado vem de fork (`isCrossRepository` falso).

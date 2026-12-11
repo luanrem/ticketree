@@ -22,3 +22,16 @@ describe('the example gh', () => {
     expect(await gh.listBranchPrs('/workspace/z-tickets/ACME-100/ACME-102/web-app', 'ACME-102-totals')).toEqual({ kind: 'list', prs: [] });
   });
 });
+
+describe('the example gh with a failing repo', () => {
+  const gh = createExampleGh({ 'shared-types': 'HTTP 404: Not Found' });
+
+  it('fails with the given error for a worktree of that repo, whatever the branch', async () => {
+    expect(await gh.listBranchPrs('/workspace/z-tickets/ACME-200/ACME-202/shared-types', 'ACME-202-filter-types')).toEqual({ kind: 'failed', detail: 'HTTP 404: Not Found' });
+  });
+
+  it('answers for a worktree of another repo with its recorded list', async () => {
+    const reading = await gh.listBranchPrs('/workspace/z-tickets/ACME-200/ACME-201/web-app', 'ACME-201-invoice-filters');
+    expect(reading.kind === 'list' && reading.prs.map((pr) => pr.number)).toEqual([58]);
+  });
+});
