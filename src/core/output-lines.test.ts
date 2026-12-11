@@ -77,6 +77,18 @@ describe('the lines of failure of the output channel', () => {
     );
   });
 
+  it('gives the path of the worktree and the first line of the error when the status of a worktree could not be read', () => {
+    expect(worktreeFailureLine(WORKTREE, 'fatal: not a git repository (or any of the parent directories): .git')).toBe(
+      '/work/z-tickets/ACME-100/ACME-101/billing-api: fatal: not a git repository (or any of the parent directories): .git',
+    );
+  });
+
+  it('gives the path of the worktree and the first line of the error when git does not give the git folders of a worktree', () => {
+    expect(worktreeFailureLine(WORKTREE, "fatal: cannot change to '/work/z-tickets/ACME-100/ACME-101/billing-api': No such file or directory")).toBe(
+      "/work/z-tickets/ACME-100/ACME-101/billing-api: fatal: cannot change to '/work/z-tickets/ACME-100/ACME-101/billing-api': No such file or directory",
+    );
+  });
+
   it('says the time of the last fetch could not be stored, under the key of the workspace state', () => {
     expect(lastFetchStoringFailureLine('disk full')).toBe('ticketree.lastFetch: disk full');
   });

@@ -401,6 +401,8 @@ O resumo da Story mostra só o estado mais urgente, nesta ordem: `needs permissi
   - `{primeira linha do erro}`, sozinha, quando a leitura da hora da última busca falha por inteiro;
   - `{caminho do worktree}: git reported a conflict without naming a file`, quando o cálculo da prévia de conflito (C5) sai com conflito sem nomear arquivo e sem dizer nada;
   - `{caminho do worktree}: git failed`, quando o cálculo da prévia de conflito falha sem o git dizer nada;
+  - `{caminho do worktree}: {primeira linha do erro}`, quando a leitura do status de um worktree falha (C5, "Leitura que falhou"), a cada leitura enquanto a falha durar;
+  - `{caminho do worktree}: {primeira linha do erro}`, quando o git não dá as pastas do git de um worktree, e os vigias dos worktrees não ouvem o que o git escreve nelas; elas são pedidas de novo quando a lista de worktrees muda;
   - `ticketree.issueUrlBase is not an http or https address: {valor}`, como `ticketree.issueUrlBase is not an http or https address: tracker.example/browse/`, quando o endereço-base está preenchido e não vale (C4, `issueLink`). `{valor}` é o da configuração, sem os espaços de fora. A linha sai uma vez quando a extensão liga e uma vez a cada mudança da configuração para um valor que não vale, e não a cada leitura da árvore. Vazio não dá linha;
   - `Could not set the context of Open in Jira: {primeira linha do erro}`, quando o VS Code não aceita a chave de contexto `ticketree.issueUrlBaseValid` (C14);
   - `{caminho da pasta}: {primeira linha do erro}`, quando uma pasta das notas de uma Story não se lista (C4, `notes`). `{caminho da pasta}` é o caminho absoluto. A linha sai a cada leitura da árvore, enquanto a falha durar.
