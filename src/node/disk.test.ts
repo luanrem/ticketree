@@ -248,7 +248,7 @@ describe('the disk adapter, with the doc links', () => {
   const descriptions = (rows: { children: { kind: string; description: string }[] }[]): (string | undefined)[] =>
     rows.map((story) => story.children.find((row) => row.kind === 'docLink')?.description);
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     folder = await mkdtemp(join(tmpdir(), 'ticketree-doc-links-'));
     for (const key of ['ACME-100', 'ACME-200']) {
       await mkdir(join(folder, 'z-tickets', key), { recursive: true });
@@ -256,7 +256,7 @@ describe('the disk adapter, with the doc links', () => {
     }
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await rm(folder, { recursive: true, force: true });
   });
 

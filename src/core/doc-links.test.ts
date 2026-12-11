@@ -21,6 +21,13 @@ describe('parseDocLinks', () => {
     });
   });
 
+  it('reads the url without the spaces around it', () => {
+    expect(parseDocLinks('{"version":1,"links":{"ACME-100":{"url":" https://docs.example/late-fees ","name":"Late fees design"}}}')).toEqual({
+      kind: 'readable',
+      links: linksOf({ 'ACME-100': LATE_FEES }),
+    });
+  });
+
   it('reads a file with no links as readable and empty', () => {
     expect(parseDocLinks('{ "version": 1, "links": {} }')).toEqual({ kind: 'readable', links: new Map() });
   });
@@ -39,6 +46,8 @@ describe('parseDocLinks', () => {
     ['a name that is not text', '{ "version": 1, "links": { "ACME-100": { "url": "https://docs.example/late-fees", "name": 3 } } }'],
     ['a url with no http or https', '{ "version": 1, "links": { "ACME-100": { "url": "docs.example/late-fees", "name": "" } } }'],
     ['a url with no host', '{ "version": 1, "links": { "ACME-100": { "url": "https://", "name": "" } } }'],
+    ['a url of only spaces', '{ "version": 1, "links": { "ACME-100": { "url": "   ", "name": "" } } }'],
+    ['a url that does not hold without its spaces', '{ "version": 1, "links": { "ACME-100": { "url": " docs.example/late-fees ", "name": "" } } }'],
   ])('finds %s unreadable and says why in one line', (_what, text) => {
     const reading = parseDocLinks(text);
     expect(reading.kind).toBe('unreadable');
@@ -88,6 +97,14 @@ describe('readDocLinks', () => {
   it('reads the links of the file in the state folder', async () => {
     const text = '{"version":1,"links":{"ACME-100":{"url":"https://docs.example/late-fees","name":"Late fees design"}}}';
     expect(await readDocLinks(createMemoryDisk({ [FILE]: text }), ROOT)).toEqual({ kind: 'readable', links: linksOf({ 'ACME-100': LATE_FEES }) });
+  });
+
+  it('reads an address with spaces around it without them and with no warning, and does not write the file', async () => {
+    const text = '{"version":1,"links":{"ACME-100":{"url":" https://docs.example/late-fees ","name":"Late fees design"}}}';
+    const writes: string[] = [];
+    const disk: DiskPort = { ...createMemoryDisk({ [FILE]: text }), writeText: (path) => (writes.push(path), Promise.resolve()) };
+    expect(await readDocLinks(disk, ROOT)).toEqual({ kind: 'readable', links: linksOf({ 'ACME-100': LATE_FEES }) });
+    expect(writes).toEqual([]);
   });
 
   it('takes a file that is not there as no links, with no warning', async () => {
@@ -230,6 +247,15 @@ describe('saveDocLink', () => {
     const disk = createMemoryDisk({ [FILE]: FILTERS_TEXT });
     expect(await saveDocLink(disk, ROOT, 'ACME-900', undefined)).toBeUndefined();
     expect(JSON.parse((await disk.readText(FILE)) ?? '')).toEqual({ version: 1, links: {} });
+  });
+
+  it('writes the address of another Story without the spaces around it, read from the file as it was', async () => {
+    const disk = createMemoryDisk({ [FILE]: '{"version":1,"links":{"ACME-100":{"url":" https://docs.example/late-fees ","name":"Late fees design"}}}' });
+    expect(await saveDocLink(disk, ROOT, 'ACME-200', { url: 'https://docs.example/filters', name: '' })).toBeUndefined();
+    expect(JSON.parse((await disk.readText(FILE)) ?? '')).toEqual({
+      version: 1,
+      links: { 'ACME-100': { url: 'https://docs.example/late-fees', name: 'Late fees design' }, 'ACME-200': { url: 'https://docs.example/filters', name: '' } },
+    });
   });
 
   it('gives the read notice and does not write a file that cannot be read', async () => {
