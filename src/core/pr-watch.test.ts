@@ -44,11 +44,12 @@ function heldGh() {
   return { gh, questions, asked };
 }
 
-function watched(): { watch: PrWatch; changes: () => number } & ReturnType<typeof heldGh> {
+function watched(): { watch: PrWatch; changes: () => number; lines: string[] } & ReturnType<typeof heldGh> {
   const held = heldGh();
   let changes = 0;
-  const watch = createPrWatch({ gh: held.gh, changed: () => changes++, log: () => {} });
-  return { ...held, watch, changes: () => changes };
+  const lines: string[] = [];
+  const watch = createPrWatch({ gh: held.gh, changed: () => changes++, log: (line) => lines.push(line) });
+  return { ...held, watch, changes: () => changes, lines };
 }
 
 describe('the watch of the pull requests, when it asks gh', () => {
@@ -134,6 +135,52 @@ describe('the watch of the pull requests, when it asks gh', () => {
     expect(idle).toBe(false);
     await questions[1]?.answer(list());
     expect(idle).toBe(true);
+  });
+});
+
+describe('the watch of the pull requests, when a question fails', () => {
+  it('writes the path of the worktree and the first line of the error, with no user and password in an address, for each question that fails', async () => {
+    const { watch, questions, lines } = watched();
+    watch.worktrees([billing(), webApp(), sharedTypes()]);
+    await questions[0]?.answer({ kind: 'failed', detail: '\n  HTTP 404: Not Found (https://user:secret@github.example/acme/billing-api)  \nmore' });
+    await questions[1]?.answer(list(pr(58)));
+    await questions[2]?.answer({ kind: 'failed', detail: 'gh is not installed' });
+    expect(lines).toEqual([`${BILLING}: HTTP 404: Not Found (https://github.example/acme/billing-api)`, `${SHARED_TYPES}: gh is not installed`]);
+  });
+
+  it('writes a line for each question that fails, also when the failure is the same as the last', async () => {
+    const { watch, questions, lines } = watched();
+    watch.worktrees([webApp()]);
+    watch.worktrees([webApp()]);
+    await questions[0]?.answer({ kind: 'failed', detail: 'unexpected answer from gh' });
+    await questions[1]?.answer({ kind: 'failed', detail: 'unexpected answer from gh' });
+    expect(lines).toEqual([`${WEB_APP}: unexpected answer from gh`, `${WEB_APP}: unexpected answer from gh`]);
+  });
+
+  it('writes the line of a gh that throws, with the first line of the error', async () => {
+    const { watch, questions, lines } = watched();
+    watch.worktrees([billing()]);
+    await questions[0]?.fail(new Error('spawn failed\nat somewhere'));
+    expect(lines).toEqual([`${BILLING}: spawn failed`]);
+  });
+
+  it('keeps a failure that comes after an answer that went well, for the same path and branch, and tells it', async () => {
+    const { watch, questions, changes } = watched();
+    // The worktree enters again while its question is on: it is asked twice for the same branch.
+    watch.worktrees([webApp()]);
+    watch.worktrees([webApp()]);
+    await questions[0]?.answer(list(pr(58)));
+    await questions[1]?.answer({ kind: 'failed', detail: 'HTTP 502: Bad Gateway' });
+    expect(watch.readings().get(WEB_APP)).toEqual({ branch: 'ACME-201-invoice-filters', reading: { kind: 'failed', detail: 'HTTP 502: Bad Gateway' } });
+    expect(changes()).toBe(2);
+  });
+
+  it('writes no line for a failure that comes after it is disposed', async () => {
+    const { watch, questions, lines } = watched();
+    watch.worktrees([billing()]);
+    watch.dispose();
+    await questions[0]?.answer({ kind: 'failed', detail: 'HTTP 404: Not Found' });
+    expect(lines).toEqual([]);
   });
 });
 

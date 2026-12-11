@@ -9,6 +9,7 @@ import { EXAMPLE_WORKTREES, type ExampleWorktree } from '../../sim/ports/example
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
+import { readPrList } from '../core/gh-pr-list.ts';
 import type { GhPort, GitPort, PrListReading } from '../core/ports.ts';
 import { start, type TestApi } from './start.ts';
 
@@ -35,12 +36,19 @@ function moveBranch(worktrees: ExampleWorktree[], path: string, branch: string):
   if (worktree) worktree.branch = { kind: 'branch', name: branch };
 }
 
-/**
- * A gh that answers as the example one, each question only when the test lets it go, and keeps the questions it was asked as `path @ branch`, and how many were on at
- * the same time at most.
- */
-function heldGh() {
+/** A gh that answers for a worktree what `answers` gives for its path at the time of the question, and as the example one for any other. */
+function ghWith(answers: Map<string, PrListReading>): GhPort {
   const inner = createExampleGh();
+  return { listBranchPrs: (worktree, branch) => Promise.resolve(answers.get(worktree) ?? inner.listBranchPrs(worktree, branch)) };
+}
+
+const failed = (detail: string): PrListReading => ({ kind: 'failed', detail });
+
+/**
+ * A gh that answers as `inner`, the example one unless given, each question only when the test lets it go, and keeps the questions it was asked as `path @ branch`, and
+ * how many were on at the same time at most.
+ */
+function heldGh(inner: GhPort = createExampleGh()) {
   const asked: string[] = [];
   const waiting: (() => void)[] = [];
   let on = 0;
@@ -291,5 +299,93 @@ describe('when the pull requests are asked of gh', () => {
     expect(finished).toBe(true);
     await held.letGo();
     expect(held.asked).toEqual([`${BILLING} @ ACME-101-late-fee`]);
+  });
+});
+
+describe('the row of the pull request of a Sub-task whose question to gh fails', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('gives ACME-201, whose question fails, the row PR no access in the color of error, with the error as tooltip, no button and no click, and the others their data', async () => {
+    await settle(open(ghWith(new Map([[WEB_APP, failed('HTTP 404: Not Found')]]))));
+    expect(await prRowOf('201 web-app')).toMatchObject({
+      label: 'PR',
+      description: 'no access',
+      icon: 'git-pull-request',
+      iconColor: 'list.errorForeground',
+      tooltip: 'HTTP 404: Not Found',
+      contextValue: 'pr.noAccess',
+      collapsible: 'none',
+      command: '',
+      actions: [],
+      children: [],
+    });
+    expect(await prRowOf('101 billing-api')).toMatchObject({ label: 'PR #220', description: 'open · CI passing', contextValue: 'pr' });
+    expect(await prRowOf('202 shared-types')).toMatchObject({ label: 'no PR', contextValue: 'pr.none' });
+  });
+
+  it('opens nothing for the row no access, even when the command is run with it', async () => {
+    await settle(open(ghWith(new Map([[WEB_APP, failed('HTTP 404: Not Found')]]))));
+    await vscode.commands.executeCommand('ticketree.openLink', await treeRow(VIEW, 'PR'));
+    expect(host.openedExternal).toEqual([]);
+  });
+
+  it('writes the path of the worktree and the first line of the error in the output channel, and shows no notice', async () => {
+    await settle(open(ghWith(new Map([[WEB_APP, failed('HTTP 404: Not Found')]]))));
+    expect(host.outputLines('Ticketree')).toContain(`${WEB_APP}: HTTP 404: Not Found`);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('gives a repo whose remote is not on GitHub no access with the first line of the error of gh, as any other failure', async () => {
+    // A text made for the test: what gh says of a remote that is not on GitHub is only recorded by the owner.
+    const detail = 'none of the git remotes configured for this repository point to a known GitHub host\nTo tell gh about a new GitHub host, please use `gh auth login`';
+    await settle(open(ghWith(new Map([[SHARED_TYPES, failed(detail)]]))));
+    expect(await prRowOf('202 shared-types')).toMatchObject({
+      description: 'no access',
+      tooltip: 'none of the git remotes configured for this repository point to a known GitHub host',
+      contextValue: 'pr.noAccess',
+    });
+    expect(host.outputLines('Ticketree')).toContain(`${SHARED_TYPES}: none of the git remotes configured for this repository point to a known GitHub host`);
+  });
+
+  it('gives an answer of gh the extension does not understand no access, with unexpected answer from gh in the tooltip and in the output channel', async () => {
+    await settle(open(ghWith(new Map([[WEB_APP, readPrList('<html>Service unavailable</html>')]]))));
+    expect(await prRowOf('201 web-app')).toMatchObject({ description: 'no access', tooltip: 'unexpected answer from gh', contextValue: 'pr.noAccess' });
+    expect(host.outputLines('Ticketree')).toContain(`${WEB_APP}: unexpected answer from gh`);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('takes the row to no access when a question fails after one that went well, and back to the data with the next one that goes well', async () => {
+    const worktrees = exampleWorktrees();
+    const answers = new Map<string, PrListReading>();
+    const held = heldGh(ghWith(answers));
+    await settle(open(held.gh, liveGit(worktrees)));
+    // A reading of the Stories while the question of ACME-101 is on asks it again, for the same branch.
+    await readAgain();
+    await held.letGo();
+    expect(await prRowOf('101 billing-api')).toMatchObject({ label: 'PR #220', description: 'open · CI passing' });
+
+    answers.set(BILLING, failed('HTTP 502: Bad Gateway'));
+    for (let index = 0; index < 3; index++) await held.letGo();
+    expect(held.asked.filter((question) => question === `${BILLING} @ ACME-101-late-fee`)).toHaveLength(2);
+    expect(await prRowOf('101 billing-api')).toMatchObject({ label: 'PR', description: 'no access', tooltip: 'HTTP 502: Bad Gateway' });
+    expect(host.outputLines('Ticketree')).toContain(`${BILLING}: HTTP 502: Bad Gateway`);
+
+    // The next reading: the worktree goes to another branch and back, and gh answers again.
+    answers.delete(BILLING);
+    moveBranch(worktrees, BILLING, 'ACME-101-rounding');
+    await readAgain();
+    await held.letGo();
+    moveBranch(worktrees, BILLING, 'ACME-101-late-fee');
+    await readAgain();
+    await held.letGo();
+    expect(await prRowOf('101 billing-api')).toMatchObject({ label: 'PR #220', description: 'open · CI passing', contextValue: 'pr' });
+    expect(host.messages).toEqual([]);
   });
 });

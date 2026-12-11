@@ -66,7 +66,7 @@ export function worktreesWatchingFailureLine(firstLine: string): string {
   return `Could not watch the worktrees: ${firstLine}`;
 }
 
-/** When git fails on a worktree: its status, its git folders, or the preview of conflict (C5). */
+/** When git fails on a worktree: its status, its git folders, or the preview of conflict (C5); and when a question to gh about the pull requests of a worktree fails (C4, `pr`). */
 export function worktreeFailureLine(worktree: string, firstLine: string): string {
   return `${worktree}: ${firstLine}`;
 }

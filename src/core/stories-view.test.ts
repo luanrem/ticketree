@@ -1378,15 +1378,48 @@ describe('buildStoriesView, the row of the pull request of a Sub-task', () => {
     expect(prRowOf(subtaskRows(view)[0])).toBeUndefined();
   });
 
-  it('gives no row yet when the question to gh failed', async () => {
-    const view = await withPrs([[billing, { branch: 'ACME-101-late-fee', reading: { kind: 'failed', detail: 'HTTP 404: Not Found' } }]]);
-    expect(prRowOf(subtaskRows(view)[0])).toBeUndefined();
+  const failedFor = (branch: string, detail: string): PrReading => ({ branch, reading: { kind: 'failed', detail } });
+
+  it('gives the Sub-task whose question to gh failed the row PR no access, with the pull request icon in the color of error, the error as tooltip and no link', async () => {
+    const row = prRowOf(subtaskRows(await withPrs([[billing, failedFor('ACME-101-late-fee', 'HTTP 404: Not Found')]]))[0]);
+    expect(row).toMatchObject({
+      id: 'pr:ACME-100/ACME-101',
+      kind: 'pr.noAccess',
+      label: 'PR',
+      description: 'no access',
+      icon: 'git-pull-request',
+      iconColor: 'list.errorForeground',
+      tooltip: 'HTTP 404: Not Found',
+      link: undefined,
+      children: [],
+    });
   });
 
-  it('keeps the id of the row the same between readings and between a pull request and no PR', async () => {
+  it('puts in the tooltip of no access only the first line of the error with text, with no space at its ends and no user and password in an address', async () => {
+    const detail = '\n  could not read https://user:secret@github.example/acme/web-app  \nsecond line';
+    const row = prRowOf(subtaskRows(await withPrs([[billing, failedFor('ACME-101-late-fee', detail)]]))[0]);
+    expect(row?.tooltip).toBe('could not read https://github.example/acme/web-app');
+  });
+
+  it.each(['gh is not installed', 'timed out after 30 seconds', 'unexpected answer from gh'])('gives every Sub-task with a worktree no access with the tooltip %s as it is', async (detail) => {
+    const view = await withPrs([
+      [billing, failedFor('ACME-101-late-fee', detail)],
+      [webApp, failedFor('ACME-201-invoice-filters', detail)],
+      [sharedTypes, failedFor('ACME-202-filter-types', detail)],
+    ]);
+    const rows = [subtaskRows(view)[0], ...subtaskRows(view, 1)].map(prRowOf);
+    expect(rows.map((row) => [row?.kind, row?.tooltip])).toEqual([
+      ['pr.noAccess', detail],
+      ['pr.noAccess', detail],
+      ['pr.noAccess', detail],
+    ]);
+  });
+
+  it('keeps the id of the row the same between readings and between a pull request, no PR and no access', async () => {
     const open = prRowOf(subtaskRows(await withPrs([[billing, listed('ACME-101-late-fee', pr())]]))[0])?.id;
     const merged = prRowOf(subtaskRows(await withPrs([[billing, listed('ACME-101-late-fee', pr({ state: 'MERGED' }))]]))[0])?.id;
     const none = prRowOf(subtaskRows(await withPrs([[billing, listed('ACME-101-late-fee')]]))[0])?.id;
-    expect([open, merged, none]).toEqual(['pr:ACME-100/ACME-101', 'pr:ACME-100/ACME-101', 'pr:ACME-100/ACME-101']);
+    const noAccess = prRowOf(subtaskRows(await withPrs([[billing, failedFor('ACME-101-late-fee', 'HTTP 404: Not Found')]]))[0])?.id;
+    expect([open, merged, none, noAccess]).toEqual(['pr:ACME-100/ACME-101', 'pr:ACME-100/ACME-101', 'pr:ACME-100/ACME-101', 'pr:ACME-100/ACME-101']);
   });
 });
