@@ -7,7 +7,8 @@ import { changedFiles } from '../../sim/ports/changed-files.ts';
 import { decorateFile, decorationKey, fileItemOf, ownerOfFile, type FileOwner, type HeldReading, type StoriesIdentity } from './file-identity.ts';
 import type { NoAccess } from './no-access.ts';
 import type { ReferenceClone } from './reference-view.ts';
-import type { ConflictPreview, DiskPort, GitPort, WorktreeStatus } from './ports.ts';
+import type { ConflictPreview, DiskPort, GitPort, PullRequest, WorktreeStatus } from './ports.ts';
+import type { PrReadings } from './pr-watch.ts';
 import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
 import { readStoriesFolder } from './stories.ts';
 import { giveStoryColors, type StoryColor } from './story-colors.ts';
@@ -493,5 +494,86 @@ describe('fileItemOf, for a Sub-task whose Pull is running', () => {
     const statuses = withoutPreviews(new Map([[ACME_201, read('ACME-201', 0)]]));
     const shown = fileItemOf(await exampleIdentity(), file(`${ACME_201}/src/invoices/filters.tsx`), [], statuses, new Map([['web-app', error]]), new Map([['ACME-202', clicked]]));
     expect(shown?.text).toBe('$(circle-filled) 201 · web-app · no access');
+  });
+});
+
+describe('fileItemOf, with the pull request of the branch', () => {
+  /** A pull request of the branch of ACME-101, as gh lists it, open with no checks unless the fields say otherwise. */
+  const pr = (fields: Partial<PullRequest> = {}): PullRequest => ({
+    number: 220,
+    title: 'ACME-101: add late fee calculation',
+    state: 'OPEN',
+    isDraft: false,
+    url: 'https://github.example/acme/billing-api/pull/220',
+    isCrossRepository: false,
+    checks: [],
+    ...fields,
+  });
+  const listed = (...prs: PullRequest[]): PrReadings => new Map([[ACME_101, { branch: 'ACME-101-late-fee', reading: { kind: 'list', prs } }]]);
+  const level: WorktreeStatus = {
+    kind: 'read',
+    branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+    defaultBranch: 'main',
+    commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01',
+    defaultCommit: '6f2b0d4c8e3a5b7d9f1c2e4a6b8d0f3c5e7a9b12',
+    behindDefault: 0,
+    behindRemote: 0,
+    unpushed: 0,
+    localOnly: false,
+    localChanges: [],
+    shallow: false,
+  };
+  const of101 = async (prs: PrReadings, statuses: ReadonlyMap<string, WorktreeStatus> = new Map(), held: ReadonlyMap<string, HeldReading> = new Map()) =>
+    fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], withoutPreviews(statuses), new Map(), held, prs);
+
+  it('ends the text with PR #220 open for a file of ACME-101, with the blue of the Story and the tooltip as it was', async () => {
+    expect(await of101(listed(pr({ checks: ['passing', 'passing'] })))).toEqual({
+      text: '$(circle-filled) 101 · billing-api · PR #220 open',
+      colorId: 'ticketree.storyBlue',
+      tooltip: 'ACME-101 [billing-api] Calculate late fees',
+    });
+  });
+
+  it('puts the pull request after the indicators: ↑1 · PR #220 open', async () => {
+    expect((await of101(listed(pr()), new Map([[ACME_101, { ...level, unpushed: 1 }]])))?.text).toBe('$(circle-filled) 101 · billing-api · ↑1 · PR #220 open');
+  });
+
+  it.each([
+    ['a draft', pr({ isDraft: true }), 'PR #220 draft'],
+    ['a merged one', pr({ state: 'MERGED' }), 'PR #220 merged'],
+    ['a closed one', pr({ state: 'CLOSED' }), 'PR #220 closed'],
+  ])('says the state of %s, with no CI', async (_, given, piece) => {
+    expect((await of101(listed(given)))?.text).toBe(`$(circle-filled) 101 · billing-api · ${piece}`);
+  });
+
+  it('says the pull request that counts for the branch: the open one, not a closed one created after it', async () => {
+    expect((await of101(listed(pr({ number: 230, state: 'CLOSED' }), pr())))?.text).toBe('$(circle-filled) 101 · billing-api · PR #220 open');
+  });
+
+  it.each([
+    ['no PR, an empty list', listed()],
+    ['no PR, only the pull request of a fork', listed(pr({ isCrossRepository: true }))],
+    ['no access', new Map([[ACME_101, { branch: 'ACME-101-late-fee', reading: { kind: 'failed', detail: 'HTTP 404: Not Found' } }]]) as PrReadings],
+    ['no reading yet', new Map() as PrReadings],
+    ['a reading for a branch the worktree is not on any more', new Map([[ACME_101, { branch: 'ACME-101-old', reading: { kind: 'list', prs: [pr()] } }]]) as PrReadings],
+  ])('adds no piece with %s', async (_, prs) => {
+    expect((await of101(prs, new Map([[ACME_101, { ...level, unpushed: 1 }]])))?.text).toBe('$(circle-filled) 101 · billing-api · ↑1');
+  });
+
+  it('takes the pull request of the worktree of the file, not the one of another', async () => {
+    const prs: PrReadings = new Map([[ACME_201, { branch: 'ACME-201-invoice-filters', reading: { kind: 'list', prs: [pr({ number: 58 })] } }]]);
+    expect((await of101(prs))?.text).toBe('$(circle-filled) 101 · billing-api');
+  });
+
+  it('keeps the indicators of the click during a Pull, and the pull request follows the row', async () => {
+    const held = new Map([['ACME-101', { state: { status: { ...level, behindRemote: 4 }, preview: undefined }, noAccess: undefined }]]);
+    expect((await of101(listed(pr()), new Map([[ACME_101, level]]), held))?.text).toBe('$(circle-filled) 101 · billing-api · ⇣4 from remote · PR #220 open');
+    expect((await of101(listed(pr({ state: 'MERGED' })), new Map([[ACME_101, level]]), held))?.text).toBe('$(circle-filled) 101 · billing-api · ⇣4 from remote · PR #220 merged');
+    expect((await of101(listed(), new Map([[ACME_101, level]]), held))?.text).toBe('$(circle-filled) 101 · billing-api · ⇣4 from remote');
+  });
+
+  it('keeps the text of the Reference with no pull request, whatever the readings say', async () => {
+    const item = fileItemOf(await exampleIdentity(), file(`${ROOT}/billing-api/src/late-fee.ts`), REFERENCES, new Map(), new Map(), new Map(), listed(pr()));
+    expect(item?.text).toBe('$(lock) REF · billing-api · main · read-only');
   });
 });

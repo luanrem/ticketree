@@ -31,7 +31,7 @@ describe('the file-identity scenario', () => {
     const workbench = await collectWorkbench(manifest);
     expect(workbench.statusLeft).toMatchObject([
       {
-        text: '$(circle-filled) 101 · billing-api · ↓3 ●2',
+        text: '$(circle-filled) 101 · billing-api · ↓3 ●2 · PR #220 open',
         tooltip: 'ACME-101 [billing-api] Calculate late fees',
         color: 'ticketree.storyBlue',
         command: '',

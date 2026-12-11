@@ -7,7 +7,9 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
-import type { BranchReading, DiskPort, GitPort, ReferenceReading, WorktreeStatus } from '../core/ports.ts';
+import type { Clock } from '../core/clock.ts';
+import type { BranchReading, DiskPort, GhPort, GitPort, PrListReading, ReferenceReading, WorktreeStatus } from '../core/ports.ts';
+import { PR_REREAD_INTERVAL_MS } from '../core/pr-watch.ts';
 import { changedFiles } from '../../sim/ports/changed-files.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
@@ -34,10 +36,13 @@ function levelGit(): GitPort {
   };
 }
 
-function open(disk: DiskPort = createExampleDisk(ROOT), git: GitPort = levelGit()): vscode.ExtensionContext {
+/** A gh that says no branch has a pull request, so that the text of the item is the one of the identity, whenever its answers come. The tests of the pull request ask for the example. */
+const noPrGh: GhPort = { listBranchPrs: () => Promise.resolve({ kind: 'list', prs: [] }) };
+
+function open(disk: DiskPort = createExampleDisk(ROOT), git: GitPort = levelGit(), gh: GhPort = noPrGh, clock: Clock = createManualClock()): vscode.ExtensionContext {
   host.setWorkspaceFolders([ROOT]);
   const context = host.createContext();
-  start(context, { disk, git, gh: createExampleGh(), clock: createManualClock() });
+  start(context, { disk, git, gh, clock });
   return context;
 }
 
@@ -582,5 +587,72 @@ describe('the file item of the status bar, with the indicators of the worktree',
     host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
     await settle();
     expect(shownText()).toEqual(['$(lock) REF · billing-api · main · read-only']);
+  });
+});
+
+describe('the file item of the status bar, with the pull request of the branch', () => {
+  const ACME_202 = `${STORIES}/ACME-200/ACME-202/shared-types`;
+  const settle = async (): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  };
+  const shownText = (): string[] => shownOnTheLeft().map((item) => item.text);
+  /** The gh of the example, with what it says about the branch of ACME-101 given by the test, asked again at each question. */
+  const ghSaying = (answer: () => PrListReading): GhPort => ({
+    listBranchPrs: (worktree, branch) => (worktree === ACME_101 ? Promise.resolve(answer()) : createExampleGh().listBranchPrs(worktree, branch)),
+  });
+  const failed: PrListReading = { kind: 'failed', detail: 'HTTP 404: Not Found' };
+
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('ends the text with PR #220 open after the indicators, with a file of ACME-101 active', async () => {
+    open(createExampleDisk(ROOT), createExampleGit(ROOT), createExampleGh());
+    host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+    await settle();
+    expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●2 · PR #220 open`]);
+  });
+
+  it('shows no piece of the pull request with a file of ACME-202, whose branch has no PR', async () => {
+    open(createExampleDisk(ROOT), levelGit(), createExampleGh());
+    host.openTab(text(`${ACME_202}/src/types.ts`));
+    await settle();
+    expect(shownText()).toEqual(['$(circle-filled) 202 · shared-types']);
+  });
+
+  it('shows no piece of the pull request with a file of ACME-101 whose row of the pull request says no access', async () => {
+    open(createExampleDisk(ROOT), levelGit(), ghSaying(() => failed));
+    host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+    await settle();
+    expect(shownText()).toEqual([BLUE_101.text]);
+  });
+
+  // Two cycles only: at minute 15 the fetch in the background would start, and the example git does not move the time of its last fetch.
+  it('changes the piece when the row changes, at each answer of gh, with no change of tab', async () => {
+    const recorded = await createExampleGh().listBranchPrs(ACME_101, 'ACME-101-late-fee');
+    if (recorded.kind !== 'list') throw new Error('no recorded list for ACME-101');
+    let answer: PrListReading = recorded;
+    const clock = createManualClock();
+    open(createExampleDisk(ROOT), createExampleGit(ROOT), ghSaying(() => answer), clock);
+    host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+    await settle();
+    expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●2 · PR #220 open`]);
+
+    answer = { kind: 'list', prs: recorded.prs.map((pr) => ({ ...pr, isDraft: true })) };
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    await settle();
+    expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●2 · PR #220 draft`]);
+
+    // The row was a draft, so the cycle asks again after the failure, and the piece goes as the row turns to no access.
+    answer = failed;
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    await settle();
+    expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●2`]);
   });
 });

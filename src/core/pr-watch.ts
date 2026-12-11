@@ -3,6 +3,7 @@ import type { Clock, Timer } from './clock.ts';
 import { firstLineOfFailure } from './first-line.ts';
 import { worktreeFailureLine } from './output-lines.ts';
 import type { GhPort, PrListReading } from './ports.ts';
+import type { Worktree } from './stories.ts';
 
 /** How often the pull requests that are open or a draft are asked again, from when the watch is made (docs/features/16-pr-status.md). It is not set by the user. */
 export const PR_REREAD_INTERVAL_MS = 5 * 60 * 1000;
@@ -15,6 +16,16 @@ export interface PrReading {
 
 /** The last reading of the pull requests of each worktree, by the path of its folder. A worktree that is not here was not answered for yet. */
 export type PrReadings = ReadonlyMap<string, PrReading>;
+
+/**
+ * What gh last said of the pull requests of a worktree, for the branch it is on now. Undefined with no branch, and before gh answered for that branch: an answer for
+ * another branch is never shown. The row of the pull request and the file item both take it, so that they never disagree.
+ */
+export function currentPrReading(prs: PrReadings, worktree: Worktree): PrListReading | undefined {
+  if (worktree.branch.kind !== 'branch') return undefined;
+  const known = prs.get(worktree.path);
+  return known?.branch === worktree.branch.name ? known.reading : undefined;
+}
 
 /** A worktree on a branch, as a reading of the Stories gives it: the only worktrees whose pull request is asked. */
 export interface BranchWorktree {

@@ -25,6 +25,6 @@ describe('the status-bar-fetched scenario', () => {
   it('shows the file item of the open file on the left, so that the whole status bar is drawn', async () => {
     await statusBarFetched.setup();
     const { statusLeft } = await collectWorkbench(manifest);
-    expect(statusLeft.map(({ text }) => text)).toEqual(['$(circle-filled) 101 · billing-api · ↓3 ●2']);
+    expect(statusLeft.map(({ text }) => text)).toEqual(['$(circle-filled) 101 · billing-api · ↓3 ●2 · PR #220 open']);
   });
 });

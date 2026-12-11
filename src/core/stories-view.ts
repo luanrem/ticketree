@@ -11,7 +11,7 @@ import { notesOf, type Notes } from './notes.ts';
 import { planProgressOf } from './plan-progress.ts';
 import type { NoAccess } from './no-access.ts';
 import type { DiskPort, GitPort, PrListReading, WorktreeStatus } from './ports.ts';
-import type { PrReadings } from './pr-watch.ts';
+import { currentPrReading, type PrReadings } from './pr-watch.ts';
 import { pullApplies } from './pull.ts';
 import type { WorktreeState } from './worktree-state.ts';
 import type { Row } from './row.ts';
@@ -102,11 +102,9 @@ function prLook(reading: PrListReading): Pick<Row, 'kind' | 'label' | 'descripti
  * failed. Undefined with no branch, and before gh answered for the branch the worktree is on now: an answer for another branch is never shown, and nothing says loading.
  */
 function prRow(storyKey: string, subtask: Subtask, prs: PrReadings | undefined): Row | undefined {
-  const branch = subtask.worktree?.branch;
-  if (branch?.kind !== 'branch' || subtask.worktree === undefined) return undefined;
-  const known = prs?.get(subtask.worktree.path);
-  if (known?.branch !== branch.name) return undefined;
-  const look = prLook(known.reading);
+  const reading = subtask.worktree && prs && currentPrReading(prs, subtask.worktree);
+  if (reading === undefined) return undefined;
+  const look = prLook(reading);
   return {
     // The same id whatever the row says, so that VS Code keeps the place of the row when the pull request changes.
     id: `pr:${storyKey}/${subtask.key.key}`,
