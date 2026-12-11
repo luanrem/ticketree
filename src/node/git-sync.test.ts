@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
+import { GIT_FAILED } from '../core/first-line.ts';
 import { fakeGit } from './fake-git.ts';
 import { createNodeGit, DEFAULT_TIMEOUTS_MS } from './git.ts';
 
@@ -163,6 +164,13 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
       const result = await without.fetch(sandbox.reference('billing-api'));
       expect(result).toEqual({ kind: 'failed', detail: expect.stringMatching(/\S/) as string, output: expect.stringMatching(/\S/) as string });
+      // The message of the system says what happened, where git failed would say that git ran.
+      expect(result).not.toMatchObject({ detail: GIT_FAILED });
+    });
+
+    it('fails with git failed in the first line and nothing in all of it, and not locked, when git exits 128 and writes nothing', async () => {
+      const mute = createNodeGit({ env: await fakeGit(folder, 'exit 128', hermetic) });
+      expect(await mute.fetch(sandbox.reference('billing-api'))).toEqual({ kind: 'failed', detail: GIT_FAILED, output: '' });
     });
 
     it('runs git with GIT_TERMINAL_PROMPT=0, so that it never stops to ask for a password, whatever the environment says', async () => {
@@ -334,7 +342,14 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
 
     it('fails, and does not throw, when git cannot run at all', async () => {
       const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
-      expect(await without.advanceReference(sandbox.reference('billing-api'), 'main')).toEqual({ kind: 'failed', output: expect.stringMatching(/\S/) as string });
+      const result = await without.advanceReference(sandbox.reference('billing-api'), 'main');
+      expect(result).toEqual({ kind: 'failed', output: expect.stringMatching(/\S/) as string });
+      expect(result).not.toMatchObject({ output: GIT_FAILED });
+    });
+
+    it('fails with nothing in all of the error when git exits 128 and writes nothing', async () => {
+      const mute = createNodeGit({ env: await fakeGit(folder, 'exit 128', hermetic) });
+      expect(await mute.advanceReference(sandbox.reference('billing-api'), 'main')).toEqual({ kind: 'failed', output: '' });
     });
   });
 });

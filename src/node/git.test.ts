@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { EXAMPLE_REFERENCES } from '../../sim/ports/example-references.ts';
+import { GIT_FAILED } from '../core/first-line.ts';
 import { fakeGit } from './fake-git.ts';
 import { createNodeGit } from './git.ts';
 
@@ -75,6 +76,8 @@ describe('the git adapter', () => {
       const reading = await without.isWorktreeRoot(sandbox.worktree('ACME-100', 'ACME-101', 'billing-api'));
       expect(reading.root).toBe(false);
       expect(reading.problem).toMatch(/\S/);
+      // The message of the system says what happened, where git failed would say that git ran.
+      expect(reading.problem).not.toBe(GIT_FAILED);
     });
   });
 
@@ -100,7 +103,8 @@ describe('the git adapter', () => {
     it('says it failed when git cannot run at all', async () => {
       const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
       const reading = await without.currentBranch(sandbox.worktree('ACME-100', 'ACME-101', 'billing-api'));
-      expect(reading.kind).toBe('failed');
+      expect(reading).toEqual({ kind: 'failed', detail: expect.stringMatching(/\S/) as string });
+      expect(reading).not.toMatchObject({ detail: GIT_FAILED });
     });
   });
 
@@ -365,12 +369,30 @@ describe('the git adapter', () => {
         const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
         const reading = await without.readReference(sandbox.reference('billing-api'));
         expect(reading).toEqual({ kind: 'failed', detail: expect.stringMatching(/\S/) as string });
+        expect(reading).not.toMatchObject({ detail: GIT_FAILED });
       });
 
       it('says not a repo, and not failed, for a folder that is not there even when git cannot run', async () => {
         const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
         expect(await without.readReference(join(folder, 'missing-reference'))).toEqual({ kind: 'notARepo' });
       });
+    });
+  });
+
+  describe('a reading when git exits 128 and writes nothing', () => {
+    const mute = async (body = 'exit 128') => createNodeGit({ env: await fakeGit(folder, body, hermetic) });
+    const worktree = (): string => sandbox.worktree('ACME-100', 'ACME-101', 'billing-api');
+
+    it.each([
+      ['the branch', async () => (await mute()).currentBranch(worktree())],
+      ['the status of a worktree', async () => (await mute()).readWorktreeStatus(worktree())],
+      ['a file in the last commit', async () => (await mute()).readCommittedFile(worktree(), 'src/late-fee.ts')],
+      ['the time of the last fetch', async () => (await mute()).readLastFetch(worktree())],
+      ['the folders of git of a worktree', async () => (await mute()).worktreeGitFolders(worktree())],
+      // A git that says the folder is the root of a worktree, and fails with nothing to say on the rest.
+      ['the Reference', async () => (await mute('case "$1 $2" in\n  "rev-parse --show-toplevel") pwd -P ;;\n  *) exit 128 ;;\nesac')).readReference(sandbox.reference('billing-api'))],
+    ])('says git failed for %s', async (_reading, read) => {
+      expect(await read()).toMatchObject({ detail: GIT_FAILED });
     });
   });
 });

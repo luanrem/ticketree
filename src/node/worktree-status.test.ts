@@ -4,6 +4,7 @@ import { join, relative } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
+import { GIT_FAILED } from '../core/first-line.ts';
 import { indicatorsOf } from '../core/indicators.ts';
 import type { ChangedFile, WorktreeStatus } from '../core/ports.ts';
 import { worktreesToRead } from '../core/worktree-watch.ts';
@@ -559,5 +560,7 @@ describe('what the git adapter says about a worktree', () => {
     const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
     const status: WorktreeStatus = await without.readWorktreeStatus(acme101());
     expect(status).toEqual({ kind: 'failed', detail: expect.stringMatching(/\S/) as string });
+    // The message of the system says what happened, where git failed would say that git ran.
+    expect(status).not.toMatchObject({ detail: GIT_FAILED });
   });
 });

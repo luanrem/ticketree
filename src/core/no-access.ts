@@ -1,3 +1,4 @@
+import { GIT_FAILED } from './first-line.ts';
 import type { FetchResult } from './ports.ts';
 
 /** A repo whose last fetch in this window failed, as the Sync remembers it. Nothing here is written anywhere: a reload forgets it. */
@@ -48,10 +49,10 @@ const FETCH_COMMAND = 'git fetch --prune origin';
 /**
  * The lines that the button "Diagnose" writes at the end of the output channel for a repo with no access (DESIGN.md C11): the repo, the folder where the fetch ran,
  * the command, and the whole error of the last fetch that failed, one line for each of its lines. The error is cleaned of secret again, though the queue already did it,
- * so that no way of getting here shows a user, a password or a token. The account that the environment uses is not shown.
+ * so that no way of getting here shows a user, a password or a token. The account that the environment uses is not shown. An error with no text, from a git that said nothing, is the line `git failed`.
  */
 export function diagnoseBlock(repo: string, noAccess: NoAccess): string[] {
   const error = withoutSecret(noAccess.output).split(/\r?\n/);
   while (error.at(-1)?.trim() === '') error.pop();
-  return [`Diagnose ${repo}`, `Folder: ${noAccess.folder}`, `Command: ${FETCH_COMMAND}`, ...error];
+  return [`Diagnose ${repo}`, `Folder: ${noAccess.folder}`, `Command: ${FETCH_COMMAND}`, ...(error.length > 0 ? error : [GIT_FAILED])];
 }

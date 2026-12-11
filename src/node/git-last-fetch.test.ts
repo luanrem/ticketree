@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
+import { GIT_FAILED } from '../core/first-line.ts';
 import { createNodeGit } from './git.ts';
 
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -159,7 +160,10 @@ describe('what the git adapter says of the last fetch of a repo', () => {
 
   it('says unreadable when git cannot run at all', async () => {
     const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
-    expect((await without.readLastFetch(sandbox.reference('billing-api'))).kind).toBe('unreadable');
+    const reading = await without.readLastFetch(sandbox.reference('billing-api'));
+    expect(reading).toEqual({ kind: 'unreadable', detail: expect.stringMatching(/\S/) as string });
+    // The message of the system says what happened, where git failed would say that git ran.
+    expect(reading).not.toMatchObject({ detail: GIT_FAILED });
   });
 
   it('reads files only: it does not change the FETCH_HEAD it reads', async () => {

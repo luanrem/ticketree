@@ -18,7 +18,10 @@ export function firstLineOfFailure(error: unknown): string {
   return withoutSecret(firstLineOf(error));
 }
 
-/** What a refusal of git says when it says nothing a person can read: no line, or only lines of advice. */
+/**
+ * What a failure of git says when it says nothing a person can read: a git that ran and wrote nothing, in any request of the adapter, or a refusal with no line, or only lines of
+ * advice.
+ */
 export const GIT_FAILED = 'git failed';
 
 /**

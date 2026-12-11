@@ -4,6 +4,7 @@ import { dirname, join, relative } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
+import { GIT_FAILED } from '../core/first-line.ts';
 import { SEVERITY_COLORS, indicatorsOf } from '../core/indicators.ts';
 import type { CommitPair, GitPort } from '../core/ports.ts';
 import { createRememberedPreviews } from '../core/remembered-previews.ts';
@@ -123,7 +124,20 @@ describe('what the git adapter says about the conflict that merging the default 
 
     it('says failed, and does not throw, when git cannot run at all', async () => {
       const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
-      expect(await without.previewConflicts(acme201(), await pairOf(acme201()))).toEqual({ kind: 'failed', detail: expect.stringMatching(/\S/) as string });
+      const result = await without.previewConflicts(acme201(), await pairOf(acme201()));
+      expect(result).toEqual({ kind: 'failed', detail: expect.stringMatching(/\S/) as string });
+      // The message of the system says what happened, where git failed would say that git ran.
+      expect(result).not.toMatchObject({ detail: GIT_FAILED });
+    });
+
+    it('says failed with git failed when git exits 128 and writes nothing', async () => {
+      const mute = createNodeGit({ env: await fakeGit(folder, 'exit 128', hermetic) });
+      expect(await mute.previewConflicts(acme201(), await pairOf(acme201()))).toEqual({ kind: 'failed', detail: GIT_FAILED });
+    });
+
+    it('says failed with the text for a conflict with no file when git exits 1 and writes nothing', async () => {
+      const mute = createNodeGit({ env: await fakeGit(folder, 'exit 1', hermetic) });
+      expect(await mute.previewConflicts(acme201(), await pairOf(acme201()))).toEqual({ kind: 'failed', detail: 'git reported a conflict without naming a file' });
     });
 
     it('stops a calculation that does not end, after the limit of time, and fails with timed out after 30 seconds, whatever the limit of the test', async () => {

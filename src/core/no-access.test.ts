@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GIT_FAILED } from './first-line.ts';
 import { diagnoseBlock, noAccessAfterFetch, withoutSecret, type NoAccess } from './no-access.ts';
 import type { FetchResult } from './ports.ts';
 
@@ -115,7 +116,10 @@ describe('the Diagnose block of a repo with no access', () => {
     expect(block).not.toMatch(/ghp_segredo|outro@|x-token|git@/);
   });
 
-  it('is only the three lines of the head when the error has no text', () => {
-    expect(diagnoseBlock('legacy-reports', { ...lost, output: '' })).toEqual(['Diagnose legacy-reports', 'Folder: /ws/legacy-reports', 'Command: git fetch --prune origin']);
+  it.each([
+    ['empty', ''],
+    ['only space', ' \n\t\r\n'],
+  ])('ends with the line git failed, after the command, when the error is %s, because git said nothing', (_case, output) => {
+    expect(diagnoseBlock('legacy-reports', { ...lost, output })).toEqual(['Diagnose legacy-reports', 'Folder: /ws/legacy-reports', 'Command: git fetch --prune origin', GIT_FAILED]);
   });
 });

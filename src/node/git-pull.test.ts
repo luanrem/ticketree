@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
+import { GIT_FAILED } from '../core/first-line.ts';
 import { indicatorsOf } from '../core/indicators.ts';
 import { pullRefused, type PullTarget } from '../core/pull.ts';
 import { fakeGit } from './fake-git.ts';
@@ -334,6 +335,19 @@ describe('what the git adapter does to pull a worktree', () => {
 
   it('fails, and does not throw, when git cannot run at all', async () => {
     const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
-    expect(await without.pull(acme202())).toEqual({ kind: 'failed', output: expect.stringMatching(/\S/) as string });
+    const result = await without.pull(acme202());
+    expect(result).toEqual({ kind: 'failed', output: expect.stringMatching(/\S/) as string });
+    // The message of the system says what happened, where git failed would say that git ran.
+    expect(result).not.toMatchObject({ output: GIT_FAILED });
+  });
+
+  it('fails with nothing in all of the error when the merge exits 128 and git writes nothing', async () => {
+    const env = await fakeGit(folder, 'case "$1" in\n  branch) echo "ACME-202-filter-types" ;;\n  *) exit 128 ;;\nesac', hermetic);
+    expect(await createNodeGit({ env }).pull(acme202())).toEqual({ kind: 'failed', output: '' });
+  });
+
+  it('fails with nothing in all of the error when the reading of the branch exits 128 and git writes nothing', async () => {
+    const env = await fakeGit(folder, 'exit 128', hermetic);
+    expect(await createNodeGit({ env }).pull(acme202())).toEqual({ kind: 'failed', output: '' });
   });
 });

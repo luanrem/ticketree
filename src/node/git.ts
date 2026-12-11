@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import { GIT_FAILED } from '../core/first-line.ts';
 import type { AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, PullResult, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
@@ -33,16 +34,28 @@ function firstLine(text: string | undefined): string {
   return (text ?? '').trim().split(/\r?\n/)[0]?.trim() ?? '';
 }
 
-function describeFailure(error: unknown): string {
-  const failure = error as GitFailure;
-  return firstLine(failure.stderr) || firstLine(failure.message) || 'git failed';
+/**
+ * Whether git never started: the code is then a text of the system, like `ENOENT`, and the message says why. The message of a git that ran and failed is the line that Node
+ * makes of the whole command (`Command failed: git …`), which is no reason and is never shown.
+ */
+function notStarted(failure: GitFailure): boolean {
+  return typeof failure.code === 'string';
 }
 
-/** All of what git said when it failed, trimmed; when it said nothing, the message of the failure itself. */
+/** The first line with text of what git said when it failed; of a git that never started, the first line of the message of the system; of a git that said nothing, `git failed`. */
+function describeFailure(error: unknown): string {
+  const failure = error as GitFailure;
+  return firstLine(failure.stderr) || (notStarted(failure) ? firstLine(failure.message) : '') || GIT_FAILED;
+}
+
+/** All of what git said when it failed, trimmed; of a git that never started, the message of the system; of a git that said nothing, nothing. */
 function describeFailureInFull(error: unknown): string {
   const failure = error as GitFailure;
-  return (failure.stderr ?? '').trim() || (failure.message ?? '').trim() || 'git failed';
+  return (failure.stderr ?? '').trim() || (notStarted(failure) ? (failure.message ?? '').trim() : '');
 }
+
+/** What a guarded request gives: git worked, or it failed with `error`, and `timedOut` says whether it was the limit of time that stopped it. */
+type GuardedAnswer = { kind: 'done' } | { kind: 'failed'; timedOut: boolean; error: unknown };
 
 /**
  * The files of `status --porcelain -z`: each entry is `XY path` ended by NUL. A rename or a copy is followed by one more entry, the path it
@@ -106,6 +119,16 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
       throw error;
     }
   };
+
+  /**
+   * A request with the guards of the requests that change a repo or ask its remote, in one place so that none of them is without one: git never stops to ask for a user or a
+   * password, whatever the environment says, and a big output is not a failure. `timeoutMs` is how long git may take before it is stopped; with none it has no limit.
+   */
+  const guarded = (cwd: string, args: string[], timeoutMs?: number): Promise<GuardedAnswer> =>
+    run('git', args, { cwd, env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' }, maxBuffer: Infinity, timeout: timeoutMs ?? 0 }).then(
+      (): GuardedAnswer => ({ kind: 'done' }),
+      (error: unknown): GuardedAnswer => ({ kind: 'failed', timedOut: (error as GitFailure).killed === true, error }),
+    );
 
   /** Runs a git command that says "no" by exiting 1. Any other failure is a real one and goes up. */
   const gitOrExit1 = async (cwd: string, ...args: string[]): Promise<string | undefined> => {
@@ -255,20 +278,12 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
     async fetch(folder): Promise<FetchResult> {
       // The environment decides nothing here: git never stops to ask for a user or a password, so a remote that wants one is a failure and the queue goes on.
       // A fetch that does not end is stopped by the limit of time, and that is a failure like the others: the queue goes on.
-      return run('git', ['fetch', '--prune', 'origin'], {
-        cwd: folder,
-        env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
-        // A fetch that writes a lot (thousands of new tags) is not cut by the limit of output of Node, which would look like the limit of time: only the limit of time ends it.
-        maxBuffer: Infinity,
-        timeout: options.fetchTimeoutMs ?? DEFAULT_TIMEOUTS_MS.fetch,
-      }).then(
-        (): FetchResult => ({ kind: 'fetched' }),
-        (error: unknown): FetchResult => {
-          if ((error as GitFailure).killed) return { kind: 'failed', detail: TIMED_OUT, output: TIMED_OUT };
-          const output = describeFailureInFull(error);
-          return { kind: LOCKED.test(output) ? 'locked' : 'failed', detail: describeFailure(error), output };
-        },
-      );
+      // A fetch that writes a lot (thousands of new tags) is not cut by the limit of output of Node, which would look like the limit of time: only the limit of time ends it.
+      const answer = await guarded(folder, ['fetch', '--prune', 'origin'], options.fetchTimeoutMs ?? DEFAULT_TIMEOUTS_MS.fetch);
+      if (answer.kind === 'done') return { kind: 'fetched' };
+      if (answer.timedOut) return { kind: 'failed', detail: TIMED_OUT, output: TIMED_OUT };
+      const output = describeFailureInFull(answer.error);
+      return { kind: LOCKED.test(output) ? 'locked' : 'failed', detail: describeFailure(answer.error), output };
     },
 
     async previewConflicts(folder, { commit, defaultCommit }): Promise<ConflictPreviewResult> {
@@ -277,23 +292,15 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
       // It exits 0 for a merge with no conflict and 1 for one with; the files in conflict come after the first line, the tree. `-z` ends each name with a NUL, so that a path with a space
       // or an accent comes as it is, where git would quote it. Any other exit is a failure. As in the fetch, git never stops to ask for a user or a password, and a calculation
       // that does not end is stopped by the limit of time and fails: the row goes on without the preview.
-      return run('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', commit, defaultCommit], {
-        cwd: folder,
-        env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
-        maxBuffer: Infinity,
-        timeout: options.previewTimeoutMs ?? DEFAULT_TIMEOUTS_MS.preview,
-      }).then(
-        (): ConflictPreviewResult => ({ kind: 'clean' }),
-        (error: unknown): ConflictPreviewResult => {
-          const failure = error as GitFailure & { stdout?: string };
-          if (failure.killed) return { kind: 'failed', detail: PREVIEW_TIMED_OUT };
-          if (failure.code !== 1) return { kind: 'failed', detail: describeFailure(error) };
-          const files = (failure.stdout ?? '').split('\0').slice(1).filter((name) => name !== '');
-          if (files.length > 0) return { kind: 'conflict', files };
-          // A commit that the clone does not have also ends with exit code 1, with nothing on the output and the error on stderr.
-          return { kind: 'failed', detail: firstLine(failure.stderr) || 'git reported a conflict without naming a file' };
-        },
-      );
+      const answer = await guarded(folder, ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', commit, defaultCommit], options.previewTimeoutMs ?? DEFAULT_TIMEOUTS_MS.preview);
+      if (answer.kind === 'done') return { kind: 'clean' };
+      if (answer.timedOut) return { kind: 'failed', detail: PREVIEW_TIMED_OUT };
+      const failure = answer.error as GitFailure & { stdout?: string };
+      if (failure.code !== 1) return { kind: 'failed', detail: describeFailure(failure) };
+      const files = (failure.stdout ?? '').split('\0').slice(1).filter((name) => name !== '');
+      if (files.length > 0) return { kind: 'conflict', files };
+      // A commit that the clone does not have also ends with exit code 1, with nothing on the output and the error on stderr.
+      return { kind: 'failed', detail: firstLine(failure.stderr) || 'git reported a conflict without naming a file' };
     },
 
     async advanceReference(folder, defaultBranch): Promise<AdvanceResult> {
@@ -302,30 +309,27 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
       // The advance runs in the queue of the Sync, so it has the guards of the fetch: git never stops to ask for a user or a password (a `--filter=blob:none` clone needs the network to merge),
       // and a merge that does not end is stopped by the limit of time and fails like any other failure, so that the queue goes on. It also runs with no hooks, as `core.hooksPath=/dev/null`
       // points them to a folder with none: a `post-merge` that installs dependencies would hold the queue, in a folder that is only for reading. The Pull keeps the hooks and has no limit.
-      return run('git', ['-c', 'core.hooksPath=/dev/null', 'merge', '--ff-only', '--no-autostash', `origin/${defaultBranch}`], {
-        cwd: folder,
-        env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
-        // As in the fetch, only the limit of time ends it: a Reference thousands of files behind writes more than the limit of output of Node.
-        maxBuffer: Infinity,
-        timeout: options.advanceTimeoutMs ?? DEFAULT_TIMEOUTS_MS.advance,
-      }).then(
-        (): AdvanceResult => ({ kind: 'advanced' }),
-        (error: unknown): AdvanceResult => ({ kind: 'failed', output: (error as GitFailure).killed ? TIMED_OUT : describeFailureInFull(error) }),
-      );
+      // As in the fetch, only the limit of time ends it: a Reference thousands of files behind writes more than the limit of output of Node.
+      const answer = await guarded(folder, ['-c', 'core.hooksPath=/dev/null', 'merge', '--ff-only', '--no-autostash', `origin/${defaultBranch}`], options.advanceTimeoutMs ?? DEFAULT_TIMEOUTS_MS.advance);
+      if (answer.kind === 'done') return { kind: 'advanced' };
+      return { kind: 'failed', output: answer.timedOut ? TIMED_OUT : describeFailureInFull(answer.error) };
     },
 
     async pull(folder): Promise<PullResult> {
       // The branch is asked now, at the click, and not taken from the last reading of the tree: the worktree may have changed since.
-      const branch = await currentBranch(folder);
-      if (branch.kind === 'detachedHead') return { kind: 'failed', output: 'detached HEAD' };
-      if (branch.kind === 'failed') return { kind: 'failed', output: branch.detail };
+      // It is asked here and not with `currentBranch`: a failure gives all of the error, which is empty when git said nothing, and not its first line.
+      const branch = await git(folder, 'branch', '--show-current').then(
+        (stdout) => ({ name: stdout.trim() }),
+        (error: unknown) => ({ error }),
+      );
+      if ('error' in branch) return { kind: 'failed', output: describeFailureInFull(branch.error) };
+      if (branch.name === '') return { kind: 'failed', output: 'detached HEAD' };
       // As in the fetch, git never stops to ask for a user or a password. There is no limit of time: a merge that is cut in the middle leaves files half written, and the hooks of the repo
       // (`post-merge`) run as they do in a terminal. `--ff-only` makes git refuse, with no change in the folder, anything that is not a straight move forward,
       // and `--no-autostash` keeps it so when the autostash of the user's git is on.
-      return run('git', ['merge', '--ff-only', '--no-autostash', `origin/${branch.name}`], { cwd: folder, env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' }, maxBuffer: Infinity }).then(
-        (): PullResult => ({ kind: 'pulled' }),
-        (error: unknown): PullResult => ({ kind: 'failed', output: describeFailureInFull(error) }),
-      );
+      const answer = await guarded(folder, ['merge', '--ff-only', '--no-autostash', `origin/${branch.name}`]);
+      if (answer.kind === 'done') return { kind: 'pulled' };
+      return { kind: 'failed', output: describeFailureInFull(answer.error) };
     },
 
     async readLastFetch(folder): Promise<LastFetchReading> {
