@@ -68,6 +68,16 @@ describe('workspace.getConfiguration', () => {
     expect(vscode.workspace.getConfiguration('demo').inspect('size')?.workspaceValue).toBe(6);
   });
 
+  it.each(['workspace', 'user'] as const)('tells the extension about a change of the %s settings, affecting each key written and the sections above it only', (level) => {
+    const events: { affectsConfiguration(section: string): boolean }[] = [];
+    vscode.workspace.onDidChangeConfiguration((event) => events.push(event));
+    host.setConfiguration({ 'demo.issueUrlBase': 'https://tracker.example/browse/', 'shared.size': 3 }, level);
+    expect(events).toHaveLength(1);
+    const affects = (section: string): boolean | undefined => events[0]?.affectsConfiguration(section);
+    expect(['demo.issueUrlBase', 'demo', 'shared.size', 'shared'].map(affects)).toEqual([true, true, true, true]);
+    expect(['demo.size', 'shared.color', 'other'].map(affects)).toEqual([false, false, false]);
+  });
+
   it('forgets the failure of the inspections on reset', () => {
     host.failConfigurationInspects('settings.json cannot be read');
     host.reset();

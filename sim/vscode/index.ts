@@ -12,6 +12,7 @@ import {
   FakeStatusBarItem,
   FakeTreeView,
   configurationValue,
+  fireConfigurationChanged,
   state,
   type FakeTabGroup,
   type FakeTextEditor,
@@ -318,9 +319,7 @@ export const workspace = {
         const level = target === ConfigurationTarget.Global || target === true ? state.userConfiguration : state.configuration;
         if (value === undefined) level.delete(full);
         else level.set(full, value);
-        state.configurationChanged.fire({
-          affectsConfiguration: (asked) => full === asked || full.startsWith(`${asked}.`) || asked.startsWith(`${full}.`),
-        });
+        fireConfigurationChanged([full]);
         state.changed.fire();
         return Promise.resolve();
       },
