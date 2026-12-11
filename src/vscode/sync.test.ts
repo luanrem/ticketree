@@ -16,7 +16,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
-import type { DiskPort, GitPort, LastFetchReading } from '../core/ports.ts';
+import type { DiskPort, GhPort, GitPort, LastFetchReading, PrListReading } from '../core/ports.ts';
 import { SYNC_ALL, SYNC_STORY, SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
@@ -476,6 +476,210 @@ describe('the progress of the Sync, with the example data', () => {
       expect(watch.seen).toHaveLength(6);
       expect(watch.seen.flatMap(({ bars }) => bars)).toEqual([]);
       expect(host.progressRequests).toHaveLength(2);
+    });
+  });
+});
+
+describe('the pull requests asked again at the Sync, with the example data', () => {
+  const ROOT = '/workspace';
+  const BILLING = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const WEB_APP = `${ROOT}/z-tickets/ACME-200/ACME-201/web-app`;
+  const SHARED_TYPES = `${ROOT}/z-tickets/ACME-200/ACME-202/shared-types`;
+  /** The only pull request of a branch, in this state, with no checks, as gh lists it. */
+  const onePr = (number: number, state: 'OPEN' | 'MERGED' | 'CLOSED'): PrListReading => ({
+    kind: 'list',
+    prs: [{ number, title: `change ${number}`, state, isDraft: false, url: `https://github.example/acme/shared-types/pull/${number}`, isCrossRepository: false, checks: [] }],
+  });
+  /** The pull request that the branch of ACME-202 gets after the window opened. */
+  const NEW_PR = onePr(31, 'OPEN');
+
+  /** Lets what the answers of gh started settle: the next question, and the rows built again. */
+  const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+  /**
+   * A gh that answers what `answers` gives for the path at the time of the question, and as the example one for any other, and writes `gh:{path}` in `events` for each question.
+   * While `holding` is set, each question waits until the test lets it go.
+   */
+  function trackedGh(events: string[], answers = new Map<string, PrListReading>()) {
+    const inner = createExampleGh();
+    const waiting: (() => void)[] = [];
+    const tracked = {
+      holding: false,
+      gh: {
+        async listBranchPrs(worktree, branch) {
+          events.push(`gh:${worktree}`);
+          if (tracked.holding) await new Promise<void>((resolve) => waiting.push(resolve));
+          return answers.get(worktree) ?? inner.listBranchPrs(worktree, branch);
+        },
+      } satisfies GhPort,
+      /** Lets every question that is held answer, one after the other, with the ones they lead to. */
+      async letAllGo(): Promise<void> {
+        tracked.holding = false;
+        for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
+          next();
+          await settle();
+        }
+        await settle();
+      },
+    };
+    return tracked;
+  }
+
+  /** A git that writes `fetch:{folder}` in `events` when a fetch starts and `fetched:{folder}` when it ends, and runs `during` in the middle. */
+  function loggingGit(events: string[], inner: GitPort, during: (folder: string) => Promise<void> = () => Promise.resolve()): GitPort {
+    return {
+      ...inner,
+      async fetch(folder) {
+        events.push(`fetch:${folder}`);
+        await during(folder);
+        const result = await inner.fetch(folder);
+        events.push(`fetched:${folder}`);
+        return result;
+      },
+    };
+  }
+
+  async function open(git: GitPort, gh: GhPort, clock = createManualClock()): Promise<ManualClock> {
+    host.setWorkspaceFolders([ROOT]);
+    host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+    const api = start(host.createContext(), { disk: createExampleDisk(ROOT), git: keepingTheTime(git, clock), gh, clock });
+    await api.statusesRead();
+    await api.referencesWritten();
+    await clock.advance(0);
+    await settle();
+    return clock;
+  }
+
+  /** The row of the pull request of the Sub-task with this label; undefined when it has none. */
+  async function prRowOf(subtask: string): Promise<RowSnapshot | undefined> {
+    return findRow((await readView(VIEW, manifest)).rows, subtask)?.children.find((row) => row.contextValue.startsWith('pr'));
+  }
+
+  const questions = (events: string[]): string[] => events.filter((event) => event.startsWith('gh:'));
+
+  /** The index of the end of the fetch of the repo among the events; -1 when it was not fetched. */
+  const fetchedOf = (events: string[], name: string): number => events.findIndex((event) => event.startsWith('fetched:') && event.endsWith(`/${name}`));
+
+  it('asks again for ACME-202 and ACME-201 at Sync this Story on the Story 200, whatever their rows, and takes ACME-202 from no PR to the pull request opened since', async () => {
+    const events: string[] = [];
+    const answers = new Map<string, PrListReading>();
+    const tracked = trackedGh(events, answers);
+    await open(createExampleGit(ROOT), tracked.gh);
+    expect((await prRowOf('202 shared-types'))?.label).toBe('no PR');
+    events.length = 0;
+
+    answers.set(SHARED_TYPES, NEW_PR);
+    await pressStory('200 Invoice list filters');
+    await tracked.letAllGo();
+    expect(questions(events)).toEqual([`gh:${SHARED_TYPES}`, `gh:${WEB_APP}`]);
+    expect(await prRowOf('202 shared-types')).toMatchObject({ label: 'PR #31', description: 'open' });
+    expect(await prRowOf('201 web-app')).toMatchObject({ label: 'PR #58', description: 'draft · CI failing' });
+  });
+
+  it('asks again after the fetch of each repo, for a merged, a closed and a no access row too, and for the Sub-tasks of a repo that are in another Story', async () => {
+    const events: string[] = [];
+    const answers = new Map<string, PrListReading>([
+      [BILLING, { kind: 'failed', detail: 'HTTP 502: Bad Gateway' }],
+      [WEB_APP, onePr(58, 'MERGED')],
+      [SHARED_TYPES, onePr(31, 'CLOSED')],
+    ]);
+    const tracked = trackedGh(events, answers);
+    await open(loggingGit(events, createExampleGit(ROOT)), tracked.gh);
+    expect([(await prRowOf('101 billing-api'))?.description, (await prRowOf('201 web-app'))?.description, (await prRowOf('202 shared-types'))?.description]).toEqual(['no access', 'merged', 'closed']);
+    events.length = 0;
+
+    await pressAll();
+    await tracked.letAllGo();
+    expect(questions(events)).toEqual([`gh:${BILLING}`, `gh:${SHARED_TYPES}`, `gh:${WEB_APP}`]);
+    expect(events.indexOf(`gh:${BILLING}`)).toBeGreaterThan(fetchedOf(events, 'billing-api'));
+    expect(events.indexOf(`gh:${SHARED_TYPES}`)).toBeGreaterThan(fetchedOf(events, 'shared-types'));
+    expect(events.indexOf(`gh:${WEB_APP}`)).toBeGreaterThan(fetchedOf(events, 'web-app'));
+  });
+
+  it('asks again for the worktrees of a repo whose fetch failed', async () => {
+    const events: string[] = [];
+    const tracked = trackedGh(events);
+    const git: GitPort = { ...createExampleGit(ROOT), fetch: () => Promise.resolve({ kind: 'failed', detail: 'fatal: nope', output: 'fatal: nope' }) };
+    await open(git, tracked.gh);
+    events.length = 0;
+    await pressStory('200 Invoice list filters');
+    await tracked.letAllGo();
+    expect(questions(events)).toEqual([`gh:${SHARED_TYPES}`, `gh:${WEB_APP}`]);
+  });
+
+  it('ends the bar of progress and the round of the fetch item with the fetches, while the questions to gh wait, and changes the row when the answer comes', async () => {
+    const events: string[] = [];
+    const answers = new Map<string, PrListReading>();
+    const tracked = trackedGh(events, answers);
+    await open(createExampleGit(ROOT), tracked.gh);
+    answers.set(SHARED_TYPES, NEW_PR);
+    tracked.holding = true;
+    await pressStory('200 Invoice list filters');
+    await settle();
+    expect(host.viewInProgress('ticketree.stories')).toBe(false);
+    expect(host.viewInProgress('ticketree.reference')).toBe(false);
+    const fetchItem = host.statusBarItems.find(({ alignment }) => Number(alignment) === Number(vscode.StatusBarAlignment.Right));
+    expect(fetchItem?.text).toBe('fetched just now');
+    expect((await prRowOf('202 shared-types'))?.label).toBe('no PR');
+    await tracked.letAllGo();
+    expect((await prRowOf('202 shared-types'))?.label).toBe('PR #31');
+  });
+
+  describe('with the automatic fetch', () => {
+    // Every branch has no pull request, so that the clock of 5 minutes asks for none and every question is the Sync's.
+    const noPrs = (): Map<string, PrListReading> => new Map([BILLING, WEB_APP, SHARED_TYPES].map((path) => [path, { kind: 'list', prs: [] }]));
+
+    it('asks gh nothing for the cycle that the clock starts, billing-api and the others alike', async () => {
+      const events: string[] = [];
+      const tracked = trackedGh(events, noPrs());
+      const clock = await open(loggingGit(events, createExampleGit(ROOT)), tracked.gh);
+      events.length = 0;
+      await clock.advance(15 * 60_000);
+      await settle();
+      expect(events.filter((event) => event.startsWith('fetched:'))).toHaveLength(6);
+      expect(fetchedOf(events, 'billing-api')).toBeGreaterThanOrEqual(0);
+      expect(questions(events)).toEqual([]);
+    });
+
+    it('asks for the worktrees of the repos of Sync this Story pressed in a cycle after their fetch, and for those of no other repo', async () => {
+      const events: string[] = [];
+      let press: Promise<void> | undefined;
+      const tracked = trackedGh(events, noPrs());
+      const git = loggingGit(events, createExampleGit(ROOT), (folder) => {
+        // The fetch of billing-api, the second of the cycle: shared-types and web-app still wait.
+        if (folder.endsWith('/billing-api') && press === undefined) press = pressStory('200 Invoice list filters');
+        return Promise.resolve();
+      });
+      const clock = await open(git, tracked.gh);
+      events.length = 0;
+      await clock.advance(15 * 60_000);
+      await press;
+      await tracked.letAllGo();
+      expect(questions(events)).toEqual([`gh:${SHARED_TYPES}`, `gh:${WEB_APP}`]);
+      expect(events.indexOf(`gh:${SHARED_TYPES}`)).toBeGreaterThan(fetchedOf(events, 'shared-types'));
+      expect(events.indexOf(`gh:${WEB_APP}`)).toBeGreaterThan(fetchedOf(events, 'web-app'));
+    });
+
+    it('asks at once for the worktrees of a repo whose fetch is over in the cycle when Sync this Story asks for it, and after its fetch for the one that is on', async () => {
+      const events: string[] = [];
+      let press: Promise<void> | undefined;
+      const tracked = trackedGh(events, noPrs());
+      const git = loggingGit(events, createExampleGit(ROOT), async (folder) => {
+        // The fetch of web-app, the last of the cycle: shared-types is over.
+        if (!folder.endsWith('/web-app') || press !== undefined) return;
+        press = pressStory('200 Invoice list filters');
+        await settle();
+      });
+      const clock = await open(git, tracked.gh);
+      events.length = 0;
+      await clock.advance(15 * 60_000);
+      await press;
+      await tracked.letAllGo();
+      const fetchedWebApp = fetchedOf(events, 'web-app');
+      expect(questions(events)).toEqual([`gh:${SHARED_TYPES}`, `gh:${WEB_APP}`]);
+      expect(events.indexOf(`gh:${SHARED_TYPES}`)).toBeLessThan(fetchedWebApp);
+      expect(events.indexOf(`gh:${WEB_APP}`)).toBeGreaterThan(fetchedWebApp);
+      expect(events.filter((event) => event.startsWith('fetch:'))).toHaveLength(6);
     });
   });
 });

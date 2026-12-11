@@ -44,6 +44,12 @@ export interface PrWatch {
    * it is on now is asked about, also when its question is on: it is asked again after the answer.
    */
   worktrees(list: readonly BranchWorktree[]): void;
+  /**
+   * Takes the worktrees of a repo that the Sync the user asked for fetched, by the path of each, and asks again for each whatever its reading, in the order given: one that
+   * waits in the queue does not enter again, and one whose question is on is asked again after the answer. A path that is not a worktree on a branch of the last reading of the
+   * Stories is not asked.
+   */
+  sync(paths: readonly string[]): void;
   /** Resolves when no question waits and none is on. */
   idle(): Promise<void>;
   /** From now on nothing is asked, kept or told, and the clock of the cycle is cancelled. */
@@ -57,6 +63,7 @@ export interface PrWatch {
  * is dropped. It never throws: a failure of gh is a reading, which also writes its line with `log`, and an error of `changed` goes to `log`.
  * Every 5 minutes from when it is made, one clock puts in the queue each worktree whose pull request is open or a draft, and each one in no access whose last reading that went
  * well, for the same path and branch, was open or a draft. A change of branch forgets what the branch before was, also when the worktree comes back to it.
+ * The Sync the user asked for puts in the queue every worktree of each repo it fetched, whatever its reading.
  */
 export function createPrWatch(options: PrWatchOptions): PrWatch {
   const readings = new Map<string, PrReading>();
@@ -149,6 +156,10 @@ export function createPrWatch(options: PrWatchOptions): PrWatch {
         if (readings.has(path)) continue;
         enqueue(path);
       }
+    },
+    sync(paths) {
+      if (disposed) return;
+      for (const path of paths) if (branches.has(path)) enqueue(path);
     },
     async idle() {
       while (draining) await drained;

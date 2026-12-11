@@ -37,6 +37,10 @@ interface Harness {
   clickEvents: number[];
   log: string[];
   outcomes: Map<string, SyncOutcome>;
+  /** Whether a click asked for the repo in its round, as its step was told over, by name. */
+  byClick: Map<string, boolean>;
+  /** The repos, by name, that a click asked for after their step was over in the round, in order. */
+  clickedDone: string[];
   /** How many fetches were open at the most. */
   maxOpen: () => number;
 }
@@ -64,6 +68,8 @@ function harness(behavior: Behavior = {}): Harness {
   const clickEvents: number[] = [];
   const log: string[] = [];
   const outcomes = new Map<string, SyncOutcome>();
+  const byClick = new Map<string, boolean>();
+  const clickedDone: string[] = [];
   let open = 0;
   let most = 0;
   const attempts = new Map<string, number>();
@@ -90,22 +96,24 @@ function harness(behavior: Behavior = {}): Harness {
         return Promise.resolve(behavior.advanceResult?.(nameOf(folder)) ?? { kind: 'advanced' });
       },
     },
-    async repoDone(done, outcome) {
+    async repoDone(done, outcome, askedByClick) {
       events.push(`repo done:${done.name}`);
       outcomes.set(done.name, outcome);
+      byClick.set(done.name, askedByClick);
       if (behavior.failReread !== undefined && behavior.failReread === done.name) throw behavior.failRereadWith ?? new Error(`could not read ${done.name}`);
       await behavior.holdReread?.[done.name];
       events.push(`reread:${done.name}`);
     },
     progress: (value) => progress.push(value),
     clicked: () => (clicks.push(progress.length), clickEvents.push(events.length)),
+    clickedDone: (done) => (clickedDone.push(done.name), Promise.resolve()),
     log: (line) => log.push(line),
     wait(milliseconds) {
       events.push(`wait:${milliseconds}`);
       return behavior.holdWait ?? Promise.resolve();
     },
   });
-  return { queue, events, progress, clicks, clickEvents, log, outcomes, maxOpen: () => most };
+  return { queue, events, progress, clicks, clickEvents, log, outcomes, byClick, clickedDone, maxOpen: () => most };
 }
 
 const fetched = (events: string[]): string[] => events.filter((event) => event.startsWith('fetch:')).map((event) => event.slice('fetch:'.length));
@@ -406,6 +414,146 @@ describe('the Sync queue', () => {
       expect(queue.clicked).toBe(false);
       await next;
       expect(clicks).toEqual([0]);
+    });
+  });
+
+  describe('who asked for each repo', () => {
+    it('says a click asked for every repo of a round that only a click started', async () => {
+      const { queue, byClick, clickedDone } = harness();
+      await queue.request([repo('web-app'), repo('billing-api')], 'click');
+      expect([...byClick]).toEqual([
+        ['billing-api', true],
+        ['web-app', true],
+      ]);
+      expect(clickedDone).toEqual([]);
+    });
+
+    it('says no click asked for any repo of a round that only the clock started', async () => {
+      const { queue, byClick, clickedDone } = harness();
+      await queue.request([repo('web-app'), repo('billing-api')], 'clock');
+      expect([...byClick]).toEqual([
+        ['billing-api', false],
+        ['web-app', false],
+      ]);
+      expect(clickedDone).toEqual([]);
+    });
+
+    it('says a click asked for the repos it asked for in a round of the clock, whether they waited or were being fetched, and for no other', async () => {
+      const hold = gate();
+      const { queue, byClick } = harness({ holdFetch: { 'docs-site': hold.promise } });
+      const round = queue.request(SIX.map((name) => repo(name)), 'clock');
+      await settle();
+      // docs-site is being fetched and web-app waits.
+      void queue.request([repo('docs-site'), repo('web-app')], 'click');
+      hold.open();
+      await round;
+      expect([...byClick]).toEqual([
+        ['admin-tools', false],
+        ['billing-api', false],
+        ['docs-site', true],
+        ['legacy-reports', false],
+        ['shared-types', false],
+        ['web-app', true],
+      ]);
+    });
+
+    it('says a click asked for a repo it added to a round of the clock', async () => {
+      const hold = gate();
+      const { queue, byClick } = harness({ holdFetch: { 'admin-tools': hold.promise } });
+      const round = queue.request([repo('admin-tools')], 'clock');
+      await settle();
+      void queue.request([repo('web-app')], 'click');
+      hold.open();
+      await round;
+      expect([...byClick]).toEqual([
+        ['admin-tools', false],
+        ['web-app', true],
+      ]);
+    });
+
+    it('tells at once a click that asks for a repo whose step is over in the round, which is not fetched again, and tells the others with their step', async () => {
+      const hold = gate();
+      const { queue, events, clickedDone, byClick } = harness({ holdFetch: { 'docs-site': hold.promise } });
+      const round = queue.request(SIX.map((name) => repo(name)), 'clock');
+      await settle();
+      // admin-tools and billing-api are over, docs-site is being fetched.
+      void queue.request([repo('billing-api'), repo('docs-site'), repo('admin-tools')], 'click');
+      expect(clickedDone).toEqual(['admin-tools', 'billing-api']);
+      hold.open();
+      await round;
+      expect(fetched(events)).toEqual(SIX);
+      expect(clickedDone).toEqual(['admin-tools', 'billing-api']);
+      expect(byClick.get('docs-site')).toBe(true);
+      expect(byClick.get('billing-api')).toBe(false);
+    });
+
+    it('tells at once a click that asks for a repo of a round of the clock while it is being read again, after its fetch', async () => {
+      const hold = gate();
+      const { queue, events, clickedDone, byClick } = harness({ holdReread: { 'billing-api': hold.promise } });
+      const round = queue.request([repo('billing-api'), repo('web-app')], 'clock');
+      await settle();
+      expect(events.at(-1)).toBe('repo done:billing-api');
+      void queue.request([repo('billing-api')], 'click');
+      expect(clickedDone).toEqual(['billing-api']);
+      hold.open();
+      await round;
+      expect(fetched(events)).toEqual(['billing-api', 'web-app']);
+      expect(byClick.get('billing-api')).toBe(false);
+      expect(clickedDone).toEqual(['billing-api']);
+    });
+
+    it('logs the failure of telling a click for a repo whose fetch is over, with the folder of the fetch, and goes on', async () => {
+      const hold = gate();
+      const log: string[] = [];
+      const queue = createSyncQueue({
+        git: {
+          fetch: async (folder) => (folder === '/ws/web-app' ? hold.promise.then(() => FETCHED) : FETCHED),
+          readReference: () => Promise.resolve(UP_TO_DATE),
+          advanceReference: () => Promise.resolve({ kind: 'advanced' }),
+        },
+        repoDone: () => Promise.resolve(),
+        clickedDone: (done) => Promise.reject(new Error(done.name === 'admin-tools' ? TWO_LINE_ERROR : 'unexpected')),
+        log: (line) => log.push(line),
+        wait: () => Promise.resolve(),
+      });
+      const round = queue.request([repo('admin-tools'), repo('web-app')], 'clock');
+      await settle();
+      void queue.request([repo('admin-tools')], 'click');
+      await settle();
+      expect(log).toEqual([`/ws/admin-tools: ${TWO_LINE_LOG}`]);
+      hold.open();
+      await round;
+      expect(log).toEqual([`/ws/admin-tools: ${TWO_LINE_LOG}`]);
+    });
+
+    it('tells a click for a repo that a click already asked for and whose step is over', async () => {
+      const hold = gate();
+      const { queue, clickedDone } = harness({ holdFetch: { 'web-app': hold.promise } });
+      const round = queue.request([repo('admin-tools'), repo('web-app')], 'click');
+      await settle();
+      void queue.request([repo('admin-tools')], 'click');
+      expect(clickedDone).toEqual(['admin-tools']);
+      hold.open();
+      await round;
+    });
+
+    it('does not tell a request of the clock for a repo whose step is over', async () => {
+      const hold = gate();
+      const { queue, clickedDone } = harness({ holdFetch: { 'web-app': hold.promise } });
+      const round = queue.request([repo('admin-tools'), repo('web-app')], 'clock');
+      await settle();
+      void queue.request([repo('admin-tools')], 'clock');
+      hold.open();
+      await round;
+      expect(clickedDone).toEqual([]);
+    });
+
+    it('starts the next round with no repo asked for by a click', async () => {
+      const { queue, byClick, clickedDone } = harness();
+      await queue.request([repo('web-app')], 'click');
+      await queue.request([repo('web-app')], 'clock');
+      expect(byClick.get('web-app')).toBe(false);
+      expect(clickedDone).toEqual([]);
     });
   });
 
