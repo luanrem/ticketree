@@ -167,7 +167,7 @@ export type FetchResult =
   | { kind: 'locked'; detail: string; output: string }
   /**
    * `git` did not run, or failed: `detail` is the first line of its error, and `output` all of it. A fetch that was stopped for taking too long fails with the
-   * text `timed out after 2 minutes`.
+   * text `timed out after 2 minutes`. When git ran and said nothing, `detail` is `git failed` and `output` is empty.
    */
   | { kind: 'failed'; detail: string; output: string };
 
@@ -188,15 +188,18 @@ export type LastFetchReading =
 /** What `git` says about taking a Reference forward to the default branch of the remote. */
 export type AdvanceResult =
   | { kind: 'advanced' }
-  /** `git` did not run, or refused: `output` is all of its error, as git said it. The line to show of it is chosen by the core (`firstLineOfRefusal`). */
+  /**
+   * `git` did not run, or refused: `output` is all of its error, as git said it, and empty when git ran and said nothing. The line to show of it is chosen by the core
+   * (`firstLineOfRefusal`).
+   */
   | { kind: 'failed'; output: string };
 
 /** What `git` says about pulling a worktree: taking its branch forward to the same branch on the remote. */
 export type PullResult =
   | { kind: 'pulled' }
   /**
-   * The worktree is on no branch (`output` is `detached HEAD`), `git` did not run, or it refused: `output` is all of its error, as git said it. The line to show of it is chosen
-   * by the core (`firstLineOfRefusal`).
+   * The worktree is on no branch (`output` is `detached HEAD`), `git` did not run, or it refused: `output` is all of its error, as git said it, and empty when git ran and
+   * said nothing. The line to show of it is chosen by the core (`firstLineOfRefusal`).
    */
   | { kind: 'failed'; output: string };
 
