@@ -7,35 +7,65 @@ Dentro de cada Story você tem, a um clique, os dois lugares para onde vai o dia
 ## Como deve ser
 
 - A Story ganha três linhas, nesta ordem e antes das Sub-tasks: `issueLink`, `docLink` e `notes` (ordem do C4 do `DESIGN.md`).
-- `issueLink`: rótulo `Jira`, descrição com a chave inteira. O clique abre no navegador o endereço-base da issue, configurado uma vez, com a chave no fim. Sem endereço-base configurado, a linha não existe.
-- O menu de contexto de uma `subtask` tem `Open in Jira`, que abre o endereço da própria Sub-task. Sem endereço-base, o item não aparece.
-- `docLink`: rótulo `Doc`. Com link, a descrição é o nome do link e o clique abre o endereço. Sem link, a descrição é `not set` e o clique faz o mesmo que o botão.
-- O botão `edit` "Set doc link…" pede o endereço e depois o nome, em dois passos do seletor C12. Endereço vazio apaga o link.
-- Há um link de doc por Story. Ele fica guardado na state folder, não na pasta da Story.
-- `notes`: junta os arquivos da pasta da Story e das subpastas dela que não são Sub-task. O issue file da Story não entra.
-- A descrição de `notes` é `{primeiro} · {n} more`. O primeiro é `spec.md`, se existir; senão, o primeiro em ordem alfabética. Com um arquivo só, a descrição é só o nome dele. Sem nenhum, a linha `notes` não existe.
-- Cada nota é uma linha `noteFile`. Arquivo solto mostra o nome; arquivo em subpasta mostra o caminho relativo à pasta da Story. A ordem é `spec.md` primeiro e depois alfabética. O clique abre o arquivo no editor.
-- As três linhas se atualizam sozinhas, junto com a árvore (feature 01).
+- `issueLink`: rótulo `Jira`, descrição com a chave inteira, e no tooltip o endereço que o clique abre. O clique abre no navegador o endereço-base da issue (`ticketree.issueUrlBase`), configurado uma vez, com uma barra só e a chave no fim. Sem endereço-base que vale, a linha não existe.
+- O endereço vale quando, sem os espaços de fora, começa com `http://` ou `https://`, sem contar maiúsculas, e tem site depois. Um endereço-base preenchido que não vale é como não configurado, e o canal de saída `Ticketree` diz por quê, uma vez na ativação e uma vez a cada mudança da configuração. Mudar a configuração atualiza a árvore na hora.
+- O menu de contexto de toda `subtask` (com e sem worktree, atrás do remoto e no meio de um Pull) tem `Open in Jira`, que abre o endereço da própria Sub-task. Sem endereço-base que vale, o item não aparece (chave de contexto `ticketree.issueUrlBaseValid`).
+- `docLink`: rótulo `Doc`. Com link, a descrição é o nome do link (com o nome em branco, o site do endereço), o tooltip é o endereço e o clique o abre. Sem link, a descrição é `not set`, não há tooltip, e o clique faz o mesmo que o botão.
+- O botão `edit` "Set doc link…" pede o endereço e depois o nome, em duas caixas de texto (C12), já preenchidas ao editar. A primeira recusa o que não é endereço que vale. Endereço vazio apaga o link. Esc em qualquer caixa não grava nada.
+- Há um link de doc por Story. Ele fica na state folder, em `doc-links.json`, pela chave inteira da Story, com as regras do arquivo das cores das Stories: ilegível, a extensão avisa e nunca o apaga nem reescreve.
+- `notes`: junta os arquivos da pasta da Story e das subpastas dela. Ficam fora o `ticket.md` direto na pasta da Story, toda pasta direto na pasta da Story com nome de issue (seja Sub-task dela ou não) e tudo o que é oculto, em qualquer profundidade. Os arquivos de uma pasta `tickets/` direto na pasta da Story entram.
+- A descrição de `notes` é `{primeiro} · {n} more`. O primeiro é o `spec.md` direto na pasta da Story, sem contar maiúsculas; senão, o primeiro na ordem do Explorer, pelo caminho relativo. Com um arquivo só, a descrição é só o caminho dele. Sem nenhum, a linha `notes` não existe. Ela começa fechada.
+- Cada nota é uma linha `noteFile`. Arquivo solto mostra o nome; arquivo em subpasta mostra o caminho relativo à pasta da Story. A ordem é `spec.md` primeiro e depois a do Explorer. O clique abre o arquivo como o clique simples do Explorer: aba de prévia, no editor do tipo do arquivo.
+- As três linhas se atualizam sozinhas, junto com a árvore (feature 01): uma nota criada, mudada ou apagada em qualquer profundidade relê a árvore; código salvo num worktree, não.
 
 ## Critérios de aceitação
 
-Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada critério é verificado por teste, do núcleo ou da camada fina, com os dados de exemplo. A captura do simulador serve de apoio a quem revisa.
+Tudo aqui é peça nativa do VS Code. Cada critério é verificado por teste, do núcleo, do adaptador ou da camada fina, com os dados de exemplo; a captura do simulador serve de apoio a quem revisa. Na pasta da Story `ACME-100` há `ticket.md`, `spec.md`, `notes-kickoff.md` e `docs/adr/0001-round-late-fees-per-invoice.md`; na `ACME-200`, `ticket.md` e `spec.md`; na `ACME-300`, só `ticket.md`.
 
-- [ ] Com o endereço-base `https://tracker.example/browse/`, a Story `ACME-100` tem uma linha de tipo `issueLink`, ícone `link-external`, rótulo `Jira` e descrição `ACME-100`, antes de `docLink`, de `notes` e de toda `subtask`. (teste da camada fina)
-- [ ] Acionar essa linha pede a abertura externa de `https://tracker.example/browse/ACME-100`, uma vez. (teste da camada fina, com a abertura externa imitada)
-- [ ] `Open in Jira` na Sub-task `ACME-101` pede a abertura de `https://tracker.example/browse/ACME-101`. (teste da camada fina)
-- [ ] Sem endereço-base, nenhuma Story tem linha `issueLink` e o menu da Sub-task não oferece `Open in Jira`. (teste da camada fina)
-- [ ] O endereço montado é o mesmo com ou sem barra no fim do endereço-base. (teste do núcleo)
-- [ ] Uma Story sem link de doc tem a linha `docLink` com rótulo `Doc`, descrição `not set` e o botão `edit` com o tooltip `Set doc link…`. (teste da camada fina)
-- [ ] Depois de "Set doc link…" com o endereço `https://docs.example/late-fees` e o nome `Late fees design`, a descrição passa a `Late fees design` e o clique pede a abertura desse endereço. (teste da camada fina, com o seletor imitado)
-- [ ] O link sobrevive a uma nova ativação, lido da state folder, e o link da `ACME-100` não aparece na `ACME-200`. (teste do adaptador, com o sandbox)
-- [ ] Um endereço que não começa com `http://` ou `https://` é recusado no próprio campo, com a mensagem `Enter an http or https address.`, e nada é gravado. (teste da camada fina)
-- [ ] "Set doc link…" com o endereço vazio apaga o link e a descrição volta a `not set`. (teste da camada fina)
-- [ ] Numa Story com `spec.md`, `meeting.md` e `docs/adr/0001-late-fee-cap.md`, a linha `notes` tem ícone `note`, rótulo `Notes`, descrição `spec.md · 2 more`, começa fechada e tem três filhos nesta ordem: `spec.md`, `docs/adr/0001-late-fee-cap.md`, `meeting.md`. (teste do núcleo)
-- [ ] Com um arquivo só, a descrição é o nome dele, sem `· 0 more`. Sem `spec.md`, o primeiro é o primeiro em ordem alfabética. (teste do núcleo)
-- [ ] O issue file da Story, as pastas de Sub-task e tudo o que está dentro delas nunca aparecem em `notes`. Uma Story sem nenhuma nota não tem a linha `notes`. (teste do núcleo)
-- [ ] Acionar um `noteFile` pede a abertura daquele arquivo no editor. (teste da camada fina)
-- [ ] O simulador tem o cenário `story-links`, e `pnpm shot` grava as duas imagens dele com as três linhas visíveis, uma Story com link de doc e outra com `not set`. (captura do simulador)
+### O endereço da issue
+
+- [x] Com o endereço-base `https://tracker.example/browse/`, a Story `ACME-100` tem uma linha de tipo `issueLink`, ícone `link-external`, rótulo `Jira`, descrição `ACME-100` e tooltip `https://tracker.example/browse/ACME-100`, antes de `docLink`, de `notes` e de toda `subtask`. (teste da camada fina)
+- [x] Acionar essa linha pede a abertura externa de `https://tracker.example/browse/ACME-100`, uma vez. (teste da camada fina, com a abertura externa imitada)
+- [x] O endereço montado é o mesmo com ou sem barra no fim do endereço-base, e os espaços de fora são tirados. (teste do núcleo, por tabela)
+- [x] Vazio vale como não configurado, sem linha no canal. `tracker.example/browse/`, `ftp://tracker.example/` e `https://` sozinho valem como não configurados, e o canal de saída recebe `ticketree.issueUrlBase is not an http or https address: {valor}`. (teste do núcleo, por tabela)
+- [x] Essa linha do canal sai uma vez na ativação e uma vez a cada mudança da configuração para um valor que não vale, e não a cada leitura da árvore. (teste da camada fina)
+- [x] Sem endereço-base, ou com um que não vale, nenhuma Story tem linha `issueLink` e o menu de nenhuma Sub-task oferece `Open in Jira`. (teste da camada fina)
+- [x] Mudar `ticketree.issueUrlBase` relê a árvore na hora, sem recarregar a janela nem esperar a volta do foco. (teste da camada fina, com a mudança de configuração imitada)
+- [x] `Open in Jira` aparece no menu de toda Sub-task (`subtask`, `subtask.noWorktree`, `subtask.behindRemote` e `subtask.running`) quando o endereço-base vale. Na `ACME-101`, pede a abertura de `https://tracker.example/browse/ACME-101`; na `ACME-102`, sem worktree, a de `https://tracker.example/browse/ACME-102`. (teste da camada fina e teste do manifesto)
+
+### O link do doc
+
+- [x] Uma Story sem link de doc tem a linha `docLink` com ícone `link-external`, rótulo `Doc`, descrição `not set`, sem tooltip, e o botão `edit` com o tooltip `Set doc link…`. Acionar a linha faz o mesmo que o botão. (teste da camada fina)
+- [x] "Set doc link…" na `ACME-100` abre a primeira caixa com o título `Set doc link of 100`, o texto `Enter the address of the doc.` e o placeholder `https://docs.example/late-fees`, e depois a segunda, com `Enter a name for the link, or leave it blank to use the host.`. Com `https://docs.example/late-fees` e `Late fees design`, a descrição passa a `Late fees design`, o tooltip ao endereço, e o clique pede a abertura dele. (teste da camada fina, com as caixas imitadas)
+- [x] Com o nome em branco, a descrição é o site do endereço (`docs.example`); o nome gravado fica em branco. (teste do núcleo e teste da camada fina)
+- [x] A primeira caixa recusa, com `Enter an http or https address.` embaixo dela, o endereço que não vale pela mesma regra do endereço-base; a caixa não fecha e nada é gravado. `HTTPS://docs.example/late-fees` é aceito. (teste do núcleo por tabela e teste da camada fina)
+- [x] Ao editar um link, as caixas vêm com o endereço e o nome atuais. (teste da camada fina)
+- [x] Esc na primeira ou na segunda caixa não grava nada. (teste da camada fina)
+- [x] "Set doc link…" com o endereço vazio apaga o link sem abrir a segunda caixa, e a descrição volta a `not set`. (teste da camada fina)
+- [x] O link fica em `{pasta das Stories}/.ticketree/doc-links.json`, pela chave inteira da Story; a pasta e o arquivo só são criados quando há um link para gravar. O link sobrevive a uma nova ativação, e o da `ACME-100` não aparece na `ACME-200`. (teste do adaptador, com o sandbox, e teste do núcleo)
+- [x] O link de uma Story cuja pasta sumiu continua no arquivo e volta com ela. Apagar o último link deixa o arquivo com a lista vazia. (teste do núcleo)
+- [x] Arquivo ausente vale como sem links, sem aviso. Arquivo ilegível dá o aviso `Could not read the doc links.`, com `Show output`, e o canal recebe `{caminho do arquivo}: {primeira linha do erro}`; toda Story mostra `not set`, e "Set doc link…" repete o aviso sem abrir as caixas. A extensão nunca apaga nem reescreve o arquivo ilegível. (teste do núcleo e teste da camada fina)
+- [x] Gravação que falha dá o aviso `Could not save the doc link.`, com `Show output`, e a linha `Doc` fica como estava. (teste da camada fina)
+- [x] Depois de gravar, a árvore relê na hora; uma edição à mão no arquivo aparece na leitura seguinte. (teste da camada fina)
+
+### As notas
+
+- [x] Na `ACME-100`, a linha `notes` tem ícone `note`, rótulo `Notes`, descrição `spec.md · 2 more`, começa fechada e tem os filhos `spec.md`, `docs/adr/0001-round-late-fees-per-invoice.md`, `notes-kickoff.md`, nesta ordem. Numa Story com `spec.md`, `meeting.md` e `docs/adr/0001-late-fee-cap.md`, a ordem é `spec.md`, `docs/adr/0001-late-fee-cap.md`, `meeting.md`. (teste do núcleo)
+- [x] Com uma nota só, a descrição é o caminho dela, sem `· 0 more` (`ACME-200`: `spec.md`). Sem nenhuma nota, a Story não tem linha `notes` (`ACME-300`). (teste do núcleo)
+- [x] Só o `spec.md` direto na pasta da Story vai na frente, sem contar maiúsculas; sem ele, o primeiro na ordem do Explorer, com o caminho na descrição quando está em subpasta. (teste do núcleo)
+- [x] Ficam fora o `ticket.md` direto na pasta da Story, toda pasta direto nela com nome de issue e tudo dentro, e todo arquivo e pasta oculto, em qualquer profundidade. Entram os arquivos de `tickets/` direto na pasta da Story. (teste do núcleo, com o disco em memória)
+- [x] Uma pasta das notas que não se lista fica de fora, as outras notas aparecem, e o canal recebe `{caminho da pasta}: {primeira linha do erro}`, sem aviso na tela. (teste do núcleo e teste da camada fina)
+- [x] Acionar um `noteFile` pede `vscode.open` com o arquivo e `{ viewColumn: ViewColumn.Active, preview: true }`. A linha tem `resourceUri` no arquivo, sem botão, descrição nem tooltip próprio. (teste da camada fina)
+- [x] Uma nota criada, mudada ou apagada em qualquer profundidade relê a árvore depois do silêncio do vigia; salvar um arquivo dentro de um worktree, de uma pasta com nome de issue ou de uma pasta oculta da Story não relê. A regra é do núcleo. (teste do núcleo, por tabela, e teste da camada fina com o vigia imitado)
+
+### O manifesto, a imitação e a tela
+
+- [x] O manifesto declara `ticketree.issueUrlBase` (texto, padrão vazio) e os comandos `ticketree.openInJira` e `ticketree.setDocLink`, com a categoria `Ticketree` e fora da paleta, com o botão e o item de menu do C4 e do C14. (teste do manifesto)
+- [x] A chave de contexto `ticketree.issueUrlBaseValid` é verdadeira quando o endereço-base vale, e muda junto com a configuração. (teste da camada fina)
+- [x] A imitação do VS Code tem `window.showInputBox`, com `title`, `prompt`, `placeHolder`, `value` e `validateInput`. (teste da imitação)
+- [x] O simulador tem o cenário `story-links`, e `pnpm shot` grava as duas imagens dele: a `ACME-100` com o link `Late fees design` e a `Notes` aberta, a `ACME-200` com `not set`. (captura do simulador e teste do cenário)
+- [x] O `DESIGN.md`, o `docs/reference/file-formats.md`, o `docs/reference/settings.md`, o `docs/reference/vscode-api.md` e o `docs/reference/manual-checks.md` dizem o que a feature decidiu. (conferido na revisão e no fechamento)
+- [x] O roteiro do dono é `docs/validation/14-story-links-and-notes.md`. (conferido na revisão)
 
 ## Decisões já tomadas
 
@@ -48,18 +78,68 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 ## Testing Decisions
 
-- **Endereço da issue (núcleo):** função pura de endereço-base e chave para endereço. Testada por tabela.
-- **Notas (núcleo):** função que recebe o modelo de pastas da Story e devolve a lista ordenada e a descrição. Testada com o port de sistema de arquivos em memória.
-- **Link do doc (núcleo e adaptador):** ler e gravar pelo port da state folder. O teste de adaptador grava e relê numa pasta temporária do sandbox.
-- **Linhas e comandos (camada fina):** testados com a imitação do `vscode`, que registra o pedido de abertura externa e responde ao seletor.
+- Um bom teste aqui confere o que sai: as linhas (tipo, rótulo, descrição, tooltip, ordem), o pedido de abertura (o endereço, as opções do `vscode.open`), o que cada caixa recebeu e o que ficou gravado no arquivo. Não confere como a lista de notas é montada por dentro.
+- **Núcleo:** o endereço e a validade do endereço, por tabela; o nome mostrado do doc; a leitura, a conferência e a escrita do `doc-links.json`, no molde das cores das Stories; as notas, com o disco em memória; a regra do que relê a árvore, por tabela; as linhas das Stories.
+- **Adaptador:** gravar e reler o `doc-links.json` numa pasta do sandbox.
+- **Camada fina, com o VS Code de mentira:** as linhas, os comandos, as caixas, a abertura externa e a do arquivo, a chave de contexto, a mudança de configuração, os avisos e as linhas do canal. Todo teste que liga a extensão num sandbox de pasta temporária a desliga e espera o trabalho dela antes de apagar a pasta (feature 13).
+- **Manifesto:** os comandos, a categoria, a paleta, o botão e o menu.
+- **Imitação:** `window.showInputBox`, com teste próprio em `sim/vscode`.
+- **Simulador:** o cenário `story-links`, com teste do cenário, e as duas imagens do `pnpm shot`.
 - **Não se testa:** o navegador abrindo, se o endereço existe, e o conteúdo do doc.
-- **Só o dono testa à mão:** abrir a issue de verdade no Jira dele e o doc de verdade, a partir do Codespace.
+- **Só o dono confere à mão (`docs/reference/manual-checks.md`):** abrir a issue e o doc de verdade a partir do Codespace; as duas caixas do "Set doc link…" (o texto em cinza, a mensagem de erro embaixo, o Esc); a nota abrindo em aba de prévia e a imagem no visualizador de imagem; o `Open in Jira` no botão direito; a nota nova numa subpasta funda aparecendo sem tirar o foco da janela.
 
-## Em aberto (para o grill)
+## Decisões do planejamento
 
-1. **O issue file da Story entra em `notes`?** O glossário diz que notas são os outros arquivos da pasta. Recomendação: fica fora; os critérios acima supõem isso.
-2. **Que nome o link do doc recebe quando o usuário deixa o nome em branco?** Recomendação: o host do endereço, como `docs.example`.
-3. **O rótulo `Jira` é fixo ou vira configuração?** Recomendação: fixo na primeira versão; vira configuração quando alguém usar outro rastreador.
+O planejamento (SOF-224) respondeu os três itens que estavam em aberto e as escolhas que o documento não fazia. O dono decidiu em 2026-12-08. A spec foi conferida contra a `main` de novo em 2026-12-10, na vez da feature, e nenhuma decisão deixou de valer.
+
+1. O `ticket.md` da própria Story fica fora das notas.
+2. Com o nome do doc em branco, a linha `Doc` mostra o site do endereço (`docs.example`).
+3. O texto `Jira`, na linha e no `Open in Jira`, é fixo nesta versão.
+4. Toda pasta com nome de issue direto na pasta da Story fica fora das notas, seja Sub-task dela ou não.
+5. Arquivos e pastas ocultos (o nome começa com ponto) ficam fora das notas.
+6. Os arquivos de uma pasta `tickets/` direto na pasta da Story entram nas notas.
+7. Só o `spec.md` direto na pasta da Story vai na frente, sem contar maiúsculas.
+8. Quando a primeira nota está numa subpasta, a descrição de `Notes` mostra o caminho.
+9. Clicar numa nota abre como o clique simples do Explorer: aba de prévia, no editor do tipo do arquivo.
+10. Uma nota nova numa subpasta funda aparece na hora; salvar código dentro de uma Sub-task continua sem reler a árvore.
+11. Mudar o endereço-base nas configurações atualiza a árvore na hora.
+12. Endereço-base sem `http://` ou `https://` vale como não configurado, e o canal de saída ganha uma linha, uma vez por mudança da configuração.
+13. As linhas `Jira` e `Doc` (com link) mostram no tooltip o endereço que o clique abre; o `Doc` sem link fica sem tooltip.
+14. Os textos das duas caixas são os do C12 do `DESIGN.md`, e elas vêm preenchidas ao editar.
+15. Esc em qualquer caixa não grava nada.
+16. A primeira caixa também recusa o endereço incompleto (`https://` sozinho), com a mesma mensagem.
+17. O link do doc fica em `doc-links.json`, na state folder, com as regras do arquivo das cores das Stories.
+18. `Open in Jira` aparece em toda Sub-task, inclusive a sem worktree e a que está no meio de um Pull, quando há endereço-base.
+19. Cada parte é verificada onde "Testing Decisions" diz.
+
+Decisões técnicas, confirmadas pelo dono:
+
+- `Open in Jira` e `Set doc link…` ficam fora da paleta de comandos, como todo botão e item de linha, e levam a categoria `Ticketree`.
+- O endereço leva uma barra só entre o endereço-base e a chave.
+- As notas seguem a ordem do Explorer, a mesma do resto da árvore.
+- A imitação do VS Code ganha a caixa de texto (`window.showInputBox`).
+- A configuração `ticketree.issueUrlBase` entra com o nome e o padrão já registrados em `docs/reference/settings.md`.
+
+Decisões técnicas da spec, decorrentes das respostas:
+
+- **A regra do endereço que vale é uma só**, para o endereço-base e para o link do doc. Um endereço-base `https://` sozinho também não abriria nada, e a linha do canal ("is not an http or https address") serve aos dois casos.
+- **"Pasta com nome de issue" é a do primeiro nível da pasta da Story**, onde ficam as Sub-tasks (ADR 0001). Uma pasta `docs/ACME-150/` mais funda não é lugar de worktree.
+- **O nome em branco fica gravado em branco**, e o site é calculado na hora de mostrar: ao editar, a segunda caixa vem em branco, e trocar o endereço troca o site mostrado.
+- **Com o `doc-links.json` ilegível, o "Set doc link…" avisa e não abre as caixas**, para o usuário não digitar para nada.
+- **Gravação que falha deixa a linha `Doc` como estava.** Diferente das cores, o link não tem valor dado em memória; mostrar o que não se gravou faria o link sumir na próxima janela.
+- **A pasta das notas que não se lista fica de fora, com uma linha no canal**, no molde da "Cópia que não se lê" do C4: uma pasta sem permissão não derruba a árvore inteira.
+- **O vigia das Stories cobre a pasta em qualquer profundidade, e uma regra do núcleo (`readsStoriesAgain`) filtra o caminho.** O glob do VS Code não sabe excluir as pastas com nome de issue, e a regra fica testável sem VS Code (ADR 0003).
+- **A visibilidade do `Open in Jira` vem de uma chave de contexto** (`ticketree.issueUrlBaseValid`), e não do tipo da linha: o item vale para os quatro tipos de `subtask`, e só o endereço-base decide.
+- **O clique numa nota usa `vscode.open` com `preview: true` e a coluna ativa**, como o `Open` das linhas de cópia.
+- **O clique nas linhas `Jira` e `Doc` com link usa um comando interno, `ticketree.openLink`**, que só pede `env.openExternal` do endereço da linha. Ele não é declarado no manifesto, e por isso não aparece na paleta.
+
+## O que fica com o dono
+
+O roteiro é `docs/validation/14-story-links-and-notes.md`, e as conferências à mão estão em `docs/reference/manual-checks.md`: abrir a issue e o doc de verdade a partir do Codespace, as duas caixas do "Set doc link…", a nota em aba de prévia e a imagem no visualizador, o `Open in Jira` no botão direito e a nota nova numa subpasta funda aparecendo sem tirar o foco da janela.
+
+## Em aberto
+
+Os três itens do grill foram respondidos (ver "Decisões do planejamento", 1 a 3). Sobram só as conferências do dono, acima.
 
 ## Fora do escopo
 
@@ -68,6 +148,8 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Ler o título, o status ou qualquer dado ao vivo do rastreador ou do doc.
 - Mais de um doc por Story.
 - O link do PR (é do `16-pr-status`).
+- O texto `Jira` como configuração: fica fixo nesta versão.
+- Um aviso na tela para o endereço-base que não vale: só a linha no canal.
 
 ## Depende de
 
