@@ -19,9 +19,9 @@ Use o jeito B de `docs/validation/README.md` (instalar o pacote de teste no Code
 | 1 | Troque o tema para `Dark Modern`. Clique no ícone do Ticketree na activity bar. | A sidebar com a view `Stories` (o VS Code escreve o nome em maiúsculas). |
 | 2 | Olhe as linhas do primeiro nível. | Quatro linhas, nesta ordem: `100 Late fees on invoices`, `200 Invoice list filters`, `300 Export invoices to CSV` e `Other folders` com a descrição `(3)`. Nos três rótulos de Story, o `100`, o `200` e o `300` estão destacados. |
 | 3 | Veja o que está aberto sem clicar em nada. | `100` e `200` abertas; `300` e `Other folders` fechadas. |
-| 4 | Olhe dentro da Story `100`. | `101 billing-api`, aberta, com uma linha filha `ACME-101-late-fee`; e `102 web-app` com a descrição `no worktree`, sem seta. |
-| 5 | Olhe dentro da Story `200`. | `201 web-app` com a filha `ACME-201-invoice-filters`; e `202 shared-types` com a filha `ACME-202-filter-types`. |
-| 6 | Abra a Story `300`. | Uma linha `301`, só com a short key, com a descrição `no worktree`, sem seta. |
+| 4 | Olhe dentro da Story `100`. | Nesta ordem: `Doc  not set`, `Notes  spec.md · 2 more`, `101 billing-api` e `102 web-app`. `101 billing-api` está aberta, com uma linha filha `ACME-101-late-fee`; `102 web-app` tem a descrição `no worktree`, sem seta. |
+| 5 | Olhe dentro da Story `200`. | Nesta ordem: `Doc  not set`, `Notes  spec.md`, `201 web-app` e `202 shared-types`. `201 web-app` com a filha `ACME-201-invoice-filters`; e `202 shared-types` com a filha `ACME-202-filter-types`. |
+| 6 | Abra a Story `300`. | Nesta ordem: `Doc  not set` e `301`. A linha `301` mostra só a short key, com a descrição `no worktree`, sem seta. |
 | 7 | Passe o mouse sobre a Story `100`. | O tooltip, em duas linhas: `ACME-100 Late fees on invoices` e `In Progress, as of 2026-11-20`. |
 | 8 | Abra `Other folders`. | Três linhas, nesta ordem: `_retro`, `OPS-7` e `scratch`. |
 | 9 | Compare com o Explorer: abra `z-tickets` e veja as pastas. | Cada Story, Sub-task e branch da view bate com as pastas e com as branches dos worktrees. O arquivo `GLOSSARY.md` da `z-tickets` não aparece na view. |
