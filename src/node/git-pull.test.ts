@@ -345,4 +345,9 @@ describe('what the git adapter does to pull a worktree', () => {
     const env = await fakeGit(folder, 'case "$1" in\n  branch) echo "ACME-202-filter-types" ;;\n  *) exit 128 ;;\nesac', hermetic);
     expect(await createNodeGit({ env }).pull(acme202())).toEqual({ kind: 'failed', output: '' });
   });
+
+  it('fails with nothing in all of the error when the reading of the branch exits 128 and git writes nothing', async () => {
+    const env = await fakeGit(folder, 'exit 128', hermetic);
+    expect(await createNodeGit({ env }).pull(acme202())).toEqual({ kind: 'failed', output: '' });
+  });
 });

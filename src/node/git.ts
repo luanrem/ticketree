@@ -317,9 +317,13 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
 
     async pull(folder): Promise<PullResult> {
       // The branch is asked now, at the click, and not taken from the last reading of the tree: the worktree may have changed since.
-      const branch = await currentBranch(folder);
-      if (branch.kind === 'detachedHead') return { kind: 'failed', output: 'detached HEAD' };
-      if (branch.kind === 'failed') return { kind: 'failed', output: branch.detail };
+      // It is asked here and not with `currentBranch`: a failure gives all of the error, which is empty when git said nothing, and not its first line.
+      const branch = await git(folder, 'branch', '--show-current').then(
+        (stdout) => ({ name: stdout.trim() }),
+        (error: unknown) => ({ error }),
+      );
+      if ('error' in branch) return { kind: 'failed', output: describeFailureInFull(branch.error) };
+      if (branch.name === '') return { kind: 'failed', output: 'detached HEAD' };
       // As in the fetch, git never stops to ask for a user or a password. There is no limit of time: a merge that is cut in the middle leaves files half written, and the hooks of the repo
       // (`post-merge`) run as they do in a terminal. `--ff-only` makes git refuse, with no change in the folder, anything that is not a straight move forward,
       // and `--no-autostash` keeps it so when the autostash of the user's git is on.
