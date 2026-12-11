@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { decorationKey, type StoriesIdentity } from '../core/file-identity.ts';
 import { firstLineOfFailure } from '../core/first-line.ts';
+import { issueLinkContextFailureLine, storiesFolderReadingFailureLine, worktreesReadingFailureLine } from '../core/output-lines.ts';
 import { ISSUE_URL_BASE_SETTING, ISSUE_URL_BASE_VALID_KEY, resolveIssueUrlBase } from '../core/issue-link.ts';
 import type { DocLinks } from '../core/doc-links.ts';
 import { changedLabelColors } from '../core/row.ts';
@@ -93,7 +94,7 @@ function applyIssueUrlBase(output: vscode.OutputChannel): string | undefined {
   const resolved = resolveIssueUrlBase(vscode.workspace.getConfiguration('ticketree').get('issueUrlBase'));
   if (resolved.outputLine !== undefined) output.appendLine(resolved.outputLine);
   vscode.commands.executeCommand('setContext', ISSUE_URL_BASE_VALID_KEY, resolved.issueUrlBase !== undefined).then(undefined, (error: unknown) => {
-    output.appendLine(`Could not set the context of Open in Jira: ${firstLineOfFailure(error)}`);
+    output.appendLine(issueLinkContextFailureLine(firstLineOfFailure(error)));
   });
   return resolved.issueUrlBase;
 }
@@ -137,13 +138,13 @@ export function createIdentityReader(
         const worktrees = worktreePaths(result.identity.model);
         gitOpenRequests.list(worktrees);
         states.readAll(worktrees).catch((error: unknown) => {
-          output.appendLine(`Could not read the worktrees: ${firstLineOfFailure(error)}`);
+          output.appendLine(worktreesReadingFailureLine(firstLineOfFailure(error)));
         });
         return result;
       },
       (error: unknown) => {
         // A failure is not "no Stories": no rows and no empty message, and the detail goes to the output channel.
-        output.appendLine(`Could not read ${settings.storiesFolder}: ${firstLineOfFailure(error)}`);
+        output.appendLine(storiesFolderReadingFailureLine(settings.storiesFolder, firstLineOfFailure(error)));
         return undefined;
       },
     );

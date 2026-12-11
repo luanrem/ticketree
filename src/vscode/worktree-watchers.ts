@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { firstLineOf, firstLineOfFailure } from '../core/first-line.ts';
 import { withoutSecret } from '../core/no-access.ts';
+import { worktreeFailureLine, worktreeReadingFailureLine, worktreesWatchingFailureLine } from '../core/output-lines.ts';
 import { worktreesOfFile, worktreesToRead, worktreeWatchTargets, type WorktreeFolders } from '../core/worktree-watch.ts';
 import { quietlyEach, WORKTREE_QUIET_TIME_MS } from './quiet.ts';
 import type { Ports } from './start.ts';
@@ -39,7 +40,7 @@ export function watchWorktrees(context: vscode.ExtensionContext, ports: Ports, o
     context,
     (path) => {
       states.read([path]).catch((error: unknown) => {
-        output.appendLine(`Could not read the worktree ${path}: ${firstLineOfFailure(error)}`);
+        output.appendLine(worktreeReadingFailureLine(path, firstLineOfFailure(error)));
       });
     },
     WORKTREE_QUIET_TIME_MS,
@@ -59,7 +60,7 @@ export function watchWorktrees(context: vscode.ExtensionContext, ports: Ports, o
     const reading = await ports.git.worktreeGitFolders(path).catch((error: unknown) => ({ kind: 'failed' as const, detail: firstLineOf(error) }));
     if (reading.kind === 'failed') {
       // The worktree is still heard for its own files; its git folders are asked again when the list changes.
-      output.appendLine(`${path}: ${withoutSecret(reading.detail)}`);
+      output.appendLine(worktreeFailureLine(path, withoutSecret(reading.detail)));
       return { path, gitDir: undefined, commonDir: undefined };
     }
     const folders = { path, gitDir: reading.gitDir, commonDir: reading.commonDir };
@@ -83,7 +84,7 @@ export function watchWorktrees(context: vscode.ExtensionContext, ports: Ports, o
   context.subscriptions.push(
     states.onDidChangeWorktrees((paths) => {
       follow(paths).catch((error: unknown) => {
-        output.appendLine(`Could not watch the worktrees: ${firstLineOfFailure(error)}`);
+        output.appendLine(worktreesWatchingFailureLine(firstLineOfFailure(error)));
       });
     }),
     {

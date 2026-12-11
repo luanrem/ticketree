@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { withoutSecret } from '../core/no-access.ts';
+import { worktreeFailureLine } from '../core/output-lines.ts';
 import { createRememberedPreviews } from '../core/remembered-previews.ts';
 import { readWorktreeState, type WorktreeState } from '../core/worktree-state.ts';
 import type { Ports } from './start.ts';
@@ -86,9 +87,9 @@ export function createWorktreeStates(context: vscode.ExtensionContext, ports: Po
       }
       // A worktree that left the Stories folder while it was read has no status to give.
       if (disposed || !tracked.has(path)) return;
-      if (state.status.kind === 'failed') output.appendLine(`${path}: ${withoutSecret(state.status.detail)}`);
+      if (state.status.kind === 'failed') output.appendLine(worktreeFailureLine(path, withoutSecret(state.status.detail)));
       // The preview that failed is no warning: the row is only without it, and this line is for whoever wants to know why. A remote may be named in the error with its user and password, in the reading as in the preview.
-      if (previewFailure !== undefined) output.appendLine(`${path}: ${withoutSecret(previewFailure)}`);
+      if (previewFailure !== undefined) output.appendLine(worktreeFailureLine(path, withoutSecret(previewFailure)));
       const before = statuses.get(path);
       statuses.set(path, state);
       if (JSON.stringify(before) !== JSON.stringify(state)) changed.fire();

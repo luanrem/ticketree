@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { firstLineOfFailure } from '../core/first-line.ts';
+import { referenceReposReadingFailureLine } from '../core/output-lines.ts';
 import { referenceRepos, type ReferenceFindings } from '../core/reference-repos.ts';
 import { loadReferenceView, type ReferenceClone, type ReferenceView } from '../core/reference-view.ts';
 import { referenceWatchPattern } from '../core/reference-watch.ts';
@@ -66,7 +67,7 @@ export function registerReferenceView(
       (loaded): Reading => ({ view: loaded, findings: loaded.findings, clones: loaded.clones }),
       (error: unknown): Reading => {
         // A failed reading shows no Reference and no empty text; the detail goes to the output channel (DESIGN.md C11).
-        output.appendLine(`Could not read the Reference repos: ${firstLineOfFailure(error)}`);
+        output.appendLine(referenceReposReadingFailureLine(firstLineOfFailure(error)));
         return { view: EMPTY, findings: undefined, clones: [] };
       },
     );

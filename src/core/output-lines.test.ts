@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import {
+  copiesReadingFailureLine,
+  decorationFailureLine,
+  editorButtonsContextFailureLine,
+  fileItemFailureLine,
+  issueLinkContextFailureLine,
+  lastFetchStoringFailureLine,
+  noticeFailureLine,
+  progressFailureLine,
+  referenceReposReadingFailureLine,
+  storiesFolderReadingFailureLine,
+  workspaceSettingsFailureLine,
+  worktreeFailureLine,
+  worktreeReadingFailureLine,
+  worktreesReadingFailureLine,
+  worktreesWatchingFailureLine,
+} from './output-lines.ts';
+
+const WORKTREE = '/work/z-tickets/ACME-100/ACME-101/billing-api';
+const DENIED = 'EACCES: permission denied';
+
+describe('the lines of failure of the output channel', () => {
+  it('says the file item could not be shown', () => {
+    expect(fileItemFailureLine(DENIED)).toBe('Could not show the file item: EACCES: permission denied');
+  });
+
+  it('says which file could not be decorated', () => {
+    expect(decorationFailureLine(`${WORKTREE}/src/late-fee.ts`, DENIED)).toBe(
+      'Could not decorate /work/z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts: EACCES: permission denied',
+    );
+  });
+
+  it('says the context of the buttons at the top of the editor could not be set', () => {
+    expect(editorButtonsContextFailureLine('context refused')).toBe('Could not set the context of the buttons at the top of the editor: context refused');
+  });
+
+  it('says the copies of the active file could not be read', () => {
+    expect(copiesReadingFailureLine(DENIED)).toBe('Could not read the copies of the active file: EACCES: permission denied');
+  });
+
+  it('says the context of Open in Jira could not be set', () => {
+    expect(issueLinkContextFailureLine('context refused')).toBe('Could not set the context of Open in Jira: context refused');
+  });
+
+  it('says the worktrees could not be read', () => {
+    expect(worktreesReadingFailureLine('fatal: not a git repository')).toBe('Could not read the worktrees: fatal: not a git repository');
+  });
+
+  it('says which Stories folder could not be read, as in Could not read z-tickets', () => {
+    expect(storiesFolderReadingFailureLine('z-tickets', DENIED)).toBe('Could not read z-tickets: EACCES: permission denied');
+  });
+
+  it('says the Reference repos could not be read', () => {
+    expect(referenceReposReadingFailureLine(DENIED)).toBe('Could not read the Reference repos: EACCES: permission denied');
+  });
+
+  it('says a notice could not be shown', () => {
+    expect(noticeFailureLine('window closed')).toBe('Could not show a notice: window closed');
+  });
+
+  it('says the settings of the workspace could not be updated', () => {
+    expect(workspaceSettingsFailureLine('settings refused')).toBe('Could not update the settings of the workspace: settings refused');
+  });
+
+  it('says which worktree the watchers could not read', () => {
+    expect(worktreeReadingFailureLine(WORKTREE, 'git failed')).toBe('Could not read the worktree /work/z-tickets/ACME-100/ACME-101/billing-api: git failed');
+  });
+
+  it('says the worktrees could not be watched', () => {
+    expect(worktreesWatchingFailureLine('too many watchers')).toBe('Could not watch the worktrees: too many watchers');
+  });
+
+  it('gives the path of the worktree and the first line of the error', () => {
+    expect(worktreeFailureLine(WORKTREE, 'git reported a conflict without naming a file')).toBe(
+      '/work/z-tickets/ACME-100/ACME-101/billing-api: git reported a conflict without naming a file',
+    );
+  });
+
+  it('says the time of the last fetch could not be stored, under the key of the workspace state', () => {
+    expect(lastFetchStoringFailureLine('disk full')).toBe('ticketree.lastFetch: disk full');
+  });
+
+  it('says which view could not open its bar of progress, as in ticketree.stories', () => {
+    expect(progressFailureLine('ticketree.stories', 'view not found')).toBe('ticketree.stories: view not found');
+  });
+
+  it('keeps the line with nothing after the colon for an error with no text', () => {
+    expect(noticeFailureLine('')).toBe('Could not show a notice: ');
+  });
+});

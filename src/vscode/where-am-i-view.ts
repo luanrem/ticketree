@@ -3,6 +3,7 @@ import { buildCopiesView, hasEditorCopies, nextStretch, type ActiveFileStretch, 
 import { REFERENCE_COPY_KEY } from '../core/copy-target.ts';
 import { readFileCopies } from '../core/file-copies.ts';
 import { firstLineOfFailure } from '../core/first-line.ts';
+import { copiesReadingFailureLine, editorButtonsContextFailureLine } from '../core/output-lines.ts';
 import { changedLabelColors, labelColorAt, ROW_SCHEME, type Row } from '../core/row.ts';
 import { activeFile } from './active-file.ts';
 import type { IdentityReader } from './identity.ts';
@@ -48,7 +49,7 @@ export function registerWhereAmIView(
       keyValue = value;
     } catch (error: unknown) {
       // The next reading tries again, because the value was not kept.
-      output.appendLine(`Could not set the context of the buttons at the top of the editor: ${firstLineOfFailure(error)}`);
+      output.appendLine(editorButtonsContextFailureLine(firstLineOfFailure(error)));
     }
   };
 
@@ -68,7 +69,7 @@ export function registerWhereAmIView(
       for (const line of view.outputLines) output.appendLine(line);
       return view;
     } catch (error: unknown) {
-      output.appendLine(`Could not read the copies of the active file: ${firstLineOfFailure(error)}`);
+      output.appendLine(copiesReadingFailureLine(firstLineOfFailure(error)));
       return UNREAD;
     }
   };

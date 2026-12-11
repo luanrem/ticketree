@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import { firstLineOfFailure } from '../core/first-line.ts';
 import type { Row } from '../core/row.ts';
 import { fetchItemOf, type FetchItemState } from '../core/fetch-item.ts';
+import { LAST_FETCH_KEY } from '../core/last-fetch.ts';
+import { lastFetchStoringFailureLine, progressFailureLine } from '../core/output-lines.ts';
 import { createBackgroundRefresh } from '../core/background-refresh.ts';
 import { createSyncQueue } from '../core/sync-queue.ts';
 import { reposToSync, SYNC_ALL, SYNC_STORY, SYNC_SUBTASK, worktreesOfRepo, type SyncScope } from '../core/sync-repos.ts';
@@ -12,9 +14,6 @@ import type { Ports } from './start.ts';
 
 /** The views the Sync changes, which show the bar of progress during a round (DESIGN.md C2). `Where am I` is not one of them. */
 const PROGRESS_VIEWS = ['ticketree.stories', 'ticketree.reference'];
-
-/** Where the workspaceState keeps the time of the last fetch that counted, in milliseconds since 1970: it is what the item shows when no repo reaches the remote. */
-const LAST_FETCH_KEY = 'ticketree.lastFetch';
 
 /**
  * Registers the commands of the buttons `Sync this repo`, `Sync this Story` and `Sync all repos`. They hand the repos the core picks to the one queue of the window, and the queue
@@ -60,7 +59,7 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
     // The core says which time to keep and when; this only hands it to the workspaceState, and gives it back when the window is turned on.
     stored: context.workspaceState.get<number>(LAST_FETCH_KEY),
     // An undefined time deletes the key.
-    store: (time) => void context.workspaceState.update(LAST_FETCH_KEY, time).then(undefined, (error: unknown) => output.appendLine(`${LAST_FETCH_KEY}: ${firstLineOfFailure(error)}`)),
+    store: (time) => void context.workspaceState.update(LAST_FETCH_KEY, time).then(undefined, (error: unknown) => output.appendLine(lastFetchStoringFailureLine(firstLineOfFailure(error)))),
     // What the item shows, the round and the time together, is the core's: it holds the end of a round until the time is read again.
     changed: showItem,
     log: (line) => output.appendLine(line),
@@ -89,7 +88,7 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
       const round = new Promise<void>((resolve) => (endRound = resolve));
       // The round never rejects, so a bar that fails to open is the only thing to tell: it goes to the output channel and the Sync goes on.
       for (const viewId of PROGRESS_VIEWS) {
-        void vscode.window.withProgress({ location: { viewId } }, () => round).then(undefined, (error: unknown) => output.appendLine(`${viewId}: ${firstLineOfFailure(error)}`));
+        void vscode.window.withProgress({ location: { viewId } }, () => round).then(undefined, (error: unknown) => output.appendLine(progressFailureLine(viewId, firstLineOfFailure(error))));
       }
     },
     log: (line) => output.appendLine(line),
