@@ -118,10 +118,10 @@ describe('the requests to the VS Code Git to open the repository of each worktre
     expect(host.openRepositoryRequests).toEqual(EXAMPLE_REQUESTS);
   });
 
-  it('asks for no folder of the Reference, no Sub-task without a worktree and no folder of Other folders', async () => {
+  it('asks for no Sub-task without a worktree and no folder of Other folders', async () => {
     await openExample();
     const asked = host.openRepositoryRequests;
-    // 102 and 301 have no worktree; the Reference are the repos next to the Stories folder; Other folders hold no worktree.
+    // 102 and 301 have no worktree; Other folders hold no worktree. The Reference is proved by the test below, which configures the Reference of the example.
     expect(asked).not.toContainEqual(expect.stringContaining('ACME-102'));
     expect(asked).not.toContainEqual(expect.stringContaining('ACME-300'));
     expect(asked.filter((path) => !path.startsWith('/workspace/z-tickets/ACME-'))).toEqual([]);

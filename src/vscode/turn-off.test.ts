@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../package.json';
 import { buildSandbox } from '../../scripts/sandbox.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
@@ -84,18 +84,27 @@ describe('turning the extension off, with the example data', () => {
 });
 
 describe('deleting the sandbox after the test, with the real adapters', () => {
+  const turnedOn = createTurnedOn();
+  let folder: string | undefined;
+
   beforeEach(() => {
     host.reset();
     host.loadConfigurationDefaults(manifest);
   });
 
+  // Runs even when the test failed halfway; turning off again does nothing, and the folder may already be gone.
+  afterEach(async () => {
+    await turnedOn.turnOff();
+    if (folder !== undefined) await rm(folder, { recursive: true, force: true });
+    folder = undefined;
+  });
+
   it('deletes the folder of the sandbox with no error when the extension is turned off while the preview of a conflict still writes into the clone', async () => {
-    const folder = await mkdtemp(join(tmpdir(), 'ticketree-turn-off-'));
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-turn-off-'));
     const sandbox = await buildSandbox(join(folder, 'sandbox'));
     // The machine's git configuration never counts (CODING_STANDARDS.md 15).
     const slow = await installSlowMergeTree(folder, { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' }, 3_000);
     host.setWorkspaceFolders([sandbox.workspace]);
-    const turnedOn = createTurnedOn();
     turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(createNodeGit({ env: slow.env })), clock: createManualClock() });
     await vi.waitFor(() => expect(rm(slow.started)).resolves.toBeUndefined(), { timeout: 60_000, interval: 20 });
     await turnedOn.turnOff();
