@@ -20,6 +20,8 @@ export interface PrWatchOptions {
   gh: GhPort;
   /** Called when the reading of some worktree changed, or was dropped: whoever shows the rows builds them again. */
   changed(): void;
+  /** Takes the first line of an error that telling a change of an answer threw: the queue goes on with the next. */
+  log(line: string): void;
 }
 
 /** What gh last said about the pull requests of each worktree, and the questions to gh that keep it up to date. */
@@ -28,7 +30,7 @@ export interface PrWatch {
   readings(): PrReadings;
   /**
    * Takes the worktrees on a branch of a reading of the Stories. A worktree that is gone, or on another branch, loses its reading at once; one with no reading for the branch
-   * it is on now is asked about.
+   * it is on now is asked about, also when its question is on: it is asked again after the answer.
    */
   worktrees(list: readonly BranchWorktree[]): void;
   /** Resolves when no question waits and none is on. */
@@ -41,14 +43,13 @@ export interface PrWatch {
  * Keeps the last reading of the pull requests of each worktree, by its path and branch, and asks gh for what it does not know, in the mould of `createBackgroundRefresh`.
  * One question at a time, in a queue: a worktree that waits in it does not enter again, and one that is being asked enters again and is asked after the answer, since the
  * answer may not be for what is wanted now. A question is for the branch the worktree is on when its turn comes, and an answer for a branch the worktree is not on any more
- * is dropped. It never throws: a failure of gh is a reading.
+ * is dropped. It never throws: a failure of gh is a reading, and an error of `changed` goes to `log`.
  */
 export function createPrWatch(options: PrWatchOptions): PrWatch {
   const readings = new Map<string, PrReading>();
   // The branch of each worktree of the last reading of the Stories, by its path.
   let branches = new Map<string, string>();
   const waiting: string[] = [];
-  let asking: BranchWorktree | undefined;
   // Whether the queue is being gone through, and the going through, for `idle`.
   let draining = false;
   let drained: Promise<void> = Promise.resolve();
@@ -62,19 +63,25 @@ export function createPrWatch(options: PrWatchOptions): PrWatch {
     }
   };
 
+  const tell = (): void => {
+    try {
+      options.changed();
+    } catch (error) {
+      options.log(firstLineOfFailure(error));
+    }
+  };
+
   const drain = async (): Promise<void> => {
     try {
       for (let path = waiting.shift(); path !== undefined && !disposed; path = waiting.shift()) {
         const branch = branches.get(path);
         if (branch === undefined) continue;
-        asking = { path, branch };
         const reading = await ask(path, branch);
-        asking = undefined;
         if (disposed || branches.get(path) !== branch) continue;
         const next: PrReading = { branch, reading };
         const before = readings.get(path);
         readings.set(path, next);
-        if (JSON.stringify(before) !== JSON.stringify(next)) options.changed();
+        if (JSON.stringify(before) !== JSON.stringify(next)) tell();
       }
     } finally {
       // Set in the same turn as the end of the loop, so that a worktree put in the queue after it starts a new one.
@@ -86,6 +93,7 @@ export function createPrWatch(options: PrWatchOptions): PrWatch {
     if (!waiting.includes(path)) waiting.push(path);
     if (draining) return;
     draining = true;
+    // It never rejects: `ask` and `tell` take every error.
     drained = drain();
   };
 
@@ -100,9 +108,9 @@ export function createPrWatch(options: PrWatchOptions): PrWatch {
         readings.delete(path);
         dropped = true;
       }
-      if (dropped) options.changed();
-      for (const { path, branch } of list) {
-        if (readings.has(path) || (asking?.path === path && asking.branch === branch)) continue;
+      if (dropped) tell();
+      for (const { path } of list) {
+        if (readings.has(path)) continue;
         enqueue(path);
       }
     },

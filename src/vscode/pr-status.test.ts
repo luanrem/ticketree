@@ -255,6 +255,27 @@ describe('when the pull requests are asked of gh', () => {
     expect((await prRowOf('201 web-app'))?.label).toBe('PR #58');
   });
 
+  it('takes the row of a worktree that a reading of the Stories does not bring any more away, with what was known of its pull request', async () => {
+    const worktrees = exampleWorktrees();
+    const held = heldGh();
+    await settle(open(held.gh, liveGit(worktrees)));
+    for (let index = 0; index < 3; index++) await held.letGo();
+    expect((await prRowOf('201 web-app'))?.label).toBe('PR #58');
+
+    const gone = worktrees.findIndex((worktree) => `${ROOT}/${worktree.path}` === WEB_APP);
+    const [webApp] = worktrees.splice(gone, 1);
+    await readAgain();
+    expect(await prRowOf('201 web-app')).toBeUndefined();
+
+    // What was known went with it: when it comes back, it is asked again.
+    worktrees.push(webApp as ExampleWorktree);
+    await readAgain();
+    expect(held.asked.at(-1)).toBe(`${WEB_APP} @ ACME-201-invoice-filters`);
+    expect(await prRowOf('201 web-app')).toBeUndefined();
+    await held.letGo();
+    expect((await prRowOf('201 web-app'))?.label).toBe('PR #58');
+  });
+
   it('waits, when it is turned off, for the question to gh that is on, and asks nothing after it', async () => {
     const held = heldGh();
     const context = host.createContext();

@@ -47,7 +47,7 @@ function heldGh() {
 function watched(): { watch: PrWatch; changes: () => number } & ReturnType<typeof heldGh> {
   const held = heldGh();
   let changes = 0;
-  const watch = createPrWatch({ gh: held.gh, changed: () => changes++ });
+  const watch = createPrWatch({ gh: held.gh, changed: () => changes++, log: () => {} });
   return { ...held, watch, changes: () => changes };
 }
 
@@ -83,14 +83,6 @@ describe('the watch of the pull requests, when it asks gh', () => {
     expect(asked()).toHaveLength(1);
   });
 
-  it('does not ask again for a worktree whose question is on, at the next reading of the Stories', async () => {
-    const { watch, questions, asked } = watched();
-    watch.worktrees([billing()]);
-    watch.worktrees([billing()]);
-    await questions[0]?.answer(list(pr(220)));
-    expect(asked()).toHaveLength(1);
-  });
-
   it('asks at once for a worktree that a reading of the Stories brings new', async () => {
     const { watch, questions, asked } = watched();
     watch.worktrees([billing()]);
@@ -113,6 +105,24 @@ describe('the watch of the pull requests, when it asks gh', () => {
     await questions[0]?.fail(new Error('spawn failed\nat somewhere'));
     expect(watch.readings().get(BILLING)?.reading).toEqual({ kind: 'failed', detail: 'spawn failed' });
     expect(asked()).toHaveLength(2);
+  });
+
+  it('logs the first line of an error that the telling of a change throws, and goes on with the next', async () => {
+    const held = heldGh();
+    const lines: string[] = [];
+    const watch = createPrWatch({
+      gh: held.gh,
+      changed: () => {
+        throw new Error('rows failed\nat somewhere');
+      },
+      log: (line) => lines.push(line),
+    });
+    watch.worktrees([billing(), webApp()]);
+    await held.questions[0]?.answer(list(pr(220)));
+    expect(lines).toEqual(['rows failed']);
+    expect(held.asked()).toHaveLength(2);
+    await held.questions[1]?.answer(list(pr(58)));
+    expect(watch.readings().get(WEB_APP)?.reading).toEqual(list(pr(58)));
   });
 
   it('resolves idle when no question waits and none is on', async () => {
@@ -178,7 +188,29 @@ describe('the watch of the pull requests, its queue', () => {
     watch.worktrees([billing(), webApp()]);
     await questions[0]?.answer(list());
     await questions[1]?.answer(list());
-    expect(asked()).toEqual([`${BILLING} @ ACME-101-late-fee`, `${WEB_APP} @ ACME-201-invoice-filters`]);
+    await questions[2]?.answer(list());
+    // The one being asked enters again, once; the one that waits does not.
+    expect(asked()).toEqual([`${BILLING} @ ACME-101-late-fee`, `${WEB_APP} @ ACME-201-invoice-filters`, `${BILLING} @ ACME-101-late-fee`]);
+  });
+
+  it('puts a worktree whose question is on in the queue again, at the next reading of the Stories, and asks it after the answer', async () => {
+    const { watch, questions, asked } = watched();
+    watch.worktrees([billing(), webApp()]);
+    watch.worktrees([billing(), webApp()]);
+    expect(asked()).toEqual([`${BILLING} @ ACME-101-late-fee`]);
+    await questions[0]?.answer(list(pr(220)));
+    await questions[1]?.answer(list(pr(58)));
+    expect(asked()).toEqual([`${BILLING} @ ACME-101-late-fee`, `${WEB_APP} @ ACME-201-invoice-filters`, `${BILLING} @ ACME-101-late-fee`]);
+  });
+
+  it('puts a worktree whose question is on in the queue again once only, however many readings of the Stories come before the answer', async () => {
+    const { watch, questions, asked } = watched();
+    watch.worktrees([billing()]);
+    watch.worktrees([billing()]);
+    watch.worktrees([billing()]);
+    await questions[0]?.answer(list(pr(220)));
+    await questions[1]?.answer(list(pr(220)));
+    expect(asked()).toHaveLength(2);
   });
 
   it('puts again in the queue a worktree that is being asked, and asks it after the answer, behind the ones that waited before', async () => {

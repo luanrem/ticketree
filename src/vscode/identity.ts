@@ -126,7 +126,7 @@ export function createIdentityReader(
   const states = createWorktreeStates(context, ports, output);
   const watch = watchWorktrees(context, ports, output, states);
   // What gh said of the pull request of each worktree: an answer changes the rows only, as a reading of a worktree does.
-  const prs = createPrWatch({ gh: ports.gh, changed: () => rebuildRows() });
+  const prs = createPrWatch({ gh: ports.gh, changed: () => rebuildRows(), log: (line) => output.appendLine(line) });
   context.subscriptions.push({ dispose: () => prs.dispose() });
   /** Everything known of the worktrees, which the rows of the Sub-tasks show. */
   const worktreesKnown = () => ({ statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all(), prs: prs.readings() });
