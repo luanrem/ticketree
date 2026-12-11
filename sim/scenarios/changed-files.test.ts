@@ -15,13 +15,14 @@ describe('the changed-files scenario', () => {
     expect(scenarios.map((scenario) => scenario.id)).toContain('changed-files');
   });
 
-  it('shows the Sub-task ACME-101 open, with the two changed files after the branch and the plan, in alphabetical order', async () => {
+  it('shows the Sub-task ACME-101 open, with the two changed files after the branch, the pull request and the plan, in alphabetical order', async () => {
     await changedFiles.setup();
     const rows = (await collectWorkbench(manifest)).containers[0]?.views[1]?.rows ?? [];
     const subtask = findRow(rows, '101 billing-api');
     expect(subtask).toMatchObject({ description: '↓3 ●2', collapsible: 'expanded' });
     expect(subtask?.children.map((row) => [row.label, row.contextValue])).toEqual([
       ['ACME-101-late-fee', 'branch'],
+      ['PR #220', 'pr'],
       ['Plan', 'plan'],
       ['src/late-fee.test.ts', 'changedFile'],
       ['src/late-fee.ts', 'changedFile'],

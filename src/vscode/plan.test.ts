@@ -5,6 +5,7 @@ import { collectWorkbench, findRow, readView, type RowSnapshot } from '../../sim
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort } from '../core/ports.ts';
@@ -17,7 +18,7 @@ const STORY = '/workspace/z-tickets/ACME-100';
 /** Turns the extension on over the example workspace, on this disk, and waits for the first reading of the worktrees. */
 async function open(disk: DiskPort = createExampleDisk('/workspace')): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
-  await start(host.createContext(), { disk, git: fetchedAt(createExampleGit('/workspace')), clock: createManualClock() }).statusesRead();
+  await start(host.createContext(), { disk, git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), clock: createManualClock() }).statusesRead();
 }
 
 async function subtask(label: string): Promise<RowSnapshot | undefined> {
@@ -52,10 +53,11 @@ describe('the row Plan of a Sub-task', () => {
     vi.useRealTimers();
   });
 
-  it('delivers the row Plan of ACME-101, checklist, 0 of 4 done · next 01, right after the branch and before every changed file, with no children and no button', async () => {
+  it('delivers the row Plan of ACME-101, checklist, 0 of 4 done · next 01, after the branch and its pull request and before every changed file, with no children and no button', async () => {
     await open();
     expect((await subtask('101 billing-api'))?.children.map((row) => [row.contextValue, row.label])).toEqual([
       ['branch', 'ACME-101-late-fee'],
+      ['pr', 'PR #220'],
       ['plan', 'Plan'],
       ['changedFile', 'src/late-fee.test.ts'],
       ['changedFile', 'src/late-fee.ts'],

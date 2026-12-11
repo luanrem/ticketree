@@ -7,6 +7,7 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort, WorktreeStatus } from '../core/ports.ts';
@@ -49,7 +50,7 @@ function gitWith(statuses: Record<string, WorktreeStatus | (() => Promise<Worktr
 
 function open(git: GitPort, disk: DiskPort = createExampleDisk('/workspace')): void {
   host.setWorkspaceFolders(['/workspace']);
-  start(host.createContext(), { disk, git, clock: createManualClock() });
+  start(host.createContext(), { disk, git, gh: createExampleGh(), clock: createManualClock() });
 }
 
 /** Lets what is waiting on the timers and on the promises run, as the window does between two things the user does. Needs fake timers. */
@@ -464,23 +465,23 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: [first, second] }) });
       await opened(seen.git);
       const labels = async (): Promise<string[]> => (await subtask('101 billing-api'))?.children.map((row) => row.label) ?? [];
-      expect(await labels()).toEqual(['ACME-101-late-fee', 'Plan', 'src/late-fee.test.ts', 'src/late-fee.ts']);
+      expect(await labels()).toEqual(['ACME-101-late-fee', 'PR #220', 'Plan', 'src/late-fee.test.ts', 'src/late-fee.ts']);
 
       seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: [first, { path: 'README.md', oldPath: undefined, code: '??' }, second] });
       touch(`${ACME_101}/README.md`);
       await after(1000);
-      expect(await labels()).toEqual(['ACME-101-late-fee', 'Plan', 'README.md', 'src/late-fee.test.ts', 'src/late-fee.ts']);
+      expect(await labels()).toEqual(['ACME-101-late-fee', 'PR #220', 'Plan', 'README.md', 'src/late-fee.test.ts', 'src/late-fee.ts']);
     });
 
     it('takes the rows of the files away from ACME-101 when the watcher says the last change was committed, with no command', async () => {
       const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2) }) });
       await opened(seen.git);
-      expect((await subtask('101 billing-api'))?.children.map((row) => row.contextValue)).toEqual(['branch', 'plan', 'changedFile', 'changedFile']);
+      expect((await subtask('101 billing-api'))?.children.map((row) => row.contextValue)).toEqual(['branch', 'pr', 'plan', 'changedFile', 'changedFile']);
 
       seen.answers[ACME_101] = read({ behindDefault: 3 });
       touch(`${ACME_101}/src/file-1.ts`);
       await after(1000);
-      expect((await subtask('101 billing-api'))?.children.map((row) => row.contextValue)).toEqual(['branch', 'plan']);
+      expect((await subtask('101 billing-api'))?.children.map((row) => row.contextValue)).toEqual(['branch', 'pr', 'plan']);
     });
 
     it('shows the new count in the file item of the status bar, with no change of tab', async () => {
@@ -842,7 +843,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     it('stops hearing everything when the extension is disposed', async () => {
       const context = host.createContext();
       host.setWorkspaceFolders(['/workspace']);
-      start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
+      start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
       await settle();
       expect(touch(`${ACME_101}/src/a.ts`)).toBeGreaterThan(0);
       for (const item of context.subscriptions) item.dispose();

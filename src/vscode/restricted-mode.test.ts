@@ -5,9 +5,10 @@ import { findRow, readView } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { EXAMPLE_REFERENCES } from '../../sim/ports/example-references.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
-import type { DiskPort, GitPort } from '../core/ports.ts';
+import type { DiskPort, GhPort, GitPort } from '../core/ports.ts';
 import { start, type TestApi } from './start.ts';
 
 const VIEWS = ['ticketree.whereAmI', 'ticketree.stories', 'ticketree.reference'];
@@ -33,7 +34,7 @@ function open(trusted: boolean): { api: TestApi; context: vscode.ExtensionContex
   host.setWorkspaceTrusted(trusted);
   const calls: string[] = [];
   const context = host.createContext();
-  const api = start(context, { disk: recorded<DiskPort>(createExampleDisk('/workspace'), calls), git: recorded<GitPort>(createExampleGit('/workspace'), calls), clock: createManualClock() });
+  const api = start(context, { disk: recorded<DiskPort>(createExampleDisk('/workspace'), calls), git: recorded<GitPort>(createExampleGit('/workspace'), calls), gh: recorded<GhPort>(createExampleGh(), calls), clock: createManualClock() });
   return { api, context, calls };
 }
 
@@ -43,7 +44,7 @@ describe('the extension in Restricted Mode', () => {
     host.loadConfigurationDefaults(manifest);
   });
 
-  it('calls no port of the disk and no port of git while the workspace is not trusted', async () => {
+  it('calls no port of the disk, no port of git and no port of gh while the workspace is not trusted', async () => {
     const { calls } = open(false);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(calls).toEqual([]);
@@ -91,7 +92,7 @@ describe('the extension in Restricted Mode', () => {
     host.setConfiguration({ 'ticketree.referenceRepos': [] });
     host.setWorkspaceFolders(['/workspace']);
     host.setWorkspaceTrusted(false);
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
     expect((await readView('ticketree.reference', manifest)).welcome.map((line) => line.text)).toEqual(['Ticketree is off in Restricted Mode.', 'Manage Workspace Trust']);
   });
 

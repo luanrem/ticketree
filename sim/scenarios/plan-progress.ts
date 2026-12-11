@@ -5,6 +5,7 @@ import files from 'virtual:example-workspace';
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
 import { createExampleGit } from '../ports/example-git.ts';
+import { createExampleGh } from '../ports/example-gh.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
@@ -28,7 +29,7 @@ export const planProgress: Scenario = {
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     const disk = createExampleDisk('/workspace', doneFiles('/workspace'));
-    const api = start(host.createContext(), { disk, git: createExampleGit('/workspace'), clock: createManualClock() });
+    const api = start(host.createContext(), { disk, git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
     await api.statusesRead();
     await new Promise((resolve) => setTimeout(resolve, 0));
   },

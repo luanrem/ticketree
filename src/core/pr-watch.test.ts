@@ -1,0 +1,205 @@
+import { describe, expect, it } from 'vitest';
+import type { GhPort, PrListReading, PullRequest } from './ports.ts';
+import { createPrWatch, type BranchWorktree, type PrWatch } from './pr-watch.ts';
+
+const BILLING = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
+const WEB_APP = '/workspace/z-tickets/ACME-200/ACME-201/web-app';
+const SHARED_TYPES = '/workspace/z-tickets/ACME-200/ACME-202/shared-types';
+
+const billing = (branch = 'ACME-101-late-fee'): BranchWorktree => ({ path: BILLING, branch });
+const webApp = (branch = 'ACME-201-invoice-filters'): BranchWorktree => ({ path: WEB_APP, branch });
+const sharedTypes = (branch = 'ACME-202-filter-types'): BranchWorktree => ({ path: SHARED_TYPES, branch });
+
+/** A pull request of a branch, open with no checks. */
+function pr(number: number): PullRequest {
+  return { number, title: `change ${number}`, state: 'OPEN', isDraft: false, url: `https://github.example/acme/billing-api/pull/${number}`, isCrossRepository: false, checks: [] };
+}
+
+const list = (...prs: PullRequest[]): PrListReading => ({ kind: 'list', prs });
+
+/** A gh whose answers the test gives, one question at a time, so that it sees what is asked while another question is on. */
+function heldGh() {
+  const questions: { worktree: string; branch: string; answer: (reading: PrListReading) => Promise<void>; fail: (error: Error) => Promise<void> }[] = [];
+  // Lets what an answer started settle: the next question, and the telling of the change.
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+  const gh: GhPort = {
+    listBranchPrs: (worktree, branch) =>
+      new Promise<PrListReading>((resolve, reject) => {
+        questions.push({
+          worktree,
+          branch,
+          answer: async (reading) => {
+            resolve(reading);
+            await settle();
+          },
+          fail: async (error: Error) => {
+            reject(error);
+            await settle();
+          },
+        });
+      }),
+  };
+  /** The questions asked so far, as `path @ branch`. */
+  const asked = (): string[] => questions.map(({ worktree, branch }) => `${worktree} @ ${branch}`);
+  return { gh, questions, asked };
+}
+
+function watched(): { watch: PrWatch; changes: () => number } & ReturnType<typeof heldGh> {
+  const held = heldGh();
+  let changes = 0;
+  const watch = createPrWatch({ gh: held.gh, changed: () => changes++ });
+  return { ...held, watch, changes: () => changes };
+}
+
+describe('the watch of the pull requests, when it asks gh', () => {
+  it('asks for each worktree on a branch of the first reading of the Stories, one question at a time, in the order of the list', async () => {
+    const { watch, questions, asked } = watched();
+    watch.worktrees([billing(), webApp(), sharedTypes()]);
+    expect(asked()).toEqual([`${BILLING} @ ACME-101-late-fee`]);
+    await questions[0]?.answer(list(pr(220)));
+    expect(asked()).toEqual([`${BILLING} @ ACME-101-late-fee`, `${WEB_APP} @ ACME-201-invoice-filters`]);
+    await questions[1]?.answer(list(pr(58)));
+    await questions[2]?.answer(list());
+    expect(asked()).toHaveLength(3);
+  });
+
+  it('keeps each answer for the path and the branch it was asked for, and tells each change', async () => {
+    const { watch, questions, changes } = watched();
+    watch.worktrees([billing(), sharedTypes()]);
+    await questions[0]?.answer(list(pr(220)));
+    await questions[1]?.answer(list());
+    expect([...watch.readings()]).toEqual([
+      [BILLING, { branch: 'ACME-101-late-fee', reading: list(pr(220)) }],
+      [SHARED_TYPES, { branch: 'ACME-202-filter-types', reading: list() }],
+    ]);
+    expect(changes()).toBe(2);
+  });
+
+  it('does not ask again for a worktree whose branch was answered, at the next reading of the Stories', async () => {
+    const { watch, questions, asked } = watched();
+    watch.worktrees([billing()]);
+    await questions[0]?.answer(list(pr(220)));
+    watch.worktrees([billing()]);
+    expect(asked()).toHaveLength(1);
+  });
+
+  it('does not ask again for a worktree whose question is on, at the next reading of the Stories', async () => {
+    const { watch, questions, asked } = watched();
+    watch.worktrees([billing()]);
+    watch.worktrees([billing()]);
+    await questions[0]?.answer(list(pr(220)));
+    expect(asked()).toHaveLength(1);
+  });
+
+  it('asks at once for a worktree that a reading of the Stories brings new', async () => {
+    const { watch, questions, asked } = watched();
+    watch.worktrees([billing()]);
+    await questions[0]?.answer(list(pr(220)));
+    watch.worktrees([billing(), webApp()]);
+    expect(asked()).toEqual([`${BILLING} @ ACME-101-late-fee`, `${WEB_APP} @ ACME-201-invoice-filters`]);
+  });
+
+  it('keeps a failure as the reading of the worktree, and goes on with the next', async () => {
+    const { watch, questions, asked } = watched();
+    watch.worktrees([billing(), webApp()]);
+    await questions[0]?.answer({ kind: 'failed', detail: 'HTTP 404: Not Found' });
+    expect(watch.readings().get(BILLING)).toEqual({ branch: 'ACME-101-late-fee', reading: { kind: 'failed', detail: 'HTTP 404: Not Found' } });
+    expect(asked()).toHaveLength(2);
+  });
+
+  it('never throws: a gh that throws is a failure with the first line of the error, and the next is asked', async () => {
+    const { watch, questions, asked } = watched();
+    watch.worktrees([billing(), webApp()]);
+    await questions[0]?.fail(new Error('spawn failed\nat somewhere'));
+    expect(watch.readings().get(BILLING)?.reading).toEqual({ kind: 'failed', detail: 'spawn failed' });
+    expect(asked()).toHaveLength(2);
+  });
+
+  it('resolves idle when no question waits and none is on', async () => {
+    const { watch, questions } = watched();
+    let idle = false;
+    watch.worktrees([billing(), webApp()]);
+    void watch.idle().then(() => (idle = true));
+    await questions[0]?.answer(list());
+    expect(idle).toBe(false);
+    await questions[1]?.answer(list());
+    expect(idle).toBe(true);
+  });
+});
+
+describe('the watch of the pull requests, when a worktree changes branch or goes', () => {
+  it('drops the reading of the old branch at once, tells it, and asks for the new branch', async () => {
+    const { watch, questions, asked, changes } = watched();
+    watch.worktrees([billing()]);
+    await questions[0]?.answer(list(pr(220)));
+    watch.worktrees([billing('ACME-101-rounding')]);
+    expect(watch.readings().has(BILLING)).toBe(false);
+    expect(changes()).toBe(2);
+    expect(asked()).toEqual([`${BILLING} @ ACME-101-late-fee`, `${BILLING} @ ACME-101-rounding`]);
+  });
+
+  it('discards an answer that arrives for a branch the worktree is not on any more, and asks for the new branch after it', async () => {
+    const { watch, questions, asked, changes } = watched();
+    watch.worktrees([billing()]);
+    watch.worktrees([billing('ACME-101-rounding')]);
+    await questions[0]?.answer(list(pr(220)));
+    expect(watch.readings().has(BILLING)).toBe(false);
+    expect(changes()).toBe(0);
+    expect(asked()).toEqual([`${BILLING} @ ACME-101-late-fee`, `${BILLING} @ ACME-101-rounding`]);
+    await questions[1]?.answer(list(pr(221)));
+    expect(watch.readings().get(BILLING)).toEqual({ branch: 'ACME-101-rounding', reading: list(pr(221)) });
+  });
+
+  it('forgets a worktree that is gone, with what it knew of its pull request, and tells it', async () => {
+    const { watch, questions, changes } = watched();
+    watch.worktrees([billing(), webApp()]);
+    await questions[0]?.answer(list(pr(220)));
+    await questions[1]?.answer(list(pr(58)));
+    watch.worktrees([webApp()]);
+    expect([...watch.readings().keys()]).toEqual([WEB_APP]);
+    expect(changes()).toBe(3);
+  });
+
+  it('discards the answer for a worktree that went while it was asked, and does not ask for one that went while it waited', async () => {
+    const { watch, questions, asked } = watched();
+    watch.worktrees([billing(), webApp()]);
+    watch.worktrees([]);
+    await questions[0]?.answer(list(pr(220)));
+    expect(watch.readings().size).toBe(0);
+    expect(asked()).toHaveLength(1);
+  });
+});
+
+describe('the watch of the pull requests, its queue', () => {
+  it('does not put again in the queue a worktree that already waits there', async () => {
+    const { watch, questions, asked } = watched();
+    watch.worktrees([billing(), webApp()]);
+    watch.worktrees([billing(), webApp()]);
+    watch.worktrees([billing(), webApp()]);
+    await questions[0]?.answer(list());
+    await questions[1]?.answer(list());
+    expect(asked()).toEqual([`${BILLING} @ ACME-101-late-fee`, `${WEB_APP} @ ACME-201-invoice-filters`]);
+  });
+
+  it('puts again in the queue a worktree that is being asked, and asks it after the answer, behind the ones that waited before', async () => {
+    const { watch, questions, asked } = watched();
+    watch.worktrees([billing(), webApp()]);
+    watch.worktrees([billing('ACME-101-rounding'), webApp()]);
+    await questions[0]?.answer(list());
+    await questions[1]?.answer(list());
+    expect(asked()).toEqual([`${BILLING} @ ACME-101-late-fee`, `${WEB_APP} @ ACME-201-invoice-filters`, `${BILLING} @ ACME-101-rounding`]);
+  });
+});
+
+describe('the watch of the pull requests, turned off', () => {
+  it('asks nothing more, keeps no answer and tells nothing after it is disposed', async () => {
+    const { watch, questions, asked, changes } = watched();
+    watch.worktrees([billing(), webApp()]);
+    watch.dispose();
+    await questions[0]?.answer(list(pr(220)));
+    watch.worktrees([billing(), webApp(), sharedTypes()]);
+    expect(asked()).toHaveLength(1);
+    expect(watch.readings().size).toBe(0);
+    expect(changes()).toBe(0);
+  });
+});

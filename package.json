@@ -126,6 +126,12 @@
         "title": "Set doc link…",
         "icon": "$(edit)",
         "category": "Ticketree"
+      },
+      {
+        "command": "ticketree.openLink",
+        "title": "Open",
+        "icon": "$(link-external)",
+        "category": "Ticketree"
       }
     ],
     "menus": {
@@ -174,6 +180,11 @@
           "command": "ticketree.setDocLink",
           "when": "view == ticketree.stories && viewItem == docLink",
           "group": "inline"
+        },
+        {
+          "command": "ticketree.openLink",
+          "when": "view == ticketree.stories && viewItem == pr",
+          "group": "inline"
         }
       ],
       "view/title": [
@@ -218,6 +229,10 @@
         },
         {
           "command": "ticketree.setDocLink",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.openLink",
           "when": "false"
         },
         {

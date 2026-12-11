@@ -23,6 +23,12 @@ export type RowKind =
   /** A Sub-task with a worktree on which an action is running (`pulling…`): it has no button at all, and only the `contextValue` can take them off. */
   | 'subtask.running'
   | 'branch'
+  /** The row of the pull request of the branch of a Sub-task, which a click and its button `Open` open in the browser. */
+  | 'pr'
+  /** The row `no PR`: the branch has no pull request, and the row has no button and no click, which only the `contextValue` can take off. */
+  | 'pr.none'
+  /** The row `PR  no access`: the last question to gh about the branch failed. */
+  | 'pr.noAccess'
   /** The row Plan of a Sub-task with a plan, which says how many plan tickets are done and which is the next released. */
   | 'plan'
   | 'changedFile'
@@ -65,7 +71,7 @@ export interface Row {
   sync: SyncScope | undefined;
   /** What the button `Pull` of the row needs, in a `subtask.behindRemote` row; undefined for any other. The thin layer then hands the row to the command of the button. */
   pull: PullTarget | undefined;
-  /** The address a click on the row opens outside VS Code, in an `issueLink` row and in a `docLink` row with a link; undefined for any other. The thin layer then gives the row the command `OPEN_LINK`. */
+  /** The address a click on the row opens outside VS Code, in an `issueLink` row, in a `docLink` row with a link and in a `pr` row; undefined for any other. The thin layer then gives the row the command `OPEN_LINK`. */
   link: string | undefined;
   /** The address of the issue of the Sub-task that `Open in Jira` opens, in a `subtask` row of any kind when the issue URL base is valid; undefined for any other. The thin layer then hands the row to the command of the item. */
   jira: string | undefined;

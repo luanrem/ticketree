@@ -7,6 +7,7 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { EXAMPLE_REFERENCES } from '../../sim/ports/example-references.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { BranchReading, DiskPort, GitPort } from '../core/ports.ts';
@@ -20,7 +21,7 @@ const EXAMPLE_REQUESTS = [ACME_101, ACME_201, ACME_202];
 /** Starts the extension on the example workspace and lets its first reading finish, worktrees included. */
 async function openExample(): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
-  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
+  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
   await api.statusesRead();
 }
 
@@ -31,7 +32,7 @@ async function openExample(): Promise<void> {
 async function openExampleWithReference(): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
   host.setConfiguration({ 'ticketree.referenceRepos': EXAMPLE_REFERENCES.map(({ name }) => name) });
-  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
+  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
   host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_101}/src/late-fee.ts`)));
   await api.statusesRead();
   await api.referencesWritten();
@@ -78,7 +79,7 @@ async function openChanging(): Promise<ReturnType<typeof start>> {
     readLastFetch: (folder) => now().readLastFetch(folder),
   };
   host.setWorkspaceFolders(['/workspace']);
-  const api = start(host.createContext(), { disk, git, clock: createManualClock() });
+  const api = start(host.createContext(), { disk, git, gh: createExampleGh(), clock: createManualClock() });
   await api.statusesRead();
   return api;
 }
@@ -175,7 +176,7 @@ const FAILED_LINES = (reason: string): string[] => EXAMPLE_REQUESTS.map((path) =
 /** Starts the extension on the example workspace without waiting for anything, and gives what the test inside VS Code waits on. */
 function startExample(): ReturnType<typeof start> {
   host.setWorkspaceFolders(['/workspace']);
-  return start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
+  return start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
 }
 
 /** Lets what is queued run, as far as the fake timers go, including the answers of the VS Code Git. */
@@ -465,7 +466,7 @@ describe('the wait for the VS Code Git', () => {
     host.holdGitExtensionActivation();
     const context = host.createContext();
     host.setWorkspaceFolders(['/workspace']);
-    await start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() }).statusesRead();
+    await start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() }).statusesRead();
     for (const subscription of context.subscriptions) subscription.dispose();
     host.finishGitExtensionActivation();
     await settle();
@@ -476,7 +477,7 @@ describe('the wait for the VS Code Git', () => {
     host.holdGitInitialization();
     const context = host.createContext();
     host.setWorkspaceFolders(['/workspace']);
-    await start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() }).statusesRead();
+    await start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() }).statusesRead();
     for (const subscription of context.subscriptions) subscription.dispose();
     host.finishGitInitialization();
     await settle();
@@ -512,7 +513,7 @@ describe('the wait for the requests to be answered, for the test inside VS Code'
 
   it('resolves at once when no request was made', async () => {
     host.setWorkspaceFolders(['/empty']);
-    const api = start(host.createContext(), { disk: createMemoryDisk({}), git: createMemoryGit({}), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createMemoryDisk({}), git: createMemoryGit({}), gh: createExampleGh(), clock: createManualClock() });
     await api.storyKeys();
     await expect(api.gitRequestsAnswered()).resolves.toBeUndefined();
   });
@@ -677,7 +678,7 @@ describe('the requests in Restricted Mode', () => {
   it('makes no request while the workspace is not trusted, and makes them when the trust is granted', async () => {
     host.setWorkspaceTrusted(false);
     host.setWorkspaceFolders(['/workspace']);
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(host.openRepositoryRequests).toEqual([]);
 

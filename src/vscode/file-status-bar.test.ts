@@ -9,6 +9,7 @@ import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
 import type { BranchReading, DiskPort, GitPort, ReferenceReading, WorktreeStatus } from '../core/ports.ts';
 import { changedFiles } from '../../sim/ports/changed-files.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { start } from './start.ts';
 
@@ -36,7 +37,7 @@ function levelGit(): GitPort {
 function open(disk: DiskPort = createExampleDisk(ROOT), git: GitPort = levelGit()): vscode.ExtensionContext {
   host.setWorkspaceFolders([ROOT]);
   const context = host.createContext();
-  start(context, { disk, git, clock: createManualClock() });
+  start(context, { disk, git, gh: createExampleGh(), clock: createManualClock() });
   return context;
 }
 
@@ -73,8 +74,9 @@ describe('the file item of the status bar', () => {
     host.failStatusBarItems("fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address");
     open();
     await fileItem();
-    const lines = host.outputLines('Ticketree').filter((line) => line.startsWith('Could not show the file item'));
-    expect(lines).toEqual(["Could not show the file item: fatal: unable to access 'https://example.test/web-app.git/'"]);
+    // Each reading the tree tells, the answers of gh included, tries the item again and writes the line again.
+    const lines = new Set(host.outputLines('Ticketree').filter((line) => line.startsWith('Could not show the file item')));
+    expect([...lines]).toEqual(["Could not show the file item: fatal: unable to access 'https://example.test/web-app.git/'"]);
     expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
     expect(host.outputLines('Ticketree').join('\n')).not.toContain('hint:');
   });

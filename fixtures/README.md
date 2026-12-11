@@ -8,7 +8,7 @@ Tudo aqui é fictício. Não use nomes, chaves nem números de projetos reais em
 |---|---|
 | `fixtures/workspace/z-tickets/` | Uma Stories folder pronta: Stories, Sub-tasks, issue files, specs e plan tickets, no formato que as skills gravam. |
 | `scripts/sandbox.ts` | Monta um workspace completo numa pasta: os repos com remotos locais, a Stories folder copiada daqui e os worktrees. `pnpm sandbox` grava em `.sandbox/`. Os testes chamam a mesma função numa pasta temporária. |
-| `fixtures/gh/` | Saídas gravadas do `gh`: a lista dos PRs da branch de cada Sub-task, como `gh pr list --json` a escreve, para os testes que leem PR sem rede. Ver `fixtures/gh/README.md`. |
+| `fixtures/gh/` | Saídas gravadas do `gh`: a lista dos PRs da branch de cada Sub-task, como `gh pr list --json` a escreve, para os testes que leem PR sem rede e para o `gh` de exemplo do simulador (`sim/ports/example-gh.ts`). Ver `fixtures/gh/README.md`. |
 | `fixtures/hooks/` | Entradas de hook do Claude Code, com os campos documentados, para os testes de estado de sessão e de cerca. |
 
 ## O workspace do sandbox

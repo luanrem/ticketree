@@ -12,6 +12,7 @@ import { EXAMPLE_REFERENCES } from '../../sim/ports/example-references.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
@@ -27,7 +28,7 @@ function open(list: unknown, git: GitPort = createExampleGit('/workspace'), disk
   host.setWorkspaceFolders(folders);
   host.setConfiguration({ 'ticketree.referenceRepos': list });
   const context = host.createContext();
-  turnOn(context, { disk, git: fetchedAt(git), clock: createManualClock() });
+  turnOn(context, { disk, git: fetchedAt(git), gh: createExampleGh(), clock: createManualClock() });
   return context;
 }
 
@@ -149,7 +150,7 @@ describe('the Reference view', () => {
 
   it('delivers no rows when the setting has the default of the manifest, which is the empty list', async () => {
     host.setWorkspaceFolders(['/workspace']);
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
     expect((await referenceView()).rows).toEqual([]);
   });
 
@@ -180,7 +181,7 @@ describe('the Reference view', () => {
   it('delivers no rows when no folder is open', async () => {
     host.setWorkspaceFolders([]);
     host.setConfiguration({ 'ticketree.referenceRepos': SIX });
-    start(host.createContext(), { disk: createMemoryDisk({}), git: createExampleGit('/workspace'), clock: createManualClock() });
+    start(host.createContext(), { disk: createMemoryDisk({}), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
     expect((await referenceView()).rows).toEqual([]);
   });
 

@@ -4,11 +4,13 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createFailingGit } from '../../sim/ports/failing-git.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import { changedFiles } from '../../sim/ports/changed-files.ts';
-import type { BranchReading, ChangedFile, ConflictPreview, DiskPort, GitPort, WorktreeStatus } from './ports.ts';
+import type { BranchReading, ChangedFile, ConflictPreview, DiskPort, GitPort, PullRequest, WorktreeStatus } from './ports.ts';
+import type { PrReading } from './pr-watch.ts';
 import type { Row } from './row.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
-import { buildStoriesView, loadStoriesView, type StoriesView } from './stories-view.ts';
+import { buildStoriesView, loadStoriesView, type StoriesView, type StoriesWorktrees } from './stories-view.ts';
 import type { WorktreeState } from './worktree-state.ts';
 
 const ROOT = '/workspace';
@@ -1262,5 +1264,129 @@ describe('buildStoriesView, the row Plan of a Sub-task', () => {
     const before = planRow(subtaskRows(await viewOf({ [`${plan('ACME-101')}/01-a.md`]: '# 01\n' }))[0])?.id;
     const after = planRow(subtaskRows(await viewOf({ [`${plan('ACME-101')}/01-a.md`]: '# 01\n**Done:** 2026-11-21\n' }))[0])?.id;
     expect([before, after]).toEqual(['plan:ACME-100/ACME-101', 'plan:ACME-100/ACME-101']);
+  });
+});
+
+describe('buildStoriesView, the row of the pull request of a Sub-task', () => {
+  const billing = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const webApp = `${ROOT}/z-tickets/ACME-200/ACME-201/web-app`;
+  const sharedTypes = `${ROOT}/z-tickets/ACME-200/ACME-202/shared-types`;
+
+  /** A pull request of the branch of ACME-101, as gh lists it, open with no checks unless the fields say otherwise. */
+  function pr(fields: Partial<PullRequest> = {}): PullRequest {
+    return { number: 220, title: 'ACME-101: add late fee calculation', state: 'OPEN', isDraft: false, url: 'https://github.example/acme/billing-api/pull/220', isCrossRepository: false, checks: [], ...fields };
+  }
+
+  const listed = (branch: string, ...prs: PullRequest[]): PrReading => ({ branch, reading: { kind: 'list', prs } });
+
+  /** The example Stories folder, built with what gh said so far of each worktree, by the path of the worktree; `worktrees` adds anything else known of them. */
+  async function withPrs(prs: [string, PrReading][], worktrees: StoriesWorktrees = {}): Promise<StoriesView> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { ...worktrees, prs: new Map(prs) });
+  }
+
+  const prRowOf = (subtask: Row | undefined): Row | undefined => subtask?.children.find((row) => row.kind.startsWith('pr'));
+
+  it('gives ACME-101, with its pull request open and two checks passing, the row PR #220 open · CI passing, with the title as tooltip and the address as link', async () => {
+    const view = await withPrs([[billing, listed('ACME-101-late-fee', pr({ checks: ['passing', 'passing'] }))]]);
+    expect(prRowOf(subtaskRows(view)[0])).toEqual({
+      id: 'pr:ACME-100/ACME-101',
+      kind: 'pr',
+      label: 'PR #220',
+      highlights: [],
+      description: 'open · CI passing',
+      icon: 'git-pull-request',
+      iconColor: 'testing.iconPassed',
+      labelColor: undefined,
+      file: undefined,
+      diff: undefined,
+      copy: undefined,
+      sync: undefined,
+      pull: undefined,
+      link: 'https://github.example/acme/billing-api/pull/220',
+      jira: undefined,
+      docLinkStory: undefined,
+      fileClick: undefined,
+      tooltip: 'ACME-101: add late fee calculation',
+      initialState: 'none',
+      children: [],
+    });
+  });
+
+  it('gives a draft with a check failing the draft icon with no color and the description draft · CI failing', async () => {
+    const view = await withPrs([[webApp, listed('ACME-201-invoice-filters', pr({ number: 58, isDraft: true, checks: ['passing', 'failing'] }))]]);
+    expect(prRowOf(subtaskRows(view, 1)[0])).toMatchObject({ kind: 'pr', label: 'PR #58', description: 'draft · CI failing', icon: 'git-pull-request-draft', iconColor: undefined });
+  });
+
+  it('gives a merged pull request the merge icon in the color of merged, a description that starts with merged, and the link', async () => {
+    const row = prRowOf(subtaskRows(await withPrs([[billing, listed('ACME-101-late-fee', pr({ state: 'MERGED', checks: ['running'] }))]]))[0]);
+    expect(row).toMatchObject({ kind: 'pr', description: 'merged · CI running', icon: 'git-merge', iconColor: 'charts.purple', link: 'https://github.example/acme/billing-api/pull/220' });
+  });
+
+  it('gives a closed pull request with no checks the closed icon in the color of error, the description closed alone, and the link', async () => {
+    const row = prRowOf(subtaskRows(await withPrs([[billing, listed('ACME-101-late-fee', pr({ state: 'CLOSED' }))]]))[0]);
+    expect(row).toMatchObject({ kind: 'pr', description: 'closed', icon: 'git-pull-request-closed', iconColor: 'list.errorForeground', link: 'https://github.example/acme/billing-api/pull/220' });
+  });
+
+  it('gives an open pull request with no checks the description open alone', async () => {
+    expect(prRowOf(subtaskRows(await withPrs([[billing, listed('ACME-101-late-fee', pr())]]))[0])?.description).toBe('open');
+  });
+
+  it('gives ACME-202, whose branch has no pull request, the row no PR, faded, with no description, tooltip or link', async () => {
+    const row = prRowOf(subtaskRows(await withPrs([[sharedTypes, listed('ACME-202-filter-types')]]), 1)[1]);
+    expect(row).toMatchObject({ id: 'pr:ACME-200/ACME-202', kind: 'pr.none', label: 'no PR', description: '', icon: 'git-pull-request', iconColor: 'disabledForeground', tooltip: undefined, link: undefined });
+  });
+
+  it('gives no PR to a branch whose only pull request comes from a fork', async () => {
+    const row = prRowOf(subtaskRows(await withPrs([[billing, listed('ACME-101-late-fee', pr({ isCrossRepository: true }))]]))[0]);
+    expect(row?.kind).toBe('pr.none');
+  });
+
+  it('puts the row after the branch and before the row Plan and every changed file', async () => {
+    const files = { [`${ROOT}/z-tickets/ACME-100/ACME-101/tickets/01-a.md`]: '# 01\n' };
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT, files), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const status = EXAMPLE_WORKTREES[0]?.status as WorktreeStatus;
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
+      statuses: withoutPreviews([[billing, status]]),
+      prs: new Map([[billing, listed('ACME-101-late-fee', pr())]]),
+    });
+    expect(subtaskRows(view)[0]?.children.map((row) => row.kind)).toEqual(['branch', 'pr', 'plan', 'changedFile', 'changedFile']);
+  });
+
+  it('gives no row to a Sub-task with no worktree', async () => {
+    const view = await withPrs([[billing, listed('ACME-101-late-fee', pr())]]);
+    expect(prRowOf(subtaskRows(view)[1])).toBeUndefined();
+  });
+
+  it('gives no row to a worktree in detached HEAD, nor to one whose branch could not be read, whatever gh said', async () => {
+    for (const branch of [{ kind: 'detachedHead' }, { kind: 'failed', detail: 'fatal: bad object HEAD' }] as BranchReading[]) {
+      const worktrees = Object.fromEntries(EXAMPLE_WORKTREES.map((worktree) => [`${ROOT}/${worktree.path}`, worktree.path.endsWith('billing-api') ? branch : worktree.branch]));
+      const { identity } = await loadStoriesView(createExampleDisk(ROOT), createMemoryGit(worktrees), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+      const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { prs: new Map([[billing, listed('ACME-101-late-fee', pr())]]) });
+      expect(prRowOf(subtaskRows(view)[0])).toBeUndefined();
+    }
+  });
+
+  it('gives no row, and nothing that says loading, before the first answer of gh for the branch of the worktree', async () => {
+    const subtask = subtaskRows(await withPrs([]))[0];
+    expect(subtask?.children.map((row) => row.kind)).toEqual(['branch', 'plan']);
+    expect(subtask?.description).toBe('');
+  });
+
+  it('gives no row when what gh said was for another branch than the one the worktree is on', async () => {
+    const view = await withPrs([[billing, listed('ACME-101-old-branch', pr())]]);
+    expect(prRowOf(subtaskRows(view)[0])).toBeUndefined();
+  });
+
+  it('gives no row yet when the question to gh failed', async () => {
+    const view = await withPrs([[billing, { branch: 'ACME-101-late-fee', reading: { kind: 'failed', detail: 'HTTP 404: Not Found' } }]]);
+    expect(prRowOf(subtaskRows(view)[0])).toBeUndefined();
+  });
+
+  it('keeps the id of the row the same between readings and between a pull request and no PR', async () => {
+    const open = prRowOf(subtaskRows(await withPrs([[billing, listed('ACME-101-late-fee', pr())]]))[0])?.id;
+    const merged = prRowOf(subtaskRows(await withPrs([[billing, listed('ACME-101-late-fee', pr({ state: 'MERGED' }))]]))[0])?.id;
+    const none = prRowOf(subtaskRows(await withPrs([[billing, listed('ACME-101-late-fee')]]))[0])?.id;
+    expect([open, merged, none]).toEqual(['pr:ACME-100/ACME-101', 'pr:ACME-100/ACME-101', 'pr:ACME-100/ACME-101']);
   });
 });

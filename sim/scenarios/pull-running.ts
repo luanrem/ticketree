@@ -8,6 +8,7 @@ import { start } from '../../src/vscode/start.ts';
 import { treeRow } from '../host/snapshot.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
 import { createExampleGit } from '../ports/example-git.ts';
+import { createExampleGh } from '../ports/example-gh.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
@@ -30,7 +31,7 @@ export const pullRunning: Scenario = {
         return new Promise(() => undefined);
       },
     };
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), clock: createManualClock() });
     await api.statusesRead();
     const row = await treeRow('ticketree.stories', '202 shared-types');
     void vscode.commands.executeCommand(PULL.command, row);

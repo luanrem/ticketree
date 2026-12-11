@@ -9,6 +9,7 @@ import { findRow, readView } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { recordingFetches } from '../../sim/ports/fetched-at.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { EXAMPLE_NOW, createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
@@ -51,7 +52,7 @@ function watching(inner: GitPort): { git: GitPort; fetched: string[]; seen: { te
 async function openWith(git: GitPort, clock: ManualClock, workspace = '/workspace', disk = createExampleDisk('/workspace'), context = host.createContext(), turnOn = start, referenceRepos: readonly string[] = REFERENCE_REPOS): Promise<void> {
   host.setWorkspaceFolders([workspace]);
   host.setConfiguration({ 'ticketree.referenceRepos': referenceRepos });
-  const api = turnOn(context, { disk, git, clock });
+  const api = turnOn(context, { disk, git, gh: createExampleGh(), clock });
   await api.statusesRead();
   await api.referencesWritten();
   // The first reading of the last fetch of the repos, and the cycle that it decides.
@@ -242,7 +243,7 @@ describe('the fetch item at the start and at the end of a round, with the exampl
     slow.hold();
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: watch.git, clock });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: watch.git, gh: createExampleGh(), clock });
     await api.statusesRead();
     await api.referencesWritten();
     expect(host.statusBarItems.find(({ alignment }) => Number(alignment) === Number(vscode.StatusBarAlignment.Right))?.visible).not.toBe(true);

@@ -5,6 +5,7 @@ import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/sna
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { host } from '../../sim/vscode/host.ts';
@@ -38,7 +39,7 @@ function liveDisk(files: Record<string, string>, writeError?: Error): DiskPort {
 function open(files: Record<string, string> = {}, issueUrlBase?: string, writeError?: Error): void {
   if (issueUrlBase !== undefined) host.setConfiguration({ 'ticketree.issueUrlBase': issueUrlBase });
   host.setWorkspaceFolders(['/workspace']);
-  start(host.createContext(), { disk: liveDisk(files, writeError), git: fetchedAt(createExampleGit('/workspace')), clock: createManualClock() });
+  start(host.createContext(), { disk: liveDisk(files, writeError), git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), clock: createManualClock() });
 }
 
 /** Acts as the return of the focus of the window, which reads the Stories folder again, and waits for that reading. */
@@ -232,7 +233,7 @@ describe('the row Doc of a Story, read from doc-links.json', () => {
 
   it('reads no doc links with no folder open, and gives no warning', async () => {
     host.setWorkspaceFolders([]);
-    start(host.createContext(), { disk: createMemoryDisk({}), git: fetchedAt(createExampleGit('/workspace')), clock: createManualClock() });
+    start(host.createContext(), { disk: createMemoryDisk({}), git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), clock: createManualClock() });
     expect((await readView(VIEW, manifest)).rows).toEqual([]);
     expect(host.messages).toEqual([]);
   });
