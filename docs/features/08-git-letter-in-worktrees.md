@@ -122,6 +122,8 @@ Os achados da revisão da feature 08 (SOF-91) viraram uma parte da feature de co
 
    Depois, a SOF-297 (SOF-313, PR #135) baixou os dois para 60 s: os testes deixaram de passar pelo atalho do git do Paperclip, que deixava cada chamada ao git lenta, e cada limite virou 5 vezes o maior tempo medido, arredondado para cima ao minuto. O comentário do `vitest.config.ts` traz os tempos medidos e onde; os 85 s não valem mais. Continua o único lugar dos limites.
 
+   As correções da SOF-297 (SOF-321, SOF-326, PR #140) acertaram as esperas: um `vi.waitFor` dentro de um teste espera menos que os limites da configuração, para que a falha mostre o último erro do `expect` e não o "timed out" do limite. Três esperas, escritas para os limites antigos, esperavam 60 s ou mais (a busca periódica na preparação de `background-refresh.test.ts`, a prévia de conflito em `conflict-preview.test.ts` e o desligar no meio da prévia em `turn-off.test.ts`); hoje desistem aos 30 s, com o número escrito em cada teste, sem nome compartilhado. O comentário dos limites no `vitest.config.ts` avisa disso. Não há teste de guarda que compare as esperas com os limites: a revisão confere.
+
 ## Em aberto
 
 Os dez itens do grill foram respondidos (ver "Decisões do planejamento"). Sobram só as conferências que dependem do VS Code de verdade e do dono, em `docs/reference/manual-checks.md` e no roteiro de validação: o que o Source Control nativo mostra, qual cor vence, a busca automática, e a mensagem do erro de `getAPI(1)` com `enabled` falso, que não foi confirmada.
