@@ -7,7 +7,7 @@ export const ISSUE_URL_BASE_VALID_KEY = 'ticketree.issueUrlBaseValid';
 /** The command of the item `Open in Jira` of the menu of a Sub-task; it takes the row (DESIGN.md C14). */
 export const OPEN_IN_JIRA = { command: 'ticketree.openInJira', title: 'Open in Jira' } as const;
 
-/** The command of the click on a row that opens an address outside VS Code, as the `issueLink` row does; it takes the row. It is not in the manifest, so not in the command palette. */
+/** The command of the click on a row that opens an address outside VS Code, as the `issueLink` row does, and of the button `Open` of a `pr` row; it takes the row. It stays out of the command palette. */
 export const OPEN_LINK = { command: 'ticketree.openLink', title: 'Open' } as const;
 
 /**

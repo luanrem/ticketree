@@ -7,6 +7,7 @@ import { buildSandbox } from '../../scripts/sandbox.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { installSlowMergeTree } from '../../scripts/slow-merge-tree.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
@@ -61,7 +62,7 @@ describe('turning the extension off, with the example data', () => {
   it('asks nothing more of git after it is turned off, even to go on with a reading that was running', async () => {
     const holding = holdingFirstBranch();
     const context = host.createContext();
-    start(context, { disk: createExampleDisk('/workspace'), git: holding.git, clock: createManualClock() });
+    start(context, { disk: createExampleDisk('/workspace'), git: holding.git, gh: createExampleGh(), clock: createManualClock() });
     await vi.waitFor(() => expect(holding.held()).toBe(true));
     for (const subscription of context.subscriptions) subscription.dispose();
     const before = holding.calls.length;
@@ -73,7 +74,7 @@ describe('turning the extension off, with the example data', () => {
   it('waits for the work it left running when it was turned off, and no longer once that work answered', async () => {
     const holding = holdingFirstBranch();
     const context = host.createContext();
-    const api = start(context, { disk: createExampleDisk('/workspace'), git: holding.git, clock: createManualClock() });
+    const api = start(context, { disk: createExampleDisk('/workspace'), git: holding.git, gh: createExampleGh(), clock: createManualClock() });
     await vi.waitFor(() => expect(holding.held()).toBe(true));
     for (const subscription of context.subscriptions) subscription.dispose();
     const finished = api.workFinished();
@@ -105,7 +106,7 @@ describe('deleting the sandbox after the test, with the real adapters', () => {
     // The machine's git configuration never counts (CODING_STANDARDS.md 15).
     const slow = await installSlowMergeTree(folder, { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' }, 3_000);
     host.setWorkspaceFolders([sandbox.workspace]);
-    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(createNodeGit({ env: slow.env })), clock: createManualClock() });
+    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(createNodeGit({ env: slow.env })), gh: createExampleGh(), clock: createManualClock() });
     await vi.waitFor(() => expect(rm(slow.started)).resolves.toBeUndefined(), { timeout: 30_000, interval: 20 });
     await turnedOn.turnOff();
     await expect(rm(folder, { recursive: true, force: true })).resolves.toBeUndefined();

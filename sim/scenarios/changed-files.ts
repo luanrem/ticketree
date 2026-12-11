@@ -5,6 +5,7 @@
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
 import { createExampleGit } from '../ports/example-git.ts';
+import { createExampleGh } from '../ports/example-gh.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
@@ -12,11 +13,12 @@ import type { Scenario } from './types.ts';
 export const changedFiles: Scenario = {
   id: 'changed-files',
   title: 'Changed files',
-  // ACME-101 is the first Sub-task of the first Story, after its rows Doc and Notes: its rows are 0/2/0 (the branch), 0/2/1 (the plan), 0/2/2 (src/late-fee.test.ts) and 0/2/3 (src/late-fee.ts).
-  hover: [{ view: 'ticketree.stories', path: '0/2/3' }],
+  // ACME-101 is the first Sub-task of the first Story, after its rows Doc and Notes: its rows are 0/2/0 (the branch), 0/2/1 (the pull request), 0/2/2 (the plan), 0/2/3
+  // (src/late-fee.test.ts) and 0/2/4 (src/late-fee.ts).
+  hover: [{ view: 'ticketree.stories', path: '0/2/4' }],
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
     // The files come with the status of the worktree, after the Stories folder is read; the page draws when setup is over.
     await api.statusesRead();
     await new Promise((resolve) => setTimeout(resolve, 0));

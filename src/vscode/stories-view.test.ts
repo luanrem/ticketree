@@ -13,6 +13,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createFailingGit } from '../../sim/ports/failing-git.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
@@ -58,7 +59,7 @@ function liveDisk(files: Record<string, string>): DiskPort {
 function open(disk: DiskPort = createExampleDisk('/workspace'), folders = ['/workspace'], git: GitPort = createExampleGit('/workspace'), turnOn = start): vscode.ExtensionContext {
   host.setWorkspaceFolders(folders);
   const context = host.createContext();
-  turnOn(context, { disk, git: fetchedAt(git), clock: createManualClock() });
+  turnOn(context, { disk, git: fetchedAt(git), gh: createExampleGh(), clock: createManualClock() });
   return context;
 }
 
@@ -625,12 +626,12 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     expect(host.fireWatchers('created', `${SUBTASK}/web-app/.git`)).toBe(1);
     await vi.advanceTimersByTimeAsync(10_000);
 
-    // Once for the tree, once for the decorations (the files of the new worktree are decorated now), once for the label entry of the worktree, and three for the fetch
-    // item, which appears now that there is a repo to fetch: its text, its tooltip and its showing.
-    expect(changes.count).toBe(6);
+    // Once for the tree, once for the decorations (the files of the new worktree are decorated now), once for the label entry of the worktree, three for the fetch
+    // item, which appears now that there is a repo to fetch: its text, its tooltip and its showing, and once for the tree when gh answers for the branch of the new worktree.
+    expect(changes.count).toBe(7);
     const row = findRow((await readView(VIEW, manifest)).rows, '2 web-app');
     expect(row).toMatchObject({ description: '', iconColor: 'ticketree.storyBlue' });
-    expect(row?.children.map((child) => child.label)).toEqual(['ACME-2-first', 'Plan']);
+    expect(row?.children.map((child) => child.label)).toEqual(['ACME-2-first', 'no PR', 'Plan']);
   });
 
   it('turns a burst of notices from the watcher into one announcement', async () => {

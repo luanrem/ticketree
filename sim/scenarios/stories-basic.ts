@@ -4,6 +4,7 @@
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
 import { createExampleGit } from '../ports/example-git.ts';
+import { createExampleGh } from '../ports/example-gh.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
@@ -19,7 +20,7 @@ export const storiesBasic: Scenario = {
   ],
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
     // The indicators of the worktrees come after the Stories folder is read; the page draws when setup is over.
     await api.statusesRead();
     await new Promise((resolve) => setTimeout(resolve, 0));

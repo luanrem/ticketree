@@ -1,3 +1,4 @@
+import { branchPrOf, type BranchPr, type PrState } from './branch-pr.ts';
 import { docLinkDescription, readDocLinks, type DocLink, type DocLinks } from './doc-links.ts';
 import { fileDiffOf } from './file-diff.ts';
 import type { StoriesIdentity } from './file-identity.ts';
@@ -9,6 +10,7 @@ import { notesOf, type Notes } from './notes.ts';
 import { planProgressOf } from './plan-progress.ts';
 import type { NoAccess } from './no-access.ts';
 import type { DiskPort, GitPort, WorktreeStatus } from './ports.ts';
+import type { PrReadings } from './pr-watch.ts';
 import { pullApplies } from './pull.ts';
 import type { WorktreeState } from './worktree-state.ts';
 import type { Row } from './row.ts';
@@ -64,6 +66,55 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
     docLinkStory: undefined,
     fileClick: undefined,
     tooltip: undefined,
+    initialState: 'none',
+    children: [],
+  };
+}
+
+/** The icon of the row of a pull request, and its color, by the state of the pull request (DESIGN.md C4). */
+const PR_ICONS: Record<PrState, { icon: string; color: string | undefined }> = {
+  open: { icon: 'git-pull-request', color: 'testing.iconPassed' },
+  draft: { icon: 'git-pull-request-draft', color: undefined },
+  merged: { icon: 'git-merge', color: 'charts.purple' },
+  closed: { icon: 'git-pull-request-closed', color: 'list.errorForeground' },
+};
+
+/** `{state} · CI {result}`, or the state alone when the pull request has no checks. */
+function prDescription(pr: BranchPr): string {
+  return pr.checks === undefined ? pr.state : `${pr.state} · CI ${pr.checks}`;
+}
+
+/**
+ * The row of the pull request of the branch of a Sub-task: the one that counts (`branchPrOf`), whose address a click opens, or `no PR`. Undefined with no branch, and before gh
+ * answered for the branch the worktree is on now: an answer for another branch is never shown, and nothing says loading. A question that failed shows no row yet.
+ */
+function prRow(storyKey: string, subtask: Subtask, prs: PrReadings | undefined): Row | undefined {
+  const branch = subtask.worktree?.branch;
+  if (branch?.kind !== 'branch' || subtask.worktree === undefined) return undefined;
+  const known = prs?.get(subtask.worktree.path);
+  if (known?.branch !== branch.name || known.reading.kind !== 'list') return undefined;
+  const pr = branchPrOf(known.reading.prs);
+  const look = pr ? PR_ICONS[pr.state] : { icon: 'git-pull-request', color: 'disabledForeground' };
+  return {
+    // The same id whatever the row says, so that VS Code keeps the place of the row when the pull request changes.
+    id: `pr:${storyKey}/${subtask.key.key}`,
+    kind: pr ? 'pr' : 'pr.none',
+    label: pr ? `PR #${pr.number}` : 'no PR',
+    highlights: [],
+    description: pr ? prDescription(pr) : '',
+    icon: look.icon,
+    iconColor: look.color,
+    labelColor: undefined,
+    file: undefined,
+    diff: undefined,
+    copy: undefined,
+    sync: undefined,
+    pull: undefined,
+    link: pr?.url,
+    jira: undefined,
+    docLinkStory: undefined,
+    fileClick: undefined,
+    tooltip: pr?.title,
     initialState: 'none',
     children: [],
   };
@@ -140,17 +191,19 @@ export type NoAccessByRepo = ReadonlyMap<string, NoAccess>;
 /** The whole keys of the Sub-tasks whose Pull is running, such as `ACME-202`. */
 export type PullingKeys = ReadonlySet<string>;
 
-/** What is known of the worktrees, which the rows of the Sub-tasks show. A field that is not given is empty: nothing read, no repo without access, no Pull running. */
+/** What is known of the worktrees, which the rows of the Sub-tasks show. A field that is not given is empty: nothing read, no repo without access, no Pull running, no answer of gh. */
 export interface StoriesWorktrees {
   statuses?: WorktreeStatuses;
   noAccess?: NoAccessByRepo;
   pulling?: PullingKeys;
+  prs?: PrReadings;
 }
 
 function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | undefined, worktrees: StoriesWorktrees, issueUrlBase: string | undefined): Row {
   const { shortKey } = subtask.key;
   const withWorktree = subtask.worktree !== undefined;
   const branch = branchRow(storyKey, subtask);
+  const pr = prRow(storyKey, subtask, worktrees.prs);
   const plan = planRow(storyKey, subtask);
   // A worktree that was not read yet, or whose reading failed, shows no indicators: the row is as it is without them.
   const state = subtask.worktree && worktrees.statuses?.get(subtask.worktree.path);
@@ -182,7 +235,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
     tooltip: [tooltip, ...(indicators?.tooltip ?? [])].join('\n'),
     // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same. One with no worktree only has the row Plan, closed.
     initialState: withWorktree ? 'expanded' : plan ? 'collapsed' : 'none',
-    children: [...(branch ? [branch] : []), ...(plan ? [plan] : []), ...changedFileRows(storyKey, subtask, status)],
+    children: [...(branch ? [branch] : []), ...(pr ? [pr] : []), ...(plan ? [plan] : []), ...changedFileRows(storyKey, subtask, status)],
   };
 }
 

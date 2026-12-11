@@ -5,6 +5,7 @@ import { afterCommit } from '../ports/example-worktrees.ts';
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
 import { createExampleGit } from '../ports/example-git.ts';
+import { createExampleGh } from '../ports/example-gh.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
@@ -25,7 +26,7 @@ export const conflictPreview: Scenario = {
         return path === ACME_101 && status.kind === 'read' ? afterCommit(status) : status;
       },
     };
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), clock: createManualClock() });
     // The rows get their indicators after the Stories folder is read, and the page draws when setup is over.
     await api.statusesRead();
     await new Promise((resolve) => setTimeout(resolve, 0));

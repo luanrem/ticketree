@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { Clock } from '../core/clock.ts';
-import type { DiskPort, GitPort } from '../core/ports.ts';
+import type { DiskPort, GhPort, GitPort } from '../core/ports.ts';
 import { createWork } from '../core/work.ts';
 import { registerDocLink } from './doc-link.ts';
 import { registerFileDecorations } from './file-decorations.ts';
@@ -25,7 +25,7 @@ export interface TestApi extends StoriesTestApi {
   referencesWritten(): Promise<void>;
   /** Resolves when every request to the VS Code Git, to open the repository of a worktree, made until now has its answer, granted or failed. */
   gitRequestsAnswered(): Promise<void>;
-  /** Resolves when every read and write of the disk and every `git` the extension started has ended. Once it is off, it starts no more. */
+  /** Resolves when every read and write of the disk, every `git` and every `gh` the extension started has ended. Once it is off, it starts no more. */
   workFinished(): Promise<void>;
 }
 
@@ -33,6 +33,7 @@ export interface TestApi extends StoriesTestApi {
 export interface Ports {
   disk: DiskPort;
   git: GitPort;
+  gh: GhPort;
   clock: Clock;
 }
 
@@ -45,10 +46,10 @@ export interface Ports {
  * and the imitation of vscode. It returns what only the test inside VS Code uses, at once, even when it has to wait for the trust.
  */
 export function start(context: vscode.ExtensionContext, given: Ports): TestApi {
-  // Turning the extension off stops what it would still ask of the disk and of `git`, so that nothing writes in the workspace after.
+  // Turning the extension off stops what it would still ask of the disk, of `git` and of `gh`, so that nothing writes in the workspace after.
   const work = createWork();
   context.subscriptions.push({ dispose: () => work.stop() });
-  const ports: Ports = { disk: work.track(given.disk), git: work.track(given.git), clock: given.clock };
+  const ports: Ports = { disk: work.track(given.disk), git: work.track(given.git), gh: work.track(given.gh), clock: given.clock };
   if (vscode.workspace.isTrusted) return { ...wire(context, ports), workFinished: () => work.finished() };
   const wired = new Promise<Omit<TestApi, 'workFinished'>>((resolve) => {
     const waiting = vscode.workspace.onDidGrantWorkspaceTrust(() => {

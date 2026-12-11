@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
 import { createExampleGit } from '../ports/example-git.ts';
+import { createExampleGh } from '../ports/example-gh.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
@@ -17,7 +18,7 @@ export const fileIdentity: Scenario = {
   title: 'File identity',
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
     host.openTab(new vscode.TabInputText(vscode.Uri.file(`${STORIES}/ACME-100/ACME-101/billing-api/src/late-fee.ts`)));
     host.openTab(new vscode.TabInputText(vscode.Uri.file(`${STORIES}/ACME-200/ACME-201/web-app/src/invoices/filters.tsx`)), { active: false });
     host.openTab(new vscode.TabInputText(vscode.Uri.file(`${STORIES}/ACME-100/spec.md`)), { active: false });

@@ -6,6 +6,7 @@ import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/sna
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { start } from './start.ts';
@@ -18,7 +19,7 @@ const NOT_VALID = 'ticketree.issueUrlBase is not an http or https address:';
 function open(issueUrlBase?: string): void {
   if (issueUrlBase !== undefined) host.setConfiguration({ 'ticketree.issueUrlBase': issueUrlBase });
   host.setWorkspaceFolders(['/workspace']);
-  start(host.createContext(), { disk: createExampleDisk('/workspace'), git: fetchedAt(createExampleGit('/workspace')), clock: createManualClock() });
+  start(host.createContext(), { disk: createExampleDisk('/workspace'), git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), clock: createManualClock() });
 }
 
 /** Changes the issue URL base as the user does in the settings, which fires the change of the configuration. */

@@ -6,7 +6,8 @@ import { ISSUE_URL_BASE_SETTING, ISSUE_URL_BASE_VALID_KEY, resolveIssueUrlBase }
 import type { DocLinks } from '../core/doc-links.ts';
 import { changedLabelColors } from '../core/row.ts';
 import { loadStoriesView, rowsOf, type StoriesView, type WorktreeStatuses } from '../core/stories-view.ts';
-import { worktreePaths } from '../core/stories.ts';
+import { createPrWatch } from '../core/pr-watch.ts';
+import { branchWorktrees, worktreePaths } from '../core/stories.ts';
 import type { StoryColor } from '../core/story-colors.ts';
 import { readsStoriesAgain, storiesWatchPattern, storyFolderNames, type WatchedChange } from '../core/stories-watch.ts';
 import type { GitOpenRequests } from './git-open-requests.ts';
@@ -124,6 +125,11 @@ export function createIdentityReader(
   context.subscriptions.push(read, decorationsChanged, labelColorsChanged, { dispose: () => (disposed = true) });
   const states = createWorktreeStates(context, ports, output);
   const watch = watchWorktrees(context, ports, output, states);
+  // What gh said of the pull request of each worktree: an answer changes the rows only, as a reading of a worktree does.
+  const prs = createPrWatch({ gh: ports.gh, changed: () => rebuildRows(), log: (line) => output.appendLine(line) });
+  context.subscriptions.push({ dispose: () => prs.dispose() });
+  /** Everything known of the worktrees, which the rows of the Sub-tasks show. */
+  const worktreesKnown = () => ({ statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all(), prs: prs.readings() });
   const fireLabelColors = (before: Reading, after: Reading): void => {
     const changed = changedLabelColors(before.view.rows, after.view.rows);
     if (changed.length > 0) labelColorsChanged.fire(changed.map((address) => vscode.Uri.from(address)));
@@ -138,7 +144,7 @@ export function createIdentityReader(
 
   const readOnce = async (): Promise<Reading> => {
     const settings = currentSettings();
-    const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory, { statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all() }, issueUrlBase).then(
+    const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory, worktreesKnown(), issueUrlBase).then(
       (result) => {
         colorMemory = result.remembered;
         storyNames = storyFolderNames(result.identity.model);
@@ -148,6 +154,8 @@ export function createIdentityReader(
         states.readAll(worktrees).catch((error: unknown) => {
           output.appendLine(worktreesReadingFailureLine(firstLineOfFailure(error)));
         });
+        // The pull requests are asked without the view waiting for them either: a worktree new, or on another branch, is asked at once.
+        prs.worktrees(branchWorktrees(result.identity.model));
         return result;
       },
       (error: unknown) => {
@@ -192,11 +200,11 @@ export function createIdentityReader(
     }),
   );
 
-  // A reading of a worktree, a repo that lost or got back its access, or a Sub-task that began or ended its Pull, changes its row only: the rows are built again from the same reading of the Stories folder.
+  // A reading of a worktree, a repo that lost or got back its access, a Sub-task that began or ended its Pull, or an answer of gh, changes its row only: the rows are built again from the same reading of the Stories folder.
   const rebuildRows = (): void => {
     latest = latest.then((current) => {
       if (disposed) return current;
-      const rows = rowsOf(current.identity.model, current.identity.colors, { statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all() }, issueUrlBase, current.docLinks);
+      const rows = rowsOf(current.identity.model, current.identity.colors, worktreesKnown(), issueUrlBase, current.docLinks);
       // A status that shows nothing new is no change: the tree does not draw again for it.
       if (JSON.stringify(rows) === JSON.stringify(current.view.rows)) return current;
       const next: Reading = { ...current, view: { ...current.view, rows } };

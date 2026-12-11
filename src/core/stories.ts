@@ -6,6 +6,7 @@ import { blockerPath } from './blocker-path.ts';
 import type { BlockerFile, PlanTicket } from './plan-progress.ts';
 import { planTicketNumber, type PlanMarkers, readPlanTicket, readPlanTicketRepo } from './plan-ticket.ts';
 import type { BranchReading, DiskPort, GitPort } from './ports.ts';
+import type { BranchWorktree } from './pr-watch.ts';
 import type { StoriesSettings } from './settings.ts';
 
 /** The state folder, inside the Stories folder. It holds the extension's own data and is never shown. */
@@ -64,6 +65,13 @@ export interface StoriesModel {
 /** The folder of each worktree of the Stories, in the order of the Stories and their Sub-tasks. */
 export function worktreePaths(model: StoriesModel): string[] {
   return model.stories.flatMap((story) => story.subtasks.flatMap((subtask) => (subtask.worktree ? [subtask.worktree.path] : [])));
+}
+
+/** Each worktree of the Stories that is on a branch, with the branch, in the order of the Stories and their Sub-tasks: the ones whose pull request is asked of gh. */
+export function branchWorktrees(model: StoriesModel): BranchWorktree[] {
+  return model.stories.flatMap((story) =>
+    story.subtasks.flatMap(({ worktree }) => (worktree?.branch.kind === 'branch' ? [{ path: worktree.path, branch: worktree.branch.name }] : [])),
+  );
 }
 
 /** The markers of the settings that a plan ticket, and a file a blocker points to, are read by. */

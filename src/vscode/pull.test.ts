@@ -7,6 +7,7 @@ import { paletteCommands } from '../../sim/host/manifest.ts';
 import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
@@ -54,7 +55,7 @@ beforeEach(() => {
 async function open(git: GitPort = createExampleGit('/workspace')): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
   host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, clock: createManualClock() });
+  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), clock: createManualClock() });
   await api.statusesRead();
   await api.referencesWritten();
 }
@@ -291,7 +292,7 @@ describe('the row of the Sub-task while its Pull runs', () => {
   async function opened(git: GitPort): Promise<void> {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git, clock: createManualClock() });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), clock: createManualClock() });
     await settle();
   }
 

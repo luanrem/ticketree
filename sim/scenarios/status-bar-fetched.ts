@@ -6,6 +6,7 @@ import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
 import { createExampleGit } from '../ports/example-git.ts';
 import { EXAMPLE_REFERENCES } from '../ports/example-references.ts';
+import { createExampleGh } from '../ports/example-gh.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
@@ -21,7 +22,7 @@ export const statusBarFetched: Scenario = {
     const clock = createManualClock();
     // Every repo was fetched four minutes ago, by whoever: the time is read from the repo, and the clock of the page stands still.
     const git = { ...createExampleGit('/workspace'), readLastFetch: () => Promise.resolve({ kind: 'fetched' as const, time: clock.now() - 4 * MINUTE }) };
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, clock });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), clock });
     host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts')));
     await api.statusesRead();
     await api.referencesWritten();

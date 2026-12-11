@@ -13,6 +13,7 @@ import type { GitPort } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 
 const VIEW = 'ticketree.stories';
@@ -42,15 +43,16 @@ beforeEach(() => {
 describe('the changed files under a Sub-task, read from the sandbox', () => {
   async function subtask(label: string): Promise<RowSnapshot | undefined> {
     host.setWorkspaceFolders([sandbox.workspace]);
-    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), clock: createManualClock() });
+    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), gh: createExampleGh(), clock: createManualClock() });
     await api.statusesRead();
     return findRow((await readView(VIEW, manifest)).rows, label);
   }
 
-  it('gives ACME-101 two changed file rows after the branch and the plan, src/late-fee.test.ts and src/late-fee.ts, in that order', async () => {
+  it('gives ACME-101 two changed file rows after the branch, the pull request and the plan, src/late-fee.test.ts and src/late-fee.ts, in that order', async () => {
     const row = await subtask('101 billing-api');
     expect(row?.children.map((child) => [child.contextValue, child.label])).toEqual([
       ['branch', 'ACME-101-late-fee'],
+      ['pr', 'PR #220'],
       ['plan', 'Plan'],
       ['changedFile', 'src/late-fee.test.ts'],
       ['changedFile', 'src/late-fee.ts'],
@@ -72,7 +74,7 @@ describe('the changed files under a Sub-task, read from the sandbox', () => {
 
   it('gives ACME-202, which has no local change, no changed file row', async () => {
     const row = await subtask('202 shared-types');
-    expect(row?.children.map((child) => child.contextValue)).toEqual(['branch', 'plan']);
+    expect(row?.children.map((child) => child.contextValue)).toEqual(['branch', 'pr.none', 'plan']);
   });
 
   it('gives a third file of ACME-101 that was changed and not staged a third row, like the other two', async () => {
@@ -92,7 +94,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
 
   async function started(withGit: GitPort = git): Promise<void> {
     host.setWorkspaceFolders([sandbox.workspace]);
-    await turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(withGit), clock: createManualClock() }).statusesRead();
+    await turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(withGit), gh: createExampleGh(), clock: createManualClock() }).statusesRead();
   }
 
   async function snapshot(label: string): Promise<RowSnapshot> {

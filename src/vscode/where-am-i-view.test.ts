@@ -11,6 +11,7 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { EXAMPLE_FILES } from '../../sim/ports/example-files.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
@@ -34,7 +35,7 @@ function open(disk: DiskPort = createExampleDisk(ROOT), git: GitPort = createExa
   host.setWorkspaceFolders([ROOT]);
   host.setConfiguration({ 'ticketree.referenceRepos': list });
   const context = host.createContext();
-  start(context, { disk, git: fetchedAt(git), clock: createManualClock() });
+  start(context, { disk, git: fetchedAt(git), gh: createExampleGh(), clock: createManualClock() });
   return context;
 }
 
@@ -1188,7 +1189,7 @@ describe('the Where am I view, read from the sandbox', () => {
     host.openTab(text(path));
     host.setWorkspaceFolders([sandbox.workspace]);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), clock: createManualClock() });
+    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), gh: createExampleGh(), clock: createManualClock() });
     return (await whereAmI()).rows[0];
   }
 
@@ -1228,7 +1229,7 @@ describe('the Where am I view, read from the sandbox', () => {
     host.openTab(text(`${sandbox.storiesRoot}/ACME-100/spec.md`));
     host.setWorkspaceFolders([sandbox.workspace]);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), clock: createManualClock() });
+    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), gh: createExampleGh(), clock: createManualClock() });
     const view = await whereAmI();
     expect([view.rows, view.message]).toEqual([[], 'Open a file from a repo to see its copies.']);
   });

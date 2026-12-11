@@ -5,6 +5,7 @@ import { collectWorkbench, findRow, readView, type RowSnapshot } from '../../sim
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort } from '../core/ports.ts';
@@ -17,7 +18,7 @@ const STORY = '/workspace/z-tickets/ACME-100';
 /** Turns the extension on over the example workspace, on this disk. */
 function open(disk: DiskPort = createExampleDisk('/workspace')): void {
   host.setWorkspaceFolders(['/workspace']);
-  start(host.createContext(), { disk, git: fetchedAt(createExampleGit('/workspace')), clock: createManualClock() });
+  start(host.createContext(), { disk, git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), clock: createManualClock() });
 }
 
 async function notesRow(story = '100 Late fees on invoices'): Promise<RowSnapshot | undefined> {
