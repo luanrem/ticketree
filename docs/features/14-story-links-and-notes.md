@@ -13,7 +13,7 @@ Dentro de cada Story você tem, a um clique, os dois lugares para onde vai o dia
 - `docLink`: rótulo `Doc`. Com link, a descrição é o nome do link (com o nome em branco, o site do endereço), o tooltip é o endereço e o clique o abre. Sem link, a descrição é `not set`, não há tooltip, e o clique faz o mesmo que o botão.
 - O botão `edit` "Set doc link…" pede o endereço e depois o nome, em duas caixas de texto (C12), já preenchidas ao editar. A primeira recusa o que não é endereço que vale. Endereço vazio apaga o link. Esc em qualquer caixa não grava nada.
 - Há um link de doc por Story. Ele fica na state folder, em `doc-links.json`, pela chave inteira da Story, com as regras do arquivo das cores das Stories: ilegível, a extensão avisa e nunca o apaga nem reescreve.
-- `notes`: junta os arquivos da pasta da Story e das subpastas dela. Ficam fora o `ticket.md` direto na pasta da Story, toda pasta direto na pasta da Story com nome de issue (seja Sub-task dela ou não) e tudo o que é oculto, em qualquer profundidade. Os arquivos de uma pasta `tickets/` direto na pasta da Story entram.
+- `notes`: junta os arquivos da pasta da Story e das subpastas dela. Ficam fora o `ticket.md` direto na pasta da Story, toda pasta direto na pasta da Story com nome de issue (seja Sub-task dela ou não) e tudo o que é oculto, em qualquer profundidade. Os arquivos de uma pasta `tickets/` direto na pasta da Story entram. Um atalho que aponta para uma pasta fica de fora, com tudo dentro dele; um que aponta para um arquivo entra (ver "Mudanças das correções de 2026-12").
 - A descrição de `notes` é `{primeiro} · {n} more`. O primeiro é o `spec.md` direto na pasta da Story, sem contar maiúsculas; senão, o primeiro na ordem do Explorer, pelo caminho relativo. Com um arquivo só, a descrição é só o caminho dele. Sem nenhum, a linha `notes` não existe. Ela começa fechada.
 - Cada nota é uma linha `noteFile`. Arquivo solto mostra o nome; arquivo em subpasta mostra o caminho relativo à pasta da Story. A ordem é `spec.md` primeiro e depois a do Explorer. O clique abre o arquivo como o clique simples do Explorer: aba de prévia, no editor do tipo do arquivo.
 - As três linhas se atualizam sozinhas, junto com a árvore (feature 01): uma nota criada, mudada ou apagada em qualquer profundidade relê a árvore; código salvo num worktree, não.
@@ -132,6 +132,40 @@ Decisões técnicas da spec, decorrentes das respostas:
 - **A visibilidade do `Open in Jira` vem de uma chave de contexto** (`ticketree.issueUrlBaseValid`), e não do tipo da linha: o item vale para os quatro tipos de `subtask`, e só o endereço-base decide.
 - **O clique numa nota usa `vscode.open` com `preview: true` e a coluna ativa**, como o `Open` das linhas de cópia.
 - **O clique nas linhas `Jira` e `Doc` com link usa um comando interno, `ticketree.openLink`**, que só pede `env.openExternal` do endereço da linha. Ele não é declarado no manifesto, e por isso não aparece na paleta.
+
+## Mudanças das correções de 2026-12 (SOF-300)
+
+Treze achados da revisão desta feature (SOF-288, SOF-284, SOF-290, SOF-291, SOF-283, SOF-280, SOF-286, SOF-287, SOF-289, SOF-282, SOF-285, SOF-292 e SOF-281, aprovados na triagem SOF-294) entraram na feature de correções SOF-300, que não tem documento próprio. Foram seis tickets: SOF-302 (PR #128), SOF-303 (PR #130), SOF-304 (PR #131), SOF-305 (PR #129), SOF-306 (PR #133) e SOF-307 (PR #132). Nenhuma linha, texto, ícone ou cor nova, nenhum cenário novo do simulador e nenhum roteiro novo: os dois casos que mudam a tela entraram como passos do roteiro 14 (53 e 40), que continua "Validado pelo dono: não".
+
+1. **Atalho de pasta fica fora das notas** (SOF-288, SOF-303, PR #130). Um atalho (link simbólico) que aponta para uma pasta, em qualquer profundidade da pasta da Story, fica fora da `Notes`, com tudo dentro dele, seja qual for o destino: `docs/self`, que aponta para a própria Story, ou `billing-code`, que aponta para um repo inteiro. Antes, a leitura descia nele: um atalho em ciclo ia até o sistema dar erro (`ELOOP` ou `ENAMETOOLONG`), e um repo inteiro enchia a `Notes` de milhares de linhas. Deixar o atalho de fora não dá linha no canal nem aviso. Sem limite de profundidade, porque sem atalho a descida termina sempre. A entrada da listagem do disco ganhou a marca de link simbólico (`link`), e o tipo dela continua o do destino, para que a leitura das Stories, das Sub-tasks, dos plan tickets e de `Other folders` não mude: uma Story ou uma Sub-task que é atalho de pasta continua aparecendo. O C4 do `DESIGN.md`, regra da `notes`, diz a regra.
+2. **Atalho de arquivo continua nota** (SOF-288, SOF-303). Ele entra na lista com o caminho do atalho, na ordem de sempre, e o clique entrega esse caminho ao VS Code, que abre o destino. O atalho quebrado fica como antes: o disco o lista como arquivo, e ele entra como nota.
+3. **Só a nota funda de uma Story relê a árvore** (SOF-290, SOF-303, PR #130). Uma mudança dentro de uma subpasta de uma pasta da pasta das Stories que não é Story (as de `Other folders`, como `z-tickets/scratch/web-app/src/index.ts`, e a state folder, como `z-tickets/.ticketree/a/b`) não relê mais a árvore; o que está direto nela relê, como antes. A regra (`readsStoriesAgain`) olha só o nome da pasta do primeiro nível, do mesmo jeito com que a árvore decide o que é Story. O C4 do `DESIGN.md`, "Quando as linhas da Story se releem", diz a regra.
+4. **O endereço do link do doc é lido sem os espaços de fora** (SOF-284, SOF-302, PR #128). Um `"url": " https://docs.example/late-fees "` editado à mão é lido como `https://docs.example/late-fees`, sem aviso: a linha mostra `Late fees design`, o tooltip e o clique ficam sem os espaços. A regra do endereço que vale não mudou. A leitura não reescreve o arquivo: os espaços ficam nele até a próxima gravação pelo "Set doc link…", que grava todos os links sem eles. O `docs/reference/file-formats.md` diz isso na linha do `url`.
+5. **O C11 do `DESIGN.md` cita "link que não é objeto"** entre os casos que tornam o `doc-links.json` ilegível, como o `docs/reference/file-formats.md` (SOF-285, SOF-302).
+6. **O clique da nota vem de um campo da linha** (SOF-289, SOF-304, PR #131). O núcleo põe na `noteFile`, e só nela, o campo `note`, com o arquivo e o jeito de abrir (coluna ativa, prévia). A camada fina monta o `vscode.open` a partir dele, sem olhar o tipo da linha. O clique continua o mesmo.
+7. **As linhas de falha do canal saem do núcleo** (SOF-282, SOF-305, PR #129). Cada linha de falha do canal `Ticketree` que a camada fina montava com texto próprio vem de uma função do núcleo, uma por linha, em `src/core/output-lines.ts`, com teste do texto contra o C11. A camada fina só escreve a linha, e nenhum `appendLine` de `src/vscode` recebe texto montado ali. Nenhum texto mudou: todos já eram iguais aos do C11. A regra 10 do `CODING_STANDARDS.md` continua como estava.
+8. **A imitação avisa a extensão quando um teste muda a configuração** (SOF-280, SOF-306, PR #133). `host.setConfiguration` dispara `workspace.onDidChangeConfiguration`, nos dois níveis, com `affectsConfiguration` verdadeiro para cada chave gravada e para as seções acima dela. `env.openExternal` da imitação ganhou teste próprio (SOF-281). Nenhum teste da suíte dependia da mudança em silêncio.
+9. **Os testes do arquivo dos links não dependem da ordem** (SOF-286, SOF-287, SOF-302). Os dois testes do `doc-links.json` em `src/node/disk.test.ts` criam e apagam a pasta em cada teste. O teste da recusa e do aceite de `HTTPS://` em `src/vscode/doc-link.test.ts` virou dois, e cada um termina com as caixas fechadas.
+10. **Os documentos** (SOF-292, SOF-291, SOF-283, SOF-307, PR #132). O `fixtures/README.md` registra o endereço-base das issues, o endereço e o nome do doc e o `doc-links.json` de exemplo. No roteiro 14, os passos 2 e 4 aceitam que nenhum menu apareça; o passo que mexe em `late-fee.ts` guarda uma cópia em `/tmp` e a devolve; uma frase diz que o `Open in Jira` durante um Pull é provado pelos testes; e há os dois passos novos, o do endereço com espaços e o do atalho de pasta. O roteiro 01 cita as linhas `Doc  not set` e `Notes` nos passos 4 a 6.
+
+Decisões do dono (SOF-301, 2026-12-11):
+
+- A lista de notas não entra em atalho de pasta, seja qual for o destino. Não há "entrar com limite".
+- Um atalho que aponta para um arquivo continua aparecendo como nota.
+- Deixar um atalho de pasta de fora não dá linha no canal de saída nem aviso.
+- Um endereço com espaços antes ou depois, no arquivo dos links do doc, é lido sem os espaços, e não torna o arquivo ilegível.
+- As linhas de falha do canal de saída passam a ser montadas no núcleo, com teste; a regra 10 fica como está.
+- Dos roteiros antigos, só os passos 4 a 6 do roteiro 01 mudam, porque é o único que lista tudo o que há dentro de uma Story.
+- As correções são conferidas pelos testes automáticos e por dois passos novos no roteiro 14, sem roteiro próprio.
+
+Decisões do planejamento:
+
+- A marca de link é um campo a mais da entrada do disco, e não um tipo novo: com um tipo novo, a leitura das Stories, das Sub-tasks e dos plan tickets, que filtra por pasta, deixaria de ver uma Story que é atalho.
+- O atalho de arquivo leva o caminho do atalho, e não o do destino: o rótulo mostra onde ele está na Story, e o VS Code abre o destino a partir dele.
+- O ciclo de verdade é provado com o adaptador do Node, numa pasta temporária; o disco em memória prova a regra.
+- A leitura do arquivo dos links não o reescreve: a extensão nunca grava na leitura (C11).
+- O campo do clique da nota leva também o jeito de abrir, porque as opções (coluna ativa, prévia) são regra do `DESIGN.md` e passam a ter teste de núcleo.
+- Linhas do canal: uma função do núcleo por linha.
 
 ## O que fica com o dono
 
