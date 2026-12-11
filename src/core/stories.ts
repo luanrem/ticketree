@@ -8,7 +8,7 @@ import type { StoriesSettings } from './settings.ts';
 /** The state folder, inside the Stories folder. It holds the extension's own data and is never shown. */
 export const stateDir = '.ticketree';
 
-const ISSUE_FILE = 'ticket.md';
+export const ISSUE_FILE = 'ticket.md';
 
 /** The copy of a repo inside a Sub-task, which git confirms is the root of a worktree. */
 export interface Worktree {

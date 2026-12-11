@@ -7,7 +7,7 @@ import { changedLabelColors } from '../core/row.ts';
 import { loadStoriesView, rowsOf, type StoriesView, type WorktreeStatuses } from '../core/stories-view.ts';
 import { worktreePaths } from '../core/stories.ts';
 import type { StoryColor } from '../core/story-colors.ts';
-import { storiesWatchPattern } from '../core/stories-watch.ts';
+import { readsStoriesAgain, storiesWatchPattern, type WatchedChange } from '../core/stories-watch.ts';
 import type { GitOpenRequests } from './git-open-requests.ts';
 import type { NoAccessStates } from './no-access.ts';
 import type { PullingStates } from './pulling.ts';
@@ -51,7 +51,7 @@ export interface IdentityReader {
 }
 
 /**
- * Says the Stories folder may have changed when something in it changes and when the window gets the focus back, once per burst.
+ * Says the Stories folder may have changed when something in it that the tree reads changes and when the window gets the focus back, once per burst.
  * Everything it creates goes to `context.subscriptions`.
  */
 function announceChanges(context: vscode.ExtensionContext, onChange: () => void): void {
@@ -74,8 +74,14 @@ function announceChanges(context: vscode.ExtensionContext, onChange: () => void)
   // A new setting for the Stories folder is not watched until the window is loaded again; the reading already follows it at the next focus.
   const folder = vscode.workspace.workspaceFolders?.[0];
   if (folder) {
-    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, storiesWatchPattern(currentSettings())));
-    context.subscriptions.push(watcher, watcher.onDidCreate(soon), watcher.onDidChange(soon), watcher.onDidDelete(soon));
+    const settings = currentSettings();
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, storiesWatchPattern(settings)));
+    const heard =
+      (change: WatchedChange) =>
+      (uri: vscode.Uri): void => {
+        if (readsStoriesAgain(folder.uri.path, uri.path, change, settings)) soon();
+      };
+    context.subscriptions.push(watcher, watcher.onDidCreate(heard('created')), watcher.onDidChange(heard('changed')), watcher.onDidDelete(heard('deleted')));
   }
 }
 

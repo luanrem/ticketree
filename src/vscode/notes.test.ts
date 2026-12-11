@@ -8,6 +8,7 @@ import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort } from '../core/ports.ts';
+import { QUIET_TIME_MS } from './quiet.ts';
 import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
@@ -78,6 +79,33 @@ describe('the row Notes of a Story and its notes', () => {
     expect(opened()).toEqual([
       { target: vscode.Uri.file(`${STORY}/docs/adr/0001-round-late-fees-per-invoice.md`).toString(), options: { viewColumn: vscode.ViewColumn.Active, preview: true } },
     ]);
+  });
+
+  it('reads the tree again after the quiet time when a note is created in a subfolder of the Story, and shows it in Notes', async () => {
+    const disk = createExampleDisk('/workspace');
+    open(disk);
+    expect((await notesRow())?.description).toBe('spec.md · 2 more');
+
+    await disk.writeText(`${STORY}/docs/adr/0002-x.md`, '# Second decision\n');
+    expect(host.fireWatchers('created', `${STORY}/docs/adr/0002-x.md`, 'z-tickets')).toBe(1);
+    await vi.advanceTimersByTimeAsync(QUIET_TIME_MS - 1);
+    expect((await notesRow())?.description).toBe('spec.md · 2 more');
+    await vi.advanceTimersByTimeAsync(1);
+
+    const notes = await notesRow();
+    expect(notes?.description).toBe('spec.md · 3 more');
+    expect(notes?.children.map((row) => row.label)).toContain('docs/adr/0002-x.md');
+  });
+
+  it('does not read the tree again when a file is saved inside a worktree', async () => {
+    open();
+    await notesRow();
+    const read = vi.fn();
+    host.view(VIEW)?.provider.onDidChangeTreeData?.(read);
+
+    expect(host.fireWatchers('changed', `${STORY}/ACME-101/billing-api/src/late-fee.ts`, 'z-tickets')).toBe(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('leaves out a folder of the notes that cannot be listed, shows the other notes, and writes the folder and the first line of the error to the output channel at each reading, with no notice', async () => {

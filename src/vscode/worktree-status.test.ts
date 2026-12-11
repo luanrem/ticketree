@@ -426,7 +426,11 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       await settle();
     }
 
-    const touch = (path: string): number => host.fireWatchers('changed', path);
+    // The watcher of the Stories folder hears all of it, the worktrees in it too; what is counted here is the watchers of the worktrees.
+    const touch = (path: string): number => {
+      const storiesWatchers = path.startsWith('/workspace/z-tickets/') ? host.watcherPatterns.filter((pattern) => pattern === 'z-tickets/**').length : 0;
+      return host.fireWatchers('changed', path) - storiesWatchers;
+    };
     const after = async (ms: number): Promise<void> => {
       await vi.advanceTimersByTimeAsync(ms);
     };
