@@ -515,6 +515,17 @@ describe('readStoriesFolder, the files the blockers by path point to', () => {
   });
 
   it('says the file another Sub-task points to and the first line of the error in the diagnostics when it cannot be read', async () => {
+    const file = `${STORY}/ACME-101/review.md`;
+    const memory = createMemoryDisk({ [`${ACME_102}/02-b.md`]: waiting('../ACME-101/review.md'), [file]: '' });
+    const disk: DiskPort = {
+      ...memory,
+      tryReadText: (path) => (path === file ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : memory.tryReadText(path)),
+    };
+    const model = await readStoriesFolder(disk, createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS);
+    expect(model.diagnostics).toEqual([`${file}: EACCES: permission denied`]);
+  });
+
+  it('says a file that is a plan ticket of its Sub-task and the blocker of another once when it cannot be read', async () => {
     const file = `${ACME_101}/02-expose-late-fee-in-api.md`;
     const memory = createMemoryDisk({ [`${ACME_102}/02-b.md`]: waiting(OF_ACME_101), [file]: '' });
     const disk: DiskPort = {

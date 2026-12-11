@@ -152,10 +152,14 @@ describe('the row Plan of a Sub-task', () => {
     expect(host.messages).toEqual([]);
   });
 
-  it('blocks the 02 of ACME-102 when the 02 of ACME-101, which it waits for, cannot be read, and writes that file and the first line of the error to the output channel', async () => {
+  it('blocks the 02 of ACME-102 when the file of ACME-101 it waits for cannot be read, and writes that file and the first line of the error to the output channel', async () => {
     const example = createExampleDisk('/workspace');
     await markDone(example, `${STORY}/ACME-102/tickets/01-late-fee-row.md`);
-    const failing = `${STORY}/ACME-101/tickets/02-expose-late-fee-in-api.md`;
+    const waiting = `${STORY}/ACME-102/tickets/02-read-late-fee-from-api.md`;
+    const text = (await example.readText(waiting)) ?? '';
+    await example.writeText(waiting, text.replace('../ACME-101/tickets/02-expose-late-fee-in-api.md', '../ACME-101/review.md'));
+    const failing = `${STORY}/ACME-101/review.md`;
+    await example.writeText(failing, '');
     await open({ ...example, tryReadText: (path) => (path === failing ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : example.tryReadText(path)) });
 
     expect((await planRow('102 web-app'))?.description).toBe('1 of 2 done · blocked');
