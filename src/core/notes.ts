@@ -2,17 +2,6 @@ import { firstLineOfFailure } from './first-line.ts';
 import { compareNames, parseIssueKey } from './issue-key.ts';
 import type { DiskPort } from './ports.ts';
 
-/** The command of the click on a note: the one of VS Code that opens a file, as a single click in the Explorer does. It takes the address of the file and the options of the editor. */
-export const OPEN_NOTE = { command: 'vscode.open', title: 'Open' } as const;
-
-/** What a click on a note opens, and how: its file, in the active column, as a preview, as a single click in the Explorer does. */
-export interface NoteClick {
-  /** The absolute path of the note. */
-  file: string;
-  column: 'active';
-  preview: true;
-}
-
 /** The notes of a Story as the row Notes shows them: the order of its rows and its description. */
 export interface Notes {
   /** The paths relative to the folder of the Story, with `/` between the folders: the `spec.md` directly in it first, the rest in the order of the Explorer. */

@@ -24,6 +24,10 @@ export interface PlanProgress {
   next: PlanTicket | undefined;
   /** `{done} of {total} done · next {NN}`, `{total} of {total} done` or `{done} of {total} done · blocked`. */
   description: string;
+  /** The plan ticket a click on the row opens: the next; blocked, the first not done; all done, the last. */
+  opens: PlanTicket;
+  /** The title of the plan ticket the row opens, and blocked, its blocked-by line under it as the file writes it. */
+  tooltip: string;
 }
 
 const isDone = (ticket: PlanTicket): boolean => ticket.text?.done === true;
@@ -43,13 +47,23 @@ function isReleased(ticket: PlanTicket, plan: readonly PlanTicket[]): boolean {
   });
 }
 
+/** The title of a plan ticket: the first line of its text with text, or its file name with none, or when it could not be read. */
+const titleOf = (ticket: PlanTicket): string => ticket.text?.title ?? ticket.name;
+
 /** The progress of a plan, from its plan tickets in the order of the plan (by number, then by name); undefined for a plan with no plan ticket, which has no row Plan. */
 export function planProgressOf(tickets: readonly PlanTicket[]): PlanProgress | undefined {
-  if (tickets.length === 0) return undefined;
+  const last = tickets.at(-1);
+  if (last === undefined) return undefined;
   const total = tickets.length;
   const done = tickets.filter(isDone).length;
-  if (done === total) return { done, total, state: 'complete', next: undefined, description: `${total} of ${total} done` };
+  if (done === total) return { done, total, state: 'complete', next: undefined, description: `${total} of ${total} done`, opens: last, tooltip: titleOf(last) };
   const next = tickets.find((ticket) => !isDone(ticket) && isReleased(ticket, tickets));
-  if (next === undefined) return { done, total, state: 'blocked', next: undefined, description: `${done} of ${total} done · blocked` };
-  return { done, total, state: 'next', next, description: `${done} of ${total} done · next ${next.number}` };
+  if (next === undefined) {
+    // Some plan ticket is not done, since not all are.
+    const first = tickets.find((ticket) => !isDone(ticket)) ?? last;
+    const blockedByLine = first.text?.blockedByLine;
+    const tooltip = blockedByLine === undefined ? titleOf(first) : `${titleOf(first)}\n${blockedByLine}`;
+    return { done, total, state: 'blocked', next: undefined, description: `${done} of ${total} done · blocked`, opens: first, tooltip };
+  }
+  return { done, total, state: 'next', next, description: `${done} of ${total} done · next ${next.number}`, opens: next, tooltip: titleOf(next) };
 }

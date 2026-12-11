@@ -1022,7 +1022,7 @@ describe('buildStoriesView, the doc link of a Story', () => {
       tooltip: undefined,
       link: undefined,
       docLinkStory: 'ACME-100',
-      note: undefined,
+      fileClick: undefined,
       initialState: 'none',
       children: [],
     });
@@ -1042,7 +1042,7 @@ describe('buildStoriesView, the doc link of a Story', () => {
       tooltip: 'https://docs.example/late-fees',
       link: 'https://docs.example/late-fees',
       docLinkStory: 'ACME-100',
-      note: undefined,
+      fileClick: undefined,
     });
     expect(rows[1]?.children[0]).toMatchObject({ kind: 'docLink', description: 'not set', tooltip: undefined, link: undefined, docLinkStory: 'ACME-200' });
   });
@@ -1132,18 +1132,20 @@ describe('buildStoriesView, the row Notes of a Story', () => {
       link: undefined,
       jira: undefined,
       docLinkStory: undefined,
-      note: { file: `${STORY}/docs/adr/0001-round-late-fees-per-invoice.md`, column: 'active', preview: true },
+      fileClick: { file: `${STORY}/docs/adr/0001-round-late-fees-per-invoice.md`, column: 'active', preview: true },
       tooltip: undefined,
       initialState: 'none',
       children: [],
     });
   });
 
-  it('gives the click of a note only to the noteFile rows', async () => {
+  it('gives the click that opens a file only to the noteFile rows, which open their file, and to the plan rows', async () => {
     const all = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...all(row.children)]);
-    const withNote = all((await exampleView()).rows).filter((row) => row.note !== undefined);
-    expect(withNote.map((row) => row.kind)).toEqual(['noteFile', 'noteFile', 'noteFile', 'noteFile']);
-    expect(withNote.map((row) => row.note?.file)).toEqual(withNote.map((row) => row.file));
+    const withClick = all((await exampleView()).rows).filter((row) => row.fileClick !== undefined);
+    const notes = withClick.filter((row) => row.kind === 'noteFile');
+    expect(notes).toHaveLength(4);
+    expect(notes.map((row) => row.fileClick?.file)).toEqual(notes.map((row) => row.file));
+    expect(withClick.filter((row) => row.kind !== 'noteFile').map((row) => row.kind)).toEqual(['plan', 'plan', 'plan', 'plan']);
   });
 
   it('gives ACME-200, with only spec.md, the description spec.md with no · 0 more, and ACME-300, with no note, no row Notes', async () => {
@@ -1173,7 +1175,7 @@ describe('buildStoriesView, the row Notes of a Story', () => {
     const notes = view.rows[0]?.children.find((row) => row.kind === 'notes');
     expect(notes?.children.map((row) => row.label)).toEqual(['spec.md', 'design.md', 'meeting.md']);
     expect(notes?.children[1]?.file).toBe(`${STORY}/design.md`);
-    expect(notes?.children[1]?.note?.file).toBe(`${STORY}/design.md`);
+    expect(notes?.children[1]?.fileClick?.file).toBe(`${STORY}/design.md`);
   });
 
   it('gives the rows Notes and noteFile ids that do not change between readings', async () => {
@@ -1189,7 +1191,7 @@ describe('buildStoriesView, the row Plan of a Sub-task', () => {
   const plan = (subtask: string): string => `${STORY}/${subtask}/tickets`;
   const planRow = (subtask: Row | undefined): Row | undefined => subtask?.children.find((row) => row.kind === 'plan');
 
-  it('gives ACME-101 the row Plan, checklist, 0 of 4 done · next 01, after the branch and before every changed file, with no children and no button', async () => {
+  it('gives ACME-101 the row Plan, checklist, 0 of 4 done · next 01, after the branch and before every changed file, which opens 01 and shows its title, with no file, children or button', async () => {
     const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
     const status: WorktreeStatus = {
       kind: 'read',
@@ -1223,8 +1225,8 @@ describe('buildStoriesView, the row Plan of a Sub-task', () => {
       link: undefined,
       jira: undefined,
       docLinkStory: undefined,
-      note: undefined,
-      tooltip: undefined,
+      fileClick: { file: `${plan('ACME-101')}/01-calculate-late-fee.md`, column: 'active', preview: true },
+      tooltip: '01: Calculate the late fee of an overdue invoice',
       initialState: 'none',
       children: [],
     });

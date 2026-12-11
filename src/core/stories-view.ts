@@ -62,14 +62,14 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
-    note: undefined,
+    fileClick: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
   };
 }
 
-/** The row Plan of a Sub-task: how many plan tickets are done and which is the next released. Undefined with no plan. */
+/** The row Plan of a Sub-task: how many plan tickets are done and which is the next released, whose file a click opens. Undefined with no plan. */
 function planRow(storyKey: string, subtask: Subtask): Row | undefined {
   const progress = planProgressOf(subtask.plan);
   if (progress === undefined) return undefined;
@@ -90,8 +90,9 @@ function planRow(storyKey: string, subtask: Subtask): Row | undefined {
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
-    note: undefined,
-    tooltip: undefined,
+    // The address goes in its own field, and not in `file`, which would give the row the icon of the file from the theme and its decorations.
+    fileClick: { file: progress.opens.path, column: 'active', preview: true },
+    tooltip: progress.tooltip,
     initialState: 'none',
     children: [],
   };
@@ -126,7 +127,7 @@ function changedFileRows(storyKey: string, subtask: Subtask, status: WorktreeSta
       link: undefined,
       jira: undefined,
       docLinkStory: undefined,
-      note: undefined,
+      fileClick: undefined,
       tooltip: undefined,
       initialState: 'none',
       children: [],
@@ -177,7 +178,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
     // Opening the issue does not touch the worktree, so every kind of Sub-task has it, the one with no worktree and the one being pulled too.
     jira: issueUrlBase === undefined ? undefined : issueAddress(issueUrlBase, subtask.key.key),
     docLinkStory: undefined,
-    note: undefined,
+    fileClick: undefined,
     tooltip: [tooltip, ...(indicators?.tooltip ?? [])].join('\n'),
     // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same. One with no worktree only has the row Plan, closed.
     initialState: withWorktree ? 'expanded' : plan ? 'collapsed' : 'none',
@@ -205,7 +206,7 @@ function issueLinkRow(story: Story, issueUrlBase: string): Row {
     link: address,
     jira: undefined,
     docLinkStory: undefined,
-    note: undefined,
+    fileClick: undefined,
     tooltip: address,
     initialState: 'none',
     children: [],
@@ -232,7 +233,7 @@ function docLinkRow(story: Story, docLinks: DocLinks): Row {
     link: link?.url,
     jira: undefined,
     docLinkStory: story.key.key,
-    note: undefined,
+    fileClick: undefined,
     tooltip: link?.url,
     initialState: 'none',
     children: [],
@@ -258,7 +259,7 @@ function noteFileRow(story: Story, path: string): Row {
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
-    note: { file: `${story.folder}/${path}`, column: 'active', preview: true },
+    fileClick: { file: `${story.folder}/${path}`, column: 'active', preview: true },
     tooltip: undefined,
     initialState: 'none',
     children: [],
@@ -284,7 +285,7 @@ function notesRow(story: Story, notes: Notes): Row {
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
-    note: undefined,
+    fileClick: undefined,
     tooltip: undefined,
     initialState: 'collapsed',
     children: notes.files.map((path) => noteFileRow(story, path)),
@@ -320,7 +321,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
-    note: undefined,
+    fileClick: undefined,
     tooltip: tooltipOf(story.key.key, story.issue),
     initialState: children.length === 0 ? 'none' : hasWorktree ? 'expanded' : 'collapsed',
     children,
@@ -362,7 +363,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
-    note: undefined,
+    fileClick: undefined,
     tooltip: undefined,
     initialState: 'none',
     children: [],
@@ -387,7 +388,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
-    note: undefined,
+    fileClick: undefined,
     tooltip: undefined,
     initialState: 'collapsed',
     children: folders.map(otherFolderRow),

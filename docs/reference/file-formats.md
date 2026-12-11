@@ -63,6 +63,7 @@ Escrito por uma skill, um por arquivo, numerado em ordem de dependência.
 
 | Linha | Vira |
 |---|---|
+| `# 01: …` | o título, que o tooltip da linha `Plan` mostra: a primeira linha com texto, sem os `#` e os espaços do começo (`01: Calculate the late fee of an overdue invoice`). Sem linha com texto, o título é o nome do arquivo |
 | `**Repo:**` | o repo de uma Sub-task que ainda não tem worktree |
 | `**Blocked by:**` | o bloqueio: `None…` é livre; um número (`01: …`) é um plan ticket da mesma Sub-task; um caminho (`../ACME-101/tickets/02-….md`) é de outra Sub-task; texto livre é tratado como travado. Como a linha é lida, abaixo |
 | `**Done:** <data>, <mensagem>` | feito, e a mensagem de commit sugerida. Só existe depois de implementado; as skills a gravam no fim do arquivo, mas ela vale em qualquer lugar. Como a linha é lida, abaixo |

@@ -1,3 +1,4 @@
+import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../package.json';
 import { collectWorkbench, findRow, readView, type RowSnapshot } from '../../sim/host/snapshot.ts';
@@ -26,6 +27,20 @@ async function subtask(label: string): Promise<RowSnapshot | undefined> {
 async function planRow(label = '101 billing-api'): Promise<RowSnapshot | undefined> {
   return (await subtask(label))?.children.find((row) => row.contextValue === 'plan');
 }
+
+/** Writes the done line at the end of each plan ticket, by its path. */
+async function markDone(disk: DiskPort, ...tickets: string[]): Promise<void> {
+  for (const ticket of tickets) await disk.writeText(ticket, `${(await disk.readText(ticket)) ?? ''}\n**Done:** 2026-11-21\n`);
+}
+
+/** Clicks the row Plan of the Sub-task and gives what each `vscode.open` asked so far: the address and the options. */
+async function clickPlan(label = '101 billing-api'): Promise<{ target: string; options: unknown }[]> {
+  const plan = await planRow(label);
+  await vscode.commands.executeCommand(plan?.command ?? '', ...(plan?.commandArguments ?? []));
+  return host.executedCommands.filter((asked) => asked.command === 'vscode.open').map(({ args }) => ({ target: (args[0] as vscode.Uri).toString(), options: args[1] }));
+}
+
+const ACTIVE_PREVIEW = { viewColumn: vscode.ViewColumn.Active, preview: true };
 
 describe('the row Plan of a Sub-task', () => {
   beforeEach(() => {
@@ -68,5 +83,32 @@ describe('the row Plan of a Sub-task', () => {
     await vi.advanceTimersByTimeAsync(QUIET_TIME_MS);
 
     expect((await planRow())?.description).toBe('1 of 4 done · next 02');
+  });
+
+  it('gives the row Plan of ACME-101 the title of its next, 01, for the tooltip, and no address, so the icon stays checklist with no decoration of the file', async () => {
+    await open();
+    expect(await planRow()).toMatchObject({ tooltip: '01: Calculate the late fee of an overdue invoice', resource: '', icon: 'checklist' });
+  });
+
+  it('asks vscode.open for the 01 of ACME-101, in the active column and as a preview, with no selection, when its row Plan is clicked', async () => {
+    await open();
+    expect(await clickPlan()).toEqual([{ target: vscode.Uri.file(`${STORY}/ACME-101/tickets/01-calculate-late-fee.md`).toString(), options: ACTIVE_PREVIEW }]);
+  });
+
+  it('asks vscode.open for the first plan ticket not done when the plan is blocked: the 02 of ACME-102, once its 01 is done', async () => {
+    const disk = createExampleDisk('/workspace');
+    await markDone(disk, `${STORY}/ACME-102/tickets/01-late-fee-row.md`);
+    await open(disk);
+    expect((await planRow('102 web-app'))?.description).toBe('1 of 2 done · blocked');
+    expect(await clickPlan('102 web-app')).toEqual([{ target: vscode.Uri.file(`${STORY}/ACME-102/tickets/02-read-late-fee-from-api.md`).toString(), options: ACTIVE_PREVIEW }]);
+  });
+
+  it('asks vscode.open for the last plan ticket when the whole plan is done: the 03 of ACME-201', async () => {
+    const disk = createExampleDisk('/workspace');
+    const plan = '/workspace/z-tickets/ACME-200/ACME-201/tickets';
+    await markDone(disk, `${plan}/02-keep-filter-in-url.md`, `${plan}/03-empty-state.md`);
+    await open(disk);
+    expect((await planRow('201 web-app'))?.description).toBe('3 of 3 done');
+    expect(await clickPlan('201 web-app')).toEqual([{ target: vscode.Uri.file(`${plan}/03-empty-state.md`).toString(), options: ACTIVE_PREVIEW }]);
   });
 });
