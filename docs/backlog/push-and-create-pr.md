@@ -61,6 +61,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 1. **Fato a verificar: a página de criação do PR abre a partir do Codespace?** O desenho usa o `gh` com a opção de abrir no navegador, mas isso não foi testado no Codespace. Se abrir, fica assim. Se não abrir, a extensão monta o endereço de comparação da branch e o abre pelo próprio VS Code, que funciona no desktop e no navegador.
 2. **Push com uma sessão `working` naquela Sub-task.** Recomendação: permitir, com a linha `1 session is working here.` no detalhe da confirmação.
+3. **Fato da feature 16, para a spec: o botão "Create PR" não está mais no `DESIGN.md`.** A feature 16 tirou o `git-pull-request-create` "Create PR" da linha `pr` no C4: sem PR, a linha não tem botão. A linha sem PR é do tipo `pr.none` (com PR, `pr`; sem acesso, `pr.noAccess`), e é pelo tipo que o manifesto mostra um botão de linha. Esta feature devolve o botão ao C4 e o liga ao `pr.none`.
 
 ## Fora do escopo
 
