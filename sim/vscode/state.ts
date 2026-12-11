@@ -440,10 +440,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Tells the extension that these settings changed: each affects itself, the sections above it and the keys below it. */
+/** Tells the extension that these settings changed: each key written and the sections above it are affected. */
 export function fireConfigurationChanged(keys: string[]): void {
   state.configurationChanged.fire({
-    affectsConfiguration: (asked) => keys.some((full) => full === asked || full.startsWith(`${asked}.`) || asked.startsWith(`${full}.`)),
+    affectsConfiguration: (asked) => keys.some((full) => full === asked || full.startsWith(`${asked}.`)),
   });
 }
 
