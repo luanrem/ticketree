@@ -123,7 +123,7 @@ O link do doc de cada Story, que a linha `Doc` da Story mostra e abre (C4 do `DE
 |---|---|
 | `version` | `1`. Outra versão torna o arquivo ilegível |
 | `links` | objeto da issue key inteira da Story para o link |
-| `url` | o endereço, sem os espaços de fora. Vale quando, sem os espaços, começa com `http://` ou `https://`, sem contar maiúsculas, e tem site depois: a mesma regra do endereço-base (`ticketree.issueUrlBase`) |
+| `url` | o endereço. O "Set doc link…" grava sem os espaços de fora, e a extensão lê assim também: um endereço editado à mão com espaços em volta é lido sem eles, sem aviso, e a próxima gravação o escreve sem eles. Vale quando, sem os espaços, começa com `http://` ou `https://`, sem contar maiúsculas, e tem site depois: a mesma regra do endereço-base (`ticketree.issueUrlBase`) |
 | `name` | o nome, sem os espaços de fora; `""` quando ficou em branco, e então a linha mostra o site do endereço (o `hostname` que o `URL` dá: `docs.example`) |
 
 - O link de uma Story só aparece nela; o de uma Story cuja pasta sumiu fica no arquivo e volta com a pasta.

@@ -48,7 +48,8 @@ export function parseDocLinks(text: string): DocLinksReading {
     if (typeof name !== 'string') return { kind: 'unreadable', detail: `the name of ${key} is not text` };
     // The same rule as the box that takes the address: a link that would not open is not read.
     if (!isHttpAddress(url)) return { kind: 'unreadable', detail: `the url of ${key} is not an http or https address` };
-    read.set(key, { url, name });
+    // Kept without the spaces around it, as `Set doc link…` saves it, so a file edited by hand shows and opens the same address.
+    read.set(key, { url: url.trim(), name });
   }
   return { kind: 'readable', links: read };
 }

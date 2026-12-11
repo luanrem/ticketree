@@ -133,6 +133,14 @@ describe('the row Doc of a Story, read from doc-links.json', () => {
     expect(host.openedExternal).toEqual(['https://docs.example/late-fees']);
   });
 
+  it('shows and opens the address of ACME-100 without the spaces around it, when the file was edited by hand with them, and gives no warning', async () => {
+    open({ [FILE]: '{"version":1,"links":{"ACME-100":{"url":" https://docs.example/late-fees ","name":"Late fees design"}}}' });
+    expect(await docRow()).toMatchObject({ description: 'Late fees design', tooltip: 'https://docs.example/late-fees' });
+    await click(await docRow());
+    expect(host.openedExternal).toEqual(['https://docs.example/late-fees']);
+    expect(host.messages).toEqual([]);
+  });
+
   it.each([
     ['the name in blank', ''],
     ['a name of only spaces', '   '],
@@ -280,15 +288,16 @@ describe('Set doc link… of the row Doc', () => {
     expect((await docRow())?.description).toBe('docs.example');
   });
 
-  it('refuses in the first box, with Enter an http or https address., an address with no http or https and https:// alone, without closing it or saving, and takes HTTPS://docs.example/late-fees', async () => {
+  it('refuses in the first box, with Enter an http or https address., an address with no http or https and https:// alone, without closing it or saving', async () => {
     const files: Record<string, string> = {};
     open(files);
-    host.answerInputBoxes('docs.example/late-fees', 'ftp://docs.example/late-fees', 'https://');
-    void setDocLink();
-    await vi.advanceTimersByTimeAsync(0);
+    // Esc after the three refused answers closes the box, so the command ends: the refused answers were all in the one box, which stayed open for each.
+    host.answerInputBoxes('docs.example/late-fees', 'ftp://docs.example/late-fees', 'https://', undefined);
+    await setDocLink();
     expect(host.inputBoxes).toHaveLength(1);
     expect(host.inputBoxes[0]).toMatchObject({
-      open: true,
+      open: false,
+      answer: undefined,
       rejected: [
         { value: 'docs.example/late-fees', message: 'Enter an http or https address.' },
         { value: 'ftp://docs.example/late-fees', message: 'Enter an http or https address.' },
@@ -296,13 +305,15 @@ describe('Set doc link… of the row Doc', () => {
       ],
     });
     expect(files[FILE]).toBeUndefined();
+  });
 
-    host.reset();
-    host.loadConfigurationDefaults(manifest);
+  it('takes HTTPS://docs.example/late-fees in the first box', async () => {
+    const files: Record<string, string> = {};
     open(files);
     host.answerInputBoxes('HTTPS://docs.example/late-fees', 'Late fees design');
     await setDocLink();
     expect(host.inputBoxes[0]?.rejected).toEqual([]);
+    expect(host.inputBoxes.every((box) => !box.open)).toBe(true);
     expect(JSON.parse(files[FILE] ?? '')).toEqual({ version: 1, links: { 'ACME-100': { url: 'HTTPS://docs.example/late-fees', name: 'Late fees design' } } });
   });
 
