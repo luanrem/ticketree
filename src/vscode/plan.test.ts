@@ -131,4 +131,51 @@ describe('the row Plan of a Sub-task', () => {
     expect((await planRow('201 web-app'))?.description).toBe('3 of 3 done');
     expect(await clickPlan('201 web-app')).toEqual([{ target: vscode.Uri.file(`${plan}/03-empty-state.md`).toString(), options: ACTIVE_PREVIEW }]);
   });
+
+  /** Reads the Stories folder again, as the window coming back to focus does, and waits for it. */
+  async function readAgain(): Promise<void> {
+    host.setWindowFocused(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+  }
+
+  it('counts a plan ticket that cannot be read as not done and blocked, shows only its file name, and writes the file and the first line of the error to the output channel at each reading, with no notice', async () => {
+    const example = createExampleDisk('/workspace');
+    const failing = `${STORY}/ACME-101/tickets/01-calculate-late-fee.md`;
+    await open({ ...example, tryReadText: (path) => (path === failing ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : example.tryReadText(path)) });
+
+    expect(await planRow()).toMatchObject({ description: '0 of 4 done · blocked', tooltip: '01-calculate-late-fee.md' });
+    const line = `${failing}: EACCES: permission denied`;
+    expect(host.outputLines('Ticketree')).toEqual([line]);
+
+    await readAgain();
+    expect(host.outputLines('Ticketree')).toEqual([line, line]);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('blocks the 02 of ACME-102 when the 02 of ACME-101, which it waits for, cannot be read, and writes that file and the first line of the error to the output channel', async () => {
+    const example = createExampleDisk('/workspace');
+    await markDone(example, `${STORY}/ACME-102/tickets/01-late-fee-row.md`);
+    const failing = `${STORY}/ACME-101/tickets/02-expose-late-fee-in-api.md`;
+    await open({ ...example, tryReadText: (path) => (path === failing ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : example.tryReadText(path)) });
+
+    expect((await planRow('102 web-app'))?.description).toBe('1 of 2 done · blocked');
+    expect(host.outputLines('Ticketree')).toEqual([`${failing}: EACCES: permission denied`]);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('leaves ACME-102 with no row Plan and only its short key when its plan folder cannot be listed, keeps the tree, and writes the folder and the first line of the error to the output channel at each reading, with no notice', async () => {
+    const example = createExampleDisk('/workspace');
+    const failing = `${STORY}/ACME-102/tickets`;
+    await open({ ...example, list: (path) => (path === failing ? Promise.reject(new Error(`EACCES: permission denied, scandir '${failing}'\n    at readdir`)) : example.list(path)) });
+
+    expect(await subtask('102')).toMatchObject({ collapsible: 'none', children: [] });
+    expect((await planRow())?.description).toBe('0 of 4 done · next 01');
+    expect((await planRow('201 web-app'))?.description).toBe('1 of 3 done · next 02');
+    const line = `${failing}: EACCES: permission denied, scandir '${failing}'`;
+    expect(host.outputLines('Ticketree')).toEqual([line]);
+
+    await readAgain();
+    expect(host.outputLines('Ticketree')).toEqual([line, line]);
+    expect(host.messages).toEqual([]);
+  });
 });

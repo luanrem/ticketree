@@ -418,6 +418,40 @@ describe('readStoriesFolder, the plan of a Sub-task', () => {
       ['02-second.md', false],
     ]);
   });
+
+  it('keeps a plan ticket that cannot be read in the plan, and says the file and the first line of the error in the diagnostics', async () => {
+    const memory = createMemoryDisk({ [`${plan}/01-first.md`]: '', [`${plan}/02-second.md`]: '' });
+    const disk: DiskPort = {
+      ...memory,
+      tryReadText: (path) => (path === `${plan}/01-first.md` ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : memory.tryReadText(path)),
+    };
+    const model = await readStoriesFolder(disk, createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS);
+    expect(model.stories[0]?.subtasks[0]?.plan.map((ticket) => ticket.name)).toEqual(['01-first.md', '02-second.md']);
+    expect(model.diagnostics).toEqual([`${plan}/01-first.md: EACCES: permission denied`]);
+  });
+
+  it('gives no plan and no repo to a Sub-task whose plan folder cannot be listed, says the folder and the first line of the error, and reads the rest', async () => {
+    const memory = createExampleDisk(ROOT);
+    const failing = `${ROOT}/z-tickets/ACME-100/ACME-102/tickets`;
+    const disk: DiskPort = {
+      ...memory,
+      list: (path) => (path === failing ? Promise.reject(new Error(`EACCES: permission denied, scandir '${failing}'\n    at readdir`)) : memory.list(path)),
+    };
+    const model = await readStoriesFolder(disk, createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
+    const summary = model.stories.map((story) => story.subtasks.map((subtask) => [subtask.key.key, subtask.repo, subtask.plan.length]));
+    expect(summary).toEqual([
+      [
+        ['ACME-101', 'billing-api', 4],
+        ['ACME-102', '', 0],
+      ],
+      [
+        ['ACME-201', 'web-app', 3],
+        ['ACME-202', 'shared-types', 1],
+      ],
+      [['ACME-301', '', 0]],
+    ]);
+    expect(model.diagnostics).toEqual([`${failing}: EACCES: permission denied, scandir '${failing}'`]);
+  });
 });
 
 describe('readStoriesFolder, the files the blockers by path point to', () => {
@@ -478,6 +512,18 @@ describe('readStoriesFolder, the files the blockers by path point to', () => {
       tryReadText: (path) => (path.startsWith(ACME_101) ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : memory.tryReadText(path)),
     };
     expect(await blockerFilesOf(disk)).toEqual([[OF_ACME_101, 'unreadable']]);
+  });
+
+  it('says the file another Sub-task points to and the first line of the error in the diagnostics when it cannot be read', async () => {
+    const file = `${ACME_101}/02-expose-late-fee-in-api.md`;
+    const memory = createMemoryDisk({ [`${ACME_102}/02-b.md`]: waiting(OF_ACME_101), [file]: '' });
+    const disk: DiskPort = {
+      ...memory,
+      tryReadText: (path) => (path === file ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : memory.tryReadText(path)),
+    };
+    const model = await readStoriesFolder(disk, createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS);
+    // ACME-101 reads it as its own plan ticket too, and the same failure makes one line.
+    expect(model.diagnostics).toEqual([`${file}: EACCES: permission denied`]);
   });
 
   it('knows no file for a Sub-task whose plan has no blocker by path', async () => {

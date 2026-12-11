@@ -1,3 +1,4 @@
+import { firstLineOfFailure } from './first-line.ts';
 import { compareNames, parseIssueKey, type IssueKey } from './issue-key.ts';
 import { readIssueFile, type IssueFile } from './issue-file.ts';
 import { readNotes } from './notes.ts';
@@ -56,7 +57,7 @@ export interface StoriesModel {
   stories: Story[];
   /** In the order of the Explorer. */
   otherFolders: OtherFolder[];
-  /** Lines for the output channel about what could not be asked of git. They do not make a warning. */
+  /** Lines for the output channel about what could not be asked of git, or listed or read on the disk, each once. They do not make a warning. */
   diagnostics: string[];
 }
 
@@ -73,17 +74,32 @@ async function hasOwnPlan(disk: DiskPort, folder: string, planFolder: string): P
 
 /**
  * The plan of a Sub-task, and the repo of the first `.md` of its plan folder in order of file name, which is the repo of a Sub-task with no worktree:
- * empty without a plan or without a marker line. The plan folder is listed once for both.
+ * empty without a plan or without a marker line. The plan folder is listed once for both. A plan folder that cannot be listed gives no plan and no
+ * repo, and a plan ticket that cannot be read stays in the plan with no text, each with a line in `diagnostics`.
  */
-async function readPlan(disk: DiskPort, folder: string, settings: StoriesSettings, withWorktree: boolean): Promise<{ plan: PlanTicket[]; repo: string }> {
+async function readPlan(
+  disk: DiskPort,
+  folder: string,
+  settings: StoriesSettings,
+  withWorktree: boolean,
+  diagnostics: string[],
+): Promise<{ plan: PlanTicket[]; repo: string }> {
   const planFolder = `${folder}/${settings.planFolder}`;
-  const files = (await disk.list(planFolder)).filter((entry) => entry.kind === 'file');
+  let entries;
+  try {
+    entries = await disk.list(planFolder);
+  } catch (error) {
+    diagnostics.push(`${planFolder}: ${firstLineOfFailure(error)}`);
+    return { plan: [], repo: '' };
+  }
+  const files = entries.filter((entry) => entry.kind === 'file');
   const plan: PlanTicket[] = [];
   for (const { name } of files) {
     const number = planTicketNumber(name);
     if (number === undefined) continue;
     const path = `${planFolder}/${name}`;
     const reading = await disk.tryReadText(path);
+    if (reading.kind === 'failed') diagnostics.push(`${path}: ${reading.detail}`);
     plan.push({ name, path, number, text: reading.kind === 'text' ? readPlanTicket(reading.text, DEFAULT_PLAN_MARKERS) : undefined });
   }
   plan.sort((a, b) => Number(a.number) - Number(b.number) || compareNames(a.name, b.name));
@@ -96,9 +112,15 @@ async function readPlan(disk: DiskPort, folder: string, settings: StoriesSetting
 
 /**
  * What each file the blockers by path of a plan point to is, from the folder of the Sub-task. A file outside the Stories folder is not read, and a
- * file is judged done by the same done line as a plan ticket.
+ * file is judged done by the same done line as a plan ticket. A file that cannot be read makes a line in `diagnostics`.
  */
-async function readBlockerFiles(disk: DiskPort, folder: string, storiesRoot: string, plan: readonly PlanTicket[]): Promise<Map<string, BlockerFile>> {
+async function readBlockerFiles(
+  disk: DiskPort,
+  folder: string,
+  storiesRoot: string,
+  plan: readonly PlanTicket[],
+  diagnostics: string[],
+): Promise<Map<string, BlockerFile>> {
   const files = new Map<string, BlockerFile>();
   for (const ticket of plan) {
     const blockers = ticket.text?.blockers;
@@ -106,16 +128,19 @@ async function readBlockerFiles(disk: DiskPort, folder: string, storiesRoot: str
     for (const written of blockers.paths) {
       if (files.has(written)) continue;
       const path = blockerPath(folder, storiesRoot, written);
-      files.set(written, path === undefined ? 'outside' : await readBlockerFile(disk, path));
+      files.set(written, path === undefined ? 'outside' : await readBlockerFile(disk, path, diagnostics));
     }
   }
   return files;
 }
 
-async function readBlockerFile(disk: DiskPort, path: string): Promise<BlockerFile> {
+async function readBlockerFile(disk: DiskPort, path: string, diagnostics: string[]): Promise<BlockerFile> {
   const reading = await disk.tryReadText(path);
   if (reading.kind === 'missing') return 'missing';
-  if (reading.kind === 'failed') return 'unreadable';
+  if (reading.kind === 'failed') {
+    diagnostics.push(`${path}: ${reading.detail}`);
+    return 'unreadable';
+  }
   return readPlanTicket(reading.text, DEFAULT_PLAN_MARKERS).done ? 'done' : 'notDone';
 }
 
@@ -155,8 +180,8 @@ async function readSubtasks(
     if (issue && issue.parent !== '' && issue.parent !== story.key) continue;
 
     const worktree = await findWorktree(disk, git, folder, settings, diagnostics);
-    const { plan, repo } = await readPlan(disk, folder, settings, worktree !== undefined);
-    const blockerFiles = await readBlockerFiles(disk, folder, storiesRoot, plan);
+    const { plan, repo } = await readPlan(disk, folder, settings, worktree !== undefined, diagnostics);
+    const blockerFiles = await readBlockerFiles(disk, folder, storiesRoot, plan, diagnostics);
     subtasks.push({ key, issue, repo: worktree?.name ?? repo, worktree, plan, blockerFiles });
   }
   return subtasks.sort((a, b) => a.key.number - b.key.number || compareNames(a.key.key, b.key.key));
@@ -209,5 +234,6 @@ export async function readStoriesFolder(disk: DiskPort, git: GitPort, workspaceR
 
   stories.sort((a, b) => a.key.number - b.key.number || compareNames(a.key.key, b.key.key));
   otherFolders.sort((a, b) => compareNames(a.name, b.name));
-  return { stories, otherFolders, diagnostics };
+  // A plan ticket that cannot be read is read again as the file a blocker of another Sub-task points to: the same failure makes one line.
+  return { stories, otherFolders, diagnostics: [...new Set(diagnostics)] };
 }
