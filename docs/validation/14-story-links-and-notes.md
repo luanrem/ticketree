@@ -89,7 +89,7 @@ O `Open in Jira` também aparece numa Sub-task enquanto o Pull dela roda. Isso �
 | 50 | No terminal: `mkdir -p $S/tickets $S/.obsidian && printf 'draft\n' > $S/tickets/01-draft.md && printf '{}\n' > $S/.obsidian/app.json && printf 'x' > $S/.DS_Store`. | `tickets/01-draft.md` aparece no fim da lista, e a linha passa a `spec.md · 5 more`. Nem `.obsidian/app.json` nem `.DS_Store` aparecem. |
 | 51 | No terminal: `cp $S/ACME-101/billing-api/src/late-fee.ts /tmp/late-fee.ts && printf '// draft\n' >> $S/ACME-101/billing-api/src/late-fee.ts && printf 'x\n' > $S/ACME-101/billing-api/scratch.md`. | Nada de `ACME-101` entra em `Notes`, que continua `spec.md · 5 more`. |
 | 52 | No terminal: `rm -r $S/docs/adr/deep $S/tickets $S/diagram.png $S/.obsidian $S/.DS_Store $S/ACME-101/billing-api/scratch.md && cp /tmp/late-fee.ts $S/ACME-101/billing-api/src/late-fee.ts`. | Em cerca de 1 segundo: as três notas somem, e a linha volta a `spec.md · 2 more`. A Sub-task `101` volta à descrição que tinha antes do passo 51. |
-| 53 | No terminal: `ln -s .. $S/docs/self`, um atalho de pasta que aponta para a própria Story. Olhe a `Notes` da Story `100` e o canal `Ticketree`. Depois: `rm $S/docs/self`. | Depois de cerca de 1 segundo, a `Notes` da Story `100` continua `spec.md · 2 more`, com as mesmas três notas do passo 43. Nada de `docs/self` aparece. O canal `Ticketree` não ganha linha, e nenhum aviso aparece. |
+| 53 | No terminal: `ln -s .. $S/docs/self`, um atalho de pasta que aponta para a própria Story. Olhe a `Notes` da Story `100` e o canal `Ticketree`. Depois: `rm $S/docs/self`. | Em cerca de 1 segundo, ou na próxima leitura, a `Notes` da Story `100` continua `spec.md · 2 more`, com as mesmas três notas do passo 43. Nada de `docs/self` aparece. O canal `Ticketree` não ganha linha, e nenhum aviso aparece. |
 
 ### Parte 5: no Codespace, com o Jira e o doc de verdade
 
@@ -112,4 +112,4 @@ O que o simulador e os testes não provam. Tirado de "Decisões de teste" da spe
 
 ## Se algo estiver errado
 
-Anote o número do passo, o que apareceu no lugar do que devia aparecer, o tema em uso, e uma captura da tela. Cole também as linhas do canal `Ticketree` (View, Output) e, nas partes 2 e 3, a saída de `cat z-tickets/.ticketree/doc-links.json`. Nos passos 6, 15, 35, 39, 47, 49, 50 e 52, anote se a árvore mudou sozinha ou só quando a janela voltou a ter foco.
+Anote o número do passo, o que apareceu no lugar do que devia aparecer, o tema em uso, e uma captura da tela. Cole também as linhas do canal `Ticketree` (View, Output) e, nas partes 2 e 3, a saída de `cat z-tickets/.ticketree/doc-links.json`. Nos passos 6, 15, 35, 39, 40, 47, 49, 50, 52 e 53, anote se a árvore mudou sozinha ou só quando a janela voltou a ter foco.

@@ -83,9 +83,9 @@ Antes da primeira busca, `legacy-reports` parece em dia: o `no access` só apare
 
 | Dado | Valor | Onde é usado |
 |---|---|---|
-| Endereço-base das issues (`ticketree.issueUrlBase`) | `https://tracker.example/browse/` | Testes do núcleo (`src/core/issue-link.test.ts`, `src/core/stories-view.test.ts`), da camada fina (`src/vscode/issue-link.test.ts`) e o cenário `story-links` |
-| Endereço do doc da Story `ACME-100` | `https://docs.example/late-fees` | Testes do núcleo (`src/core/doc-links.test.ts`, `src/core/stories-view.test.ts`), dos adaptadores (`src/node/disk.test.ts`), da camada fina (`src/vscode/doc-link.test.ts`), o texto em cinza da caixa do endereço em `Set doc link…` e o cenário `story-links` |
-| Nome do doc da Story `ACME-100` | `Late fees design` | Os mesmos testes e o cenário `story-links` |
+| Endereço-base das issues (`ticketree.issueUrlBase`) | `https://tracker.example/browse/` | Testes do núcleo (`src/core/issue-link.test.ts`, `src/core/stories-view.test.ts`), da camada fina (`src/vscode/issue-link.test.ts`, `src/vscode/doc-link.test.ts`) e o cenário `story-links` (`sim/scenarios/story-links.ts`, `sim/scenarios/story-links.test.ts`) |
+| Endereço do doc da Story `ACME-100` | `https://docs.example/late-fees` | Testes do núcleo (`src/core/doc-links.test.ts`, `src/core/stories-view.test.ts`), dos adaptadores (`src/node/disk.test.ts`), da camada fina (`src/vscode/doc-link.test.ts`), da imitação (`sim/vscode/input-box.test.ts`), o texto em cinza da caixa do endereço em `Set doc link…` e o cenário `story-links` (`sim/scenarios/story-links.ts`, `sim/scenarios/story-links.test.ts`) |
+| Nome do doc da Story `ACME-100` | `Late fees design` | Os mesmos testes, com a imitação (`sim/vscode/input-box.test.ts`), e o cenário `story-links` |
 | `z-tickets/.ticketree/doc-links.json` | `{ "version": 1, "links": { "ACME-100": { "url": "https://docs.example/late-fees", "name": "Late fees design" } } }` | O cenário `story-links`, que o grava no disco de exemplo do simulador, e os testes do núcleo, dos adaptadores e da camada fina, que leem e gravam o mesmo formato |
 
 O sandbox começa sem `ticketree.issueUrlBase` e sem o `z-tickets/.ticketree/doc-links.json`: os dois são postos à mão, como no roteiro de `docs/validation/14-story-links-and-notes.md`.
