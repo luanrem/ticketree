@@ -7,10 +7,11 @@ import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { EXAMPLE_WORKTREES, type ExampleWorktree } from '../../sim/ports/example-worktrees.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
-import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { readPrList } from '../core/gh-pr-list.ts';
-import type { GhPort, GitPort, PrListReading } from '../core/ports.ts';
+import type { GhPort, GitPort, PrListReading, PullRequest } from '../core/ports.ts';
+import { PR_REREAD_INTERVAL_MS } from '../core/pr-watch.ts';
 import { start, type TestApi } from './start.ts';
 
 const VIEW = 'ticketree.stories';
@@ -74,9 +75,14 @@ function heldGh(inner: GhPort = createExampleGh()) {
   };
 }
 
-function open(gh: GhPort = createExampleGh(), git: GitPort = createExampleGit(ROOT), context: vscode.ExtensionContext = host.createContext()): TestApi {
+function open(
+  gh: GhPort = createExampleGh(),
+  git: GitPort = createExampleGit(ROOT),
+  context: vscode.ExtensionContext = host.createContext(),
+  clock: ManualClock = createManualClock(),
+): TestApi {
   host.setWorkspaceFolders([ROOT]);
-  return start(context, { disk: createExampleDisk(ROOT), git: fetchedAt(git), gh, clock: createManualClock() });
+  return start(context, { disk: createExampleDisk(ROOT), git: fetchedAt(git), gh, clock });
 }
 
 /** Lets the first reading of the Stories, of the worktrees and the answers of gh that are not held settle. */
@@ -387,5 +393,100 @@ describe('the row of the pull request of a Sub-task whose question to gh fails',
     await held.letGo();
     expect(await prRowOf('101 billing-api')).toMatchObject({ label: 'PR #220', description: 'open · CI passing', contextValue: 'pr' });
     expect(host.messages).toEqual([]);
+  });
+});
+
+describe('the pull requests asked again every 5 minutes', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Opens the window with a gh that answers at once and keeps the questions it was asked as `path @ branch`, and lets the first answers settle. */
+  async function openCounting(inner: GhPort, context = host.createContext()): Promise<{ asked: string[]; clock: ManualClock; api: TestApi }> {
+    const asked: string[] = [];
+    const clock = createManualClock();
+    const gh: GhPort = {
+      listBranchPrs(worktree, branch) {
+        asked.push(`${worktree} @ ${branch}`);
+        return inner.listBranchPrs(worktree, branch);
+      },
+    };
+    const api = open(gh, createExampleGit(ROOT), context, clock);
+    await settle(api);
+    return { asked, clock, api };
+  }
+
+  /** The only pull request of the branch of ACME-202, in this state. */
+  const sharedTypesPr = (state: 'MERGED' | 'CLOSED'): PrListReading => {
+    const pr: PullRequest = { number: 31, title: 'ACME-202: filter types', state, isDraft: false, url: 'https://github.example/acme/shared-types/pull/31', isCrossRepository: false, checks: [] };
+    return { kind: 'list', prs: [pr] };
+  };
+
+  it('asks once for ACME-101, open, and once for ACME-201, a draft, at minute 5, and not for ACME-202, which has no pull request', async () => {
+    const { asked, clock } = await openCounting(createExampleGh());
+    expect(asked).toHaveLength(3);
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    expect(asked.slice(3)).toEqual([`${BILLING} @ ACME-101-late-fee`, `${WEB_APP} @ ACME-201-invoice-filters`]);
+  });
+
+  it('does not ask at minute 5 for a Sub-task whose pull request is merged or closed', async () => {
+    for (const state of ['MERGED', 'CLOSED'] as const) {
+      host.reset();
+      host.loadConfigurationDefaults(manifest);
+      const { asked, clock } = await openCounting(ghWith(new Map([[SHARED_TYPES, sharedTypesPr(state)]])));
+      expect((await prRowOf('202 shared-types'))?.description).toBe(state === 'MERGED' ? 'merged' : 'closed');
+      await clock.advance(PR_REREAD_INTERVAL_MS);
+      expect(asked.slice(3)).toEqual([`${BILLING} @ ACME-101-late-fee`, `${WEB_APP} @ ACME-201-invoice-filters`]);
+    }
+  });
+
+  it('takes ACME-201 back from no access to draft · CI failing, with no Sync, when the question 5 minutes after a failure goes well', async () => {
+    const answers = new Map<string, PrListReading>();
+    const { clock } = await openCounting(ghWith(answers));
+    expect(await prRowOf('201 web-app')).toMatchObject({ label: 'PR #58', description: 'draft · CI failing' });
+
+    answers.set(WEB_APP, failed('HTTP 502: Bad Gateway'));
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    expect(await prRowOf('201 web-app')).toMatchObject({ label: 'PR', description: 'no access', tooltip: 'HTTP 502: Bad Gateway' });
+    expect(host.outputLines('Ticketree')).toContain(`${WEB_APP}: HTTP 502: Bad Gateway`);
+
+    answers.delete(WEB_APP);
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    expect(await prRowOf('201 web-app')).toMatchObject({ label: 'PR #58', description: 'draft · CI failing', contextValue: 'pr' });
+    expect(host.messages).toEqual([]);
+  });
+
+  it('does not ask at minute 5 for a no access that never went well on its branch', async () => {
+    const { asked, clock } = await openCounting(ghWith(new Map([[WEB_APP, failed('HTTP 404: Not Found')]])));
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    expect(asked.slice(3)).toEqual([`${BILLING} @ ACME-101-late-fee`]);
+  });
+
+  it('cancels the clock of 5 minutes when it is turned off, waits for the question that is on, and asks nothing after', async () => {
+    const held = heldGh();
+    const context = host.createContext();
+    const clock = createManualClock();
+    const api = open(held.gh, createExampleGit(ROOT), context, clock);
+    await settle(api);
+    for (let index = 0; index < 3; index++) await held.letGo();
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    expect(held.asked).toHaveLength(4);
+
+    for (const subscription of context.subscriptions) subscription.dispose();
+    let finished = false;
+    void api.workFinished().then(() => (finished = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(finished).toBe(false);
+    await held.letGo();
+    expect(finished).toBe(true);
+
+    await clock.advance(2 * PR_REREAD_INTERVAL_MS);
+    await held.letGo();
+    expect(held.asked).toHaveLength(4);
   });
 });
