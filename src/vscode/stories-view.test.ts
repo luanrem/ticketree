@@ -228,7 +228,7 @@ describe('the Stories view, Sub-tasks and branches', () => {
     host.loadConfigurationDefaults(manifest);
   });
 
-  it('delivers the Sub-task ACME-101 with its label, icon, color, kind, no description and one child, the branch', async () => {
+  it('delivers the Sub-task ACME-101 with its label, icon, color, kind, no description, and the branch then the plan as children', async () => {
     open();
     const subtask = findRow((await readView(VIEW, manifest)).rows, '101 billing-api');
     expect(subtask).toMatchObject({
@@ -239,21 +239,21 @@ describe('the Stories view, Sub-tasks and branches', () => {
       iconColor: 'ticketree.storyBlue',
       contextValue: 'subtask',
     });
-    expect(subtask?.children).toHaveLength(1);
-    expect(subtask?.children[0]).toMatchObject({ label: 'ACME-101-late-fee', icon: 'git-branch', contextValue: 'branch', collapsible: 'none', children: [] });
+    expect(subtask?.children.map((row) => row.contextValue)).toEqual(['branch', 'plan']);
+    expect(findRow(subtask?.children ?? [], 'ACME-101-late-fee')).toMatchObject({ icon: 'git-branch', contextValue: 'branch', collapsible: 'none', children: [] });
   });
 
-  it('delivers the Sub-task ACME-102, with a plan and no worktree, with no worktree, a faded icon and no children', async () => {
+  it('delivers the Sub-task ACME-102, with a plan and no worktree, with no worktree, a faded icon and only the plan inside', async () => {
     open();
-    expect(findRow((await readView(VIEW, manifest)).rows, '102 web-app')).toMatchObject({
+    const acme102 = findRow((await readView(VIEW, manifest)).rows, '102 web-app');
+    expect(acme102).toMatchObject({
       label: '102 web-app',
       description: 'no worktree',
       icon: 'repo',
       iconColor: 'disabledForeground',
       contextValue: 'subtask.noWorktree',
-      collapsible: 'none',
-      children: [],
     });
+    expect(acme102?.children.map((row) => row.contextValue)).toEqual(['plan']);
   });
 
   it('delivers the Sub-task with the same tooltip as a Story', async () => {
@@ -277,7 +277,7 @@ describe('the Stories view, Sub-tasks and branches', () => {
       ['Doc', 'none'],
       ['Notes', 'collapsed'],
       ['101 billing-api', 'expanded'],
-      ['102 web-app', 'none'],
+      ['102 web-app', 'collapsed'],
     ]);
   });
 
@@ -305,7 +305,9 @@ describe('the Stories view, when a worktree has no branch to show', () => {
   it('keeps the Sub-task as one with a worktree but with no branch row, and warns about detached HEAD with a Show output button', async () => {
     openWithBranchOfAcme101({ kind: 'detachedHead' });
     const view = await readView(VIEW, manifest);
-    expect(findRow(view.rows, '101 billing-api')).toMatchObject({ label: '101 billing-api', description: '', icon: 'repo', iconColor: 'ticketree.storyBlue', children: [] });
+    const acme101 = findRow(view.rows, '101 billing-api');
+    expect(acme101).toMatchObject({ label: '101 billing-api', description: '', icon: 'repo', iconColor: 'ticketree.storyBlue' });
+    expect(acme101?.children.map((row) => row.contextValue)).toEqual(['plan']);
     expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons, message.modal])).toEqual([
       ['error', 'Detached HEAD in billing-api (101).', ['Show output'], false],
     ]);
@@ -320,7 +322,9 @@ describe('the Stories view, when a worktree has no branch to show', () => {
   it('warns that reading the branch failed, and writes the path and the first line of the error to the output channel', async () => {
     openWithBranchOfAcme101({ kind: 'failed', detail: 'fatal: bad object HEAD' });
     const view = await readView(VIEW, manifest);
-    expect(findRow(view.rows, '101 billing-api')).toMatchObject({ iconColor: 'ticketree.storyBlue', children: [] });
+    const acme101 = findRow(view.rows, '101 billing-api');
+    expect(acme101).toMatchObject({ iconColor: 'ticketree.storyBlue' });
+    expect(acme101?.children.map((row) => row.contextValue)).toEqual(['plan']);
     expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons])).toEqual([
       ['error', 'Reading the branch failed in billing-api (101).', ['Show output']],
     ]);
@@ -613,7 +617,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     const files: Record<string, string> = { [`${SUBTASK}/tickets/01-first.md`]: '**Repo:** `web-app`\n' };
     const worktrees: Record<string, BranchReading> = {};
     openChanging(files, worktrees);
-    expect(findRow((await readView(VIEW, manifest)).rows, '2 web-app')).toMatchObject({ description: 'no worktree', children: [] });
+    expect(findRow((await readView(VIEW, manifest)).rows, '2 web-app')).toMatchObject({ description: 'no worktree' });
     const changes = countChanges();
 
     files[`${SUBTASK}/web-app/.git`] = 'gitdir: /somewhere/.git/worktrees/web-app';
@@ -626,7 +630,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     expect(changes.count).toBe(6);
     const row = findRow((await readView(VIEW, manifest)).rows, '2 web-app');
     expect(row).toMatchObject({ description: '', iconColor: 'ticketree.storyBlue' });
-    expect(row?.children.map((child) => child.label)).toEqual(['ACME-2-first']);
+    expect(row?.children.map((child) => child.label)).toEqual(['ACME-2-first', 'Plan']);
   });
 
   it('turns a burst of notices from the watcher into one announcement', async () => {
@@ -800,8 +804,12 @@ describe('the Stories view, with the real adapters and the sandbox', () => {
     const view = await readView(VIEW, manifest);
     const acme101 = findRow(view.rows, '101 billing-api');
     expect(acme101).toMatchObject({ icon: 'repo', iconColor: 'ticketree.storyBlue', contextValue: 'subtask', description: '' });
-    expect(acme101?.children.map((row) => [row.label, row.icon, row.contextValue])).toEqual([['ACME-101-late-fee', 'git-branch', 'branch']]);
-    expect(findRow(view.rows, '102 web-app')).toMatchObject({ description: 'no worktree', iconColor: 'disabledForeground', children: [] });
+    expect(acme101?.children.map((row) => [row.label, row.icon, row.contextValue])).toEqual([
+      ['ACME-101-late-fee', 'git-branch', 'branch'],
+      ['Plan', 'checklist', 'plan'],
+    ]);
+    expect(findRow(view.rows, '102 web-app')).toMatchObject({ description: 'no worktree', iconColor: 'disabledForeground' });
+    expect(findRow(view.rows, '102 web-app')?.children.map((row) => row.contextValue)).toEqual(['plan']);
     expect(host.messages).toEqual([]);
   });
 });

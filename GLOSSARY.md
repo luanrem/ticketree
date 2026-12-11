@@ -14,9 +14,12 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Sub-task | Sub-task | `Subtask`, `subtaskKey` | A issue filha onde o código acontece: um repo, uma branch, um PR. |
 | Family | (não aparece) | `family` | Uma Story e todas as Sub-tasks dela. |
 | Plan | Plan | `Plan` | O conjunto dos arquivos de plano de uma Sub-task. |
-| Plan ticket | (nome do arquivo) | `PlanTicket` | Um arquivo de plano, `NN-slug.md`, escrito por uma skill e seguido por outra. Não é issue do rastreador. |
+| Plan ticket | (nome do arquivo) | `PlanTicket` | Um arquivo de plano, `NN-slug.md`, escrito por uma skill e seguido por outra. Não é issue do rastreador. Só conta como plan ticket o `.md` direto na pasta de plano com dois dígitos e hífen no começo do nome (`planTicketNumber`). |
+| Plan progress | `Plan` | `plan` (tipo de linha), `planProgressOf` | A linha sob a Sub-task que diz quantos plan tickets estão feitos e qual é o próximo liberado. |
+| Next plan ticket | `next {NN}` | `next` | O primeiro plan ticket, em ordem de número, que não está feito e tem todos os bloqueios liberados. |
+| Blocked plan | `· blocked` | `blocked` | O plano em que falta fazer e nenhum plan ticket está liberado. |
 | Plan folder | (não aparece) | `planFolder` | A pasta dos plan tickets dentro de uma Sub-task. Configuração `ticketree.plan.folder`. |
-| Own plan | (não aparece) | `hasOwnPlan` | Uma pasta tem plano próprio quando a pasta de plano está diretamente dentro dela, com pelo menos um plan ticket. Decide se uma pasta sem issue file é Story. |
+| Own plan | (não aparece) | `hasOwnPlan` | Uma pasta tem plano próprio quando a pasta de plano está diretamente dentro dela, com pelo menos um `.md`. Decide se uma pasta sem issue file é Story. |
 | Issue file | (não aparece) | `IssueFile` | O `ticket.md` de uma Story ou Sub-task: a issue como foi buscada do rastreador, com a data da busca. |
 | Notes | Notes | `notes` | Os outros arquivos da pasta da Story (`spec.md`, ADRs, anotações), em qualquer subpasta. Ficam ao lado dos worktrees, nunca dentro. Ficam fora o issue file da Story, as pastas com nome de issue direto na pasta da Story e o que é oculto. |
 | Note file | o caminho relativo à pasta da Story | `noteFile` | Uma nota, como linha dentro de `Notes`. |

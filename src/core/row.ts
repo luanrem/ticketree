@@ -23,6 +23,8 @@ export type RowKind =
   /** A Sub-task with a worktree on which an action is running (`pulling…`): it has no button at all, and only the `contextValue` can take them off. */
   | 'subtask.running'
   | 'branch'
+  /** The row Plan of a Sub-task with a plan, which says how many plan tickets are done and which is the next released. */
+  | 'plan'
   | 'changedFile'
   | 'otherFolders'
   | 'otherFolder'

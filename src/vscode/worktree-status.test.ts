@@ -464,23 +464,23 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: [first, second] }) });
       await opened(seen.git);
       const labels = async (): Promise<string[]> => (await subtask('101 billing-api'))?.children.map((row) => row.label) ?? [];
-      expect(await labels()).toEqual(['ACME-101-late-fee', 'src/late-fee.test.ts', 'src/late-fee.ts']);
+      expect(await labels()).toEqual(['ACME-101-late-fee', 'Plan', 'src/late-fee.test.ts', 'src/late-fee.ts']);
 
       seen.answers[ACME_101] = read({ behindDefault: 3, localChanges: [first, { path: 'README.md', oldPath: undefined, code: '??' }, second] });
       touch(`${ACME_101}/README.md`);
       await after(1000);
-      expect(await labels()).toEqual(['ACME-101-late-fee', 'README.md', 'src/late-fee.test.ts', 'src/late-fee.ts']);
+      expect(await labels()).toEqual(['ACME-101-late-fee', 'Plan', 'README.md', 'src/late-fee.test.ts', 'src/late-fee.ts']);
     });
 
     it('takes the rows of the files away from ACME-101 when the watcher says the last change was committed, with no command', async () => {
       const seen = watched({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2) }) });
       await opened(seen.git);
-      expect((await subtask('101 billing-api'))?.children.map((row) => row.contextValue)).toEqual(['branch', 'changedFile', 'changedFile']);
+      expect((await subtask('101 billing-api'))?.children.map((row) => row.contextValue)).toEqual(['branch', 'plan', 'changedFile', 'changedFile']);
 
       seen.answers[ACME_101] = read({ behindDefault: 3 });
       touch(`${ACME_101}/src/file-1.ts`);
       await after(1000);
-      expect((await subtask('101 billing-api'))?.children.map((row) => row.contextValue)).toEqual(['branch']);
+      expect((await subtask('101 billing-api'))?.children.map((row) => row.contextValue)).toEqual(['branch', 'plan']);
     });
 
     it('shows the new count in the file item of the status bar, with no change of tab', async () => {

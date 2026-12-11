@@ -45,9 +45,9 @@ describe('the conflict-preview scenario', () => {
     expect(tooltip101).not.toMatch(/\.(ts|tsx)\b/);
   });
 
-  it('shows 101 with its files committed: no changed file under its branch', async () => {
+  it('shows 101 with its files committed: no changed file under its branch and its plan', async () => {
     await conflictPreview.setup();
     const row = findRow(await stories(), '101 billing-api');
-    expect(row?.children.map((child) => child.label)).toEqual(['ACME-101-late-fee']);
+    expect(row?.children.map((child) => child.label)).toEqual(['ACME-101-late-fee', 'Plan']);
   });
 });

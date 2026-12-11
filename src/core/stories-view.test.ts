@@ -105,15 +105,19 @@ describe('buildStoriesView, with the example data', () => {
       'noteFile:ACME-100/notes-kickoff.md',
       'subtask:ACME-100/ACME-101',
       'branch:ACME-100/ACME-101',
+      'plan:ACME-100/ACME-101',
       'subtask:ACME-100/ACME-102',
+      'plan:ACME-100/ACME-102',
       'story:ACME-200',
       'docLink:ACME-200',
       'notes:ACME-200',
       'noteFile:ACME-200/spec.md',
       'subtask:ACME-200/ACME-201',
       'branch:ACME-200/ACME-201',
+      'plan:ACME-200/ACME-201',
       'subtask:ACME-200/ACME-202',
       'branch:ACME-200/ACME-202',
+      'plan:ACME-200/ACME-202',
       'story:ACME-300',
       'docLink:ACME-300',
       'subtask:ACME-300/ACME-301',
@@ -300,7 +304,7 @@ describe('buildStoriesView, Sub-tasks, with the example data', () => {
     ]);
   });
 
-  it('gives the Sub-task ACME-101 its label, highlight, icon, color, kind and one child, the branch', async () => {
+  it('gives the Sub-task ACME-101 its label, highlight, icon, color, kind and the branch as its first child', async () => {
     const subtask = subtaskRows(await exampleView())[0];
     expect(subtask).toMatchObject({
       id: 'subtask:ACME-100/ACME-101',
@@ -312,7 +316,7 @@ describe('buildStoriesView, Sub-tasks, with the example data', () => {
       iconColor: 'ticketree.storyBlue',
       initialState: 'expanded',
     });
-    expect(subtask?.children).toEqual([
+    expect(subtask?.children[0]).toEqual(
       {
         id: 'branch:ACME-100/ACME-101',
         kind: 'branch',
@@ -325,19 +329,20 @@ describe('buildStoriesView, Sub-tasks, with the example data', () => {
         initialState: 'none',
         children: [],
       },
-    ]);
+    );
   });
 
-  it('gives the Sub-task ACME-102, with a plan and no worktree, the repo of the plan, no worktree, a faded icon, no arrow and no children', async () => {
-    expect(subtaskRows(await exampleView())[1]).toMatchObject({
+  it('gives the Sub-task ACME-102, with a plan and no worktree, the repo of the plan, no worktree, a faded icon, and only the row Plan inside', async () => {
+    const acme102 = subtaskRows(await exampleView())[1];
+    expect(acme102).toMatchObject({
       label: '102 web-app',
       highlights: [[0, 3]],
       description: 'no worktree',
       icon: 'repo',
       iconColor: 'disabledForeground',
-      initialState: 'none',
-      children: [],
+      initialState: 'collapsed',
     });
+    expect(acme102?.children.map((row) => row.kind)).toEqual(['plan']);
   });
 
   it('gives the Sub-task the same tooltip rules as the Story, from its own issue file', async () => {
@@ -657,6 +662,7 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
     const row = await subtask101(read([file('src/late-fee.test.ts', 'A '), file('src/late-fee.ts', 'M ')]));
     expect(row.children.map((child) => [child.kind, child.label])).toEqual([
       ['branch', 'ACME-101-late-fee'],
+      ['plan', 'Plan'],
       ['changedFile', 'src/late-fee.test.ts'],
       ['changedFile', 'src/late-fee.ts'],
     ]);
@@ -712,7 +718,7 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
 
   it('gives no other kind of row a diff', async () => {
     const row = await subtask101(read([file('src/late-fee.ts', 'M ')]));
-    expect([row.diff, ...row.children.filter((child) => child.kind !== 'changedFile').map((child) => child.diff)]).toEqual([undefined, undefined]);
+    expect([row.diff, ...row.children.filter((child) => child.kind !== 'changedFile').map((child) => child.diff)]).toEqual([undefined, undefined, undefined]);
   });
 
   it('puts the changed files in the order of the Explorer on the whole path, README.md before src/ and alpha.ts before Zeta.ts', async () => {
@@ -742,17 +748,17 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
     expect([before, after]).toEqual(['changedFile:ACME-100/ACME-101/src/late-fee.ts', 'changedFile:ACME-100/ACME-101/src/late-fee.ts']);
   });
 
-  it('gives a Sub-task with no change no changed file row, only the branch', async () => {
-    expect((await subtask101(read([]))).children.map((child) => child.kind)).toEqual(['branch']);
+  it('gives a Sub-task with no change no changed file row, only the branch and the plan', async () => {
+    expect((await subtask101(read([]))).children.map((child) => child.kind)).toEqual(['branch', 'plan']);
   });
 
   it('gives a Sub-task with no status read yet no changed file row', async () => {
-    expect((await subtask101(undefined)).children.map((child) => child.kind)).toEqual(['branch']);
+    expect((await subtask101(undefined)).children.map((child) => child.kind)).toEqual(['branch', 'plan']);
   });
 
   it('gives a Sub-task whose reading failed no changed file row and no ●', async () => {
     const row = await subtask101({ kind: 'failed', detail: 'fatal: broken' });
-    expect([row.children.map((child) => child.kind), row.description]).toEqual([['branch'], '']);
+    expect([row.children.map((child) => child.kind), row.description]).toEqual([['branch', 'plan'], '']);
   });
 
   it('gives a Sub-task as many changed file rows as the number after ● on the same row', async () => {
@@ -1175,5 +1181,84 @@ describe('buildStoriesView, the row Notes of a Story', () => {
     const ids = (view: StoriesView): string[] => view.rows[0]?.children.flatMap((row) => [row.id, ...row.children.map((child) => child.id)]) ?? [];
     expect(ids(await viewOf(files))).toEqual(ids(await viewOf(files)));
     expect(ids(await viewOf(files))).toEqual(['docLink:ACME-100', 'notes:ACME-100', 'noteFile:ACME-100/spec.md']);
+  });
+});
+
+describe('buildStoriesView, the row Plan of a Sub-task', () => {
+  const billing = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const plan = (subtask: string): string => `${STORY}/${subtask}/tickets`;
+  const planRow = (subtask: Row | undefined): Row | undefined => subtask?.children.find((row) => row.kind === 'plan');
+
+  it('gives ACME-101 the row Plan, checklist, 0 of 4 done · next 01, after the branch and before every changed file, with no children and no button', async () => {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const status: WorktreeStatus = {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+      defaultBranch: 'main',
+      commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01',
+      defaultCommit: '6f2b0d4c8e3a5b7d9f1c2e4a6b8d0f3c5e7a9b12',
+      behindDefault: 0,
+      behindRemote: 0,
+      unpushed: 0,
+      localOnly: false,
+      localChanges: [{ path: 'src/late-fee.ts', oldPath: undefined, code: ' M' }],
+      shallow: false,
+    };
+    const subtask = subtaskRows(buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { statuses: withoutPreviews([[billing, status]]) }))[0];
+    expect(subtask?.children.map((row) => row.kind)).toEqual(['branch', 'plan', 'changedFile']);
+    expect(planRow(subtask)).toEqual({
+      id: 'plan:ACME-100/ACME-101',
+      kind: 'plan',
+      label: 'Plan',
+      highlights: [],
+      description: '0 of 4 done · next 01',
+      icon: 'checklist',
+      iconColor: undefined,
+      labelColor: undefined,
+      file: undefined,
+      diff: undefined,
+      copy: undefined,
+      sync: undefined,
+      pull: undefined,
+      link: undefined,
+      jira: undefined,
+      docLinkStory: undefined,
+      note: undefined,
+      tooltip: undefined,
+      initialState: 'none',
+      children: [],
+    });
+  });
+
+  it('shows 1 of 3 done · next 02 in ACME-201 and 0 of 1 done · next 01 in ACME-202', async () => {
+    expect(subtaskRows(await exampleView(), 1).map((row) => planRow(row)?.description)).toEqual(['1 of 3 done · next 02', '0 of 1 done · next 01']);
+  });
+
+  it('gives ACME-102, with no worktree, the row Plan 0 of 2 done · next 01, and an arrow that starts closed', async () => {
+    const acme102 = subtaskRows(await exampleView())[1];
+    expect(acme102).toMatchObject({ kind: 'subtask.noWorktree', initialState: 'collapsed' });
+    expect(acme102?.children.map((row) => [row.kind, row.description])).toEqual([['plan', '0 of 2 done · next 01']]);
+  });
+
+  it('gives ACME-301, with no plan, no row Plan and no arrow', async () => {
+    const acme301 = subtaskRows(await exampleView(), 2)[0];
+    expect(acme301).toMatchObject({ label: '301', initialState: 'none', children: [] });
+  });
+
+  it('gives no row Plan to a Sub-task whose plan folder has only a README.md', async () => {
+    const subtask = subtaskRows(await viewOf({ [`${plan('ACME-101')}/README.md`]: '# Plan' }))[0];
+    expect(subtask).toMatchObject({ initialState: 'none', children: [] });
+  });
+
+  it('says 3 of 3 done, with no next, in a plan of three with the three done', async () => {
+    const done = '# x\n\n**Done:** 2026-11-21\n';
+    const view = await viewOf({ [`${plan('ACME-101')}/01-a.md`]: done, [`${plan('ACME-101')}/02-b.md`]: done, [`${plan('ACME-101')}/03-c.md`]: done });
+    expect(planRow(subtaskRows(view)[0])?.description).toBe('3 of 3 done');
+  });
+
+  it('keeps the id of the row Plan the same between readings, as the plan moves on', async () => {
+    const before = planRow(subtaskRows(await viewOf({ [`${plan('ACME-101')}/01-a.md`]: '# 01\n' }))[0])?.id;
+    const after = planRow(subtaskRows(await viewOf({ [`${plan('ACME-101')}/01-a.md`]: '# 01\n**Done:** 2026-11-21\n' }))[0])?.id;
+    expect([before, after]).toEqual(['plan:ACME-100/ACME-101', 'plan:ACME-100/ACME-101']);
   });
 });

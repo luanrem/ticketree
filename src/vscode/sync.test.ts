@@ -417,15 +417,17 @@ describe('the progress of the Sync, with the example data', () => {
 
     it('asks for the bar in Stories and Reference, and not in Where am I, from the press of Sync this Story on the Story 200 in a cycle at Syncing 2 of 6, until the round ends', async () => {
       const spy = spyOn(createExampleGit('/workspace'));
-      let press: Promise<void> | undefined;
+      let press: Promise<unknown> | undefined;
       const watch = watching(spy.git, async (_folder, seen) => {
         if (seen.length !== 2) return;
         // The second fetch of the cycle: the item says 2 of 6 and no bar is on.
         expect([fetchItem().text, host.progressRequests]).toEqual(['$(sync~spin) Syncing 2 of 6', []]);
-        press = pressStory('200 Invoice list filters');
+        press = Promise.resolve(vscode.commands.executeCommand(SYNC_STORY.command, story));
         await Promise.resolve();
       });
       const clock = await openCycle(watch.git);
+      // Found before the cycle, so that the press lands while the second fetch runs, however many rows the walk to it passes.
+      const story = await treeRow(VIEW, '200 Invoice list filters');
       await clock.advance(15 * 60_000);
       await press;
       const bars = ['ticketree.stories', 'ticketree.reference'];

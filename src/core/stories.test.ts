@@ -343,6 +343,83 @@ describe('readStoriesFolder, the repo of a Sub-task', () => {
   });
 });
 
+describe('readStoriesFolder, the plan of a Sub-task', () => {
+  const plan = `${STORY}/ACME-101/tickets`;
+  const planOf = async (files: Record<string, string>, settings: Partial<StoriesSettings> = {}): Promise<string[]> =>
+    ((await read(files, settings)).stories[0]?.subtasks[0]?.plan ?? []).map((ticket) => ticket.name);
+
+  it('takes for plan tickets only the files directly in the plan folder named with two digits, a hyphen and the rest, ending in .md in any case', async () => {
+    const names = await planOf({
+      [`${plan}/01-first.md`]: '# 01',
+      [`${plan}/02-second.MD`]: '# 02',
+      [`${plan}/README.md`]: '# Plan',
+      [`${plan}/01-notes.txt`]: 'notes',
+      [`${plan}/1-intro.md`]: '# 1',
+      [`${plan}/05-old/01-older.md`]: '# 01',
+      [`${plan}/06-empty/`]: '',
+    });
+    expect(names).toEqual(['01-first.md', '02-second.MD']);
+  });
+
+  it('gives no plan to a Sub-task with no plan folder, an empty one, or one with only a README.md', async () => {
+    expect(await planOf({ [`${STORY}/ACME-101/ticket.md`]: subtaskFile('ACME-100') })).toEqual([]);
+    expect(await planOf({ [`${plan}/`]: '' })).toEqual([]);
+    expect(await planOf({ [`${plan}/README.md`]: '# Plan' })).toEqual([]);
+  });
+
+  it('orders the plan by number, and two plan tickets of the same number by name in the order of the Explorer, counting both', async () => {
+    const names = await planOf({
+      [`${plan}/10-last.md`]: '',
+      [`${plan}/02-b.md`]: '',
+      [`${plan}/02-a10.md`]: '',
+      [`${plan}/02-a9.md`]: '',
+      [`${plan}/01-z.md`]: '',
+    });
+    expect(names).toEqual(['01-z.md', '02-a9.md', '02-a10.md', '02-b.md', '10-last.md']);
+  });
+
+  it('reads each plan ticket: its path, its number as written, whether it is done and what blocks it', async () => {
+    const model = await read({ [`${plan}/01-first.md`]: '# 01\n\n**Blocked by:** None\n\n**Done:** 2026-11-21\n', [`${plan}/02-second.md`]: '# 02\n\n**Blocked by:** 01: First\n' });
+    expect(model.stories[0]?.subtasks[0]?.plan).toEqual([
+      { name: '01-first.md', path: `${plan}/01-first.md`, number: '01', text: { done: true, blockedByLine: '**Blocked by:** None', blockers: { kind: 'none' } } },
+      { name: '02-second.md', path: `${plan}/02-second.md`, number: '02', text: { done: false, blockedByLine: '**Blocked by:** 01: First', blockers: { kind: 'some', numbers: ['01'], paths: [] } } },
+    ]);
+  });
+
+  it('reads the plan from the plan folder the settings name', async () => {
+    expect(await planOf({ [`${STORY}/ACME-101/plan/01-first.md`]: '', [`${plan}/02-other.md`]: '' }, { planFolder: 'plan' })).toEqual(['01-first.md']);
+  });
+
+  it('reads the plan of a Sub-task that has a worktree too', async () => {
+    const tree = `${STORY}/ACME-101/billing-api`;
+    const model = await read({ [`${plan}/01-first.md`]: '', [`${tree}/package.json`]: '{}' }, {}, createMemoryGit({ [tree]: ON_A_BRANCH }));
+    expect(model.stories[0]?.subtasks[0]?.plan.map((ticket) => ticket.name)).toEqual(['01-first.md']);
+  });
+
+  it('lists the plan folder once for the plan and the repo of a Sub-task with no worktree', async () => {
+    const memory = createMemoryDisk({ [`${plan}/01-first.md`]: '**Repo:** `billing-api`\n' });
+    const listed: string[] = [];
+    const disk: DiskPort = { ...memory, list: (path) => (listed.push(path), memory.list(path)) };
+    const subtask = (await readStoriesFolder(disk, createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS)).stories[0]?.subtasks[0];
+    expect(subtask?.repo).toBe('billing-api');
+    expect(subtask?.plan.map((ticket) => ticket.name)).toEqual(['01-first.md']);
+    expect(listed.filter((path) => path === plan)).toHaveLength(1);
+  });
+
+  it('keeps reading the tree when a plan ticket cannot be read', async () => {
+    const memory = createMemoryDisk({ [`${plan}/01-first.md`]: '', [`${plan}/02-second.md`]: '' });
+    const disk: DiskPort = {
+      ...memory,
+      tryReadText: (path) => (path === `${plan}/01-first.md` ? Promise.resolve({ kind: 'failed', detail: 'EACCES: permission denied' }) : memory.tryReadText(path)),
+    };
+    const subtask = (await readStoriesFolder(disk, createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS)).stories[0]?.subtasks[0];
+    expect(subtask?.plan.map((ticket) => [ticket.name, ticket.text?.done])).toEqual([
+      ['01-first.md', undefined],
+      ['02-second.md', false],
+    ]);
+  });
+});
+
 describe('readStoriesFolder, the Sub-tasks of the example data', () => {
   it('finds ACME-101 with a worktree in billing-api, ACME-102 with the plan of web-app and ACME-301 with neither', async () => {
     const model = await readStoriesFolder(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
@@ -357,6 +434,22 @@ describe('readStoriesFolder, the Sub-tasks of the example data', () => {
         ['ACME-202', 'shared-types', { kind: 'branch', name: 'ACME-202-filter-types' }],
       ],
       [['ACME-301', '', undefined]],
+    ]);
+  });
+
+  it('reads the plans of ACME-101, ACME-102, ACME-201 and ACME-202, and none for ACME-301', async () => {
+    const model = await readStoriesFolder(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
+    const plans = model.stories.map((story) => story.subtasks.map((subtask) => [subtask.key.key, subtask.plan.map((ticket) => `${ticket.number}${ticket.text?.done ? ' done' : ''}`)]));
+    expect(plans).toEqual([
+      [
+        ['ACME-101', ['01', '02', '03', '04']],
+        ['ACME-102', ['01', '02']],
+      ],
+      [
+        ['ACME-201', ['01 done', '02', '03']],
+        ['ACME-202', ['01']],
+      ],
+      [['ACME-301', []]],
     ]);
   });
 });

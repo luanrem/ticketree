@@ -1,7 +1,8 @@
 import { compareNames, parseIssueKey, type IssueKey } from './issue-key.ts';
 import { readIssueFile, type IssueFile } from './issue-file.ts';
 import { readNotes } from './notes.ts';
-import { readPlanTicketRepo } from './plan-ticket.ts';
+import type { PlanTicket } from './plan-progress.ts';
+import { DEFAULT_PLAN_MARKERS, planTicketNumber, readPlanTicket, readPlanTicketRepo } from './plan-ticket.ts';
 import type { BranchReading, DiskPort, GitPort } from './ports.ts';
 import type { StoriesSettings } from './settings.ts';
 
@@ -26,6 +27,8 @@ export interface Subtask {
   repo: string;
   /** Undefined for a Sub-task with no worktree. */
   worktree: Worktree | undefined;
+  /** Its plan tickets, in the order of the plan: by number, then by name in the order of the Explorer. Empty with no plan folder or no plan ticket in it. */
+  plan: PlanTicket[];
 }
 
 export interface Story {
@@ -65,15 +68,27 @@ async function hasOwnPlan(disk: DiskPort, folder: string, planFolder: string): P
   return entries.some((entry) => entry.kind === 'file' && entry.name.toLowerCase().endsWith('.md'));
 }
 
-/** The repo of the first plan ticket, in order of file name; empty without a plan or without a marker line. */
-async function planRepo(disk: DiskPort, folder: string, settings: StoriesSettings): Promise<string> {
-  const entries = await disk.list(`${folder}/${settings.planFolder}`);
-  const first = entries
-    .filter((entry) => entry.kind === 'file' && entry.name.toLowerCase().endsWith('.md'))
-    .sort((a, b) => compareNames(a.name, b.name))[0];
-  if (!first) return '';
-  const text = await disk.readText(`${folder}/${settings.planFolder}/${first.name}`);
-  return text === undefined ? '' : readPlanTicketRepo(text, settings.repoMarker);
+/**
+ * The plan of a Sub-task, and the repo of the first `.md` of its plan folder in order of file name, which is the repo of a Sub-task with no worktree:
+ * empty without a plan or without a marker line. The plan folder is listed once for both.
+ */
+async function readPlan(disk: DiskPort, folder: string, settings: StoriesSettings, withWorktree: boolean): Promise<{ plan: PlanTicket[]; repo: string }> {
+  const planFolder = `${folder}/${settings.planFolder}`;
+  const files = (await disk.list(planFolder)).filter((entry) => entry.kind === 'file');
+  const plan: PlanTicket[] = [];
+  for (const { name } of files) {
+    const number = planTicketNumber(name);
+    if (number === undefined) continue;
+    const path = `${planFolder}/${name}`;
+    const reading = await disk.tryReadText(path);
+    plan.push({ name, path, number, text: reading.kind === 'text' ? readPlanTicket(reading.text, DEFAULT_PLAN_MARKERS) : undefined });
+  }
+  plan.sort((a, b) => Number(a.number) - Number(b.number) || compareNames(a.name, b.name));
+  if (withWorktree) return { plan, repo: '' };
+
+  const first = files.filter((entry) => entry.name.toLowerCase().endsWith('.md')).sort((a, b) => compareNames(a.name, b.name))[0];
+  const text = first && (await disk.readText(`${planFolder}/${first.name}`));
+  return { plan, repo: text === undefined ? '' : readPlanTicketRepo(text, settings.repoMarker) };
 }
 
 /** The first folder of the Sub-task, in alphabetical order, that git confirms is the root of a worktree. */
@@ -104,7 +119,8 @@ async function readSubtasks(disk: DiskPort, git: GitPort, storyFolder: string, s
     if (issue && issue.parent !== '' && issue.parent !== story.key) continue;
 
     const worktree = await findWorktree(disk, git, folder, settings, diagnostics);
-    subtasks.push({ key, issue, repo: worktree?.name ?? (await planRepo(disk, folder, settings)), worktree });
+    const { plan, repo } = await readPlan(disk, folder, settings, worktree !== undefined);
+    subtasks.push({ key, issue, repo: worktree?.name ?? repo, worktree, plan });
   }
   return subtasks.sort((a, b) => a.key.number - b.key.number || compareNames(a.key.key, b.key.key));
 }

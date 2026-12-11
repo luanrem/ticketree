@@ -47,10 +47,11 @@ describe('the changed files under a Sub-task, read from the sandbox', () => {
     return findRow((await readView(VIEW, manifest)).rows, label);
   }
 
-  it('gives ACME-101 two changed file rows after the branch, src/late-fee.test.ts and src/late-fee.ts, in that order', async () => {
+  it('gives ACME-101 two changed file rows after the branch and the plan, src/late-fee.test.ts and src/late-fee.ts, in that order', async () => {
     const row = await subtask('101 billing-api');
     expect(row?.children.map((child) => [child.contextValue, child.label])).toEqual([
       ['branch', 'ACME-101-late-fee'],
+      ['plan', 'Plan'],
       ['changedFile', 'src/late-fee.test.ts'],
       ['changedFile', 'src/late-fee.ts'],
     ]);
@@ -71,7 +72,7 @@ describe('the changed files under a Sub-task, read from the sandbox', () => {
 
   it('gives ACME-202, which has no local change, no changed file row', async () => {
     const row = await subtask('202 shared-types');
-    expect(row?.children.map((child) => child.contextValue)).toEqual(['branch']);
+    expect(row?.children.map((child) => child.contextValue)).toEqual(['branch', 'plan']);
   });
 
   it('gives a third file of ACME-101 that was changed and not staged a third row, like the other two', async () => {
