@@ -1,6 +1,7 @@
 import { branchPrOf, type BranchPr, type PrState } from './branch-pr.ts';
 import { docLinkDescription, readDocLinks, type DocLink, type DocLinks } from './doc-links.ts';
 import { fileDiffOf } from './file-diff.ts';
+import { firstLineOfFailure } from './first-line.ts';
 import type { StoriesIdentity } from './file-identity.ts';
 import { indicatorsOf, SEVERITY_COLORS } from './indicators.ts';
 import { keyAndSummary } from './issue-file.ts';
@@ -9,7 +10,7 @@ import { compareNames } from './issue-key.ts';
 import { notesOf, type Notes } from './notes.ts';
 import { planProgressOf } from './plan-progress.ts';
 import type { NoAccess } from './no-access.ts';
-import type { DiskPort, GitPort, WorktreeStatus } from './ports.ts';
+import type { DiskPort, GitPort, PrListReading, WorktreeStatus } from './ports.ts';
 import type { PrReadings } from './pr-watch.ts';
 import { pullApplies } from './pull.ts';
 import type { WorktreeState } from './worktree-state.ts';
@@ -84,37 +85,48 @@ function prDescription(pr: BranchPr): string {
   return pr.checks === undefined ? pr.state : `${pr.state} · CI ${pr.checks}`;
 }
 
+/** What the row of a pull request shows of the last reading of gh: the pull request that counts, `no PR`, or `no access` with the first line of the error. */
+function prLook(reading: PrListReading): Pick<Row, 'kind' | 'label' | 'description' | 'icon' | 'iconColor' | 'tooltip' | 'link'> {
+  if (reading.kind === 'failed') {
+    // The same first line as the line of the output channel (C11): a token in an address of the error is never shown.
+    return { kind: 'pr.noAccess', label: 'PR', description: 'no access', icon: 'git-pull-request', iconColor: 'list.errorForeground', tooltip: firstLineOfFailure(reading.detail), link: undefined };
+  }
+  const pr = branchPrOf(reading.prs);
+  if (pr === undefined) return { kind: 'pr.none', label: 'no PR', description: '', icon: 'git-pull-request', iconColor: 'disabledForeground', tooltip: undefined, link: undefined };
+  const { icon, color } = PR_ICONS[pr.state];
+  return { kind: 'pr', label: `PR #${pr.number}`, description: prDescription(pr), icon, iconColor: color, tooltip: pr.title, link: pr.url };
+}
+
 /**
- * The row of the pull request of the branch of a Sub-task: the one that counts (`branchPrOf`), whose address a click opens, or `no PR`. Undefined with no branch, and before gh
- * answered for the branch the worktree is on now: an answer for another branch is never shown, and nothing says loading. A question that failed shows no row yet.
+ * The row of the pull request of the branch of a Sub-task: the one that counts (`branchPrOf`), whose address a click opens, `no PR`, or `no access` when the last question
+ * failed. Undefined with no branch, and before gh answered for the branch the worktree is on now: an answer for another branch is never shown, and nothing says loading.
  */
 function prRow(storyKey: string, subtask: Subtask, prs: PrReadings | undefined): Row | undefined {
   const branch = subtask.worktree?.branch;
   if (branch?.kind !== 'branch' || subtask.worktree === undefined) return undefined;
   const known = prs?.get(subtask.worktree.path);
-  if (known?.branch !== branch.name || known.reading.kind !== 'list') return undefined;
-  const pr = branchPrOf(known.reading.prs);
-  const look = pr ? PR_ICONS[pr.state] : { icon: 'git-pull-request', color: 'disabledForeground' };
+  if (known?.branch !== branch.name) return undefined;
+  const look = prLook(known.reading);
   return {
     // The same id whatever the row says, so that VS Code keeps the place of the row when the pull request changes.
     id: `pr:${storyKey}/${subtask.key.key}`,
-    kind: pr ? 'pr' : 'pr.none',
-    label: pr ? `PR #${pr.number}` : 'no PR',
+    kind: look.kind,
+    label: look.label,
     highlights: [],
-    description: pr ? prDescription(pr) : '',
+    description: look.description,
     icon: look.icon,
-    iconColor: look.color,
+    iconColor: look.iconColor,
     labelColor: undefined,
     file: undefined,
     diff: undefined,
     copy: undefined,
     sync: undefined,
     pull: undefined,
-    link: pr?.url,
+    link: look.link,
     jira: undefined,
     docLinkStory: undefined,
     fileClick: undefined,
-    tooltip: pr?.title,
+    tooltip: look.tooltip,
     initialState: 'none',
     children: [],
   };

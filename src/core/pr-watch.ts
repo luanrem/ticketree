@@ -1,4 +1,5 @@
 import { firstLineOfFailure } from './first-line.ts';
+import { worktreeFailureLine } from './output-lines.ts';
 import type { GhPort, PrListReading } from './ports.ts';
 
 /** What gh last said about the pull requests of a worktree, with the branch it was asked for: the row shows it only while the worktree is on that branch. */
@@ -20,7 +21,10 @@ export interface PrWatchOptions {
   gh: GhPort;
   /** Called when the reading of some worktree changed, or was dropped: whoever shows the rows builds them again. */
   changed(): void;
-  /** Takes the first line of an error that telling a change of an answer threw: the queue goes on with the next. */
+  /**
+   * Takes a line for the output channel: `{path of the worktree}: {first line of the error}` for each question to gh that failed (DESIGN.md C11), and the first line of an error
+   * that telling a change of an answer threw. The queue goes on with the next either way.
+   */
   log(line: string): void;
 }
 
@@ -43,7 +47,7 @@ export interface PrWatch {
  * Keeps the last reading of the pull requests of each worktree, by its path and branch, and asks gh for what it does not know, in the mould of `createBackgroundRefresh`.
  * One question at a time, in a queue: a worktree that waits in it does not enter again, and one that is being asked enters again and is asked after the answer, since the
  * answer may not be for what is wanted now. A question is for the branch the worktree is on when its turn comes, and an answer for a branch the worktree is not on any more
- * is dropped. It never throws: a failure of gh is a reading, and an error of `changed` goes to `log`.
+ * is dropped. It never throws: a failure of gh is a reading, which also writes its line with `log`, and an error of `changed` goes to `log`.
  */
 export function createPrWatch(options: PrWatchOptions): PrWatch {
   const readings = new Map<string, PrReading>();
@@ -77,7 +81,10 @@ export function createPrWatch(options: PrWatchOptions): PrWatch {
         const branch = branches.get(path);
         if (branch === undefined) continue;
         const reading = await ask(path, branch);
-        if (disposed || branches.get(path) !== branch) continue;
+        if (disposed) continue;
+        // Each question that failed has its line, with the same first line as the tooltip of the row, also when it failed as the last one did.
+        if (reading.kind === 'failed') options.log(worktreeFailureLine(path, firstLineOfFailure(reading.detail)));
+        if (branches.get(path) !== branch) continue;
         const next: PrReading = { branch, reading };
         const before = readings.get(path);
         readings.set(path, next);
