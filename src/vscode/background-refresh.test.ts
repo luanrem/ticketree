@@ -126,6 +126,23 @@ describe('the automatic fetch, with the example data', () => {
     await clock.advance(1);
     expect(spy.fetched).toHaveLength(12);
   });
+
+  it('waits 15 minutes after the end of each cycle with the example git, whose time no fetch changes: one cycle at minute 15 and one at minute 30', async () => {
+    const clock = createManualClock();
+    const minutes: number[] = [];
+    const example = createExampleGit('/workspace');
+    const git: GitPort = {
+      ...example,
+      fetch(folder) {
+        minutes.push((clock.now() - EXAMPLE_NOW) / MINUTE);
+        // A fetch after the twelfth never ends, so that cycles started one after another at the same instant stop the queue instead of the test: the vitest timeout cannot fire while they run.
+        return minutes.length > 12 ? new Promise(() => undefined) : example.fetch(folder);
+      },
+    };
+    await openWith(git, clock);
+    await clock.advance(30 * MINUTE);
+    expect(minutes).toEqual([...Array<number>(6).fill(15), ...Array<number>(6).fill(30)]);
+  });
 });
 
 describe('the automatic fetch of the repos that the scope all reaches, with the example data', () => {

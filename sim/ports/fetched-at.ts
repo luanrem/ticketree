@@ -16,7 +16,7 @@ export function fetchedAt(inner: GitPort, time: number = EXAMPLE_NOW): GitPort {
 /**
  * `inner`, with the last fetch of a folder kept as `FETCH_HEAD` keeps it: every fetch writes it at the time of the clock, `fetched` when the fetch worked or found a lock, `failed` when it did not
  * work (`docs/reference/git-commands.md`). Before the first fetch of a folder it says `first`, the time the example clock starts at when it is not given. For a test in which the clock moves
- * past 15 minutes, where a reading that no fetch changes would make the automatic fetch start one cycle after another.
+ * past 15 minutes and that sees only what it sets up: the time that the fetch item shows, and that the next cycle is counted from, is the time of the fetch the test made.
  */
 export function recordingFetches(inner: GitPort, clock: Pick<Clock, 'now'>, first: LastFetchReading = { kind: 'fetched', time: EXAMPLE_NOW }): GitPort {
   const written = new Map<string, LastFetchReading>();
