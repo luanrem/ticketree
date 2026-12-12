@@ -60,6 +60,9 @@ const NO_BLOCKER = /^none(?!\p{L})/iu;
 /** Two digits at the start that no third digit follows: `01: Calculate the late fee`, and not `123`. */
 const PLAN_TICKET_REFERENCE = /^(\d\d)(?!\d)/;
 
+/** A path with no space, ending in `.md` in any case, like the name of a plan ticket: `../ACME-101/tickets/02-x.MD`. */
+const PATH_TO_FILE = /^\S*\.md$/i;
+
 function blockersOf(text: string): PlanBlockers {
   if (NO_BLOCKER.test(text)) return { kind: 'none' };
   const numbers: string[] = [];
@@ -69,7 +72,7 @@ function blockersOf(text: string): PlanBlockers {
     const number = PLAN_TICKET_REFERENCE.exec(bare)?.[1];
     if (number !== undefined) numbers.push(number);
     // A title that cites a file starts with a number and is taken by it above; a path is written with no space.
-    else if (bare.endsWith('.md') && !/\s/.test(bare)) paths.push(bare);
+    else if (PATH_TO_FILE.test(bare)) paths.push(bare);
   }
   // A piece with no blocker is a title or text, unless no piece has one: a comma in a title must not block the plan.
   return numbers.length === 0 && paths.length === 0 ? { kind: 'freeText' } : { kind: 'some', numbers, paths };

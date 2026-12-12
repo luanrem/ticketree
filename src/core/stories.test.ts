@@ -518,6 +518,15 @@ describe('readStoriesFolder, the files the blockers by path point to', () => {
     expect(await blockerFilesOf(disk, { doneMarker: '**Completed:**' })).toEqual([[OF_ACME_101, 'done']]);
   });
 
+  it('takes a path whose extension is not in lower case to the file of that name, done or not', async () => {
+    const file = `${ACME_101}/02-x.MD`;
+    const path = '../ACME-101/tickets/02-x.MD';
+    const disk = createMemoryDisk({ [`${ACME_102}/02-b.md`]: waiting(path), [file]: '# 02: X\n' });
+    expect(await blockerFilesOf(disk)).toEqual([[path, 'notDone']]);
+    await disk.writeText(file, '# 02: X\n\n**Done:** 2026-11-21, ACME-101: x\n');
+    expect(await blockerFilesOf(disk)).toEqual([[path, 'done']]);
+  });
+
   it('takes a path to a file that does not exist as missing', async () => {
     const disk = createMemoryDisk({ [`${ACME_102}/02-b.md`]: waiting('../ACME-101/tickets/09-gone.md') });
     expect(await blockerFilesOf(disk)).toEqual([['../ACME-101/tickets/09-gone.md', 'missing']]);
