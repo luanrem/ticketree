@@ -33,3 +33,16 @@ export const GIT_FAILED = 'git failed';
 export function firstLineOfRefusal(output: string): string {
   return withoutSecret(output).split(/\r?\n/).map((line) => line.trim()).find((line) => line !== '' && !line.startsWith('hint:')) ?? GIT_FAILED;
 }
+
+/**
+ * The lines of a refusal of git that the output channel gets under its first line: the whole error with no user and no password in an address, with no `hint:` line and no
+ * blank line at its ends, one for each line of the error, whose lines end at `\n` or `\r\n`. An error of nothing but hints, or of nothing at all, has none.
+ */
+export function linesOfRefusal(output: string): string[] {
+  const lines = withoutSecret(output)
+    .split(/\r?\n/)
+    .filter((line) => !line.trim().startsWith('hint:'));
+  while (lines[0]?.trim() === '') lines.shift();
+  while (lines.at(-1)?.trim() === '') lines.pop();
+  return lines;
+}

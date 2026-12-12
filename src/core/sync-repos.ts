@@ -32,10 +32,10 @@ export function worktreesOfRepo(model: StoriesModel, repo: string): string[] {
 }
 
 /** The clones of the Reference list that git confirmed: the name and the folder of each. */
-type Clones = readonly Pick<ReferenceClone, 'name' | 'path'>[];
+export type Clones = readonly Pick<ReferenceClone, 'name' | 'path'>[];
 
-/** Where a repo is fetched from: its Reference when git confirmed it as a clone, else its first worktree; undefined when it is not fetched at all. */
-function repoToSync(name: string, model: StoriesModel, clones: Clones): SyncRepo | undefined {
+/** Where a repo is fetched from: its Reference when git confirmed it as a clone, else its first worktree; undefined when it is not fetched at all. The Unshallow runs there too. */
+export function repoToSync(name: string, model: StoriesModel, clones: Clones): SyncRepo | undefined {
   // A name of the list that git confirmed as a clone is fetched in the Reference, which then advances.
   const clone = clones.find((candidate) => candidate.name === name);
   if (clone) return { name, folder: clone.path, advance: true };

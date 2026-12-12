@@ -169,6 +169,7 @@ describe('the Sync queue, with the repos of each scope', () => {
         },
         readReference: () => Promise.resolve({ kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false }),
         advanceReference: () => Promise.resolve({ kind: 'advanced' }),
+        unshallow: () => Promise.resolve({ kind: 'unshallowed' }),
       },
       repoDone: () => Promise.resolve(),
       progress: (value) => progress.push(value),

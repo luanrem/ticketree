@@ -89,6 +89,7 @@ function open(options: Options = {}) {
       },
       readReference: () => Promise.resolve({ kind: 'notARepo' }),
       advanceReference: () => Promise.resolve({ kind: 'advanced' }),
+      unshallow: () => Promise.resolve({ kind: 'unshallowed' }),
     },
     repoDone: () => Promise.resolve(),
     progress(progress) {

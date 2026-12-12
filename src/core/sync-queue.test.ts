@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { AdvanceResult, FetchResult, ReferenceReading } from './ports.ts';
-import { createSyncQueue, syncingText, type SyncOutcome, type SyncProgress, type SyncQueue } from './sync-queue.ts';
+import type { AdvanceResult, FetchResult, ReferenceReading, UnshallowResult } from './ports.ts';
+import { createSyncQueue, syncingText, type SyncOutcome, type SyncProgress, type SyncQueue, type UnshallowOutcome } from './sync-queue.ts';
 import type { SyncRepo } from './sync-repos.ts';
 
 const SIX = ['admin-tools', 'billing-api', 'docs-site', 'legacy-reports', 'shared-types', 'web-app'];
 const FETCHED: FetchResult = { kind: 'fetched' };
+const UNSHALLOWED: UnshallowResult = { kind: 'unshallowed' };
 const UP_TO_DATE: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
 
 /** An error of two lines, as git writes it: the address of the first has a user and a token, and the second is advice. */
@@ -41,8 +42,12 @@ interface Harness {
   byClick: Map<string, boolean>;
   /** The repos, by name, that a click asked for after their step was over in the round, in order. */
   clickedDone: string[];
-  /** How many fetches were open at the most. */
+  /** How many calls of git that reach the remote, fetches and Unshallows, were open at the most. */
   maxOpen: () => number;
+  /** Asks the queue for the Unshallow of the repo, by name, with a function of end that writes `unshallow done:name` and, after `holdUnshallowDone`, `unshallow reread:name`. */
+  unshallow: (name: string) => Promise<void>;
+  /** What each Unshallow handed to its function of end, by name. */
+  unshallowOutcomes: Map<string, UnshallowOutcome>;
 }
 
 interface Behavior {
@@ -59,6 +64,16 @@ interface Behavior {
   failRereadWith?: Error;
   /** Held in the wait before the second try of a fetch that found the lock. */
   holdWait?: Promise<void>;
+  /** Held until the test opens the gate of the Unshallow of the repo, by name. */
+  holdUnshallow?: Record<string, Promise<void>>;
+  /** What the Unshallow says, given the repo and how many times it was asked of git in this test, from 1. */
+  unshallowResult?: (name: string, attempt: number) => UnshallowResult;
+  /** What the Unshallow of git throws, as a port that broke its word. */
+  throwUnshallow?: Error;
+  /** Held in the function of end of the Unshallow of the repo, by name. */
+  holdUnshallowDone?: Record<string, Promise<void>>;
+  /** What the function of end of every Unshallow throws. */
+  failUnshallowDone?: Error;
 }
 
 function harness(behavior: Behavior = {}): Harness {
@@ -73,8 +88,23 @@ function harness(behavior: Behavior = {}): Harness {
   let open = 0;
   let most = 0;
   const attempts = new Map<string, number>();
+  const unshallowAttempts = new Map<string, number>();
+  const unshallowOutcomes = new Map<string, UnshallowOutcome>();
   const queue = createSyncQueue({
     git: {
+      async unshallow(folder) {
+        const name = nameOf(folder);
+        events.push(`unshallow:${name}`);
+        open++;
+        most = Math.max(most, open);
+        await behavior.holdUnshallow?.[name];
+        open--;
+        events.push(`unshallowed:${name}`);
+        if (behavior.throwUnshallow) throw behavior.throwUnshallow;
+        const attempt = (unshallowAttempts.get(name) ?? 0) + 1;
+        unshallowAttempts.set(name, attempt);
+        return behavior.unshallowResult?.(name, attempt) ?? UNSHALLOWED;
+      },
       async fetch(folder) {
         const name = nameOf(folder);
         events.push(`fetch:${name}`);
@@ -113,7 +143,15 @@ function harness(behavior: Behavior = {}): Harness {
       return behavior.holdWait ?? Promise.resolve();
     },
   });
-  return { queue, events, progress, clicks, clickEvents, log, outcomes, byClick, clickedDone, maxOpen: () => most };
+  const unshallow = (name: string): Promise<void> =>
+    queue.requestUnshallow(repo(name), async (outcome) => {
+      events.push(`unshallow done:${name}`);
+      unshallowOutcomes.set(name, outcome);
+      if (behavior.failUnshallowDone) throw behavior.failUnshallowDone;
+      await behavior.holdUnshallowDone?.[name];
+      events.push(`unshallow reread:${name}`);
+    });
+  return { queue, events, progress, clicks, clickEvents, log, outcomes, byClick, clickedDone, maxOpen: () => most, unshallow, unshallowOutcomes };
 }
 
 const fetched = (events: string[]): string[] => events.filter((event) => event.startsWith('fetch:')).map((event) => event.slice('fetch:'.length));
@@ -510,6 +548,7 @@ describe('the Sync queue', () => {
           fetch: async (folder) => (folder === '/ws/web-app' ? hold.promise.then(() => FETCHED) : FETCHED),
           readReference: () => Promise.resolve(UP_TO_DATE),
           advanceReference: () => Promise.resolve({ kind: 'advanced' }),
+          unshallow: () => Promise.resolve(UNSHALLOWED),
         },
         repoDone: () => Promise.resolve(),
         clickedDone: (done) => Promise.reject(new Error(done.name === 'admin-tools' ? TWO_LINE_ERROR : 'unexpected')),
@@ -640,6 +679,190 @@ describe('the Sync queue', () => {
   });
 });
 
+describe('an Unshallow in the Sync queue', () => {
+  const unshallowEvents = (events: string[]): string[] => events.filter((event) => event.startsWith('unshallow'));
+
+  it('completes the clone in the folder of the repo and ends its step after its function of end, which gets the result', async () => {
+    const { events, unshallow, unshallowOutcomes } = harness();
+    await unshallow('docs-site');
+    expect(events).toEqual(['unshallow:docs-site', 'unshallowed:docs-site', 'unshallow done:docs-site', 'unshallow reread:docs-site']);
+    expect(unshallowOutcomes.get('docs-site')).toEqual(UNSHALLOWED);
+  });
+
+  it('starts only when the fetch of the Sync in the same repo is over, its reading again included, and never runs with it', async () => {
+    const hold = gate();
+    const { queue, events, unshallow, maxOpen } = harness({ holdFetch: { 'docs-site': hold.promise } });
+    const round = queue.request([repo('docs-site')]);
+    await settle();
+    const unshallowed = unshallow('docs-site');
+    await settle();
+    expect(unshallowEvents(events)).toEqual([]);
+    hold.open();
+    await Promise.all([round, unshallowed]);
+    expect(events.indexOf('reread:docs-site')).toBeLessThan(events.indexOf('unshallow:docs-site'));
+    expect(maxOpen()).toBe(1);
+  });
+
+  it('enters after every repo that waited in the round when it was asked for, and a Sync asked for after it waits for its end, its function of end included', async () => {
+    const fetchHold = gate();
+    const doneHold = gate();
+    const { queue, events, unshallow } = harness({ holdFetch: { 'admin-tools': fetchHold.promise }, holdUnshallowDone: { 'docs-site': doneHold.promise } });
+    const round = queue.request([repo('admin-tools'), repo('billing-api'), repo('web-app')]);
+    await settle();
+    const unshallowed = unshallow('docs-site');
+    const after = queue.request([repo('shared-types')]);
+    fetchHold.open();
+    await settle();
+    expect(events).not.toContain('fetch:shared-types');
+    doneHold.open();
+    await Promise.all([round, unshallowed, after]);
+    expect(events.filter((event) => event.startsWith('fetch:') || event.startsWith('unshallow:') || event === 'unshallow reread:docs-site')).toEqual([
+      'fetch:admin-tools',
+      'fetch:billing-api',
+      'fetch:web-app',
+      'unshallow:docs-site',
+      'unshallow reread:docs-site',
+      'fetch:shared-types',
+    ]);
+  });
+
+  it('waits for a Sync that was asked for before it, also when the queue had no round, and a Sync asked for after it waits for it', async () => {
+    const hold = gate();
+    const { queue, events, unshallow } = harness({ holdUnshallow: { 'docs-site': hold.promise } });
+    const unshallowed = unshallow('docs-site');
+    const after = queue.request([repo('web-app')]);
+    await settle();
+    expect(fetched(events)).toEqual([]);
+    hold.open();
+    await Promise.all([unshallowed, after]);
+    expect(events.indexOf('unshallow reread:docs-site')).toBeLessThan(events.indexOf('fetch:web-app'));
+  });
+
+  it('opens no round by itself: no progress, no click, and the queue is not busy', async () => {
+    const hold = gate();
+    const { queue, progress, clicks, unshallow } = harness({ holdUnshallow: { 'docs-site': hold.promise } });
+    const unshallowed = unshallow('docs-site');
+    await settle();
+    expect([queue.busy, queue.clicked]).toEqual([false, false]);
+    hold.open();
+    await unshallowed;
+    expect(progress).toEqual([]);
+    expect(clicks).toEqual([]);
+  });
+
+  it('leaves the position and the total of a round as they would be without it, and is not a repo of the round', async () => {
+    const hold = gate();
+    const { queue, events, progress, unshallow } = harness({ holdFetch: { 'admin-tools': hold.promise } });
+    const round = queue.request([repo('admin-tools'), repo('billing-api')]);
+    await settle();
+    const unshallowed = unshallow('docs-site');
+    // docs-site is no repo of the round: a Sync of it after the Unshallow is fetched, and counts.
+    const more = queue.request([repo('docs-site')]);
+    hold.open();
+    await Promise.all([round, unshallowed, more]);
+    expect(progress).toEqual([{ position: 1, total: 2 }, { position: 1, total: 3 }, { position: 2, total: 3 }, { position: 3, total: 3 }, undefined]);
+    expect(fetched(events)).toEqual(['admin-tools', 'billing-api', 'docs-site']);
+  });
+
+  it('ends the round with its last fetch, while an Unshallow still waits', async () => {
+    const fetchHold = gate();
+    const unshallowHold = gate();
+    const { queue, events, progress, unshallow } = harness({ holdFetch: { 'admin-tools': fetchHold.promise }, holdUnshallow: { 'docs-site': unshallowHold.promise } });
+    const round = queue.request([repo('admin-tools'), repo('billing-api')]);
+    await settle();
+    const unshallowed = unshallow('docs-site');
+    fetchHold.open();
+    await round;
+    expect([queue.busy, progress.at(-1)]).toEqual([false, undefined]);
+    expect(events).not.toContain('unshallowed:docs-site');
+    unshallowHold.open();
+    await unshallowed;
+    expect(progress.filter((value) => value === undefined)).toHaveLength(1);
+  });
+
+  it('starts a new round, from 1, for a Sync asked for while an Unshallow runs alone, and tells its click at once', async () => {
+    const hold = gate();
+    const { queue, progress, clicks, unshallow } = harness({ holdUnshallow: { 'docs-site': hold.promise } });
+    const unshallowed = unshallow('docs-site');
+    await settle();
+    const round = queue.request([repo('web-app'), repo('billing-api')]);
+    expect([queue.busy, queue.clicked, clicks, progress]).toEqual([true, true, [0], [{ position: 1, total: 2 }]]);
+    hold.open();
+    await Promise.all([unshallowed, round]);
+    expect(progress).toEqual([{ position: 1, total: 2 }, { position: 2, total: 2 }, undefined]);
+  });
+
+  describe('that finds the lock of another fetch', () => {
+    const lock = "error: cannot lock ref 'refs/remotes/origin/main': Unable to create '/ws/docs-site/.git/refs/remotes/origin/main.lock': File exists.";
+    const locked: UnshallowResult = { kind: 'locked', detail: lock, output: `${lock}\n\nAnother git process seems to be running in this repository.` };
+
+    it('is tried again once, after 5 seconds, and worked when the second try works', async () => {
+      const { events, unshallow, unshallowOutcomes } = harness({ unshallowResult: (_name, attempt) => (attempt === 1 ? locked : UNSHALLOWED) });
+      await unshallow('docs-site');
+      expect(events).toEqual(['unshallow:docs-site', 'unshallowed:docs-site', 'wait:5000', 'unshallow:docs-site', 'unshallowed:docs-site', 'unshallow done:docs-site', 'unshallow reread:docs-site']);
+      expect(unshallowOutcomes.get('docs-site')).toEqual(UNSHALLOWED);
+    });
+
+    it('failed, with the first line of the lock, when the second try finds the lock again, and is tried no third time', async () => {
+      const { events, unshallow, unshallowOutcomes } = harness({ unshallowResult: () => locked });
+      await unshallow('docs-site');
+      expect(events.filter((event) => event === 'unshallow:docs-site')).toHaveLength(2);
+      expect(events.filter((event) => event.startsWith('wait:'))).toEqual(['wait:5000']);
+      expect(unshallowOutcomes.get('docs-site')).toEqual({ kind: 'failed', detail: lock, output: locked.output });
+    });
+
+    it('keeps the queue to one git at a time while it waits', async () => {
+      const hold = gate();
+      const { queue, events, unshallow } = harness({ unshallowResult: (_name, attempt) => (attempt === 1 ? locked : UNSHALLOWED), holdWait: hold.promise });
+      const unshallowed = unshallow('docs-site');
+      const round = queue.request([repo('web-app')]);
+      await settle();
+      expect(fetched(events)).toEqual([]);
+      hold.open();
+      await Promise.all([unshallowed, round]);
+      expect(fetched(events)).toEqual(['web-app']);
+    });
+
+    it('is not tried again when it failed in another way', async () => {
+      const { events, unshallow } = harness({ unshallowResult: () => ({ kind: 'failed', detail: 'fatal: x', output: 'fatal: x' }) });
+      await unshallow('docs-site');
+      expect(events.filter((event) => event === 'unshallow:docs-site')).toHaveLength(1);
+      expect(events.some((event) => event.startsWith('wait:'))).toBe(false);
+    });
+  });
+
+  it('hands over the error with no user and no password in an address, the first line and all of it, and writes nothing in the log', async () => {
+    const secret = "fatal: unable to access 'https://x:segredo@host/r.git/': Could not resolve host: host";
+    const { log, unshallow, unshallowOutcomes } = harness({ unshallowResult: () => ({ kind: 'failed', detail: secret, output: `${secret}\nhint: try https://x:segredo@host/r.git` }) });
+    await unshallow('docs-site');
+    expect(unshallowOutcomes.get('docs-site')).toEqual({
+      kind: 'failed',
+      detail: "fatal: unable to access 'https://host/r.git/': Could not resolve host: host",
+      output: "fatal: unable to access 'https://host/r.git/': Could not resolve host: host\nhint: try https://host/r.git",
+    });
+    expect(log).toEqual([]);
+  });
+
+  it('writes the folder and the first line of an error that escapes the port in the log, with no secret, and goes on with the queue', async () => {
+    const { queue, events, log, unshallow } = harness({ throwUnshallow: new Error(TWO_LINE_ERROR) });
+    const unshallowed = unshallow('docs-site');
+    const round = queue.request([repo('web-app')]);
+    await Promise.all([unshallowed, round]);
+    expect(log).toEqual([`/ws/docs-site: ${TWO_LINE_LOG}`]);
+    expect(events).not.toContain('unshallow done:docs-site');
+    expect(fetched(events)).toEqual(['web-app']);
+  });
+
+  it('writes the folder and the first line of an error that escapes its function of end in the log, and goes on with the queue', async () => {
+    const { queue, events, log, unshallow } = harness({ failUnshallowDone: new Error('could not read docs-site') });
+    const unshallowed = unshallow('docs-site');
+    const round = queue.request([repo('web-app')]);
+    await Promise.all([unshallowed, round]);
+    expect(log).toEqual(['/ws/docs-site: could not read docs-site']);
+    expect(fetched(events)).toEqual(['web-app']);
+  });
+});
+
 describe('whether the queue is busy', () => {
   it('is not busy before any request, is busy from the request to the end of the round, and is not busy after it', async () => {
     const hold = gate();
@@ -657,7 +880,7 @@ describe('whether the queue is busy', () => {
   it('is not busy when the round is told over, so that whoever hears it can ask for the next round', async () => {
     const busyWhenTold: boolean[] = [];
     const queue: SyncQueue = createSyncQueue({
-      git: { fetch: () => Promise.resolve(FETCHED), readReference: () => Promise.resolve(UP_TO_DATE), advanceReference: () => Promise.resolve({ kind: 'advanced' } as AdvanceResult) },
+      git: { fetch: () => Promise.resolve(FETCHED), readReference: () => Promise.resolve(UP_TO_DATE), advanceReference: () => Promise.resolve({ kind: 'advanced' } as AdvanceResult), unshallow: () => Promise.resolve(UNSHALLOWED) },
       repoDone: () => Promise.resolve(),
       progress: (progress) => progress === undefined && busyWhenTold.push(queue.busy),
       log: () => undefined,
@@ -682,7 +905,7 @@ describe('the text of the fetch item during a round', () => {
   it('follows the position of each repo of the round, from 1 of 6 to 6 of 6', async () => {
     const texts: string[] = [];
     const queue = createSyncQueue({
-      git: { fetch: () => Promise.resolve(FETCHED), readReference: () => Promise.resolve(UP_TO_DATE), advanceReference: () => Promise.resolve({ kind: 'advanced' } as AdvanceResult) },
+      git: { fetch: () => Promise.resolve(FETCHED), readReference: () => Promise.resolve(UP_TO_DATE), advanceReference: () => Promise.resolve({ kind: 'advanced' } as AdvanceResult), unshallow: () => Promise.resolve(UNSHALLOWED) },
       repoDone: () => Promise.resolve(),
       progress: (progress) => texts.push(progress ? syncingText(progress) : 'gone'),
       log: () => undefined,

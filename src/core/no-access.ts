@@ -1,5 +1,5 @@
 import { GIT_FAILED } from './first-line.ts';
-import type { FetchResult } from './ports.ts';
+import type { FetchResult, UnshallowResult } from './ports.ts';
 
 /** A repo whose last fetch in this window failed, as the Sync remembers it. Nothing here is written anywhere: a reload forgets it. */
 export interface NoAccess {
@@ -38,6 +38,17 @@ export function noAccessAfterFetch(known: ReadonlyMap<string, NoAccess>, repo: {
   const before = known.get(repo.name);
   if (before?.folder === repo.folder && before.detail === fetch.detail && before.output === fetch.output) return known;
   return new Map(known).set(repo.name, { folder: repo.folder, detail: fetch.detail, output: fetch.output });
+}
+
+/**
+ * What is known of the repos that have no access, after an Unshallow of one repo: one that worked takes it out, because the remote answered, as a fetch that worked does.
+ * One that failed, or that found the lock of another fetch, changes nothing, and so gives back the very map it was given.
+ */
+export function noAccessAfterUnshallow(known: ReadonlyMap<string, NoAccess>, repo: string, result: UnshallowResult): ReadonlyMap<string, NoAccess> {
+  if (result.kind !== 'unshallowed' || !known.has(repo)) return known;
+  const next = new Map(known);
+  next.delete(repo);
+  return next;
 }
 
 /** The command of the button `Diagnose`, on the `referenceAlert.noAccess` row; it takes the row, whose label is the repo. The title is the tooltip of the button (DESIGN.md C4). */
