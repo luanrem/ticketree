@@ -160,6 +160,59 @@ describe('the in-memory git', () => {
     });
   });
 
+  describe('the Unshallow', () => {
+    const shallowClone: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: true };
+    const shallowWorktree: WorktreeStatus = {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-3-work' },
+      defaultBranch: 'main',
+      commit: '0123456789abcdef0123456789abcdef01234567',
+      defaultCommit: '0123456789abcdef0123456789abcdef01234567',
+      behindDefault: 0,
+      behindRemote: 0,
+      unpushed: 0,
+      localOnly: false,
+      localChanges: changedFiles(1),
+      shallow: true,
+    };
+    const refusal: FetchResult = { kind: 'failed', detail: "fatal: '/remotes/missing.git' does not appear to be a git repository", output: "fatal: '/remotes/missing.git' does not appear to be a git repository\nfatal: Could not read from remote repository." };
+    const unshallowing = () =>
+      createMemoryGit(
+        { '/ws/a/docs-site': { kind: 'branch', name: 'ACME-3-work' }, '/ws/b/web-app': { kind: 'branch', name: 'ACME-4-work' } },
+        { '/ws/docs-site': shallowClone, '/ws/web-app': shallowClone, '/ws/legacy-reports': shallowClone },
+        { '/ws/a/docs-site': shallowWorktree, '/ws/b/web-app': shallowWorktree },
+        { '/ws/a/docs-site': { gitDir: '/ws/docs-site/.git/worktrees/docs-site', commonDir: '/ws/docs-site/.git' }, '/ws/b/web-app': { gitDir: '/ws/web-app/.git/worktrees/web-app', commonDir: '/ws/web-app/.git' } },
+        {},
+        { '/ws/legacy-reports': refusal },
+      );
+
+    it('completes the repo from its Reference: the Reference and its worktrees read shallow false, with the rest as it was, and another repo stays shallow', async () => {
+      const git = unshallowing();
+      expect(await git.unshallow('/ws/docs-site/')).toEqual({ kind: 'unshallowed' });
+      expect(await git.readReference('/ws/docs-site')).toEqual({ ...shallowClone, shallow: false });
+      expect(await git.readWorktreeStatus('/ws/a/docs-site')).toEqual({ ...shallowWorktree, shallow: false });
+      expect(await git.readReference('/ws/web-app')).toEqual(shallowClone);
+      expect(await git.readWorktreeStatus('/ws/b/web-app')).toEqual(shallowWorktree);
+    });
+
+    it('completes the repo from one of its worktrees, with or without a slash at the end', async () => {
+      const git = unshallowing();
+      expect(await git.unshallow('/ws/a/docs-site/')).toEqual({ kind: 'unshallowed' });
+      expect(await git.readReference('/ws/docs-site')).toMatchObject({ shallow: false });
+      expect(await git.readWorktreeStatus('/ws/a/docs-site')).toMatchObject({ shallow: false });
+    });
+
+    it('fails as the fetch was told to for the folder, and the repo stays shallow', async () => {
+      const git = unshallowing();
+      expect(await git.unshallow('/ws/legacy-reports')).toEqual(refusal);
+      expect(await git.readReference('/ws/legacy-reports')).toEqual(shallowClone);
+    });
+
+    it('says it failed, as git does, for a folder that is no clone and no worktree', async () => {
+      expect(await unshallowing().unshallow('/ws/missing')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git', output: 'fatal: not a git repository (or any of the parent directories): .git' });
+    });
+  });
+
   describe('the pull of a worktree', () => {
     const behind: WorktreeStatus = {
       kind: 'read',

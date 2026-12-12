@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import type { GitPort, UnshallowResult } from './ports.ts';
 import { createWork } from './work.ts';
 
 interface Port {
@@ -72,6 +74,18 @@ describe('the work the extension leaves running on its ports', () => {
     expect(await hasSettled(finished)).toBe(false);
     expect(held.asked).toEqual(['a', 'b']);
     held.answer('text of b');
+    expect(await hasSettled(finished)).toBe(true);
+  });
+
+  it('waits for an Unshallow of the git port, as for any other call of it', async () => {
+    let answer: (result: UnshallowResult) => void = () => undefined;
+    const git: GitPort = { ...createMemoryGit({}), unshallow: () => new Promise((resolve) => (answer = resolve)) };
+    const work = createWork();
+    const unshallowing = work.track(git).unshallow('/ws/docs-site');
+    const finished = work.finished();
+    expect(await hasSettled(finished)).toBe(false);
+    answer({ kind: 'unshallowed' });
+    expect(await unshallowing).toEqual({ kind: 'unshallowed' });
     expect(await hasSettled(finished)).toBe(true);
   });
 

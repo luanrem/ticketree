@@ -21,6 +21,10 @@ describe('a git that fails at everything', () => {
     expect(await git.fetch('/a')).toEqual({ kind: 'failed', detail: 'some detail', output: 'some detail' });
   });
 
+  it('fails the Unshallow with the detail, and the detail as the whole output', async () => {
+    expect(await git.unshallow('/a')).toEqual({ kind: 'failed', detail: 'some detail', output: 'some detail' });
+  });
+
   it('fails the advance and the pull with the detail as the whole output', async () => {
     expect(await git.advanceReference('/a', 'main')).toEqual({ kind: 'failed', output: 'some detail' });
     expect(await git.pull('/a')).toEqual({ kind: 'failed', output: 'some detail' });

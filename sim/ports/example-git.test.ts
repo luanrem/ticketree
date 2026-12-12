@@ -22,6 +22,17 @@ describe('the example git, fetching as the sandbox does', () => {
     expect(await git.fetch('/workspace/z-tickets/ACME-200/ACME-201/web-app')).toEqual({ kind: 'fetched' });
   });
 
+  it('unshallows docs-site, the shallow Reference, which then reads shallow false', async () => {
+    const example = createExampleGit('/workspace');
+    expect(await example.readReference('/workspace/docs-site')).toMatchObject({ kind: 'repo', shallow: true });
+    expect(await example.unshallow('/workspace/docs-site')).toEqual({ kind: 'unshallowed' });
+    expect(await example.readReference('/workspace/docs-site')).toMatchObject({ kind: 'repo', shallow: false });
+  });
+
+  it('fails the Unshallow of legacy-reports as its fetch fails, since its remote is gone', async () => {
+    expect(await git.unshallow('/workspace/legacy-reports')).toEqual(await git.fetch('/workspace/legacy-reports'));
+  });
+
   it('previews the conflict of ACME-201 in the two files of the sandbox, and ACME-101 as clean once it is committed', async () => {
     const pair = { commit: '1'.repeat(40), defaultCommit: '2'.repeat(40) };
     expect(await git.previewConflicts('/workspace/z-tickets/ACME-200/ACME-201/web-app', pair)).toEqual({ kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] });

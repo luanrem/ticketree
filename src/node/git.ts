@@ -2,18 +2,19 @@ import { execFile } from 'node:child_process';
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { GIT_FAILED } from '../core/first-line.ts';
-import type { AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, PullResult, ReferenceReading, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, PullResult, ReferenceReading, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
 /**
  * How long each request may take before it is stopped (DESIGN.md C11), in one place so that a test reads them: a fetch and the advance of a Reference 2 minutes, the calculation of the preview
- * of a conflict 30 seconds. The text of a failure says it in minutes or in seconds, whatever the limit a test gives.
+ * of a conflict 30 seconds, the Unshallow 30 minutes, all of its commands together. The text of a failure says it in minutes or in seconds, whatever the limit a test gives.
  */
-export const DEFAULT_TIMEOUTS_MS = { fetch: 2 * 60 * 1000, preview: 30 * 1000, advance: 2 * 60 * 1000 };
+export const DEFAULT_TIMEOUTS_MS = { fetch: 2 * 60 * 1000, preview: 30 * 1000, advance: 2 * 60 * 1000, unshallow: 30 * 60 * 1000 };
 /** The fetch and the advance of a Reference say the same text, so that the case is known without learning another. */
 const TIMED_OUT = 'timed out after 2 minutes';
 const PREVIEW_TIMED_OUT = 'timed out after 30 seconds';
+const UNSHALLOW_TIMED_OUT = 'timed out after 30 minutes';
 
 /**
  * What git says when a fetch finds the lock of another fetch in the same repo, as the autofetch of the Git of VS Code leaves it: the update of a ref fails with
@@ -54,8 +55,8 @@ function describeFailureInFull(error: unknown): string {
   return (failure.stderr ?? '').trim() || (notStarted(failure) ? (failure.message ?? '').trim() : '');
 }
 
-/** What a guarded request gives: git worked, or it failed with `error`, and `timedOut` says whether it was the limit of time that stopped it. */
-type GuardedAnswer = { kind: 'done' } | { kind: 'failed'; timedOut: boolean; error: unknown };
+/** What a guarded request gives: git worked, with what it wrote, or it failed with `error`, and `timedOut` says whether it was the limit of time that stopped it. */
+type GuardedAnswer = { kind: 'done'; stdout: string } | { kind: 'failed'; timedOut: boolean; error: unknown };
 
 /**
  * The files of `status --porcelain -z`: each entry is `XY path` ended by NUL. A rename or a copy is followed by one more entry, the path it
@@ -98,9 +99,10 @@ function ignoreMissing<T>(fallback: T): (error: unknown) => T {
 /**
  * `git` on this machine. `env` is the environment git runs with: the tests pass one that leaves the machine's git configuration out.
  * `fetchTimeoutMs` is how long a fetch may take, 2 minutes unless a test makes it short; `previewTimeoutMs` is how long the calculation of a preview may take, 30 seconds likewise;
- * `advanceTimeoutMs` is how long the advance of a Reference may take, 2 minutes likewise.
+ * `advanceTimeoutMs` is how long the advance of a Reference may take, 2 minutes likewise; `unshallowTimeoutMs` is how long the Unshallow may take, all of its commands together,
+ * 30 minutes likewise.
  */
-export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number; previewTimeoutMs?: number; advanceTimeoutMs?: number } = {}): GitPort {
+export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number; previewTimeoutMs?: number; advanceTimeoutMs?: number; unshallowTimeoutMs?: number } = {}): GitPort {
   // The limit of output that Node puts on a child process (1 MB) is lifted: a big output is not a failure of the repo. The status of a worktree with thousands of new files, or the
   // merge of a Reference thousands of files behind, writes more than that, and the cut would read as a failure of git, with an error that git never wrote.
   const git = (cwd: string, ...args: string[]): Promise<string> =>
@@ -126,7 +128,7 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
    */
   const guarded = (cwd: string, args: string[], timeoutMs?: number): Promise<GuardedAnswer> =>
     run('git', args, { cwd, env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' }, maxBuffer: Infinity, timeout: timeoutMs ?? 0 }).then(
-      (): GuardedAnswer => ({ kind: 'done' }),
+      ({ stdout }): GuardedAnswer => ({ kind: 'done', stdout }),
       (error: unknown): GuardedAnswer => ({ kind: 'failed', timedOut: (error as GitFailure).killed === true, error }),
     );
 
@@ -330,6 +332,31 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
       const answer = await guarded(folder, ['merge', '--ff-only', '--no-autostash', `origin/${branch.name}`]);
       if (answer.kind === 'done') return { kind: 'pulled' };
       return { kind: 'failed', output: describeFailureInFull(answer.error) };
+    },
+
+    async unshallow(folder): Promise<UnshallowResult> {
+      // The limit is for the Unshallow as a whole: each command gets the time that is left of it, and one that finds none left is not started.
+      const deadline = Date.now() + (options.unshallowTimeoutMs ?? DEFAULT_TIMEOUTS_MS.unshallow);
+      const step = (args: string[]): Promise<GuardedAnswer> => {
+        const left = deadline - Date.now();
+        return left > 0 ? guarded(folder, args, left) : Promise.resolve({ kind: 'failed', timedOut: true, error: undefined });
+      };
+      const failure = (answer: Extract<GuardedAnswer, { kind: 'failed' }>): UnshallowResult => {
+        if (answer.timedOut) return { kind: 'failed', detail: UNSHALLOW_TIMED_OUT, output: UNSHALLOW_TIMED_OUT };
+        // Either fetch may find the lock of another fetch, in the same text as the fetch of the Sync.
+        const output = describeFailureInFull(answer.error);
+        return { kind: LOCKED.test(output) ? 'locked' : 'failed', detail: describeFailure(answer.error), output };
+      };
+      // git refuses `--unshallow` in a clone that is complete, so it is asked first: an Unshallow that failed after the history came is finished by fetching the branches.
+      const shallow = await step(['rev-parse', '--is-shallow-repository']);
+      if (shallow.kind === 'failed') return failure(shallow);
+      // The `*` goes as it is, with no quotes: there is no shell. The last fetch has no `--prune`, as the command was confirmed. None of them moves the branch of the folder.
+      const commands = [...(shallow.stdout.trim() === 'true' ? [['fetch', '--unshallow']] : []), ['remote', 'set-branches', 'origin', '*'], ['fetch', 'origin']];
+      for (const args of commands) {
+        const answer = await step(args);
+        if (answer.kind === 'failed') return failure(answer);
+      }
+      return { kind: 'unshallowed' };
     },
 
     async readLastFetch(folder): Promise<LastFetchReading> {
