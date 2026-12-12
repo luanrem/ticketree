@@ -22,7 +22,7 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/14-story-links-and-notes.md`: os links do Jira e do doc e as notas, dentro da Story. Estado: entregue.
 - `docs/features/15-plan-progress.md`: o progresso do plano de cada Sub-task e o próximo arquivo liberado. Estado: entregue.
 - `docs/features/16-pr-status.md`: o PR de cada Sub-task, com estado e CI. Estado: entregue.
-- `docs/features/17-unshallow.md`: completar um clone raso e liberar o que ele desabilita. Estado: rascunho.
+- `docs/features/17-unshallow.md`: completar um clone raso e liberar o que ele desabilita. Estado: em implementação.
 - `docs/features/18-add-story.md`: adicionar uma Story pela chave. Estado: rascunho.
 - `docs/features/19-add-existing-subtask.md`: registrar uma Sub-task pela chave ou pela URL de um PR. Estado: rascunho.
 - `docs/features/20-start-subtask.md`: o Start, que cria o worktree numa branch nova ou existente. Estado: rascunho.

@@ -10,13 +10,14 @@ import type {
   LastFetchReading,
   PullResult,
   ReferenceReading,
+  UnshallowResult,
   WorktreeGitFoldersReading,
   WorktreeRootReading,
   WorktreeStatus,
 } from '../../src/core/ports.ts';
 
 /**
- * A git that answers every folder as git does when it cannot run: no folder is a worktree root, and every reading, fetch, advance and pull fails with `detail`. A folder is no repo for
+ * A git that answers every folder as git does when it cannot run: no folder is a worktree root, and every reading, fetch, advance, pull and Unshallow fails with `detail`. A folder is no repo for
  * `readReference`, which is how the Reference list goes on without git. Each answer is written with the type of the port, so that the typecheck fails when a type gets a property it
  * does not have, as it did when a copy of this in a test went on with the old one.
  */
@@ -30,6 +31,7 @@ export function createFailingGit(detail: string): GitPort {
   const fetched: FetchResult = { kind: 'failed', detail, output: detail };
   const advanced: AdvanceResult = { kind: 'failed', output: detail };
   const pulled: PullResult = { kind: 'failed', output: detail };
+  const unshallowed: UnshallowResult = { kind: 'failed', detail, output: detail };
   const preview: ConflictPreviewResult = { kind: 'failed', detail };
   const lastFetch: LastFetchReading = { kind: 'unreadable', detail };
   return {
@@ -42,6 +44,7 @@ export function createFailingGit(detail: string): GitPort {
     fetch: () => Promise.resolve(fetched),
     advanceReference: () => Promise.resolve(advanced),
     pull: () => Promise.resolve(pulled),
+    unshallow: () => Promise.resolve(unshallowed),
     previewConflicts: () => Promise.resolve(preview),
     readLastFetch: () => Promise.resolve(lastFetch),
   };

@@ -1,6 +1,6 @@
 // A GitPort that lives in memory, for tests of the core and for the simulator.
 
-import type { BranchReading, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, PullResult, ReferenceReading, WorktreeGitFoldersReading, WorktreeStatus } from '../../src/core/ports.ts';
+import type { BranchReading, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, PullResult, ReferenceReading, UnshallowResult, WorktreeGitFoldersReading, WorktreeStatus } from '../../src/core/ports.ts';
 
 import { EXAMPLE_NOW } from './manual-clock.ts';
 
@@ -38,9 +38,11 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * the workspace, as if its clone lived there, and no other worktree shares the clone.
  * `committed` maps the folder of a worktree to the files of its last commit, by path relative to the repo; a text is given as its UTF-8 bytes.
  * `fetches` maps a folder to the failure that a fetch there gives; a clone or a worktree that is not there is fetched, and nothing changes in
- * what the port reads: it holds data and not a repo, so a test that wants a new commit builds a port with the new data.
+ * what the port reads: it holds data and not a repo, so a test that wants a new commit builds a port with the new data. The Unshallow of the folder fails the same way.
  * `lastFetches` maps the folder of a clone or a worktree to what its folders of git say about its last fetch; one that is not there was fetched at the time the example clock starts at (`EXAMPLE_NOW`), so that the automatic fetch of a window opened with the example data has nothing to do for 15 minutes; a test or a scenario that wants another time says it.
  * `pull` changes what the port says about the worktree afterwards, as the one thing in it that is not data: a worktree behind its remote branch is then level with it, on another commit, with its local changes as they were. A worktree that is behind its remote branch and also has a commit the remote does not have is refused, as git refuses it, with the whole error and no change.
+ * `unshallow` changes what the port says afterwards too: the Reference and the worktrees of the repo of the folder, which are those whose folders of git share its folder (`<clone>/.git` for
+ * a clone), read `shallow` false, with the rest as it was.
  * `previews` maps the folder of a worktree to the preview of a conflict that git gives for it; a worktree that is not there merges clean, as one that has nothing in conflict with the default branch.
  */
 export function createMemoryGit(
@@ -61,6 +63,8 @@ export function createMemoryGit(
   const fetchedAt = new Map(Object.entries(lastFetches).map(([path, reading]) => [normalize(path), reading]));
   const previewed = new Map(Object.entries(previews).map(([path, result]) => [normalize(path), result]));
   const refused = new Map(Object.entries(fetches).map(([path, failure]) => [normalize(path), failure]));
+  /** The folder of git a clone or a worktree shares with the others of its repo. */
+  const commonDirOf = (root: string): string => (clones.has(root) ? `${root}/.git` : (placed.get(root)?.commonDir ?? `/git-of-memory${root}/common`));
   return {
     isWorktreeRoot: (path) => Promise.resolve({ root: known.has(normalize(path)) }),
     currentBranch: (path) => Promise.resolve(known.get(normalize(path)) ?? { kind: 'failed', detail: NOT_A_REPO }),
@@ -86,6 +90,16 @@ export function createMemoryGit(
       if (failure) return Promise.resolve(failure);
       if (!known.has(root) && !clones.has(root)) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO, output: NOT_A_REPO });
       return Promise.resolve({ kind: 'fetched' });
+    },
+    unshallow(folder): Promise<UnshallowResult> {
+      const root = normalize(folder);
+      const failure = refused.get(root);
+      if (failure) return Promise.resolve(failure);
+      if (!known.has(root) && !clones.has(root)) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO, output: NOT_A_REPO });
+      const repo = commonDirOf(root);
+      for (const [path, reading] of clones) if (reading.kind === 'repo' && commonDirOf(path) === repo) clones.set(path, { ...reading, shallow: false });
+      for (const [path, status] of told) if (status.kind === 'read' && commonDirOf(path) === repo) told.set(path, { ...status, shallow: false });
+      return Promise.resolve({ kind: 'unshallowed' });
     },
     readLastFetch(folder) {
       const root = normalize(folder);

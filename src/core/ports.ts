@@ -174,6 +174,17 @@ export type FetchResult =
    */
   | { kind: 'failed'; detail: string; output: string };
 
+/** What `git` says about completing a shallow clone: its whole history and every branch of the remote. */
+export type UnshallowResult =
+  | { kind: 'unshallowed' }
+  /** One of its fetches found the lock of another fetch in the same repo, as a fetch does; `detail` is the first line of the error, and `output` all of it. */
+  | { kind: 'locked'; detail: string; output: string }
+  /**
+   * `git` did not run, or failed: `detail` is the first line of its error, and `output` all of it. An Unshallow that was stopped for taking too long fails with the
+   * text `timed out after 30 minutes`. When git ran and said nothing, `detail` is `git failed` and `output` is empty.
+   */
+  | { kind: 'failed'; detail: string; output: string };
+
 /**
  * What the folders of git of a repo say about its last fetch (`FETCH_HEAD`, docs/reference/git-commands.md). The time is the date of modification of the newest `FETCH_HEAD` among the
  * folder the clone shares and the own folder of each of its worktrees, in milliseconds since 1970.
@@ -247,6 +258,12 @@ export interface GitPort {
    * a result, not an exception.
    */
   pull(folder: string): Promise<PullResult>;
+  /**
+   * Completes the clone of the repo in this folder, a clone or a worktree of it: the whole history, and every branch of the remote fetched. A clone that is no longer shallow
+   * only gets the branches, so that an Unshallow that failed in the middle is finished by the next. It never waits for a password, never moves the branch of the folder, and is
+   * stopped after 30 minutes. A failure of `git` is a result, not an exception.
+   */
+  unshallow(folder: string): Promise<UnshallowResult>;
   /**
    * When the repo in this folder, a clone or a worktree of it, was last fetched, by whoever fetched it: the Sync, the terminal or the Git of VS Code. It reads files and asks
    * nothing of the remote. A failure to read is a reading, not an exception.
