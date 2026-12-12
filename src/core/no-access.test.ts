@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GIT_FAILED } from './first-line.ts';
-import { diagnoseBlock, noAccessAfterFetch, withoutSecret, type NoAccess } from './no-access.ts';
-import type { FetchResult } from './ports.ts';
+import { diagnoseBlock, noAccessAfterFetch, noAccessAfterUnshallow, withoutSecret, type NoAccess } from './no-access.ts';
+import type { FetchResult, UnshallowResult } from './ports.ts';
 
 describe('the text of a git error with no secret in it', () => {
   it('takes the user and the password out of an address', () => {
@@ -81,6 +81,36 @@ describe('what the last fetch of a repo says about its access', () => {
     const known = new Map([['legacy-reports', lost]]);
     expect(noAccessAfterFetch(known, repo, failed)).toBe(known);
     expect(noAccessAfterFetch(known, { name: 'web-app', folder: '/ws/web-app' }, { kind: 'fetched' })).toBe(known);
+  });
+});
+
+describe('what an Unshallow of a repo says about its access', () => {
+  const lost: NoAccess = { folder: '/ws/docs-site', detail: 'fatal: no access', output: 'fatal: no access' };
+  const other: NoAccess = { folder: '/ws/web-app', detail: 'fatal: other', output: 'fatal: other' };
+
+  it('gives the repo access back when the Unshallow worked, as a fetch that worked, and keeps the other repos', () => {
+    expect(noAccessAfterUnshallow(new Map([['docs-site', lost], ['web-app', other]]), 'docs-site', { kind: 'unshallowed' })).toEqual(new Map([['web-app', other]]));
+  });
+
+  it.each<[string, UnshallowResult]>([
+    ['failed', { kind: 'failed', detail: 'fatal: no such remote', output: 'fatal: no such remote' }],
+    ['found the lock of another fetch', { kind: 'locked', detail: 'error: cannot lock ref', output: 'error: cannot lock ref' }],
+  ])('neither puts the repo out of access nor gives it back when the Unshallow %s', (_name, result) => {
+    const known = new Map([['web-app', other]]);
+    expect(noAccessAfterUnshallow(known, 'docs-site', result)).toBe(known);
+    const without = new Map([['docs-site', lost]]);
+    expect(noAccessAfterUnshallow(without, 'docs-site', result)).toBe(without);
+  });
+
+  it('gives back the very map it was given when the Unshallow worked in a repo that had access', () => {
+    const known = new Map([['web-app', other]]);
+    expect(noAccessAfterUnshallow(known, 'docs-site', { kind: 'unshallowed' })).toBe(known);
+  });
+
+  it('does not change what it was given', () => {
+    const known = new Map([['docs-site', lost]]);
+    noAccessAfterUnshallow(known, 'docs-site', { kind: 'unshallowed' });
+    expect([...known.keys()]).toEqual(['docs-site']);
   });
 });
 

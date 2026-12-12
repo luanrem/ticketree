@@ -1,5 +1,4 @@
-import { firstLineOfRefusal } from './first-line.ts';
-import { withoutSecret } from './no-access.ts';
+import { firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
 import type { WorktreeStatus } from './ports.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
@@ -34,11 +33,6 @@ export function pullApplies(status: WorktreeStatus | undefined): boolean {
  * the user and the password of an address.
  */
 export function pullRefused(target: PullTarget, failure: { output: string }): Warning {
-  const lines = withoutSecret(failure.output)
-    .split(/\r?\n/)
-    .filter((line) => !line.trim().startsWith('hint:'));
-  while (lines[0]?.trim() === '') lines.shift();
-  while (lines.at(-1)?.trim() === '') lines.pop();
   const line = firstLineOfRefusal(failure.output);
-  return { text: `Pull failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: lines };
+  return { text: `Pull failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
 }
