@@ -125,7 +125,7 @@ Os nove itens do grill foram respondidos (ver "Decisões do planejamento"). Sobr
 
 ## Fora do escopo
 
-- O primeiro uso guiado: achar a Stories folder, sugerir a lista de Reference e detectar o CLI (`first-run.md`).
+- O primeiro uso guiado: achar a Stories folder, sugerir a lista de Reference e detectar o CLI (`23-first-run`).
 - Mudar a regra dos outros avisos do C11: branch, cores das Stories, leitura da Reference, e as outras falhas dos rótulos e dos cadeados.
 - Confiar na pasta pelo usuário. A decisão é dele, na tela do VS Code.
 - O aviso do próprio VS Code de que há extensões desligadas em Restricted Mode.

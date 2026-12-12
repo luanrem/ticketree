@@ -137,7 +137,7 @@ Os três itens do grill foram respondidos (ver "Decisões do planejamento"). Sob
 - A prévia de conflito e o estado do PR, que se penduram neste recálculo (`11-conflict-preview`, `16-pr-status`).
 - Pull e Update, que mexem em worktree.
 - Trocar as chamadas da extensão para o login do usuário (`own-github-login.md`).
-- Completar clone raso (`unshallow.md`).
+- Completar clone raso (`17-unshallow`).
 - Mostrar no Diagnose a conta que o ambiente usa.
 - Um botão "View diff" em `local commits`, ou qualquer conserto da Reference.
 - Gravar o `no access` entre janelas.

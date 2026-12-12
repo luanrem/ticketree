@@ -106,7 +106,7 @@ Os quatro itens do grill foram respondidos (ver "Decisões do planejamento"). So
 ## Fora do escopo
 
 - Os três sinais de relance: rótulo da aba, cor com sigla e status bar (feature 02).
-- Cópias de Sub-tasks com mais de um repo (`extra-repo.md`).
+- Cópias de Sub-tasks com mais de um repo (`22-extra-repo`).
 - Comparar duas Sub-tasks entre si, sem a Reference no meio.
 - Botões no título do editor para arquivo da Reference.
 - Contar quantos commits a Reference está atrás do remoto (`↓{n}` na linha `REF`): é do Sync (`docs/features/09-sync.md`).

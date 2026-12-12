@@ -1,4 +1,4 @@
-# Add existing Sub-task
+# 19: Add existing Sub-task
 
 ## O que é
 
@@ -62,7 +62,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Fora do escopo
 
 - Criar a Sub-task no rastreador.
-- Criar o worktree (`start-subtask.md`).
+- Criar o worktree (`20-start-subtask`).
 - Gravar o issue file ou o plano da Sub-task.
 - Mostrar o PR na árvore (`16-pr-status`).
 - Entrar por um PR de outra pessoa só para revisar.
@@ -70,4 +70,4 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Depende de
 
 - `01-stories-tree`: a árvore e as linhas `story` e `subtask`.
-- `start-subtask.md` usa o repo e a branch que esta feature guarda, mas funciona sem ela.
+- `20-start-subtask` usa o repo e a branch que esta feature guarda, mas funciona sem ela.

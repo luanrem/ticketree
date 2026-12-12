@@ -103,7 +103,7 @@ Nada.
 - Sessões, links do Jira e do doc, e notas dentro da Story.
 - Qualquer botão de linha ou de título, e o menu de contexto.
 - Criar Story, registrar Sub-task e criar worktree.
-- Mais de um worktree na mesma Sub-task: a árvore mostra o primeiro em ordem alfabética, até a feature `extra-repo.md`.
+- Mais de um worktree na mesma Sub-task: a árvore mostra o primeiro em ordem alfabética, até a feature `22-extra-repo`.
 
 ## Depende de
 

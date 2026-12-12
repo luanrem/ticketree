@@ -1,4 +1,4 @@
-# Install and hooks
+# 21: Install and hooks
 
 ## O que é
 
@@ -72,4 +72,4 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 - `01-stories-tree`: a linha `subtask`.
 - `04-worktree-status`: a sequência de indicadores onde `hooks missing` entra.
-- `start-subtask.md`: o momento em que a instalação começa.
+- `20-start-subtask`: o momento em que a instalação começa.

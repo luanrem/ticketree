@@ -93,7 +93,7 @@ Nada.
 - Arquivos da Reference: rótulo `REF/{repo}`, cadeado e item da status bar (feature 03).
 - Os indicadores do git no item Arquivo (`04-worktree-status`) e o PR (`16-pr-status`).
 - A view "Where am I" e os botões de comparar (`06-where-am-i`).
-- O rótulo `{shortKey}/{repo}` de um segundo repo na mesma Sub-task (`extra-repo.md`).
+- O rótulo `{shortKey}/{repo}` de um segundo repo na mesma Sub-task (`22-extra-repo`).
 - O clique no item Arquivo.
 - Cor no ícone do terminal de uma sessão (`sessions-open.md`).
 

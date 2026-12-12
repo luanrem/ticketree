@@ -22,6 +22,13 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/14-story-links-and-notes.md`: os links do Jira e do doc e as notas, dentro da Story. Estado: entregue.
 - `docs/features/15-plan-progress.md`: o progresso do plano de cada Sub-task e o próximo arquivo liberado. Estado: entregue.
 - `docs/features/16-pr-status.md`: o PR de cada Sub-task, com estado e CI. Estado: entregue.
+- `docs/features/17-unshallow.md`: completar um clone raso e liberar o que ele desabilita. Estado: rascunho.
+- `docs/features/18-add-story.md`: adicionar uma Story pela chave. Estado: rascunho.
+- `docs/features/19-add-existing-subtask.md`: registrar uma Sub-task pela chave ou pela URL de um PR. Estado: rascunho.
+- `docs/features/20-start-subtask.md`: o Start, que cria o worktree numa branch nova ou existente. Estado: rascunho.
+- `docs/features/21-install-and-hooks.md`: instalar as dependências do worktree e avisar de hooks de commit ausentes. Estado: rascunho.
+- `docs/features/22-extra-repo.md`: um segundo repo na mesma Sub-task. Estado: rascunho.
+- `docs/features/23-first-run.md`: o primeiro uso: achar a Stories folder, sugerir a lista de Reference e detectar o CLI. Estado: rascunho.
 
 ## Backlog
 
@@ -29,7 +36,6 @@ Na ordem em que entrariam na fila. Ao promover um, ele ganha o próximo número 
 
 - `docs/backlog/update.md`: o Update de uma Sub-task com a default, com Abort, Finish e Undo.
 - `docs/backlog/update-picker.md`: o "Update…" da Story, que deixa escolher quais worktrees atualizar.
-- `docs/backlog/unshallow.md`: completar um clone raso e liberar o que ele desabilita.
 - `docs/backlog/sessions-open.md`: abrir um Claude na pasta certa, numa aba de terminal na coluna da direita.
 - `docs/backlog/session-context.md`: o contexto que cada sessão recebe ao nascer.
 - `docs/backlog/session-state.md`: o hook de sessão e os cinco estados na árvore.
@@ -37,18 +43,12 @@ Na ordem em que entrariam na fila. Ao promover um, ele ganha o próximo número 
 - `docs/backlog/session-resume.md`: retomar uma sessão encerrada e renomear uma sessão.
 - `docs/backlog/fence.md`: a cerca, que limita o que cada sessão edita pela pasta em que nasceu.
 - `docs/backlog/shared-file-marker.md`: a marca "2 sessions" no arquivo que duas sessões tocaram.
-- `docs/backlog/add-story.md`: adicionar uma Story pela chave.
-- `docs/backlog/add-existing-subtask.md`: registrar uma Sub-task pela chave ou pela URL de um PR.
-- `docs/backlog/start-subtask.md`: o Start, que cria o worktree numa branch nova ou existente.
-- `docs/backlog/install-and-hooks.md`: instalar as dependências do worktree e avisar de hooks de commit ausentes.
 - `docs/backlog/commit.md`: comitar o que está staged com a mensagem sugerida, ou copiar o comando.
 - `docs/backlog/push-and-create-pr.md`: o Push, com aviso de versão alpha, e a criação do PR.
 - `docs/backlog/remove-worktree.md`: remover o worktree de uma Sub-task e fechar uma Story.
 - `docs/backlog/move-under-story.md`: levar uma pasta de "Other folders" para dentro de uma Story.
-- `docs/backlog/extra-repo.md`: um segundo repo na mesma Sub-task.
 - `docs/backlog/adopt-reference.md`: o Adopt, que transforma uma Reference fora da default em worktree.
 - `docs/backlog/search-filter.md`: o filtro opcional que restringe a busca a uma Story.
-- `docs/backlog/first-run.md`: o primeiro uso: achar a Stories folder, sugerir a lista de Reference e detectar o CLI.
 - `docs/backlog/own-github-login.md`: a configuração que faz as chamadas da extensão usarem o login do usuário no GitHub.
 
 ## Fora da aplicação
