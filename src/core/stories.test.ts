@@ -468,6 +468,22 @@ describe('readStoriesFolder, the plan of a Sub-task', () => {
     ]);
     expect(model.diagnostics).toEqual([`${failing}: EACCES: permission denied, scandir '${failing}'`]);
   });
+
+  it('sends a folder with no issue file whose plan folder cannot be listed to Other folders, says the folder once, and reads the rest', async () => {
+    const memory = createExampleDisk(ROOT, { [`${ROOT}/z-tickets/ACME-400/tickets/01-first.md`]: '# 01' });
+    const failing = `${ROOT}/z-tickets/ACME-400/tickets`;
+    const disk: DiskPort = {
+      ...memory,
+      list: (path) => (path === failing ? Promise.reject(new Error(`EACCES: permission denied, scandir '${failing}'\n    at readdir`)) : memory.list(path)),
+    };
+    const model = await readStoriesFolder(disk, createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
+    const all = await readStoriesFolder(memory, createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
+    expect(storyKeys(model)).toEqual(storyKeys(all));
+    expect(storyKeys(model)).not.toContain('ACME-400');
+    expect(otherNames(model)).toContain('ACME-400');
+    expect(otherNames(model)).toEqual(otherNames(all));
+    expect(model.diagnostics).toEqual([`${failing}: EACCES: permission denied, scandir '${failing}'`]);
+  });
 });
 
 describe('readStoriesFolder, the files the blockers by path point to', () => {

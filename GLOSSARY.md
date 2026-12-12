@@ -21,7 +21,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Plan folder | (não aparece) | `planFolder` | A pasta dos plan tickets dentro de uma Sub-task. Configuração `ticketree.plan.folder`. |
 | Done marker | (não aparece) | `doneMarker` | O começo da linha que marca um plan ticket como feito, em qualquer lugar do arquivo. Configuração `ticketree.plan.doneMarker`. Feito quer dizer staged, não publicado. |
 | Blocked-by marker | (não aparece) | `blockedByMarker` | O começo da linha que diz o que trava um plan ticket: números do mesmo plano, caminhos de outra Sub-task, `None` ou texto livre. Configuração `ticketree.plan.blockedByMarker`. |
-| Own plan | (não aparece) | `hasOwnPlan` | Uma pasta tem plano próprio quando a pasta de plano está diretamente dentro dela, com pelo menos um `.md`. Decide se uma pasta sem issue file é Story. |
+| Own plan | (não aparece) | `hasOwnPlan` | Uma pasta tem plano próprio quando a pasta de plano está diretamente dentro dela, com pelo menos um `.md`, ou quando a pasta de plano não se lista. Decide se uma pasta sem issue file é Story. |
 | Issue file | (não aparece) | `IssueFile` | O `ticket.md` de uma Story ou Sub-task: a issue como foi buscada do rastreador, com a data da busca. |
 | Notes | Notes | `notes` | Os outros arquivos da pasta da Story (`spec.md`, ADRs, anotações), em qualquer subpasta. Ficam ao lado dos worktrees, nunca dentro. Ficam fora o issue file da Story, as pastas com nome de issue direto na pasta da Story e o que é oculto. |
 | Note file | o caminho relativo à pasta da Story | `noteFile` | Uma nota, como linha dentro de `Notes`. |
