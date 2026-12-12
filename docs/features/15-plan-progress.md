@@ -9,7 +9,7 @@ Sob cada Sub-task, uma linha diz quanto do plano já foi feito e qual é o próx
 - A Sub-task que tem plano ganha uma linha `plan`, depois de `branch` e de `pr` e antes dos arquivos alterados (ordem do C4 do `DESIGN.md`). Vale também para a Sub-task sem worktree, que com plano ganha seta e começa fechada. A linha não tem filhos nem botões.
 - O plano são os arquivos diretos na pasta de plano da Sub-task cujo nome são dois dígitos, um hífen e o resto, terminando em `.md` (sem contar maiúsculas na extensão). Outros arquivos e as subpastas são ignorados. A ordem é pelo número; com o mesmo número, pelo nome, na ordem do Explorer, e os dois contam.
 - Um plan ticket está feito quando tem uma linha que, sem os espaços do começo, começa com o marcador de feito, em qualquer lugar do arquivo. "Feito" quer dizer que o trabalho ficou staged, não que foi comitado, enviado ou publicado.
-- Os bloqueios de um plan ticket vêm da primeira linha que começa com o marcador de bloqueio, dividida nas vírgulas e nos pontos e vírgulas. Um pedaço que começa com dois dígitos aponta para os plan tickets desse número do mesmo plano. Um pedaço terminado em `.md`, sem espaço, é um caminho que parte da pasta da Sub-task e aponta para um plan ticket de outra Sub-task. `none`, em qualquer caixa e com qualquer complemento que não seja letra, quer dizer sem bloqueio, e a falta da linha também. Uma linha sem nenhum bloqueio achado é texto livre, e trava. Um número que o plano não tem, um caminho absoluto, um que sai da pasta das Stories e um arquivo que não existe ou não se lê também travam.
+- Os bloqueios de um plan ticket vêm da primeira linha que começa com o marcador de bloqueio, dividida nas vírgulas e nos pontos e vírgulas. Um pedaço que começa com dois dígitos aponta para os plan tickets desse número do mesmo plano. Um pedaço terminado em `.md` (sem contar maiúsculas na extensão), sem espaço, é um caminho que parte da pasta da Sub-task e aponta para um plan ticket de outra Sub-task. `none`, em qualquer caixa e com qualquer complemento que não seja letra, quer dizer sem bloqueio, e a falta da linha também. Uma linha sem nenhum bloqueio achado é texto livre, e trava. Um número que o plano não tem, um caminho absoluto, um que sai da pasta das Stories e um arquivo que não existe ou não se lê também travam (ver "Mudanças das correções de 2026-12").
 - O próximo liberado é o primeiro, na ordem do plano, que não está feito e cujos bloqueios estão todos feitos.
 - A descrição segue o C4: `{feitos} of {total} done · next {NN}`. Com tudo feito, `{total} of {total} done`. Quando falta fazer e nenhum está liberado, `{feitos} of {total} done · blocked`.
 - O tooltip diz o título do próximo: a primeira linha com texto do arquivo, sem os `#`, com o número. Quando o próximo depende de outra Sub-task, uma segunda linha diz `done means staged, not published`. Com tudo feito, o título do último. No caso travado, o título do primeiro plan ticket não feito e, embaixo, a linha de bloqueio dele, como o arquivo diz.
@@ -128,7 +128,7 @@ O planejamento (SOF-258) respondeu os dois itens que estavam em aberto e as esco
 Decisões técnicas da spec, decorrentes das respostas:
 
 - **Um pedaço que não traz bloqueio não é texto livre se outro pedaço traz.** Um título com vírgula (`01: Calculate the late fee, rounded per invoice`) dividiria a linha num pedaço sem número; tratá-lo como texto livre travaria o plano por causa da pontuação do título. Texto livre é a linha inteira sem nenhum bloqueio achado.
-- **Caminho é o pedaço terminado em `.md`, sem espaço, depois de tirar as crases.** Os dados de exemplo e as skills escrevem o caminho entre crases, e um título que cita um arquivo (`01: Update README.md`) começa com número e fica como bloqueio pelo número.
+- **Caminho é o pedaço terminado em `.md`, sem espaço, depois de tirar as crases.** Os dados de exemplo e as skills escrevem o caminho entre crases, e um título que cita um arquivo (`01: Update README.md`) começa com número e fica como bloqueio pelo número. Nota: depois, o `.md` passou a valer em qualquer caixa (correção 2 de "Mudanças das correções de 2026-12").
 - **`none` só vale seguido de algo que não é letra.** `Nonetheless …` é texto livre, não "sem bloqueio".
 - **Caminho absoluto trava, como o que sai da pasta das Stories.** O caminho parte da pasta da Sub-task, e o que a extensão não deve ler trava.
 - **Um plano em que os plan tickets se esperam em roda fica travado.** É o que a regra do próximo dá, e o tooltip mostra a linha de bloqueio do primeiro, que é por onde se acha o erro.
@@ -137,9 +137,32 @@ Decisões técnicas da spec, decorrentes das respostas:
 - **A pasta de plano que não se lista deixa também o repo do plano desconhecido.** Antes, a falha derrubava a leitura da árvore inteira; a pasta é listada uma vez só.
 - **A linha `plan` não tem `resourceUri`.** O ícone é `checklist` (C4), e o endereço do arquivo daria à linha o ícone do tema e as decorações do arquivo. O caminho que o clique abre vai num campo próprio.
 - **A regra do vigia lê a pasta de plano da configuração da hora do evento.** A pasta das Stories que ele vigia continua a da ativação.
-- **A regra nova de plan ticket vale só para a linha `Plan`.** O repo da Sub-task sem worktree continua vindo do primeiro `.md` da pasta de plano, e o que decide se uma pasta sem issue file é Story (`hasOwnPlan`) continua sendo qualquer `.md` na pasta de plano.
+- **A regra nova de plan ticket vale só para a linha `Plan`.** O repo da Sub-task sem worktree continua vindo do primeiro `.md` da pasta de plano, e o que decide se uma pasta sem issue file é Story (`hasOwnPlan`) continua sendo qualquer `.md` na pasta de plano. Nota: depois, a pasta de plano que não se lista passou a contar como plano próprio (correção 1 de "Mudanças das correções de 2026-12").
 
 Um bloqueio por caminho que aponta para um arquivo fora de toda pasta de plano (uma nota da Story, por exemplo) é lido a cada leitura da árvore, mas a mudança dele só aparece na leitura seguinte (a volta do foco ou outra mudança), se a regra do vigia não cobrir aquele caminho. Os dados de exemplo e as skills apontam sempre para plan tickets.
+
+## Mudanças das correções de 2026-12 (SOF-363)
+
+Sete achados da revisão desta feature (SOF-341, SOF-338, SOF-342, SOF-343, SOF-345, SOF-340 e SOF-339) entraram na feature de correções SOF-363, que não tem documento próprio. Foram três tickets, em fila porque os dois primeiros mexem no `DESIGN.md`: SOF-365 (PR #164), SOF-366 (PR #165) e SOF-367 (PR #166). Nenhuma linha, texto, ícone ou cor nova, nenhum cenário novo do simulador e nenhum passo novo no roteiro 15, que continua "Validado pelo dono: não": no caso comum nada muda na tela.
+
+1. **Uma pasta de plano que não se lista não derruba mais a view** (SOF-341, SOF-365, PR #164). Uma pasta do primeiro nível da pasta das Stories com nome de issue e sem `ticket.md`, como `z-tickets/ACME-400/`, cuja pasta de plano (`z-tickets/ACME-400/tickets/`) não se lista, vai para `Other folders`, e o resto da árvore aparece. Antes, a falha subia até a leitura da pasta das Stories, e a view mostrava só `Could not read z-tickets: …`. O canal de saída `Ticketree` recebe `{caminho da pasta de plano}: {primeira linha do erro}`, a mesma linha da Sub-task cuja pasta de plano não se lista, uma vez por leitura; nenhum aviso na tela. A pasta de plano que se lista, ou que não existe, decide como antes. O vigia das Stories não mudou: a pasta em `Other folders` segue a regra dessas pastas, e uma permissão devolvida não gera evento de arquivo, então a pasta volta a ser decidida na volta do foco ou na próxima leitura por outro motivo. O C11 do `DESIGN.md` e o verbete `Own plan` do `GLOSSARY.md` dizem a regra.
+2. **O caminho do bloqueio aceita `.md` em qualquer caixa** (SOF-338, SOF-366, PR #165). Na linha de bloqueio, o pedaço sem espaço que termina em `.md`, `.MD`, `.Md` ou `.mD` é bloqueio pelo caminho, a mesma regra do nome do plan ticket. Antes, `../ACME-101/tickets/02-x.MD` virava texto livre e travava a Sub-task para sempre. O caminho fica como está escrito, e o arquivo é procurado com esse nome. A ordem das regras não mudou: o pedaço que começa com dois dígitos continua bloqueio pelo número (`01: Update README.MD` trava só pelo `01`), e o pedaço com espaço continua sem bloqueio. A regra 3 de "A linha de bloqueio" em `docs/reference/file-formats.md` e o item "Bloqueios" do C4 do `DESIGN.md` dizem "sem contar maiúsculas na extensão".
+3. **Os documentos** (SOF-342, SOF-343, SOF-345, SOF-340, SOF-339, SOF-367, PR #166). O roteiro 15 e o `docs/reference/manual-checks.md` citam os passos 9, 12 e 19 para o tooltip de duas linhas, sem o 22, cujo tooltip tem uma linha só. O passo 23 do roteiro avisa que, num terminal como `root`, a pasta continua listável e nada muda. O `fixtures/README.md` diz que o plano de `ACME-202` tem um plan ticket, nenhum feito (`Plan  0 of 1 done · next 01`), e que `OPS-7` tem plano mas fica em `Other folders`, sem linha `Plan`. O documento da feature 14 (decisão 6 das correções e a decisão de planejamento do campo do clique) e o verbete `Row` do `GLOSSARY.md` chamam o campo do clique de `fileClick`, na `noteFile` e na `plan`. O exemplo do tooltip travado da `plan` no C4 do `DESIGN.md` passou a ser o `02` de `ACME-102`, que o cenário `plan-progress` mostra: `02: Read the late fee from the invoice resource` e ``**Blocked by:** `../ACME-101/tickets/02-expose-late-fee-in-api.md` ``.
+
+Decisões do dono (SOF-364):
+
+- Uma pasta com nome de issue, sem issue file, cuja pasta de plano não se lista, vai para `Other folders`, com uma linha no canal de saída e sem aviso na tela.
+- Um bloqueio pelo caminho termina em `.md` em qualquer caixa, a mesma regra do nome do plan ticket.
+- Os acertos de documento seguem o que cada achado propõe.
+- Três tickets; os dois de comportamento podiam ir em paralelo.
+- Só testes automáticos do núcleo, sem passo novo no roteiro 15, sem cenário novo e sem `pnpm shot`.
+
+Decisões do planejamento:
+
+- A linha do canal é a mesma da Sub-task, `{caminho da pasta de plano}: {primeira linha do erro}`: um texto só para a mesma falha.
+- O arquivo do bloqueio é procurado com o nome como está escrito: o disco decide se o nome bate.
+- O passo 22 sai da lista do tooltip de duas linhas, em vez de virar um item de uma linha: tirar é o que conserta a lista.
+- Os três tickets ficaram em fila, e não os dois primeiros em paralelo, porque os dois mexem no `DESIGN.md`.
 
 ## Fora do escopo
 
@@ -150,7 +173,7 @@ Um bloqueio por caminho que aponta para um arquivo fora de toda pasta de plano (
 - O plano de pastas que estão em "Other folders".
 - Reler a árvore na hora quando muda `ticketree.storiesFolder` ou `ticketree.storyIssueTypes`.
 - Mudar de onde vem o repo da Sub-task sem worktree (o primeiro `.md` da pasta de plano).
-- Mudar o que decide se uma pasta sem issue file é Story ou ticket sem pai (`hasOwnPlan`).
+- Mudar o que decide se uma pasta sem issue file é Story ou ticket sem pai (`hasOwnPlan`). As correções de 2026-12 mudaram só o caso da pasta de plano que não se lista.
 
 ## Depende de
 
