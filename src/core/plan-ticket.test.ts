@@ -127,12 +127,17 @@ describe('readPlanTicket', () => {
     ['`02`', { kind: 'some', numbers: ['02'], paths: [] }],
     ['01: Calculate the late fee, rounded per invoice', { kind: 'some', numbers: ['01'], paths: [] }],
     ['01: Update README.md', { kind: 'some', numbers: ['01'], paths: [] }],
+    ['01: Update README.MD', { kind: 'some', numbers: ['01'], paths: [] }],
     ['`../ACME-101/tickets/02-expose-late-fee-in-api.md`', { kind: 'some', numbers: [], paths: ['../ACME-101/tickets/02-expose-late-fee-in-api.md'] }],
+    ['`../ACME-101/tickets/02-x.MD`', { kind: 'some', numbers: [], paths: ['../ACME-101/tickets/02-x.MD'] }],
+    ['../ACME-101/tickets/02-x.Md', { kind: 'some', numbers: [], paths: ['../ACME-101/tickets/02-x.Md'] }],
+    ['../ACME-101/tickets/02-x.mD', { kind: 'some', numbers: [], paths: ['../ACME-101/tickets/02-x.mD'] }],
     ['../ACME-101/tickets/02-expose-late-fee-in-api.md, 01', { kind: 'some', numbers: ['01'], paths: ['../ACME-101/tickets/02-expose-late-fee-in-api.md'] }],
     ['waiting for the design review', { kind: 'freeText' }],
     ['Nonetheless the design review', { kind: 'freeText' }],
     ['123: three digits', { kind: 'freeText' }],
     ['see the notes in design review.md', { kind: 'freeText' }],
+    ['see the notes in design review.MD', { kind: 'freeText' }],
     ['', { kind: 'freeText' }],
   ])('reads the blockers of %s', (text, blockers) => {
     expect(read(`**Blocked by:** ${text}\n`).blockers).toEqual(blockers);

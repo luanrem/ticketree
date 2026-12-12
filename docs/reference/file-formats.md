@@ -79,7 +79,7 @@ Plan ticket é só o arquivo direto na pasta de plano cujo nome são dois dígit
 
 1. Sem linha de bloqueio, o plan ticket não tem bloqueio.
 2. Um texto que começa com `none`, em qualquer caixa, sozinho ou seguido de algo que não é letra, também não tem bloqueio: `None (can start immediately)`, `none` e `NONE.` contam; `Nonetheless …` não.
-3. Senão, o texto é dividido nas vírgulas e nos pontos e vírgulas. Em cada pedaço, sem os espaços de fora e sem as crases de fora: se começa com dois dígitos que não são seguidos de outro dígito, é um bloqueio pelo plan ticket desse número do mesmo plano; senão, se termina em `.md` e não tem espaço, é um bloqueio pelo arquivo desse caminho, que parte da pasta da Sub-task; senão, o pedaço não traz bloqueio (é título ou texto).
+3. Senão, o texto é dividido nas vírgulas e nos pontos e vírgulas. Em cada pedaço, sem os espaços de fora e sem as crases de fora: se começa com dois dígitos que não são seguidos de outro dígito, é um bloqueio pelo plan ticket desse número do mesmo plano; senão, se termina em `.md` (sem contar maiúsculas na extensão, como no nome do plan ticket: `../ACME-101/tickets/02-x.MD` conta) e não tem espaço, é um bloqueio pelo arquivo desse caminho, como está escrito, que parte da pasta da Sub-task; senão, o pedaço não traz bloqueio (é título ou texto).
 4. Uma linha de bloqueio de que nenhum pedaço traz bloqueio é texto livre (`waiting for the design review`), e trava.
 
 | Texto depois do marcador | Bloqueios |
