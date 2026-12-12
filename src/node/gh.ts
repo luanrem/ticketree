@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { readPrList } from '../core/gh-pr-list.ts';
 import type { GhPort, PrListReading } from '../core/ports.ts';
@@ -9,6 +10,8 @@ const run = promisify(execFile);
 export const DEFAULT_GH_TIMEOUT_MS = 30 * 1000;
 const TIMED_OUT = 'timed out after 30 seconds';
 const NOT_INSTALLED = 'gh is not installed';
+const FOLDER_NOT_FOUND = 'worktree folder not found';
+const GH_FAILED = 'gh failed';
 
 /** The fields the core reads of each pull request (`readPrList`). */
 const FIELDS = 'number,title,state,isDraft,url,isCrossRepository,statusCheckRollup';
@@ -22,13 +25,30 @@ interface GhFailure {
   message?: string;
 }
 
-/** What a failure of gh says: the limit of time, a gh that is not there, the message of the system for a gh that did not start, or what gh wrote on its error output. */
+function firstLine(text: string | undefined): string {
+  return (text ?? '').trim().split(/\r?\n/)[0]?.trim() ?? '';
+}
+
+/** What a failure of gh says: the limit of time, a gh that is not there, the message of the system for a gh that did not start, or the first line with text that gh wrote on its error output. */
 function describeFailure(failure: GhFailure): string {
   if (failure.killed === true) return TIMED_OUT;
   if (failure.code === 'ENOENT') return NOT_INSTALLED;
   // The message of a gh that ran and failed is the line that Node makes of the whole command (`Command failed: gh …`), which is no reason and is never shown.
   if (typeof failure.code === 'string') return (failure.message ?? '').trim();
-  return (failure.stderr ?? '').trim();
+  return firstLine(failure.stderr) || GH_FAILED;
+}
+
+/**
+ * Whether the path is surely no folder: it is missing, or it is a file, or it is below a file. Any other failure of the check (no permission, say) decides nothing, and gh is
+ * asked as if the folder were there.
+ */
+async function surelyNoFolder(path: string): Promise<boolean> {
+  try {
+    return !(await stat(path)).isDirectory();
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    return code === 'ENOENT' || code === 'ENOTDIR';
+  }
 }
 
 /**
@@ -38,18 +58,30 @@ function describeFailure(failure: GhFailure): string {
 export function createNodeGh(options: { env?: NodeJS.ProcessEnv; timeoutMs?: number } = {}): GhPort {
   return {
     async listBranchPrs(worktree, branch): Promise<PrListReading> {
+      // The error of a gh that does not start is the same for a gh that is not installed and for a folder that does not exist (`spawn gh ENOENT`), and a folder that is a file
+      // makes Node throw `spawn ENOTDIR` at once (docs/reference/git-commands.md): so the folder is checked before, and again when gh does not start.
+      if (await surelyNoFolder(worktree)) return { kind: 'failed', detail: FOLDER_NOT_FOUND };
       // No shell, so that a branch is one argument whatever it holds. gh finds the repo by the remote of the folder it runs in. `GH_PROMPT_DISABLED=1` makes it fail, and not
       // wait, where it would ask something, such as which repo is the default of a clone with two remotes. A long list is no failure, so the limit of output is lifted.
-      const answer = await run('gh', ['pr', 'list', '--head', branch, '--state', 'all', '--limit', '100', '--json', FIELDS], {
-        cwd: worktree,
-        env: { ...(options.env ?? process.env), GH_PROMPT_DISABLED: '1' },
-        maxBuffer: Infinity,
-        timeout: options.timeoutMs ?? DEFAULT_GH_TIMEOUT_MS,
-      }).then(
-        ({ stdout }) => ({ stdout }),
-        (error: unknown) => ({ failure: error as GhFailure }),
-      );
-      if ('failure' in answer) return { kind: 'failed', detail: describeFailure(answer.failure) };
+      // An error that Node throws at once, before the promise, is a failure like the others.
+      const answer = await Promise.resolve()
+        .then(() =>
+          run('gh', ['pr', 'list', '--head', branch, '--state', 'all', '--limit', '100', '--json', FIELDS], {
+            cwd: worktree,
+            env: { ...(options.env ?? process.env), GH_PROMPT_DISABLED: '1' },
+            maxBuffer: Infinity,
+            timeout: options.timeoutMs ?? DEFAULT_GH_TIMEOUT_MS,
+          }),
+        )
+        .then(
+          ({ stdout }) => ({ stdout }),
+          (error: unknown) => ({ failure: error as GhFailure }),
+        );
+      if ('failure' in answer) {
+        // A gh that did not start, in a folder that went away after the check.
+        if (typeof answer.failure.code === 'string' && (await surelyNoFolder(worktree))) return { kind: 'failed', detail: FOLDER_NOT_FOUND };
+        return { kind: 'failed', detail: describeFailure(answer.failure) };
+      }
       return readPrList(answer.stdout);
     },
   };

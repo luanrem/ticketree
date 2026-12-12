@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -64,14 +64,35 @@ describe('what the gh adapter says about the pull requests of a branch', () => {
     expect(await createNodeGh({ env: { ...env, GH_HOST: 'github.example' } }).listBranchPrs(worktree, 'ACME-101-late-fee')).toEqual({ kind: 'failed', detail: 'host=github.example' });
   });
 
-  it('fails with the error gh wrote, whole, when it exits with a code other than 0', async () => {
-    const gh = await ghRunning(`printf 'HTTP 404: Not Found (https://api.github.example/graphql)\\nsecond line\\n' >&2; exit 1`);
-    expect(await gh.listBranchPrs(worktree, 'ACME-201-invoice-filters')).toEqual({ kind: 'failed', detail: 'HTTP 404: Not Found (https://api.github.example/graphql)\nsecond line' });
+  it('fails with the first line with text of the error gh wrote, trimmed, when it exits with a code other than 0', async () => {
+    const gh = await ghRunning(`printf '\\n   \\n  HTTP 404: Not Found (https://api.github.example/graphql)  \\nsecond line\\n' >&2; exit 1`);
+    expect(await gh.listBranchPrs(worktree, 'ACME-201-invoice-filters')).toEqual({ kind: 'failed', detail: 'HTTP 404: Not Found (https://api.github.example/graphql)' });
   });
 
-  it('fails with an empty error when gh exits with a code other than 0 and writes nothing, even if it wrote a list', async () => {
+  it('fails with gh failed when gh exits with a code other than 0 and writes nothing, even if it wrote a list', async () => {
     const gh = await ghRunning(`echo '[]'; exit 1`);
-    expect(await gh.listBranchPrs(worktree, 'ACME-101-late-fee')).toEqual({ kind: 'failed', detail: '' });
+    expect(await gh.listBranchPrs(worktree, 'ACME-101-late-fee')).toEqual({ kind: 'failed', detail: 'gh failed' });
+  });
+
+  it('fails with gh failed when gh exits with a code other than 0 and writes only spaces and blank lines', async () => {
+    const gh = await ghRunning(`printf '  \\n\\n \\t \\n' >&2; exit 1`);
+    expect(await gh.listBranchPrs(worktree, 'ACME-101-late-fee')).toEqual({ kind: 'failed', detail: 'gh failed' });
+  });
+
+  it('fails with worktree folder not found, and does not run gh, when the folder of the worktree does not exist', async () => {
+    const asked = join(folder, 'asked-missing.txt');
+    const gh = await ghRunning(`touch '${asked}'; echo '[]'`);
+    expect(await gh.listBranchPrs(join(folder, 'ACME-101', 'gone'), 'ACME-101-late-fee')).toEqual({ kind: 'failed', detail: 'worktree folder not found' });
+    await expect(access(asked)).rejects.toThrow();
+  });
+
+  it('fails with worktree folder not found, and does not run gh, when the folder of the worktree is a file', async () => {
+    const asked = join(folder, 'asked-file.txt');
+    const file = join(folder, 'ACME-101', 'a-file');
+    await writeFile(file, '');
+    const gh = await ghRunning(`touch '${asked}'; echo '[]'`);
+    expect(await gh.listBranchPrs(file, 'ACME-101-late-fee')).toEqual({ kind: 'failed', detail: 'worktree folder not found' });
+    await expect(access(asked)).rejects.toThrow();
   });
 
   it('fails with unexpected answer from gh when gh answers with a text that is not JSON', async () => {
@@ -82,6 +103,14 @@ describe('what the gh adapter says about the pull requests of a branch', () => {
   it('fails with gh is not installed when gh does not start (ENOENT), with a PATH that has no gh, whatever the machine has', async () => {
     const gh = createNodeGh({ env: { ...process.env, PATH: join(folder, 'no-gh-here') } });
     expect(await gh.listBranchPrs(worktree, 'ACME-101-late-fee')).toEqual({ kind: 'failed', detail: 'gh is not installed' });
+  });
+
+  it('fails, and throws nothing, when Node refuses to start gh at once, with the message of the system', async () => {
+    // A NUL in an argument makes Node throw before there is a process, as it does with `spawn ENOTDIR` for a folder that is a file.
+    const gh = await ghRunning(`echo '[]'`);
+    const reading = await gh.listBranchPrs(worktree, 'ACME-101-late\0fee');
+    expect(reading.kind).toBe('failed');
+    expect(reading.kind === 'failed' ? reading.detail : '').toContain('null bytes');
   });
 
   it('stops a question that takes longer than the limit, and fails with timed out after 30 seconds, whatever the limit of the test', async () => {
