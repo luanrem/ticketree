@@ -5,7 +5,7 @@ import { fetchItemOf, type FetchItemState } from '../core/fetch-item.ts';
 import { LAST_FETCH_KEY } from '../core/last-fetch.ts';
 import { lastFetchStoringFailureLine, progressFailureLine } from '../core/output-lines.ts';
 import { createBackgroundRefresh } from '../core/background-refresh.ts';
-import { createSyncQueue } from '../core/sync-queue.ts';
+import { createSyncQueue, type SyncQueue } from '../core/sync-queue.ts';
 import { reposToSync, SYNC_ALL, SYNC_STORY, SYNC_SUBTASK, worktreesOfRepo, type SyncRepo, type SyncScope } from '../core/sync-repos.ts';
 import type { IdentityReader } from './identity.ts';
 import type { NoAccessStates } from './no-access.ts';
@@ -20,9 +20,16 @@ const PROGRESS_VIEWS = ['ticketree.stories', 'ticketree.reference'];
  * fetches them one at a time; a request in the middle of another only adds the repos that are not in the round yet. When a repo is done, the Reference and the worktrees of that repo are read again, so the screen changes repo by repo.
  * It decides nothing, and it asks for no confirmation: a Sync changes only what nobody edits. A fetch that fails shows no message: the repo has no access, the output channel gets one line, and the others go on. During a round, the fetch item of the status bar says where the round is, and goes on saying it until the time is read after the end of the round, and the views
  * `Stories` and `Reference` show the bar of progress from the first request of a click in the round to its end: a round that only the automatic fetch started has none. Out of a round, the item says how long ago the last fetch was, which the core reads from the repos again at the start, every minute and at the end of each round. The time that counted last is kept in the `workspaceState`, for the item to show when no repo reaches the remote, also after the window is opened again.
- * Everything it creates goes to `context.subscriptions`.
+ * Everything it creates goes to `context.subscriptions`. It hands back the Unshallow of the one queue of the window, which the command of the Unshallow shares: it waits its turn, and counts in no round.
  */
-export function registerSync(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, references: ReferenceViewApi, noAccess: NoAccessStates): void {
+export function registerSync(
+  context: vscode.ExtensionContext,
+  ports: Ports,
+  output: vscode.OutputChannel,
+  reader: IdentityReader,
+  references: ReferenceViewApi,
+  noAccess: NoAccessStates,
+): Pick<SyncQueue, 'requestUnshallow'> {
   // The item is there out of a round too, and hidden while there is no repo to fetch. Its click is Sync all repos, which adds to the round only what is not in it yet.
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right);
   item.command = SYNC_ALL.command;
@@ -134,4 +141,5 @@ export function registerSync(context: vscode.ExtensionContext, ports: Ports, out
     // The button of the title and the palette hand over nothing: it is every repo.
     vscode.commands.registerCommand(SYNC_ALL.command, () => request({ kind: 'all' })),
   );
+  return { requestUnshallow: (repo, unshallowed) => queue.requestUnshallow(repo, unshallowed) };
 }

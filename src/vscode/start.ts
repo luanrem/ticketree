@@ -16,6 +16,8 @@ import { createPullingStates } from './pulling.ts';
 import { registerReferenceView } from './reference-view.ts';
 import { registerStoriesView, type StoriesTestApi } from './stories-view.ts';
 import { registerSync } from './sync.ts';
+import { registerUnshallow } from './unshallow.ts';
+import { createUnshallowingStates } from './unshallowing.ts';
 import { registerWhereAmIView } from './where-am-i-view.ts';
 import { createWorkspaceSettings } from './workspace-settings.ts';
 
@@ -84,9 +86,12 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const reader = createIdentityReader(context, ports, output, workspaceSettings, gitOpenRequests, noAccess, pulling);
   registerFileDecorations(context, ports, output, reader);
   const api = registerStoriesView(context, reader);
-  const references = registerReferenceView(context, ports, output, workspaceSettings, noAccess);
+  // The repos whose Unshallow runs or waits: the rows of the Reference say `unshallowing…` for them.
+  const unshallowing = createUnshallowingStates(context);
+  const references = registerReferenceView(context, ports, output, workspaceSettings, noAccess, unshallowing);
   registerFileStatusBar(context, output, reader, references.reader, noAccess, pulling);
-  registerSync(context, ports, output, reader, references, noAccess);
+  const queue = registerSync(context, ports, output, reader, references, noAccess);
+  registerUnshallow(context, output, reader, references, queue, unshallowing, noAccess);
   registerPull(context, ports, output, reader, pulling, noAccess);
   registerDiagnose(context, output, noAccess);
   const whereAmI = registerWhereAmIView(context, ports, output, reader, references.reader);

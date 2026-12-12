@@ -9,6 +9,7 @@ import { PULL } from '../core/pull.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
 import { STORY_COLORS, storyColorId } from '../core/story-colors.ts';
 import { SYNC_ALL, SYNC_STORY, SYNC_SUBTASK } from '../core/sync-repos.ts';
+import { UNSHALLOW } from '../core/unshallow.ts';
 
 const properties = manifest.contributes.configuration.properties as Record<string, { default?: unknown; type?: string; description?: string }>;
 
@@ -147,7 +148,7 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Pull with repo-pull, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, and Open with link-external, all with the category Ticketree, and no other command', () => {
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Pull with repo-pull, Unshallow with cloud-download, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, and Open with link-external, all with the category Ticketree, and no other command', () => {
     expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
       { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)', category: 'Ticketree' },
       { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)', category: 'Ticketree' },
@@ -155,6 +156,7 @@ describe('the manifest', () => {
       { command: 'ticketree.openInReference', title: 'Open in Reference', icon: '$(go-to-file)', category: 'Ticketree' },
       { command: 'ticketree.compareWithReference', title: 'Compare with Reference', icon: '$(diff)', category: 'Ticketree' },
       { command: 'ticketree.pull', title: 'Pull', icon: '$(repo-pull)', category: 'Ticketree' },
+      { command: 'ticketree.unshallow', title: 'Unshallow', icon: '$(cloud-download)', category: 'Ticketree' },
       { command: 'ticketree.syncSubtask', title: 'Sync this repo', icon: '$(sync)', category: 'Ticketree' },
       { command: 'ticketree.syncStory', title: 'Sync this Story', icon: '$(sync)', category: 'Ticketree' },
       { command: 'ticketree.syncAll', title: 'Sync all repos', icon: '$(sync)', category: 'Ticketree' },
@@ -173,7 +175,7 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, PULL, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, PULL, UNSHALLOW, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -206,6 +208,10 @@ describe('the manifest', () => {
 
   it('puts Diagnose as the button of a referenceAlert.noAccess row, the kind of a Reference with no access among its reasons, in the Reference view', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.diagnose')).toEqual([{ command: 'ticketree.diagnose', when: 'view == ticketree.reference && viewItem == referenceAlert.noAccess', group: 'inline' }]);
+  });
+
+  it('puts Unshallow as the one button of a referenceRepo.shallow row, the kind of a Reference up to date and shallow, in the Reference view, and on no referenceRepo.running row', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.unshallow')).toEqual([{ command: 'ticketree.unshallow', when: 'view == ticketree.reference && viewItem == referenceRepo.shallow', group: 'inline' }]);
   });
 
   it('puts Open in Jira in the menu of every kind of Sub-task row in the Stories view, out of the buttons of the row, only when the context key says the issue URL base is valid', () => {
@@ -244,6 +250,7 @@ describe('the manifest', () => {
       { command: 'ticketree.syncSubtask', when: 'false' },
       { command: 'ticketree.syncStory', when: 'false' },
       { command: 'ticketree.diagnose', when: 'false' },
+      { command: 'ticketree.unshallow', when: 'false' },
       { command: 'ticketree.openInJira', when: 'false' },
       { command: 'ticketree.setDocLink', when: 'false' },
       { command: 'ticketree.openLink', when: 'false' },

@@ -5,6 +5,9 @@ import type { StoriesModel } from './stories.ts';
 import { repoToSync, type Clones, type SyncRepo } from './sync-repos.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
+/** The command of the button `Unshallow`, on the `referenceRepo.shallow` row; it takes the row, which says the repo. The title is the tooltip of the button (DESIGN.md C4). */
+export const UNSHALLOW = { command: 'ticketree.unshallow', title: 'Unshallow' } as const;
+
 /** A repo whose clone the Unshallow completes, and the folder where it runs: a Reference, or a worktree of the clone. */
 export type UnshallowRepo = Pick<SyncRepo, 'name' | 'folder'>;
 

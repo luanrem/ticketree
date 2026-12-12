@@ -39,6 +39,10 @@ export type RowKind =
   | 'referenceAlert.noAccess'
   | 'referenceGroup'
   | 'referenceRepo'
+  /** A Reference up to date and shallow, on which the Unshallow applies: the button "Unshallow" can only be put on it by the `contextValue`. */
+  | 'referenceRepo.shallow'
+  /** A Reference up to date whose Unshallow runs or waits in the queue (`unshallowing…`): it has no button, and only the `contextValue` can take it off. */
+  | 'referenceRepo.running'
   | 'activeFile'
   | 'copySubtask'
   | 'copyReference';
@@ -71,6 +75,8 @@ export interface Row {
   sync: SyncScope | undefined;
   /** What the button `Pull` of the row needs, in a `subtask.behindRemote` row; undefined for any other. The thin layer then hands the row to the command of the button. */
   pull: PullTarget | undefined;
+  /** The name of the repo whose clone the button `Unshallow` of the row completes, in a `referenceRepo.shallow` row; undefined for any other. The thin layer then hands the row to the command of the button. */
+  unshallow: string | undefined;
   /** The address a click on the row opens outside VS Code, in an `issueLink` row, in a `docLink` row with a link and in a `pr` row; undefined for any other. The thin layer then gives the row the command `OPEN_LINK`. */
   link: string | undefined;
   /** The address of the issue of the Sub-task that `Open in Jira` opens, in a `subtask` row of any kind when the issue URL base is valid; undefined for any other. The thin layer then hands the row to the command of the item. */

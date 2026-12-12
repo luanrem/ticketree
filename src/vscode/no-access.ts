@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
-import { DIAGNOSE, diagnoseBlock, noAccessAfterFetch, type NoAccess } from '../core/no-access.ts';
-import type { FetchResult } from '../core/ports.ts';
+import { DIAGNOSE, diagnoseBlock, noAccessAfterFetch, noAccessAfterUnshallow, type NoAccess } from '../core/no-access.ts';
+import type { FetchResult, UnshallowResult } from '../core/ports.ts';
 import type { Row } from '../core/row.ts';
 
 /** The repos whose last fetch in this window failed, and the telling of it when that changes. Nothing is saved: a reload forgets them all. */
@@ -9,23 +9,26 @@ export interface NoAccessStates {
   all(): ReadonlyMap<string, NoAccess>;
   /** Takes in what a fetch of the repo said: the core says whether the repo has access after it. */
   fetched(repo: { name: string; folder: string }, fetch: FetchResult): void;
+  /** Takes in what an Unshallow of the repo, by name, said: the core says whether the repo has access after it. */
+  unshallowed(repo: string, result: UnshallowResult): void;
   /** Fires when a repo lost its access or got it back, or its error changed. */
   onDidChange: vscode.Event<void>;
 }
 
-/** Keeps the repos with no access, in memory. It decides nothing: `noAccessAfterFetch` of the core does. Everything it creates goes to `context.subscriptions`. */
+/** Keeps the repos with no access, in memory. It decides nothing: `noAccessAfterFetch` and `noAccessAfterUnshallow` of the core do. Everything it creates goes to `context.subscriptions`. */
 export function createNoAccessStates(context: vscode.ExtensionContext): NoAccessStates {
   const changed = new vscode.EventEmitter<void>();
   context.subscriptions.push(changed);
   let current: ReadonlyMap<string, NoAccess> = new Map();
+  const take = (next: ReadonlyMap<string, NoAccess>): void => {
+    if (next === current) return;
+    current = next;
+    changed.fire();
+  };
   return {
     all: () => current,
-    fetched(repo, fetch) {
-      const next = noAccessAfterFetch(current, repo, fetch);
-      if (next === current) return;
-      current = next;
-      changed.fire();
-    },
+    fetched: (repo, fetch) => take(noAccessAfterFetch(current, repo, fetch)),
+    unshallowed: (repo, result) => take(noAccessAfterUnshallow(current, repo, result)),
     onDidChange: changed.event,
   };
 }
