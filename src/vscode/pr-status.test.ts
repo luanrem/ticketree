@@ -476,6 +476,7 @@ describe('the pull requests asked again every 5 minutes', () => {
     for (let index = 0; index < 3; index++) await held.letGo();
     await clock.advance(PR_REREAD_INTERVAL_MS);
     expect(held.asked).toHaveLength(4);
+    expect(clock.pending()).toBeGreaterThan(0);
 
     for (const subscription of context.subscriptions) subscription.dispose();
     let finished = false;
@@ -484,6 +485,7 @@ describe('the pull requests asked again every 5 minutes', () => {
     expect(finished).toBe(false);
     await held.letGo();
     expect(finished).toBe(true);
+    expect(clock.pending()).toBe(0);
 
     await clock.advance(2 * PR_REREAD_INTERVAL_MS);
     await held.letGo();
