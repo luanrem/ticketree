@@ -91,7 +91,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Mudar as skills ou o arquivo de instruções pessoal do autor.
 - A cerca, que é quem de fato impede a edição (`fence.md`).
 - Carregar os arquivos de instruções dos repos na sessão.
-- Uma linha de código por worktree quando a Sub-task tem mais de um repo (`extra-repo.md`).
+- Uma linha de código por worktree quando a Sub-task tem mais de um repo (`22-extra-repo`).
 - Atualizar o contexto de uma sessão que já está rodando.
 
 ## Depende de

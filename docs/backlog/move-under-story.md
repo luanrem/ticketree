@@ -13,7 +13,7 @@ Uma pasta de ticket que ficou em "Other folders", por estar no layout antigo ou 
 - Se há worktree dentro da pasta, ele é movido pela operação de mover do git, nunca por um mover comum de pasta. Depois da mudança ele continua ligado ao clone e utilizável.
 - Se a Story já tem uma pasta com aquele nome, nada é movido e o motivo aparece.
 - Se algo falha no meio, a extensão para, diz o que já foi movido e não apaga nada.
-- A Story de destino precisa existir. Para criar uma, o caminho é `add-story.md`.
+- A Story de destino precisa existir. Para criar uma, o caminho é `18-add-story`.
 - Não há confirmação modal: a escolha da Story é a confirmação.
 
 ## Critérios de aceitação

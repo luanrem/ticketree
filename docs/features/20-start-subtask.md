@@ -1,4 +1,4 @@
-# Start Sub-task
+# 20: Start Sub-task
 
 ## O que é
 
@@ -56,7 +56,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - **Procura no remoto e criação do worktree (adaptador):** testadas contra o sandbox, que tem remotos locais. Os casos de branch existente e de clone de uma branch só são montados pelo próprio teste.
 - **Os dois passos (camada fina):** testados com a imitação do `vscode` e as respostas roteirizadas: títulos, opções, ordem, item marcado e o estado carregando.
 - **Falha no meio:** o teste força o erro com um nome de branch inválido e confere que nada ficou pela metade.
-- **Não se testa:** a instalação das dependências, que é de `install-and-hooks.md`.
+- **Não se testa:** a instalação das dependências, que é de `21-install-and-hooks`.
 - **Só o dono testa à mão:** o Start num repo real com clone parcial, onde criar o worktree baixa arquivos pela rede e pede credencial.
 
 ## Em aberto (para o grill)
@@ -67,9 +67,9 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 ## Fora do escopo
 
-- Instalar as dependências e conferir os hooks de commit (`install-and-hooks.md`).
-- Um segundo repo na mesma Sub-task (`extra-repo.md`).
-- Completar o clone raso (`unshallow.md`).
+- Instalar as dependências e conferir os hooks de commit (`21-install-and-hooks`).
+- Um segundo repo na mesma Sub-task (`22-extra-repo`).
+- Completar o clone raso (`17-unshallow`).
 - Abrir uma sessão depois do Start.
 - Criar a branch no remoto ou o PR.
 
@@ -78,4 +78,4 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - `01-stories-tree`: a linha `subtask` e a leitura do plano.
 - `03-reference`: a lista de Reference, de onde saem os repos.
 - `04-worktree-status`: o `local only` depois de uma branch nova.
-- `add-existing-subtask.md` é opcional: fornece o repo e a branch vindos de um PR.
+- `19-add-existing-subtask` é opcional: fornece o repo e a branch vindos de um PR.

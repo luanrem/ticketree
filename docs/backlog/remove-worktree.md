@@ -70,7 +70,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Apagar a branch no remoto, fechar ou mesclar o PR.
 - Arquivar ou esconder a Story.
 - Guardar as alterações em algum lugar antes de remover.
-- Remover o worktree de um repo extra em separado (`extra-repo.md`).
+- Remover o worktree de um repo extra em separado (`22-extra-repo`).
 
 ## Depende de
 

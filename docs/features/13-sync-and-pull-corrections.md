@@ -212,7 +212,7 @@ Os dez itens do grill foram respondidos (ver "Decisões do planejamento"). Sobra
 - Os objetos soltos que a prévia de conflito grava no clone. São inofensivos.
 - Rodar a verificação do GitHub em macOS.
 - A validação do dono das features 04 a 12, que continua pendente em `docs/validation/README.md`.
-- O Update e o unshallow, que continuam no backlog.
+- O Update, que continua no backlog, e o unshallow, que é a feature `17-unshallow`.
 
 ## Depende de
 

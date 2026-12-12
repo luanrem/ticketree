@@ -1,4 +1,4 @@
-# Unshallow
+# 17: Unshallow
 
 ## O que é
 
@@ -58,7 +58,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 - Trocar o jeito de clonar. Clonar com filtro de arquivos sob demanda é recomendação para o ambiente novo, não função da extensão.
 - Fazer Unshallow em segundo plano ou em todos os repos de uma vez.
-- O Start em branch existente (`start-subtask.md`) e o Update (`update.md`), que só deixam de estar bloqueados.
+- O Start em branch existente (`20-start-subtask`) e o Update (`update.md`), que só deixam de estar bloqueados.
 
 ## Depende de
 

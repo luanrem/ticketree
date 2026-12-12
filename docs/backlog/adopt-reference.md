@@ -65,10 +65,10 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Detectar que a Reference saiu do lugar e listar o alerta (feature 03).
 - Descartar as alterações de uma Reference.
 - Reference numa branch sem issue key no nome.
-- Instalar as dependências do worktree novo (`install-and-hooks.md`).
+- Instalar as dependências do worktree novo (`21-install-and-hooks`).
 
 ## Depende de
 
 - `03-reference`: a view `Reference`, a linha `referenceAlert` e a vigia.
 - `01-stories-tree`: a Sub-task na árvore.
-- `add-existing-subtask.md`: registrar a Sub-task dona, quando ela ainda não existe.
+- `19-add-existing-subtask`: registrar a Sub-task dona, quando ela ainda não existe.

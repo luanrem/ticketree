@@ -1,4 +1,4 @@
-# Extra repo
+# 22: Extra repo
 
 ## O que é
 
@@ -70,4 +70,4 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 - `01-stories-tree`: a linha `subtask`.
 - `02-file-identity`: o rótulo de aba, a sigla e a status bar.
-- `start-subtask.md`: os passos de repo e branch e a criação do worktree.
+- `20-start-subtask`: os passos de repo e branch e a criação do worktree.

@@ -66,7 +66,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 - Fazer stage ou tirar arquivos do stage.
 - Push e criação do PR (`push-and-create-pr.md`).
-- Instalar os hooks: o botão do aviso chama `install-and-hooks.md`.
+- Instalar os hooks: o botão do aviso chama `21-install-and-hooks`.
 - Concluir um merge em andamento (`update.md`).
 - Emendar ou desfazer um commit.
 - Escrever ou alterar a linha de feito do plano.
@@ -76,4 +76,4 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - `01-stories-tree`: a linha `subtask`.
 - `04-worktree-status`: saber o que está staged.
 - `15-plan-progress`: a leitura das linhas de feito do plano.
-- `install-and-hooks.md`: a detecção de hooks ausentes e o botão `Install`.
+- `21-install-and-hooks`: a detecção de hooks ausentes e o botão `Install`.

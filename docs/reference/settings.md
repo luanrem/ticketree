@@ -14,7 +14,7 @@ Tudo o que é convenção do autor é configuração, com o valor dele como padr
 | `ticketree.plan.repoMarker` | texto | `**Repo:**` | A linha do plan ticket que diz o repo. | `01-stories-tree` |
 | `ticketree.plan.doneMarker` | texto | `**Done:**` | A linha que marca o plan ticket como feito. | `15-plan-progress` |
 | `ticketree.plan.blockedByMarker` | texto | `**Blocked by:**` | A linha que diz o que trava o plan ticket. | `15-plan-progress` |
-| `ticketree.branchNameTemplate` | texto | `{key}-{slug}` | O nome de uma branch nova. | `start-subtask.md` |
+| `ticketree.branchNameTemplate` | texto | `{key}-{slug}` | O nome de uma branch nova. | `20-start-subtask` |
 | `ticketree.commitMessageTemplate` | texto | `{subtaskKey}: {message}` | A mensagem de commit sugerida. | `commit.md` |
 | `ticketree.useOwnGitHubLogin` | sim ou não | não | As chamadas da própria extensão usam o login do usuário no `gh`, em vez do token do ambiente. | `own-github-login.md` |
 

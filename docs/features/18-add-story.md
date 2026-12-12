@@ -1,4 +1,4 @@
-# Add Story
+# 18: Add Story
 
 ## O que é
 
@@ -64,7 +64,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Buscar a issue no rastreador ou gravar o issue file.
 - Aceitar a URL da issue no lugar da chave.
 - Escolher a cor à mão ou trocar a cor de uma Story.
-- Registrar Sub-tasks (`add-existing-subtask.md`).
+- Registrar Sub-tasks (`19-add-existing-subtask`).
 - Apagar uma Story.
 
 ## Depende de
