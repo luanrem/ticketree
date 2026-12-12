@@ -466,6 +466,51 @@ describe('the automatic fetch', () => {
     });
   });
 
+  describe('after a cycle that leaves the time 15 minutes old or more', () => {
+    // docs-site was fetched 10 hours ago, and no fetch changes its reading: the time that counts stays 10 hours old after each cycle.
+    const stale = { fetched: { 'docs-site': { kind: 'fetched', time: T0 - 10 * HOUR } } as Record<string, LastFetchReading>, stuck: ['docs-site'], fetchMs: 10 * SECOND };
+    const cyclesOf = (fetches: { name: string; at: number }[]): number[] => fetches.filter(({ name }) => name === 'admin-tools').map(({ at }) => (at - T0) / SECOND);
+
+    it('starts the next cycle 15 minutes after the end of a cycle of the clock, and not before', async () => {
+      const { clock, fetches } = open(stale);
+      await clock.advance(0);
+      expect(cyclesOf(fetches)).toEqual([0]);
+      // The six fetches of the cycle end at minute 1: nothing starts before minute 16.
+      await clock.advance(16 * MINUTE - 1);
+      expect(cyclesOf(fetches)).toEqual([0]);
+      await clock.advance(1);
+      expect(cyclesOf(fetches)).toEqual([0, 16 * 60]);
+    });
+
+    it('starts a cycle right after a Sync all repos pressed at minute 5 that ends with the time still 10 hours old, and then waits 15 minutes after the end of that cycle', async () => {
+      const { clock, fetches, syncAll } = open(stale);
+      await clock.advance(0);
+      await clock.advance(5 * MINUTE);
+      void syncAll();
+      await clock.advance(0);
+      await clock.advance(MINUTE);
+      // The press fetched at minutes 5 to 6; the cycle of the clock came at once, from minute 6 to 7.
+      expect(cyclesOf(fetches)).toEqual([0, 5 * 60, 6 * 60]);
+      await clock.advance(MINUTE + 15 * MINUTE - 1);
+      expect(cyclesOf(fetches)).toEqual([0, 5 * 60, 6 * 60]);
+      await clock.advance(1);
+      expect(cyclesOf(fetches)).toEqual([0, 5 * 60, 6 * 60, 22 * 60]);
+    });
+
+    it('starts the next cycle 15 minutes after the time read, at 15 minutes and 10 seconds and not at minute 16, when docs-site is fetched from outside at minute 5', async () => {
+      const { clock, world, fetches } = open(stale);
+      await clock.advance(0);
+      await clock.advance(5 * MINUTE);
+      world.readings.set('docs-site', { kind: 'fetched', time: T0 + 5 * MINUTE });
+      // The reading of the next minute: the time that counts is now admin-tools, fetched at 10 seconds by the first cycle.
+      await clock.advance(MINUTE);
+      await clock.advance(15 * MINUTE + 10 * SECOND - 6 * MINUTE - 1);
+      expect(cyclesOf(fetches)).toEqual([0]);
+      await clock.advance(1);
+      expect(cyclesOf(fetches)).toEqual([0, 15 * 60 + 10]);
+    });
+  });
+
   describe('when no repo counts and a time was stored', () => {
     it('shows fetched 15 min ago at the end of the cycle in which all six failed, and goes on from minute 0, not from the billing-api fetched outside at minute 14', async () => {
       const { clock, world, itemText } = open({ failing: NAMES });
