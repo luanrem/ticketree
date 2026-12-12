@@ -93,6 +93,12 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.unshallow",
+        "title": "Unshallow",
+        "icon": "$(cloud-download)",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.syncSubtask",
         "title": "Sync this repo",
         "icon": "$(sync)",
@@ -172,6 +178,11 @@
           "group": "inline"
         },
         {
+          "command": "ticketree.unshallow",
+          "when": "view == ticketree.reference && viewItem == referenceRepo.shallow",
+          "group": "inline"
+        },
+        {
           "command": "ticketree.openInJira",
           "when": "view == ticketree.stories && viewItem =~ /^subtask/ && ticketree.issueUrlBaseValid",
           "group": "navigation@2"
@@ -221,6 +232,10 @@
         },
         {
           "command": "ticketree.diagnose",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.unshallow",
           "when": "false"
         },
         {

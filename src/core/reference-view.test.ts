@@ -91,6 +91,39 @@ describe('the Reference view', () => {
       expect(docs).toMatchObject({ label: 'docs-site', description: 'main · shallow' });
     });
 
+    describe('the Unshallow, by table', () => {
+      it.each([
+        ['up to date and shallow', upToDate('docs-site', 'main', true), 'referenceRepo.shallow', 'main · shallow', 'docs-site'],
+        ['up to date and complete', upToDate('billing-api'), 'referenceRepo', 'main', undefined],
+        ['in alert and shallow, with local changes', alert('docs-site', ['localChanges']), 'referenceAlert', 'local changes', undefined],
+        ['in alert and complete', alert('billing-api', ['localChanges']), 'referenceAlert', 'local changes', undefined],
+      ])('a Reference %s is a %s row, with the description %s and the repo of the Unshallow %s', (_case, item, kind, description, unshallow) => {
+        const row = buildReferenceView([item]).rows.flatMap((top) => [top, ...top.children]).find((candidate) => candidate.label === item.name);
+        expect(row).toMatchObject({ kind, label: item.name, description, unshallow });
+      });
+
+      it('gives the row of a shallow Reference whose Unshallow runs the kind referenceRepo.running, the icon loading~spin and the description unshallowing…, with no repo of the Unshallow and its label as it was', () => {
+        const [docs] = buildReferenceView([upToDate('docs-site', 'main', true)], [], new Set(['docs-site'])).rows[0]?.children ?? [];
+        expect(docs).toMatchObject({ id: 'referenceRepo:docs-site', kind: 'referenceRepo.running', label: 'docs-site', icon: 'loading~spin', description: 'unshallowing…', tooltip: undefined, unshallow: undefined });
+      });
+
+      it('gives the up to date row of a repo whose Unshallow runs unshallowing… even when the reading already says it is complete, until it leaves the set', () => {
+        const [docs] = buildReferenceView([upToDate('docs-site')], [], new Set(['docs-site'])).rows[0]?.children ?? [];
+        expect(docs).toMatchObject({ kind: 'referenceRepo.running', description: 'unshallowing…' });
+      });
+
+      it('leaves the row of a Reference in alert as it is while its Unshallow runs, and the other rows too', () => {
+        const items = [alert('docs-site', ['localChanges']), upToDate('billing-api'), upToDate('web-app', 'main', true)];
+        expect(buildReferenceView(items, [], new Set(['docs-site']))).toEqual(buildReferenceView(items));
+      });
+
+      it('counts a row in unshallowing… in the group and in the summary as up to date', () => {
+        const view = buildReferenceView([upToDate('docs-site', 'main', true), upToDate('billing-api')], [], new Set(['docs-site']));
+        expect(view.header).toBe('2 up to date');
+        expect(view.rows[0]).toMatchObject({ kind: 'referenceGroup', description: '(2)' });
+      });
+    });
+
     it('shows the default branch that the repo says, not main for every repo', () => {
       const children = buildReferenceView([upToDate('admin-tools', 'master'), upToDate('web-app', 'main')]).rows[0]?.children;
       expect(children?.map((row) => row.description)).toEqual(['master', 'main']);
@@ -247,7 +280,7 @@ describe('loading the Reference view', () => {
     localCommits: 0,
     shallow: false,
   });
-  const empty = { rows: [], header: undefined, badge: undefined, warnings: [], findings: { repos: [], failed: [] }, clones: [] };
+  const empty = { rows: [], header: undefined, badge: undefined, warnings: [], findings: { repos: [], failed: [] }, clones: [], items: [] };
 
   /** A git that knows the clones it is given and reads them in the order of the asks. */
   function gitWith(readings: Record<string, ReferenceReading>, asked: string[] = []): GitPort {
@@ -417,8 +450,24 @@ describe('loading the Reference view', () => {
     });
   });
 
+  describe('when the Unshallow of a repo runs', () => {
+    it('shows its up to date Reference in unshallowing…, and hands back what it read of each Reference, so that the rows can be built again without git', async () => {
+      const git = gitWith({ '/ws/docs-site': { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: true }, '/ws/web-app': repo('main', 'main') });
+      const view = await loadReferenceView(git, '/ws', ['docs-site', 'web-app'], new Map(), new Set(['docs-site']));
+      expect(view.rows[0]?.children.map((row) => [row.kind, row.description])).toEqual([
+        ['referenceRepo.running', 'unshallowing…'],
+        ['referenceRepo', 'main'],
+      ]);
+      expect(view.items).toEqual([
+        { name: 'docs-site', status: { kind: 'upToDate', defaultBranch: 'main', shallow: true } },
+        { name: 'web-app', status: { kind: 'upToDate', defaultBranch: 'main', shallow: false } },
+      ]);
+      expect(buildReferenceView(view.items).rows[0]?.children[0]).toMatchObject({ kind: 'referenceRepo.shallow', description: 'main · shallow' });
+    });
+  });
+
   describe('when the last fetch of a repo failed', () => {
-    const lost = { folder: '/ws/billing-api', detail: MISSING, output: `${MISSING}\nfatal: Could not read from remote repository.` };
+    const lost ={ folder: '/ws/billing-api', detail: MISSING, output: `${MISSING}\nfatal: Could not read from remote repository.` };
 
     it('shows the Reference of that repo, by its name, as no access, and leaves the others as they are', async () => {
       const git = gitWith({ '/ws/billing-api': repo('main', 'main'), '/ws/web-app': repo('main', 'main') });

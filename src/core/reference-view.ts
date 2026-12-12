@@ -4,6 +4,7 @@ import type { NoAccess } from './no-access.ts';
 import { isFolderName, referenceRepos, type ReferenceFindings } from './reference-repos.ts';
 import { referenceStatus, type ReferenceReason, type ReferenceStatus } from './reference-status.ts';
 import type { Row } from './row.ts';
+import { unshallowAppliesToReference } from './unshallow.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 /** A Reference of the list and what was found out about it. */
@@ -40,6 +41,8 @@ export interface ReferenceClone {
 export interface LoadedReferenceView extends ReferenceView {
   findings: ReferenceFindings;
   clones: ReferenceClone[];
+  /** What was found out about each Reference of the list, in its order: the rows are built again from it, with no git, when the set of the Unshallow changes. */
+  items: ReferenceItem[];
 }
 
 /** The theme colour of what needs action: the label and the icon of a Reference in alert. */
@@ -85,6 +88,7 @@ function alertRow(name: string, status: Extract<ReferenceStatus, { kind: 'alert'
     copy: undefined,
     sync: undefined,
     pull: undefined,
+    unshallow: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -96,14 +100,19 @@ function alertRow(name: string, status: Extract<ReferenceStatus, { kind: 'alert'
   };
 }
 
-function repoRow(name: string, status: Extract<ReferenceStatus, { kind: 'upToDate' }>): Row {
+/**
+ * The row of a Reference up to date: `referenceRepo.shallow`, with the repo of the button Unshallow, when the Unshallow applies to it, and `referenceRepo.running`, with no button, while its
+ * Unshallow runs or waits in the queue, whatever the reading says (DESIGN.md C3): the row leaves `unshallowing…` only when the repo leaves the set.
+ */
+function repoRow(name: string, status: Extract<ReferenceStatus, { kind: 'upToDate' }>, unshallowing: boolean): Row {
+  const shallow = unshallowAppliesToReference(status);
   return {
     id: `referenceRepo:${name}`,
-    kind: 'referenceRepo',
+    kind: unshallowing ? 'referenceRepo.running' : shallow ? 'referenceRepo.shallow' : 'referenceRepo',
     label: name,
     highlights: [],
-    description: status.shallow ? `${status.defaultBranch} · shallow` : status.defaultBranch,
-    icon: 'lock',
+    description: unshallowing ? 'unshallowing…' : status.shallow ? `${status.defaultBranch} · shallow` : status.defaultBranch,
+    icon: unshallowing ? 'loading~spin' : 'lock',
     iconColor: undefined,
     labelColor: undefined,
     file: undefined,
@@ -111,6 +120,7 @@ function repoRow(name: string, status: Extract<ReferenceStatus, { kind: 'upToDat
     copy: undefined,
     sync: undefined,
     pull: undefined,
+    unshallow: !unshallowing && shallow ? name : undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -136,6 +146,7 @@ function groupRow(children: Row[]): Row {
     copy: undefined,
     sync: undefined,
     pull: undefined,
+    unshallow: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -152,11 +163,14 @@ function header(upToDate: number, alerts: number): string | undefined {
   return text === '' ? undefined : text;
 }
 
-/** The view of the Reference of the list: the ones that need action at the top, and the ones up to date in a group below. */
-export function buildReferenceView(items: ReferenceItem[], warnings: Warning[] = []): ReferenceView {
+/**
+ * The view of the Reference of the list: the ones that need action at the top, and the ones up to date in a group below. `unshallowing` is the repos whose Unshallow runs or waits,
+ * by name: the row of each that is up to date says `unshallowing…`, and one in alert does not change.
+ */
+export function buildReferenceView(items: ReferenceItem[], warnings: Warning[] = [], unshallowing: ReadonlySet<string> = new Set()): ReferenceView {
   const byName = [...items].sort((a, b) => compareNames(a.name, b.name));
   const alerts = byName.flatMap(({ name, status }) => (status.kind === 'alert' ? [alertRow(name, status)] : []));
-  const upToDate = byName.flatMap(({ name, status }) => (status.kind === 'upToDate' ? [repoRow(name, status)] : []));
+  const upToDate = byName.flatMap(({ name, status }) => (status.kind === 'upToDate' ? [repoRow(name, status, unshallowing.has(name))] : []));
   return {
     rows: upToDate.length > 0 ? [...alerts, groupRow(upToDate)] : alerts,
     header: header(upToDate.length, alerts.length),
@@ -169,9 +183,15 @@ export function buildReferenceView(items: ReferenceItem[], warnings: Warning[] =
  * Reads each Reference of the list, one after the other, and builds the view. `raw` is the value of `ticketree.referenceRepos` as
  * the configuration gave it. With no workspace folder open there is nothing to read. A name that is not a folder of the workspace
  * root is not read: it is a Reference that is not a git repo, and git is not asked. `noAccess` is the repos whose last fetch failed, by name: their Reference
- * gets that as a reason.
+ * gets that as a reason. `unshallowing` is the repos whose Unshallow runs or waits, by name, as `buildReferenceView` takes them.
  */
-export async function loadReferenceView(git: GitPort, workspaceRoot: string | undefined, raw: unknown, noAccess: ReadonlyMap<string, NoAccess> = new Map()): Promise<LoadedReferenceView> {
+export async function loadReferenceView(
+  git: GitPort,
+  workspaceRoot: string | undefined,
+  raw: unknown,
+  noAccess: ReadonlyMap<string, NoAccess> = new Map(),
+  unshallowing: ReadonlySet<string> = new Set(),
+): Promise<LoadedReferenceView> {
   const items: ReferenceItem[] = [];
   const warnings: Warning[] = [];
   const findings: ReferenceFindings = { repos: [], failed: [] };
@@ -192,5 +212,5 @@ export async function loadReferenceView(git: GitPort, workspaceRoot: string | un
       items.push({ name, status });
     }
   }
-  return { ...buildReferenceView(items, warnings), findings, clones };
+  return { ...buildReferenceView(items, warnings, unshallowing), findings, clones, items };
 }

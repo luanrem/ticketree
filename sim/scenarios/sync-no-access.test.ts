@@ -51,11 +51,14 @@ describe('the sync-no-access scenario', () => {
     expect(findRow((await reference()).rows, 'legacy-reports')?.tooltip).toBe("no access\nfatal: '/sandbox/remotes/missing.git' does not appear to be a git repository");
   });
 
-  it('gives the row of legacy-reports the button question with the tooltip Diagnose, and no other row of the view a button', async () => {
+  it('gives the row of legacy-reports the button question with the tooltip Diagnose, and no other row of the view a button but the Unshallow of docs-site, the shallow clone', async () => {
     await syncNoAccess.setup();
     const walk = (rows: RowSnapshot[]): RowSnapshot[] => rows.flatMap((row) => [row, ...walk(row.children)]);
     const withButtons = walk((await reference()).rows).filter((row) => row.actions.length > 0);
-    expect(withButtons.map((row) => [row.label, row.actions])).toEqual([['legacy-reports', [{ command: 'ticketree.diagnose', title: 'Diagnose', icon: 'question' }]]]);
+    expect(withButtons.map((row) => [row.label, row.actions])).toEqual([
+      ['legacy-reports', [{ command: 'ticketree.diagnose', title: 'Diagnose', icon: 'question' }]],
+      ['docs-site', [{ command: 'ticketree.unshallow', title: 'Unshallow', icon: 'cloud-download' }]],
+    ]);
   });
 
   it('draws the row of legacy-reports as if the mouse were over it, so that the capture shows the button Diagnose', async () => {

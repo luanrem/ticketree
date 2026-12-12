@@ -185,13 +185,13 @@ describe('the Reference view', () => {
     expect((await referenceView()).rows).toEqual([]);
   });
 
-  it('delivers no row with a command, so a click only selects it', async () => {
+  it('delivers no row with a command, so a click only selects it, and no button but the Unshallow of docs-site, the shallow clone', async () => {
     open(SIX);
     const rows = (await readView(VIEW, manifest)).rows;
     const all = [...rows, ...rows.flatMap((row) => row.children)];
     expect(all).toHaveLength(7);
     expect(all.map((row) => row.command)).toEqual(Array(7).fill(''));
-    expect(all.flatMap((row) => row.actions)).toEqual([]);
+    expect(all.flatMap((row) => row.actions.map(({ title }) => [row.label, title]))).toEqual([['docs-site', 'Unshallow']]);
   });
 
   it('gives the label of a row in alert its color through a decoration at the address of the row, and no other row', async () => {
