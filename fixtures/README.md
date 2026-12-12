@@ -36,7 +36,7 @@ Para a view `Where am I`, o `src/late-fee.ts` da Reference `billing-api` (o da `
 
 Na Stories folder há ainda três pastas que não são Story e caem em "Other folders": `OPS-7` (um ticket sem pai, no layout antigo, com plano direto na pasta), `_retro` e `scratch`. O arquivo `GLOSSARY.md` da raiz não é pasta e não aparece.
 
-O plano de `ACME-101` tem quatro plan tickets, nenhum feito. O de `ACME-201` tem três, o primeiro feito. O de `ACME-102` tem dois; o segundo é travado por um plan ticket de `ACME-101`.
+O plano de `ACME-101` tem quatro plan tickets, nenhum feito. O de `ACME-201` tem três, o primeiro feito. O de `ACME-102` tem dois; o segundo é travado por um plan ticket de `ACME-101`. O de `ACME-202` tem um, nenhum feito (`Plan  0 of 1 done · next 01`). `OPS-7` também tem plano, mas fica em "Other folders" e não tem linha `Plan`.
 
 O cenário `plan-progress` (`sim/scenarios/plan-progress.ts`) acrescenta, no disco de exemplo do simulador, a linha `**Done:** 2026-11-24, {mensagem}` no fim do `01` de `ACME-102` e do `02` e do `03` de `ACME-201`, para mostrar o plano travado e o completo. O sandbox não muda.
 
