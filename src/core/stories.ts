@@ -79,9 +79,19 @@ function planMarkers(settings: StoriesSettings): PlanMarkers {
   return { done: settings.doneMarker, blockedBy: settings.blockedByMarker };
 }
 
-/** A folder has its own plan when the plan folder is directly inside it and holds at least one plan ticket. */
-async function hasOwnPlan(disk: DiskPort, folder: string, planFolder: string): Promise<boolean> {
-  const entries = await disk.list(`${folder}/${planFolder}`);
+/**
+ * A folder has its own plan when the plan folder is directly inside it and holds at least one plan ticket. A plan folder that cannot be listed counts
+ * as an own plan, with a line in `diagnostics`.
+ */
+async function hasOwnPlan(disk: DiskPort, folder: string, planFolder: string, diagnostics: string[]): Promise<boolean> {
+  const path = `${folder}/${planFolder}`;
+  let entries;
+  try {
+    entries = await disk.list(path);
+  } catch (error) {
+    diagnostics.push(`${path}: ${firstLineOfFailure(error)}`);
+    return true;
+  }
   return entries.some((entry) => entry.kind === 'file' && entry.name.toLowerCase().endsWith('.md'));
 }
 
@@ -236,7 +246,7 @@ export async function readStoriesFolder(disk: DiskPort, git: GitPort, workspaceR
     const text = await disk.readText(`${folder}/${ISSUE_FILE}`);
     if (text === undefined) {
       // The Story that was just created and not fetched yet. A folder with a plan of its own is a ticket without a parent.
-      if (await hasOwnPlan(disk, folder, settings.planFolder)) otherFolders.push({ name: entry.name });
+      if (await hasOwnPlan(disk, folder, settings.planFolder, diagnostics)) otherFolders.push({ name: entry.name });
       else stories.push(await readStory(disk, git, storiesRoot, folder, key, undefined, settings, diagnostics));
       continue;
     }
