@@ -825,10 +825,11 @@ describe('the buttons and the click of the copies', () => {
     });
   });
 
-  it('registers the commands of the buttons of the rows and of the top of the editor, and no other', async () => {
+  it('registers the commands of the buttons of the rows, of the top of the editor and of the title of the Stories view, and no other', async () => {
     host.openTab(text(WORKTREE_FILE));
     open();
     expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.')).sort()).toEqual([
+      'ticketree.addStory',
       'ticketree.compareCopy',
       'ticketree.compareWithReference',
       'ticketree.diagnose',

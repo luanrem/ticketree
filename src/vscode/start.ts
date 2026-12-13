@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { Clock } from '../core/clock.ts';
 import type { DiskPort, GhPort, GitPort } from '../core/ports.ts';
 import { createWork } from '../core/work.ts';
+import { registerAddStory } from './add-story.ts';
 import { registerDocLink } from './doc-link.ts';
 import { registerFileDecorations } from './file-decorations.ts';
 import { registerFileStatusBar } from './file-status-bar.ts';
@@ -87,7 +88,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const unshallowing = createUnshallowingStates(context);
   const reader = createIdentityReader(context, ports, output, workspaceSettings, gitOpenRequests, noAccess, pulling, unshallowing);
   registerFileDecorations(context, ports, output, reader);
-  const api = registerStoriesView(context, reader);
+  const stories = registerStoriesView(context, reader);
   const references = registerReferenceView(context, ports, output, workspaceSettings, noAccess, unshallowing);
   registerFileStatusBar(context, output, reader, references.reader, noAccess, pulling);
   const queue = registerSync(context, ports, output, reader, references, noAccess);
@@ -99,5 +100,6 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   registerOpenCopy(context, whereAmI.editorCopies);
   registerIssueLink(context);
   registerDocLink(context, ports.disk, output, reader);
-  return { ...api, referencesWritten: references.written, gitRequestsAnswered: () => gitOpenRequests.answered() };
+  registerAddStory(context, ports.disk, output, reader, stories.treeView);
+  return { ...stories.api, referencesWritten: references.written, gitRequestsAnswered: () => gitOpenRequests.answered() };
 }

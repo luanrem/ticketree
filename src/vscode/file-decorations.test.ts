@@ -63,6 +63,10 @@ function changing(files: Record<string, string>, worktrees: Record<string, Branc
       files[path] = text;
       return Promise.resolve();
     },
+    // A path that ends with `/` is an empty folder.
+    createFolder: (path) => now().createFolder(path).then(() => {
+      files[`${path}/`] = '';
+    }),
   };
   const git: GitPort = {
     isWorktreeRoot: (path) => createMemoryGit(worktrees).isWorktreeRoot(path),

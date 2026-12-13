@@ -121,6 +121,16 @@ export function labelColorAt(rows: Row[], address: { scheme: string; path: strin
   return undefined;
 }
 
+/** The row that has this one among its children, found by id in the rows given, at any depth; undefined for a row of the first level, or one not in them. VS Code asks it to reveal a row. */
+export function parentRow(rows: Row[], row: Row): Row | undefined {
+  for (const parent of rows) {
+    if (parent.children.some((child) => child.id === row.id)) return parent;
+    const inside = parentRow(parent.children, row);
+    if (inside !== undefined) return inside;
+  }
+  return undefined;
+}
+
 function coloredAddresses(rows: Row[]): Map<string, { scheme: string; path: string }> {
   const found = new Map<string, { scheme: string; path: string }>();
   for (const row of rows) {

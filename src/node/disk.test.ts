@@ -125,6 +125,21 @@ describe('the disk adapter, against the sandbox', () => {
     }
   });
 
+  it('creates the folder ACME-400 empty in the Stories folder', async () => {
+    await disk.createFolder(`${sandbox.storiesRoot}/ACME-400`);
+    expect(await readdir(`${sandbox.storiesRoot}/ACME-400`)).toEqual([]);
+    expect(byName(await disk.list(sandbox.storiesRoot)).map((entry) => entry.name)).toContain('ACME-400');
+    await rm(`${sandbox.storiesRoot}/ACME-400`, { recursive: true });
+  });
+
+  it('fails to create the folder of a Story that is there, ACME-100, and of a file, GLOSSARY.md, and leaves them as they were', async () => {
+    const before = await readdir(`${sandbox.storiesRoot}/ACME-100`);
+    await expect(disk.createFolder(`${sandbox.storiesRoot}/ACME-100`)).rejects.toThrow('EEXIST');
+    await expect(disk.createFolder(`${sandbox.storiesRoot}/GLOSSARY.md`)).rejects.toThrow('EEXIST');
+    expect(await readdir(`${sandbox.storiesRoot}/ACME-100`)).toEqual(before);
+    expect(await disk.isDirectory(`${sandbox.storiesRoot}/GLOSSARY.md`)).toBe(false);
+  });
+
   it('lets the core find the three Stories and the three other folders of the sandbox', async () => {
     const model = await readStoriesFolder(disk, createMemoryGit({}), sandbox.workspace, DEFAULT_STORIES_SETTINGS);
     expect(model.stories.map((story) => story.key.key)).toEqual(['ACME-100', 'ACME-200', 'ACME-300']);
@@ -242,6 +257,15 @@ describe('the disk adapter, reading and writing text', () => {
   it('fails to write a file where there is a folder', async () => {
     await mkdir(join(folder, 'is-a-folder'));
     await expect(disk.writeText(join(folder, 'is-a-folder'), 'x')).rejects.toThrow();
+  });
+
+  it('creates the Stories folder and the folder of the Story, empty, in a workspace with no Stories folder', async () => {
+    const workspace = join(folder, 'no-stories-folder');
+    await mkdir(workspace);
+    await disk.createFolder(join(workspace, 'z-tickets', 'ACME-400'));
+    expect(await readdir(workspace)).toEqual(['z-tickets']);
+    expect(await readdir(join(workspace, 'z-tickets'))).toEqual(['ACME-400']);
+    expect(await readdir(join(workspace, 'z-tickets', 'ACME-400'))).toEqual([]);
   });
 });
 

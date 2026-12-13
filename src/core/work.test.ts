@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
-import type { GitPort, UnshallowResult } from './ports.ts';
+import type { DiskPort, GitPort, UnshallowResult } from './ports.ts';
 import { createWork } from './work.ts';
 
 interface Port {
@@ -87,6 +88,22 @@ describe('the work the extension leaves running on its ports', () => {
     answer({ kind: 'unshallowed' });
     expect(await unshallowing).toEqual({ kind: 'unshallowed' });
     expect(await hasSettled(finished)).toBe(true);
+  });
+
+  it('waits for the creation of a folder by the disk port, as for any other call of it, and creates none after it is stopped', async () => {
+    let answer: () => void = () => undefined;
+    const created: string[] = [];
+    const disk: DiskPort = { ...createMemoryDisk({}), createFolder: (path) => (created.push(path), new Promise((resolve) => (answer = resolve))) };
+    const work = createWork();
+    const creating = work.track(disk).createFolder('/ws/z-tickets/ACME-400');
+    const finished = work.finished();
+    expect(await hasSettled(finished)).toBe(false);
+    answer();
+    await creating;
+    expect(await hasSettled(finished)).toBe(true);
+    work.stop();
+    void work.track(disk).createFolder('/ws/z-tickets/ACME-500');
+    expect(created).toEqual(['/ws/z-tickets/ACME-400']);
   });
 
   it('after it is stopped, starts no call on the port, and is finished when what was running answers', async () => {
