@@ -42,7 +42,7 @@ export function createFailingGit(detail: string): GitPort {
   const branches: LocalBranchesReading = { kind: 'failed', output: detail };
   const added: AddWorktreeResult = { kind: 'failed', output: detail };
   const remoteBranches: RemoteBranchesReading = { kind: 'failed', output: detail };
-  const prepared: PrepareBranchResult = { kind: 'failed', output: detail };
+  const prepared: PrepareBranchResult = { kind: 'failed', output: detail, addedFetchLine: false };
   const removal: RemovalResult = { kind: 'failed', output: detail };
   return {
     isWorktreeRoot: () => Promise.resolve(notRoot),
@@ -64,5 +64,6 @@ export function createFailingGit(detail: string): GitPort {
     addWorktreeOnExistingBranch: () => Promise.resolve(added),
     removeWorktree: () => Promise.resolve(removal),
     deleteBranch: () => Promise.resolve(removal),
+    removeFetchLine: () => Promise.resolve(removal),
   };
 }

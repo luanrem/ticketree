@@ -24,6 +24,11 @@ const UNSHALLOW_TIMED_OUT = 'timed out after 30 minutes';
  */
 const LOCKED = /Unable to create '[^']*\.lock': File exists/;
 
+/** The line of fetch that `git remote set-branches --add origin <branch>` writes in the configuration of the clone. */
+function fetchLineOf(branch: string): string {
+  return `+refs/heads/${branch}:refs/remotes/origin/${branch}`;
+}
+
 interface GitFailure {
   /** The exit code of git; a text like `ENOENT` when git could not be started. */
   code?: number | string;
@@ -409,19 +414,27 @@ export function createNodeGit(
     async prepareExistingBranch(clone, branch): Promise<PrepareBranchResult> {
       // `set-branches --add` writes one more line of fetch each time it runs, the same line again too (docs/reference/git-commands.md), so it runs only when the line is not there.
       // `config --get-all` exits 1 when the clone has no line of fetch at all, which is no failure.
-      const line = `+refs/heads/${branch}:refs/remotes/origin/${branch}`;
+      // Whether this call added the line goes back with the result, so that a Start that fails takes away only a line it added (`removeFetchLine`).
       const lines = await guarded(clone, ['config', '--get-all', 'remote.origin.fetch']);
-      if (lines.kind === 'failed' && (lines.error as GitFailure).code !== 1) return { kind: 'failed', output: describeFailureInFull(lines.error) };
-      if (!(lines.kind === 'done' ? lines.stdout.split('\n') : []).includes(line)) {
+      if (lines.kind === 'failed' && (lines.error as GitFailure).code !== 1) return { kind: 'failed', output: describeFailureInFull(lines.error), addedFetchLine: false };
+      const addedFetchLine = !(lines.kind === 'done' ? lines.stdout.split('\n') : []).includes(fetchLineOf(branch));
+      if (addedFetchLine) {
         const added = await guarded(clone, ['remote', 'set-branches', '--add', 'origin', branch]);
-        if (added.kind === 'failed') return { kind: 'failed', output: describeFailureInFull(added.error) };
+        if (added.kind === 'failed') return { kind: 'failed', output: describeFailureInFull(added.error), addedFetchLine: false };
       }
       // With the line of fetch there, the fetch of the branch writes `origin/<branch>` too, even in a clone of one branch. It has no limit of time, as the creation has none.
       // `--quiet` keeps out the line `From <remote>` that git writes before the error of a lock, which would be the line the notice shows.
       const fetched = await guarded(clone, ['fetch', '--quiet', 'origin', branch]);
-      if (fetched.kind === 'done') return { kind: 'prepared' };
+      if (fetched.kind === 'done') return { kind: 'prepared', addedFetchLine };
       const output = describeFailureInFull(fetched.error);
-      return { kind: LOCKED.test(output) ? 'locked' : 'failed', output };
+      return { kind: LOCKED.test(output) ? 'locked' : 'failed', output, addedFetchLine };
+    },
+
+    async removeFetchLine(clone, branch): Promise<RemovalResult> {
+      // `--fixed-value` compares the line as it is: without it the value is a pattern, and a dot of the name would match another line too (docs/reference/git-commands.md).
+      const answer = await guarded(clone, ['config', '--fixed-value', '--unset', 'remote.origin.fetch', fetchLineOf(branch)]);
+      if (answer.kind === 'done') return { kind: 'removed' };
+      return { kind: 'failed', output: describeFailureInFull(answer.error) };
     },
 
     async addWorktreeOnExistingBranch(clone, folder, branch): Promise<AddWorktreeResult> {

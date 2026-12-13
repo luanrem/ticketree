@@ -221,7 +221,8 @@ async function undo(ports: StartPorts, choice: StartChoice, branch: string, befo
  * of a Start that worked.
  *
  * Before the creation it notes what is already there, the folder and the branch; one that cannot be noted ends the Start with its error notice, and nothing is created; the notice is of
- * the first, and the other goes to the output channel, under the error. When the creation fails, what the click made is undone (`undo`), and a failure to undo goes to the output channel, under the error, with the notice as it was.
+ * the first, and the other goes to the output channel, under the error. When the creation fails, what the click made is undone (`undo`), with the line of fetch it added to the
+ * clone, also when the fetch of the branch fails; a failure to undo goes to the output channel, under the error, with the notice as it was.
  */
 export async function startSubtask(ports: StartPorts, choice: StartChoice): Promise<StartOutcome> {
   const { target, repo } = choice;
@@ -233,26 +234,40 @@ export async function startSubtask(ports: StartPorts, choice: StartChoice): Prom
     const warning = startRefused(target, repo.name, worktree, unread.output);
     return { kind: 'failed', warning: withMoreLines(warning, alsoUnread.map(({ at, output }) => `${at}: ${firstLineOfRefusal(output)}`)) };
   }
+  let addedFetchLine = false;
   if (choice.existing === true) {
     const prepared = await prepareExistingBranch(ports, repo.clone, branch);
-    // Nothing of the folder or of the branches of the clone is made yet: there is nothing to undo.
-    if (prepared.kind !== 'prepared') return { kind: 'failed', warning: startRefused(target, repo.name, worktree, prepared.output) };
+    addedFetchLine = prepared.addedFetchLine;
+    // Nothing of the folder or of the branches of the clone is made yet: the line of fetch is all there is to undo.
+    if (prepared.kind !== 'prepared') {
+      const warning = startRefused(target, repo.name, worktree, prepared.output);
+      return { kind: 'failed', warning: withMoreLines(warning, await removeFetchLine(ports, repo.clone, branch, addedFetchLine)) };
+    }
   }
   const added = choice.existing === true ? await ports.git.addWorktreeOnExistingBranch(repo.clone, worktree, branch) : await ports.git.addWorktreeOnNewBranch(repo.clone, worktree, branch, repo.defaultBranch);
   if (added.kind === 'added') return { kind: 'started', worktree };
   const warning = startRefused(target, repo.name, worktree, added.output);
-  return { kind: 'failed', warning: withMoreLines(warning, await undo(ports, choice, branch, before)) };
+  const lines = [...(await undo(ports, choice, branch, before)), ...(await removeFetchLine(ports, repo.clone, branch, addedFetchLine))];
+  return { kind: 'failed', warning: withMoreLines(warning, lines) };
 }
 
 /**
  * Gets the branch of the remote ready in the clone. A fetch that finds the lock of another fetch in the same repo, such as the autofetch of the Git of VS Code, is tried again once,
- * after the same wait as in the queue of the Sync; a lock found again is a failure, with its error.
+ * after the same wait as in the queue of the Sync; a lock found again is a failure, with its error. The line of fetch counts as added when either try added it.
  */
 async function prepareExistingBranch({ git, clock }: StartPorts, clone: string, branch: string): Promise<PrepareBranchResult> {
   const first = await git.prepareExistingBranch(clone, branch);
   if (first.kind !== 'locked') return first;
   await new Promise<void>((resolve) => clock.after(LOCK_RETRY_MS, resolve));
-  return git.prepareExistingBranch(clone, branch);
+  const again = await git.prepareExistingBranch(clone, branch);
+  return { ...again, addedFetchLine: first.addedFetchLine || again.addedFetchLine };
+}
+
+/** Takes away the line of fetch of the branch when the click added it, after a Start that failed; one git does not take away gives a line of the output channel. */
+async function removeFetchLine({ git }: StartPorts, clone: string, branch: string, added: boolean): Promise<string[]> {
+  if (!added) return [];
+  const removed = await git.removeFetchLine(clone, branch);
+  return removed.kind === 'failed' ? [`${clone}: ${firstLineOfRefusal(removed.output)}`] : [];
 }
 
 /** The notice with the lines put under its error in the output channel. */

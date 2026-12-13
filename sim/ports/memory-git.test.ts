@@ -425,9 +425,15 @@ describe('the in-memory git, for the Start', () => {
 
     it('gets ready a branch the remote has, and refuses one it has not, as the fetch of git does', async () => {
       const git = withRemotes();
-      expect(await git.prepareExistingBranch('/ws/web-app', 'ACME-15-shared')).toEqual({ kind: 'prepared' });
-      expect(await git.prepareExistingBranch('/ws/web-app', 'ACME-16-none')).toEqual({ kind: 'failed', output: "fatal: couldn't find remote ref ACME-16-none" });
+      expect(await git.prepareExistingBranch('/ws/web-app', 'ACME-15-shared')).toEqual({ kind: 'prepared', addedFetchLine: false });
+      expect(await git.prepareExistingBranch('/ws/web-app', 'ACME-16-none')).toEqual({ kind: 'failed', output: "fatal: couldn't find remote ref ACME-16-none", addedFetchLine: false });
       expect(await git.prepareExistingBranch('/ws/legacy-reports', 'main')).toMatchObject({ kind: 'failed', output: expect.stringMatching(/^fatal: '\/remotes\/missing.git'/) as unknown });
+    });
+
+    it('has no line of fetch to take away in a clone it has, and refuses a folder that is no clone', async () => {
+      const git = withRemotes();
+      expect(await git.removeFetchLine('/ws/web-app', 'ACME-15-shared')).toEqual({ kind: 'removed' });
+      expect(await git.removeFetchLine('/ws/nothing', 'ACME-15-shared')).toEqual({ kind: 'failed', output: 'fatal: not a git repository (or any of the parent directories): .git' });
     });
 
     it('makes the folder a worktree of the clone on the branch of the remote, tracking it, level with it and with the default', async () => {

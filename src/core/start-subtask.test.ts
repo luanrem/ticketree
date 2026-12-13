@@ -263,8 +263,10 @@ function clone(
     folderFailsFrom?: { listing: number; error: Error };
     /** The creation of a folder throws this error. */
     createFolderFails?: Error;
-    /** What git answers each time it is asked to get a branch of the remote ready, in order; once they run out, it is ready. */
+    /** What git answers each time it is asked to get a branch of the remote ready, in order; once they run out, it is ready, with the line of fetch added by that call. */
     preparations?: PrepareBranchResult[];
+    /** What git answers when it is asked to take away the line of fetch of a branch. */
+    fetchLineRemoval?: RemovalResult;
   } = {},
 ): { git: GitPort; disk: DiskPort; clock: ManualClock; calls: string[][]; branches: Set<string>; folder: () => 'nothing' | 'emptyFolder' | 'folderWithFile' } {
   const calls: string[][] = [];
@@ -296,7 +298,11 @@ function clone(
     },
     prepareExistingBranch(at, branch) {
       calls.push(['prepareExistingBranch', at, branch]);
-      return Promise.resolve(preparations.shift() ?? { kind: 'prepared' });
+      return Promise.resolve(preparations.shift() ?? { kind: 'prepared', addedFetchLine: true });
+    },
+    removeFetchLine(at, branch) {
+      calls.push(['removeFetchLine', at, branch]);
+      return Promise.resolve(options.fetchLineRemoval ?? { kind: 'removed' });
     },
     addWorktreeOnNewBranch(at, path, branch, defaultBranch) {
       calls.push(['addWorktreeOnNewBranch', at, path, branch, defaultBranch]);
@@ -526,7 +532,7 @@ describe('startSubtask, on a branch of the remote', () => {
   });
 
   it('tries the fetch again once, 5 seconds later by the clock, when it found the lock of another fetch, and then creates the worktree', async () => {
-    const ports = clone({ preparations: [{ kind: 'locked', output: LOCKED }] });
+    const ports = clone({ preparations: [{ kind: 'locked', output: LOCKED, addedFetchLine: true }, { kind: 'prepared', addedFetchLine: false }] });
     const started = startOn(ports);
     await waitedOnce(ports.clock);
     await ports.clock.advance(4999);
@@ -537,21 +543,48 @@ describe('startSubtask, on a branch of the remote', () => {
   });
 
   it('fails as a creation that fails, with the line of the lock, and creates nothing, when it finds the lock again', async () => {
-    const ports = clone({ preparations: [{ kind: 'locked', output: LOCKED }, { kind: 'locked', output: `${LOCKED}\n\nAnother git process seems to be running in this repository` }] });
+    const ports = clone({
+      preparations: [
+        { kind: 'locked', output: LOCKED, addedFetchLine: true },
+        { kind: 'locked', output: `${LOCKED}\n\nAnother git process seems to be running in this repository`, addedFetchLine: false },
+      ],
+    });
     const started = startOn(ports);
     await waitedOnce(ports.clock);
     await ports.clock.advance(5000);
     const result = await started;
-    expect(gitCalls(ports.calls).map(([name]) => name)).toEqual(['prepareExistingBranch', 'prepareExistingBranch']);
+    expect(gitCalls(ports.calls)).toEqual([
+      ['prepareExistingBranch', WEB_APP, 'ACME-102-show-late-fee'],
+      ['prepareExistingBranch', WEB_APP, 'ACME-102-show-late-fee'],
+      ['removeFetchLine', WEB_APP, 'ACME-102-show-late-fee'],
+    ]);
     expect(result.kind === 'failed' && result.warning).toMatchObject({ text: `Start failed in web-app (102). ${LOCKED}`, button: 'Show output', outputLine: `${WORKTREE}: ${LOCKED}` });
     expect([ports.folder(), [...ports.branches]]).toEqual(['nothing', ['main']]);
   });
 
   it('fails with the error of git, and creates nothing, when the fetch of the branch fails', async () => {
-    const ports = clone({ preparations: [{ kind: 'failed', output: "fatal: couldn't find remote ref ACME-102-show-late-fee" }] });
+    const ports = clone({ preparations: [{ kind: 'failed', output: "fatal: couldn't find remote ref ACME-102-show-late-fee", addedFetchLine: true }] });
     const result = await startOn(ports);
-    expect(gitCalls(ports.calls).map(([name]) => name)).toEqual(['prepareExistingBranch']);
+    expect(gitCalls(ports.calls).map(([name]) => name)).toEqual(['prepareExistingBranch', 'removeFetchLine']);
     expect(result.kind === 'failed' && result.warning.text).toBe("Start failed in web-app (102). fatal: couldn't find remote ref ACME-102-show-late-fee");
+  });
+
+  it('leaves the line of fetch that was there before the click, when the fetch of the branch fails', async () => {
+    const ports = clone({ preparations: [{ kind: 'failed', output: "fatal: couldn't find remote ref ACME-102-show-late-fee", addedFetchLine: false }] });
+    await startOn(ports);
+    expect(gitCalls(ports.calls).map(([name]) => name)).toEqual(['prepareExistingBranch']);
+  });
+
+  it('puts the line of a line of fetch it cannot take away under the error, in the output channel, with the notice as it was', async () => {
+    const ports = clone({
+      preparations: [{ kind: 'failed', output: "fatal: couldn't find remote ref ACME-102-show-late-fee", addedFetchLine: true }],
+      fetchLineRemoval: { kind: 'failed', output: 'error: could not lock config file /workspace/web-app/.git/config: File exists' },
+    });
+    const result = await startOn(ports);
+    expect(result.kind === 'failed' && result.warning).toMatchObject({
+      text: "Start failed in web-app (102). fatal: couldn't find remote ref ACME-102-show-late-fee",
+      moreOutputLines: ["fatal: couldn't find remote ref ACME-102-show-late-fee", `${WEB_APP}: error: could not lock config file /workspace/web-app/.git/config: File exists`],
+    });
   });
 
   it('undoes what the click made when the creation fails after git made the branch: the worktree, and then the branch', async () => {
@@ -562,14 +595,24 @@ describe('startSubtask, on a branch of the remote', () => {
       ['addWorktreeOnExistingBranch', 'ACME-102-show-late-fee'],
       ['removeWorktree', WORKTREE],
       ['deleteBranch', 'ACME-102-show-late-fee'],
+      ['removeFetchLine', 'ACME-102-show-late-fee'],
     ]);
     expect([ports.folder(), [...ports.branches]]).toEqual(['nothing', ['main']]);
     expect(result.kind === 'failed' && result.warning.text).toBe('Start failed in web-app (102). error: external filter false failed 1');
   });
 
+  it('takes away the line of fetch the first try added, when the creation fails after a fetch tried again', async () => {
+    const ports = clone({ preparations: [{ kind: 'locked', output: LOCKED, addedFetchLine: true }, { kind: 'prepared', addedFetchLine: false }], creation: { output: SMUDGE, branch: false, folder: false } });
+    const started = startOn(ports);
+    await waitedOnce(ports.clock);
+    await ports.clock.advance(5000);
+    await started;
+    expect(gitCalls(ports.calls).map(([name]) => name)).toEqual(['prepareExistingBranch', 'prepareExistingBranch', 'addWorktreeOnExistingBranch', 'removeFetchLine']);
+  });
+
   it('does not touch a branch the clone had, already open in another folder, when git refuses it', async () => {
     const used = "fatal: 'ACME-102-show-late-fee' is already used by worktree at '/workspace/web-app'";
-    const ports = clone({ branches: ['main', 'ACME-102-show-late-fee'], creation: { output: used, branch: false, folder: false } });
+    const ports = clone({ branches: ['main', 'ACME-102-show-late-fee'], preparations: [{ kind: 'prepared', addedFetchLine: false }], creation: { output: used, branch: false, folder: false } });
     const result = await startOn(ports);
     expect(gitCalls(ports.calls).map(([name]) => name)).toEqual(['prepareExistingBranch', 'addWorktreeOnExistingBranch']);
     expect([...ports.branches]).toEqual(['main', 'ACME-102-show-late-fee']);

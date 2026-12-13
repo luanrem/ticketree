@@ -300,6 +300,7 @@ describe('loading the Reference view', () => {
       addWorktreeOnNewBranch: () => Promise.reject(new Error('not asked')),
       removeWorktree: () => Promise.reject(new Error('not asked')),
       deleteBranch: () => Promise.reject(new Error('not asked')),
+      removeFetchLine: () => Promise.reject(new Error('not asked')),
       listRemoteBranches: () => Promise.reject(new Error('not asked')),
       prepareExistingBranch: () => Promise.reject(new Error('not asked')),
       addWorktreeOnExistingBranch: () => Promise.reject(new Error('not asked')),

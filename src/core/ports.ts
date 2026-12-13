@@ -239,13 +239,16 @@ export type RemoteBranchesReading =
    */
   | { kind: 'failed'; output: string };
 
-/** What `git` says about getting a branch of the remote ready for a worktree: the clone fetches it, and keeps fetching it. */
+/**
+ * What `git` says about getting a branch of the remote ready for a worktree: the clone fetches it, and keeps fetching it. `addedFetchLine` says whether this call added the line of
+ * fetch of the branch to the clone, which a Start that fails takes away (`removeFetchLine`); it is false when the line was there before.
+ */
 export type PrepareBranchResult =
-  | { kind: 'prepared' }
+  | { kind: 'prepared'; addedFetchLine: boolean }
   /** The fetch found the lock of another fetch in the same repo, as a fetch of the Sync does; `output` is all of the error. It is worth trying again. */
-  | { kind: 'locked'; output: string }
+  | { kind: 'locked'; output: string; addedFetchLine: boolean }
   /** `git` did not run, or refused: `output` is all of its error, as git said it, and empty when git ran and said nothing. */
-  | { kind: 'failed'; output: string };
+  | { kind: 'failed'; output: string; addedFetchLine: boolean };
 
 /** What `git` says about creating a worktree. */
 export type AddWorktreeResult =
@@ -253,7 +256,7 @@ export type AddWorktreeResult =
   /** `git` did not run, or refused: `output` is all of its error, as git said it, and empty when git ran and said nothing. The line to show of it is chosen by the core (`firstLineOfRefusal`). */
   | { kind: 'failed'; output: string };
 
-/** What `git` says about taking away a worktree or deleting a branch, which a Start that failed does to undo what it made. */
+/** What `git` says about taking away a worktree, deleting a branch or taking away a line of fetch, which a Start that failed does to undo what it made. */
 export type RemovalResult =
   | { kind: 'removed' }
   /** `git` did not run, or refused: `output` is all of its error, as git said it, and empty when git ran and said nothing. The line to show of it is chosen by the core (`firstLineOfRefusal`). */
@@ -341,6 +344,11 @@ export interface GitPort {
   removeWorktree(clone: string, folder: string): Promise<RemovalResult>;
   /** Deletes, from the clone in this folder, the branch `branch`, whether or not it was merged. It never waits for a password. A refusal is a result, not an exception. */
   deleteBranch(clone: string, branch: string): Promise<RemovalResult>;
+  /**
+   * Takes away, from the clone in this folder, the line of fetch of the branch `branch` that `prepareExistingBranch` added, and only that line: the others, and the `origin/<branch>`
+   * a fetch left, stay. It never waits for a password. A refusal is a result, not an exception.
+   */
+  removeFetchLine(clone: string, branch: string): Promise<RemovalResult>;
 }
 
 /** What one check of a pull request says, as the core reads it from `statusCheckRollup`: passing, failing or still running. */

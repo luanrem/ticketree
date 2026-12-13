@@ -69,7 +69,8 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * takes away one git did not register, which here is nothing to do. `deleteBranch` refuses the branch of a worktree or of the clone, as git does, and one the clone does not have,
  * which is any other: the port keeps no branch without a worktree.
  * `remotes` maps the folder of a clone to the branches of its remote; a clone that is not there has only its default on the remote. `listRemoteBranches` gives them, and fails as the
- * fetch of the folder fails (`fetches`). `prepareExistingBranch` refuses a branch the remote has not, and fails as the fetch does. `addWorktreeOnExistingBranch` makes the folder a
+ * fetch of the folder fails (`fetches`). `prepareExistingBranch` refuses a branch the remote has not, and fails as the fetch does; the port keeps no line of fetch, so it says it
+ * added none, and `removeFetchLine` has nothing to take away in a clone it has. `addWorktreeOnExistingBranch` makes the folder a
  * worktree of the clone on the branch, level with its remote branch and with the default, tracking it; it refuses, with the first line git gives, a branch a worktree or the clone is
  * on, a branch neither the clone nor the remote has, and a folder that is already a worktree.
  */
@@ -218,10 +219,10 @@ export function createMemoryGit(
     prepareExistingBranch(clone, branch): Promise<PrepareBranchResult> {
       const root = normalize(clone);
       const failure = refused.get(root);
-      if (failure) return Promise.resolve({ kind: 'failed', output: failure.output });
-      if (!clones.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
-      if (!remoteBranchesOf(root).includes(branch)) return Promise.resolve({ kind: 'failed', output: `fatal: couldn't find remote ref ${branch}` });
-      return Promise.resolve({ kind: 'prepared' });
+      if (failure) return Promise.resolve({ kind: 'failed', output: failure.output, addedFetchLine: false });
+      if (!clones.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO, addedFetchLine: false });
+      if (!remoteBranchesOf(root).includes(branch)) return Promise.resolve({ kind: 'failed', output: `fatal: couldn't find remote ref ${branch}`, addedFetchLine: false });
+      return Promise.resolve({ kind: 'prepared', addedFetchLine: false });
     },
     addWorktreeOnExistingBranch(clone, folder, branch): Promise<AddWorktreeResult> {
       const root = normalize(clone);
@@ -254,6 +255,9 @@ export function createMemoryGit(
       if (known.has(path) && commonDirOf(path) !== `${root}/.git`) return Promise.resolve({ kind: 'failed', output: `fatal: '${path}' is not a working tree` });
       for (const map of [known, placed, told]) map.delete(path);
       return Promise.resolve({ kind: 'removed' });
+    },
+    removeFetchLine(clone): Promise<RemovalResult> {
+      return Promise.resolve(clones.has(normalize(clone)) ? { kind: 'removed' } : { kind: 'failed', output: NOT_A_REPO });
     },
     deleteBranch(clone, branch): Promise<RemovalResult> {
       const root = normalize(clone);

@@ -34,7 +34,8 @@ describe('a git that fails at everything', () => {
     expect(await git.listLocalBranches('/a')).toEqual({ kind: 'failed', output: 'some detail' });
     expect(await git.addWorktreeOnNewBranch('/a', '/b/a', 'ACME-1-x', 'main')).toEqual({ kind: 'failed', output: 'some detail' });
     expect(await git.listRemoteBranches('/a')).toEqual({ kind: 'failed', output: 'some detail' });
-    expect(await git.prepareExistingBranch('/a', 'ACME-1-x')).toEqual({ kind: 'failed', output: 'some detail' });
+    expect(await git.prepareExistingBranch('/a', 'ACME-1-x')).toEqual({ kind: 'failed', output: 'some detail', addedFetchLine: false });
+    expect(await git.removeFetchLine('/a', 'ACME-1-x')).toEqual({ kind: 'failed', output: 'some detail' });
     expect(await git.addWorktreeOnExistingBranch('/a', '/b/a', 'ACME-1-x')).toEqual({ kind: 'failed', output: 'some detail' });
     expect(await git.removeWorktree('/a', '/b/a')).toEqual({ kind: 'failed', output: 'some detail' });
     expect(await git.deleteBranch('/a', 'ACME-1-x')).toEqual({ kind: 'failed', output: 'some detail' });
