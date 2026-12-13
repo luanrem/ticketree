@@ -28,7 +28,7 @@ describe('what the git adapter does to start a Sub-task on a new branch', () => 
     await rm(folder, { recursive: true, force: true });
   });
 
-  const acme102 = (): StartTarget => ({ key: 'ACME-102', shortKey: '102', folder: join(sandbox.storiesRoot, 'ACME-100', 'ACME-102'), repo: 'web-app', title: '[web-app] Show late fee' });
+  const acme102 = (): StartTarget => ({ key: 'ACME-102', shortKey: '102', folder: join(sandbox.storiesRoot, 'ACME-100', 'ACME-102'), repo: 'web-app', title: '[web-app] Show late fee', prBranch: undefined });
   const webApp = () => ({ name: 'web-app', clone: sandbox.reference('web-app'), defaultBranch: 'main', shallow: false, noAccess: false });
 
   it('lists the branches of the clone of billing-api: main, and the branch of the worktree of ACME-101, which shares its refs', async () => {
@@ -72,7 +72,7 @@ describe('what the git adapter does to start a Sub-task on a new branch', () => 
   it('creates a new branch in docs-site, the shallow clone of the sandbox, for a Sub-task of docs-site the test makes: criterion 26', async () => {
     const reference = sandbox.reference('docs-site');
     expect(await sandbox.git(reference, 'rev-parse', '--is-shallow-repository')).toBe('true');
-    const target: StartTarget = { key: 'ACME-501', shortKey: '501', folder: join(sandbox.storiesRoot, 'ACME-500', 'ACME-501'), repo: 'docs-site', title: '[docs-site] New page' };
+    const target: StartTarget = { key: 'ACME-501', shortKey: '501', folder: join(sandbox.storiesRoot, 'ACME-500', 'ACME-501'), repo: 'docs-site', title: '[docs-site] New page', prBranch: undefined };
     await mkdir(target.folder, { recursive: true });
     const result = await startSubtask(ports, { target, repo: { name: 'docs-site', clone: reference, defaultBranch: 'main', shallow: true, noAccess: false }, branch: 'ACME-501-new-page' });
     const worktree = join(target.folder, 'docs-site');
@@ -136,7 +136,7 @@ describe('what the git adapter does to undo a Start that failed', () => {
     const path = join(folder, `story-${++scratchCount}`, key);
     await mkdir(path, { recursive: true });
     await writeFile(join(path, `${key}.md`), `# ${key}\n`);
-    return { key, shortKey: key.split('-')[1] ?? key, folder: path, repo: '', title: undefined };
+    return { key, shortKey: key.split('-')[1] ?? key, folder: path, repo: '', title: undefined, prBranch: undefined };
   }
 
   /** The files and folders of a folder and of every folder in it, by path, sorted. */
@@ -281,7 +281,7 @@ describe('what the git adapter does to start a Sub-task on a branch of the remot
     const path = join(folder, `story-${++scratchCount}`, key);
     await mkdir(path, { recursive: true });
     await writeFile(join(path, `${key}.md`), `# ${key}\n`);
-    return { key, shortKey: key.split('-')[1] ?? key, folder: path, repo: '', title: undefined };
+    return { key, shortKey: key.split('-')[1] ?? key, folder: path, repo: '', title: undefined, prBranch: undefined };
   }
 
   /** A clone of billing-api of its own, made by `git clone` with these options. */

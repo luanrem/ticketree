@@ -24,8 +24,8 @@ const repo = (name: string, defaultBranch = 'main', more: Partial<StartRepo> = {
 /** The repos of the sandbox, out of order, as the Reference list may have them. */
 const SANDBOX = [repo('web-app'), repo('admin-tools', 'master'), repo('shared-types'), repo('billing-api'), repo('legacy-reports'), repo('docs-site')];
 
-const ACME_102: StartTarget = { key: 'ACME-102', shortKey: '102', folder: '/workspace/z-tickets/ACME-100/ACME-102', repo: 'web-app', title: '[web-app] Show late fee' };
-const ACME_301: StartTarget = { key: 'ACME-301', shortKey: '301', folder: '/workspace/z-tickets/ACME-300/ACME-301', repo: '', title: '[billing-api] CSV export endpoint' };
+const ACME_102: StartTarget = { key: 'ACME-102', shortKey: '102', folder: '/workspace/z-tickets/ACME-100/ACME-102', repo: 'web-app', title: '[web-app] Show late fee', prBranch: undefined };
+const ACME_301: StartTarget = { key: 'ACME-301', shortKey: '301', folder: '/workspace/z-tickets/ACME-300/ACME-301', repo: '', title: '[billing-api] CSV export endpoint', prBranch: undefined };
 
 /** What the search of the remote of web-app finds in the sandbox: its default and the branch of ACME-201. */
 const REMOTE_OF_WEB_APP: RemoteBranchesReading = { kind: 'branches', names: ['main', 'ACME-201-invoice-filters'] };
@@ -264,6 +264,53 @@ describe('the step of the branch', () => {
 
   it('goes to the box of the name, with nothing for the output channel, when the remote has no branch with the key', () => {
     expect(branchStep(ACME_301, repo('billing-api'), found('main', 'ACME-101-late-fee', 'ACME-3010-other'))).toEqual({ kind: 'box', outputLine: undefined });
+  });
+
+  describe('the branch of the pull request the Sub-task was registered by', () => {
+    const SAVED: StartTarget = { ...ACME_102, prBranch: { repo: 'web-app', branch: 'fix-invoice-filters' } };
+    const labels = (step: ReturnType<typeof branchStep>): string[] | undefined => (step.kind === 'pick' ? step.options.map(({ label }) => label) : undefined);
+
+    it('comes first, on the remote, with no key in its name, before the key branches and Create a new branch', () => {
+      expect(branchStep(SAVED, repo('web-app'), found('main', 'fix-invoice-filters', 'ACME-102-show-late-fee'))).toEqual({
+        kind: 'pick',
+        help: 'Pick the branch',
+        options: [
+          { label: 'fix-invoice-filters', description: 'on the remote', existing: 'fix-invoice-filters', available: true },
+          { label: 'ACME-102-show-late-fee', description: 'on the remote', existing: 'ACME-102-show-late-fee', available: true },
+          { label: 'Create a new branch', description: 'from origin/main', existing: undefined, available: true },
+        ],
+      });
+    });
+
+    it.each([
+      ['the PR branch alone', found('main', 'fix-invoice-filters'), ['fix-invoice-filters', 'Create a new branch']],
+      ['a PR branch with the key, which is not repeated among the key branches', found('ACME-102-z', 'ACME-102-a', 'main'), ['ACME-102-z', 'ACME-102-a', 'Create a new branch']],
+    ] as [string, RemoteBranchesReading, string[]][])('offers, for %s, the PR branch first', (_name, search, expected) => {
+      const branch = expected[0] ?? '';
+      expect(labels(branchStep({ ...SAVED, prBranch: { repo: 'web-app', branch } }, repo('web-app'), search))).toEqual(expected);
+    });
+
+    it.each([
+      ['another repo chosen', repo('billing-api'), found('main', 'fix-invoice-filters')],
+      ['a PR branch that is no longer on the remote', repo('web-app'), found('main')],
+      ['a PR branch whose name differs in case', repo('web-app'), found('main', 'Fix-Invoice-Filters')],
+    ] as [string, StartRepo, RemoteBranchesReading][])('leaves it out, and goes to the box of the name with no key branch, for %s', (_name, chosen, search) => {
+      expect(branchStep(SAVED, chosen, search)).toEqual({ kind: 'box', outputLine: undefined });
+    });
+
+    it('leaves it out, and keeps the key branches, with another repo chosen', () => {
+      expect(labels(branchStep(SAVED, repo('billing-api'), found('fix-invoice-filters', 'ACME-102-show-late-fee')))).toEqual(['ACME-102-show-late-fee', 'Create a new branch']);
+    });
+
+    it('comes not available: shallow clone in a shallow clone, as the key branches do', () => {
+      const shallow = repo('web-app', 'main', { shallow: true });
+      const step = branchStep(SAVED, shallow, found('main', 'fix-invoice-filters'));
+      expect(step.kind === 'pick' && step.options[0]).toEqual({ label: 'fix-invoice-filters', description: 'not available: shallow clone', existing: 'fix-invoice-filters', available: false });
+    });
+
+    it('goes to the box of the name, with the line for the output channel, when the search failed', () => {
+      expect(branchStep(SAVED, repo('web-app'), { kind: 'failed', output: 'timed out after 30 seconds' })).toEqual({ kind: 'box', outputLine: '/workspace/web-app: timed out after 30 seconds' });
+    });
   });
 
   it.each([

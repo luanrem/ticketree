@@ -48,7 +48,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | File owner | (os três sinais) | `FileOwner` | De quem é um arquivo aberto: de uma Sub-task (`subtask`), da Reference (`reference`) ou de ninguém (`none`). Um arquivo é de uma Sub-task quando está dentro do worktree dela, e é da Reference quando está dentro de uma pasta da lista que o git confirmou como repo; só a Sub-task tem sigla e cor. |
 | State folder | (não aparece) | `stateDir` | A pasta `.ticketree/` dentro da Stories folder. É um dos lugares em que a extensão grava. Guarda `story-colors.json`, `doc-links.json`, `pr-branches.json` e `vscode-settings.json`. |
 | Doc link | `Doc` | `docLink` | O link do doc da Story, um por Story, com endereço e nome. Fica na state folder, em `doc-links.json`. |
-| PR branch | o repo, no rótulo da linha (`201 web-app`) | `PrBranch`, `pr-branches.json` | O repo e a branch do PR pelo qual uma Sub-task foi registrada, guardados na state folder pela chave inteira, para o Start propor. |
+| PR branch | o repo, no rótulo da linha (`201 web-app`); a branch, em primeiro no passo da branch do Start | `PrBranch`, `pr-branches.json`, `StartTarget.prBranch` | O repo e a branch do PR pelo qual uma Sub-task foi registrada, guardados na state folder pela chave inteira, para o Start propor: o repo vem marcado, e a branch vem em primeiro com o repo guardado escolhido, se o remoto ainda a tem, mesmo sem a chave no nome. |
 
 ## Os três verbos e os estados do git
 

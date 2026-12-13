@@ -257,7 +257,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
   const unshallowing = subtask.worktree !== undefined && worktrees.unshallowing?.has(subtask.worktree.name) === true;
   const running = acting !== undefined || unshallowing;
   const pull = !running && subtask.worktree && pullApplies(status) ? { worktree: subtask.worktree.path, repo: subtask.repo, shortKey, key: subtask.key.key } : undefined;
-  const start = !running && !withWorktree ? { key: subtask.key.key, shortKey, folder: subtask.folder, repo: subtask.repo, title: subtask.issue?.summary } : undefined;
+  const start = !running && !withWorktree ? { key: subtask.key.key, shortKey, folder: subtask.folder, repo: subtask.repo, title: subtask.issue?.summary, prBranch: subtask.prBranch } : undefined;
   // The Pull never applies to a shallow clone, so the two never apply together.
   const unshallow = subtask.worktree && unshallowAppliesToSubtask(status, running) ? subtask.worktree.name : undefined;
   return {
