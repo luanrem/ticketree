@@ -976,8 +976,22 @@ describe('buildStoriesView, the Start on the row of a Sub-task with no worktree'
     return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { ...(given.running && { running: new Map(given.running) }) });
   }
 
-  it('gives the row of ACME-102 what the Start takes: the whole key, the short key, the folder of the Sub-task, the repo of the row and the title of its issue file', async () => {
-    expect(subtaskRows(await withWorktrees())[1]?.start).toEqual({ key: 'ACME-102', shortKey: '102', folder: `${ROOT}/z-tickets/ACME-100/ACME-102`, repo: 'web-app', title: '[web-app] Show late fee' });
+  it('gives the row of ACME-102 what the Start takes: the whole key, the short key, the folder of the Sub-task, the repo of the row, the title of its issue file and no PR branch', async () => {
+    expect(subtaskRows(await withWorktrees())[1]?.start).toStrictEqual({
+      key: 'ACME-102',
+      shortKey: '102',
+      folder: `${ROOT}/z-tickets/ACME-100/ACME-102`,
+      repo: 'web-app',
+      title: '[web-app] Show late fee',
+      prBranch: undefined,
+    });
+  });
+
+  it('gives the row of ACME-102 the repo and the branch saved for it from a pull request, and the saved repo as the repo of the row', async () => {
+    const text = '{"version":1,"subtasks":{"ACME-102":{"repo":"web-app","branch":"fix-invoice-filters"}}}';
+    const disk = createExampleDisk(ROOT, { [`${ROOT}/z-tickets/.ticketree/pr-branches.json`]: text });
+    const { view } = await loadStoriesView(disk, createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(subtaskRows(view)[1]?.start).toMatchObject({ key: 'ACME-102', repo: 'web-app', prBranch: { repo: 'web-app', branch: 'fix-invoice-filters' } });
   });
 
   it('gives ACME-301, with no plan and no saved PR, an empty repo, so that the step of the repo marks nothing', async () => {

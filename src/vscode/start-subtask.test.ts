@@ -400,6 +400,60 @@ describe('the step of the branch', () => {
   });
 });
 
+describe('the branch of the pull request saved for the Sub-task', () => {
+  const FILE = '/workspace/z-tickets/.ticketree/pr-branches.json';
+
+  /** The example data with fix-invoice-filters, which has no key in its name, on the remote of web-app, saved for ACME-102 with this repo. */
+  async function withSaved(savedRepo = 'web-app'): Promise<ReturnType<typeof workspace>> {
+    const ws = workspace(undefined, { 'web-app': ['fix-invoice-filters', 'ACME-102-show-late-fee'], 'shared-types': ['fix-invoice-filters'] });
+    await ws.disk.writeText(FILE, JSON.stringify({ version: 1, subtasks: { 'ACME-102': { repo: savedRepo, branch: 'fix-invoice-filters' } } }));
+    await open(ws);
+    return ws;
+  }
+
+  it('marks the saved repo in the step of the repo, as the repo of the row: shared-types for 102 shared-types', async () => {
+    await withSaved('shared-types');
+    host.answerQuickPicks(undefined);
+    await pressStart('102 shared-types');
+    expect(host.quickPicks[0]).toMatchObject({ title: 'Start 102', active: 'shared-types' });
+  });
+
+  it('offers fix-invoice-filters, on the remote, first, before the key branch and Create a new branch, with web-app chosen', async () => {
+    await withSaved();
+    host.answerQuickPicks('web-app');
+    void pressStart('102 web-app');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(host.quickPicks[1]).toMatchObject({
+      title: 'Start 102',
+      placeholder: 'Pick the branch',
+      items: [
+        { label: 'fix-invoice-filters', description: 'on the remote' },
+        { label: 'ACME-102-show-late-fee', description: 'on the remote' },
+        { label: 'Create a new branch', description: 'from origin/main' },
+      ],
+      busy: false,
+    });
+  });
+
+  it('creates, with fix-invoice-filters chosen, the worktree of web-app on it, with no box', async () => {
+    const ws = await withSaved();
+    host.answerQuickPicks('web-app', 'fix-invoice-filters');
+    await pressStart('102 web-app');
+    expect(host.inputBoxes).toEqual([]);
+    expect(ws.created).toEqual([['/workspace/web-app', '/workspace/z-tickets/ACME-100/ACME-102/web-app', 'fix-invoice-filters']]);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('leaves it out with another repo chosen: shared-types, whose remote has it too, opens the box of the name', async () => {
+    await withSaved();
+    host.answerQuickPicks('shared-types');
+    host.answerInputBoxes(undefined);
+    await pressStart('102 web-app');
+    expect(host.quickPicks.map(({ open: shown }) => shown)).toEqual([false, false]);
+    expect(host.inputBoxes).toHaveLength(1);
+  });
+});
+
 describe('the shallow clone', () => {
   /** The example data with a Sub-task ACME-501 of docs-site, the shallow clone of the sandbox, and the branch ACME-501-new-page on its remote. */
   async function withAcme501(): Promise<ReturnType<typeof workspace>> {

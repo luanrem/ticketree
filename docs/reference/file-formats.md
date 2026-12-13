@@ -167,7 +167,7 @@ O link do doc de cada Story, que a linha `Doc` da Story mostra e abre (C4 do `DE
 
 #### `pr-branches.json`
 
-O repo e a branch do PR pelo qual uma Sub-task foi registrada ("PR branch" no `GLOSSARY.md`), por chave inteira da Sub-task. A linha da Sub-task sem worktree mostra o repo guardado (C4 do `DESIGN.md`, "Repo da `subtask`"), e o Start vai propor os dois. O arquivo também se edita à mão; uma edição aparece na leitura seguinte da árvore. A pasta `.ticketree` e o arquivo só são criados quando há uma entrada para gravar.
+O repo e a branch do PR pelo qual uma Sub-task foi registrada ("PR branch" no `GLOSSARY.md`), por chave inteira da Sub-task. A linha da Sub-task sem worktree mostra o repo guardado (C4 do `DESIGN.md`, "Repo da `subtask`"), e o Start propõe os dois: o repo guardado vem marcado no passo do repo e, com ele escolhido, a branch vem em primeiro no passo da branch, se o remoto ainda a tem (C12 do `DESIGN.md`). O arquivo também se edita à mão; uma edição aparece na leitura seguinte da árvore. A pasta `.ticketree` e o arquivo só são criados quando há uma entrada para gravar.
 
 ```json
 {

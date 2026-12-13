@@ -4,6 +4,7 @@ import { firstLineOfFailure, firstLineOfRefusal, linesOfRefusal } from './first-
 import { compareNames } from './issue-key.ts';
 import { keyBranches } from './key-branch.ts';
 import type { DiskPort, GitPort, PrepareBranchResult, RemoteBranchesReading } from './ports.ts';
+import type { PrBranch } from './pr-branches.ts';
 import type { ReferenceClone, ReferenceItem } from './reference-view.ts';
 import { LOCK_RETRY_MS } from './sync-queue.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
@@ -14,7 +15,10 @@ export const START = { command: 'ticketree.startSubtask', title: 'Start' } as co
 /** The help text of the step of the repo of the Start (DESIGN.md C12). */
 export const START_REPO_HELP = 'Pick the repo';
 
-/** What a click on the button `Start` of a row needs: the Sub-task, its folder, the repo of its row and its title. The thin layer hands it to the command and decides nothing. */
+/**
+ * What a click on the button `Start` of a row needs: the Sub-task, its folder, the repo of its row, its title and the branch of the pull request it was registered by. The thin layer
+ * hands it to the command and decides nothing.
+ */
 export interface StartTarget {
   /** The whole key of the Sub-task, such as `ACME-102`. */
   key: string;
@@ -26,6 +30,8 @@ export interface StartTarget {
   repo: string;
   /** The title of the issue file of the Sub-task, which the name of the new branch starts from; undefined with no issue file. */
   title: string | undefined;
+  /** The repo and the branch saved for the Sub-task when it was registered by the address of a pull request, which the step of the branch offers first; undefined with none saved. */
+  prBranch: PrBranch | undefined;
 }
 
 /** A repo the Start can create a worktree of: a Reference that git confirmed as a clone, with the default branch it says. */
@@ -133,13 +139,16 @@ export interface BranchOption {
 export type BranchStep = { kind: 'pick'; help: string; options: BranchOption[] } | { kind: 'box'; outputLine: string | undefined };
 
 /**
- * The step of the branch (DESIGN.md C12): the key branches of the remote, in alphabetical order, each `on the remote`, and last `Create a new branch`, `from origin/{default}` of the
- * clone chosen. In a shallow clone the key branches are there, `not available: shallow clone`, and only the new branch can be picked. With no key branch, or with a search that
- * failed, the box of the name opens right away; a failure gives the output channel `{clone}: {first line of the error}`.
+ * The step of the branch (DESIGN.md C12): first the branch of the pull request the Sub-task was registered by, when the repo chosen is the one saved with it and the remote still has
+ * it, by its exact name, with the key in its name or not; then the key branches of the remote, in alphabetical order, with no repeat of the first; each `on the remote`, and last
+ * `Create a new branch`, `from origin/{default}` of the clone chosen. In a shallow clone the branches of the remote are there, `not available: shallow clone`, and only the new branch
+ * can be picked. With no branch of the remote to offer, or with a search that failed, the box of the name opens right away; a failure gives the output channel
+ * `{clone}: {first line of the error}`.
  */
 export function branchStep(target: StartTarget, repo: StartRepo, search: RemoteBranchesReading): BranchStep {
   if (search.kind === 'failed') return { kind: 'box', outputLine: `${repo.clone}: ${firstLineOfRefusal(search.output)}` };
-  const found = keyBranches(search.names, target.key);
+  const pr = target.prBranch?.repo === repo.name && search.names.includes(target.prBranch.branch) ? target.prBranch.branch : undefined;
+  const found = [...(pr === undefined ? [] : [pr]), ...keyBranches(search.names, target.key).filter((name) => name !== pr)];
   if (found.length === 0) return { kind: 'box', outputLine: undefined };
   return {
     kind: 'pick',
