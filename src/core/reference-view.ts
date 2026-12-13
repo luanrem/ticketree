@@ -33,6 +33,8 @@ export interface ReferenceClone {
   branch: string | undefined;
   /** The default branch of the clone, as its reading says; undefined when the clone does not say (DESIGN.md C4, `default branch unknown`). */
   defaultBranch: string | undefined;
+  /** Whether the clone is shallow, as its reading says, in alert or not. */
+  shallow: boolean;
   /** The reasons it needs action, in the text of the tooltip of its row; none when it is up to date. */
   reasons: string[];
 }
@@ -213,7 +215,7 @@ export async function loadReferenceView(
       const status = referenceStatus(reading, noAccess.get(name));
       if (reading.kind === 'repo') {
         const reasons = status.kind === 'alert' ? status.reasons.map((reason) => reasonText(reason, status.defaultBranch)) : [];
-        clones.push({ name, path, branch: reading.branch.kind === 'branch' ? reading.branch.name : undefined, defaultBranch: reading.defaultBranch, reasons });
+        clones.push({ name, path, branch: reading.branch.kind === 'branch' ? reading.branch.name : undefined, defaultBranch: reading.defaultBranch, shallow: reading.shallow, reasons });
       }
       items.push({ name, status });
     }

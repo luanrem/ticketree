@@ -40,7 +40,7 @@ function modelOf(...stories: [string, Subtask[]][]): StoriesModel {
   };
 }
 
-const clone = (name: string, extra: Partial<ReferenceClone> = {}): ReferenceClone => ({ name, path: `${ROOT}/${name}`, branch: 'main', defaultBranch: 'main', reasons: [], ...extra });
+const clone = (name: string, extra: Partial<ReferenceClone> = {}): ReferenceClone => ({ name, path: `${ROOT}/${name}`, branch: 'main', defaultBranch: 'main', shallow: false, reasons: [], ...extra });
 const file = (path: string): { scheme: string; path: string } => ({ scheme: 'file', path });
 const bytes = (...values: number[]): Uint8Array => Uint8Array.from(values);
 

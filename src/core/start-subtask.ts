@@ -4,7 +4,7 @@ import { firstLineOfFailure, firstLineOfRefusal, linesOfRefusal } from './first-
 import { compareNames } from './issue-key.ts';
 import { keyBranches } from './key-branch.ts';
 import type { DiskPort, GitPort, PrepareBranchResult, RemoteBranchesReading } from './ports.ts';
-import type { ReferenceClone } from './reference-view.ts';
+import type { ReferenceClone, ReferenceItem } from './reference-view.ts';
 import { LOCK_RETRY_MS } from './sync-queue.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
@@ -34,6 +34,22 @@ export interface StartRepo {
   /** The folder of the clone of the Reference, in the workspace root, where git runs. */
   clone: string;
   defaultBranch: string;
+  /** Whether the clone is shallow, as the reading the Start took says: its branches of the remote cannot be picked. */
+  shallow: boolean;
+  /** Whether the repo is in `no access` in this window, after a fetch that failed. */
+  noAccess: boolean;
+}
+
+/** Why a repo of the list is out of the step of the repo, in the order the help text says them (DESIGN.md C12). */
+const UNAVAILABLE_REASONS = ['not a git repo', 'default branch unknown'] as const;
+
+/** Why a repo of the list is out of the step of the repo. */
+export type UnavailableReason = (typeof UNAVAILABLE_REASONS)[number];
+
+/** The repos of the step of the repo: the ones the Start can create a worktree of, and the ones left out, each with its reason, both in the order of the list. */
+export interface StartRepos {
+  repos: StartRepo[];
+  unavailable: { name: string; reason: UnavailableReason }[];
 }
 
 /** An option of the step of the repo: the label and the description of its item, and the repo it stands for. */
@@ -52,9 +68,21 @@ export interface RepoStep {
   picked: string | undefined;
 }
 
-/** The repos the Start can create a worktree of, from the clones of the newest reading of the Reference: the ones whose default branch is known, in the order of the reading. */
-export function startRepos(clones: readonly ReferenceClone[]): StartRepo[] {
-  return clones.flatMap(({ name, path, defaultBranch }) => (defaultBranch === undefined ? [] : [{ name, clone: path, defaultBranch }]));
+/**
+ * The repos of the step of the repo, from the newest reading of the Reference: each clone whose default branch is known, with whether it is shallow and whether it has no access,
+ * and, left out, each Reference that is no git repo, or that git could not read, and each clone whose default is unknown, in the order of the reading. The other reasons of a
+ * Reference in alert do not keep the Start out: the new branch comes from `origin/{default}`, not from the Reference.
+ */
+export function startRepos({ items, clones }: { items: readonly ReferenceItem[]; clones: readonly ReferenceClone[] }): StartRepos {
+  const found: StartRepos = { repos: [], unavailable: [] };
+  for (const { name, status } of items) {
+    const reasons = status.kind === 'alert' ? status.reasons : [];
+    const clone = clones.find((candidate) => candidate.name === name);
+    if (reasons.includes('notAGitRepo') || clone === undefined) found.unavailable.push({ name, reason: 'not a git repo' });
+    else if (clone.defaultBranch === undefined) found.unavailable.push({ name, reason: 'default branch unknown' });
+    else found.repos.push({ name, clone: clone.path, defaultBranch: clone.defaultBranch, shallow: clone.shallow, noAccess: reasons.includes('noAccess') });
+  }
+  return found;
 }
 
 /** The title of the steps and of the box of the Start of a Sub-task: `Start 102`. */
@@ -62,13 +90,26 @@ export function startTitle(target: StartTarget): string {
   return `Start ${target.shortKey}`;
 }
 
+/** What the description of a repo of the step says: only what changes the Start, `shallow` and `no access`, in this order, with a space between them. */
+function repoDescription(repo: StartRepo): string {
+  return [repo.shallow ? 'shallow' : undefined, repo.noAccess ? 'no access' : undefined].filter((part) => part !== undefined).join(' ');
+}
+
+/** The help text with the count of the repos left out and their reasons, in order, each once: `Pick the repo · 2 not available (not a git repo, default branch unknown)`. */
+function withUnavailable(help: string, unavailable: StartRepos['unavailable']): string {
+  if (unavailable.length === 0) return help;
+  const reasons = UNAVAILABLE_REASONS.filter((reason) => unavailable.some((repo) => repo.reason === reason));
+  return `${help} · ${unavailable.length} not available (${reasons.join(', ')})`;
+}
+
 /**
- * The step of the repo: the repos in alphabetical order, as the Explorer orders names, with the proposed one marked when it is among them, by its exact name. The title and the
- * help text come from outside, and so do the repos, so that the extra repo of a Sub-task can use the same step with its own.
+ * The step of the repo: the repos in alphabetical order, as the Explorer orders names, each described by `shallow` and `no access`, with the proposed one marked when it is among
+ * them, by its exact name. The repos left out are counted in the help text, with their reasons. The title and the help text come from outside, and so do the repos, so that the
+ * extra repo of a Sub-task can use the same step with its own.
  */
-export function repoStep(texts: { title: string; help: string }, repos: readonly StartRepo[], proposed: string): RepoStep {
-  const options = [...repos].sort((a, b) => compareNames(a.name, b.name)).map((repo) => ({ label: repo.name, description: '', repo }));
-  return { ...texts, options, picked: options.find((option) => option.label === proposed)?.label };
+export function repoStep(texts: { title: string; help: string }, { repos, unavailable }: StartRepos, proposed: string): RepoStep {
+  const options = [...repos].sort((a, b) => compareNames(a.name, b.name)).map((repo) => ({ label: repo.name, description: repoDescription(repo), repo }));
+  return { title: texts.title, help: withUnavailable(texts.help, unavailable), options, picked: options.find((option) => option.label === proposed)?.label };
 }
 
 /** The help text of the step of the branch while the remote is searched for the branches with the key (DESIGN.md C12): `Looking for branches of ACME-301 on the remote…`. */
@@ -81,6 +122,8 @@ export interface BranchOption {
   label: string;
   description: string;
   existing: string | undefined;
+  /** False for a branch of the remote in a shallow clone: it is shown, and picking it leaves the step open, with nothing created. */
+  available: boolean;
 }
 
 /**
@@ -91,7 +134,8 @@ export type BranchStep = { kind: 'pick'; help: string; options: BranchOption[] }
 
 /**
  * The step of the branch (DESIGN.md C12): the key branches of the remote, in alphabetical order, each `on the remote`, and last `Create a new branch`, `from origin/{default}` of the
- * clone chosen. With no key branch, or with a search that failed, the box of the name opens right away; a failure gives the output channel `{clone}: {first line of the error}`.
+ * clone chosen. In a shallow clone the key branches are there, `not available: shallow clone`, and only the new branch can be picked. With no key branch, or with a search that
+ * failed, the box of the name opens right away; a failure gives the output channel `{clone}: {first line of the error}`.
  */
 export function branchStep(target: StartTarget, repo: StartRepo, search: RemoteBranchesReading): BranchStep {
   if (search.kind === 'failed') return { kind: 'box', outputLine: `${repo.clone}: ${firstLineOfRefusal(search.output)}` };
@@ -101,8 +145,8 @@ export function branchStep(target: StartTarget, repo: StartRepo, search: RemoteB
     kind: 'pick',
     help: 'Pick the branch',
     options: [
-      ...found.map((name) => ({ label: name, description: 'on the remote', existing: name })),
-      { label: 'Create a new branch', description: `from origin/${repo.defaultBranch}`, existing: undefined },
+      ...found.map((name) => ({ label: name, description: repo.shallow ? 'not available: shallow clone' : 'on the remote', existing: name, available: !repo.shallow })),
+      { label: 'Create a new branch', description: `from origin/${repo.defaultBranch}`, existing: undefined, available: true },
     ],
   };
 }

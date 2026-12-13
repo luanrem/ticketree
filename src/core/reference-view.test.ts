@@ -448,7 +448,18 @@ describe('loading the Reference view', () => {
     it('gives a Reference on no branch an undefined branch', async () => {
       const detached: ReferenceReading = { kind: 'repo', branch: { kind: 'detachedHead' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
       const view = await loadReferenceView(gitWith({ '/ws/web-app': detached }), '/ws', ['web-app']);
-      expect(view.clones).toEqual([{ name: 'web-app', path: '/ws/web-app', branch: undefined, defaultBranch: 'main', reasons: ['not on main'] }]);
+      expect(view.clones).toEqual([{ name: 'web-app', path: '/ws/web-app', branch: undefined, defaultBranch: 'main', shallow: false, reasons: ['not on main'] }]);
+    });
+
+    it('says of each clone whether its reading says it is shallow, also for one in alert', async () => {
+      const shallow = (branch: string): ReferenceReading => ({ kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: true });
+      const git = gitWith({ '/ws/web-app': repo('main', 'main'), '/ws/docs-site': shallow('main'), '/ws/old-docs': shallow('feature') });
+      const view = await loadReferenceView(git, '/ws', ['web-app', 'docs-site', 'old-docs']);
+      expect(view.clones.map(({ name, shallow: isShallow, reasons }) => [name, isShallow, reasons])).toEqual([
+        ['web-app', false, []],
+        ['docs-site', true, []],
+        ['old-docs', true, ['not on main']],
+      ]);
     });
 
     it('leaves out a name that is no repo, a name that is not a folder of the workspace root and a Reference whose reading failed', async () => {

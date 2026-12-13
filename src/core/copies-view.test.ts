@@ -56,7 +56,7 @@ function copies(subtasks: SubtaskCopy[], reference: ReferenceOptions | 'none' = 
       reference === 'none'
         ? undefined
         : {
-            reference: { name: 'billing-api', path: `${ROOT}/billing-api`, branch: 'main', defaultBranch: 'defaultBranch' in reference ? reference.defaultBranch : 'main', reasons: reference.reasons ?? [] },
+            reference: { name: 'billing-api', path: `${ROOT}/billing-api`, branch: 'main', defaultBranch: 'defaultBranch' in reference ? reference.defaultBranch : 'main', shallow: false, reasons: reference.reasons ?? [] },
             path: `${ROOT}/billing-api/src/late-fee.ts`,
             active: reference.active ?? false,
             lineCount: reference.lines,

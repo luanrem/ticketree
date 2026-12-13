@@ -22,6 +22,8 @@ const EMPTY: ReferenceView = { rows: [], header: undefined, badge: undefined, wa
 export interface ReferenceReader {
   /** The clones of the newest reading; while one is in progress, the one that follows it. Empty when the reading failed. */
   latest(): Promise<readonly ReferenceClone[]>;
+  /** The clones and what was found out about each Reference of the list, of the same reading as `latest`. */
+  latestReading(): Promise<{ clones: readonly ReferenceClone[]; items: readonly ReferenceItem[] }>;
   /** Fires after each reading that a change inside a Reference, the focus of the window or the list asked for. */
   onDidRead: vscode.Event<void>;
 }
@@ -186,7 +188,14 @@ export function registerReferenceView(
   );
 
   return {
-    reader: { latest: async () => (await latest).clones, onDidRead: read.event },
+    reader: {
+      latest: async () => (await latest).clones,
+      latestReading: async () => {
+        const { clones, items } = await latest;
+        return { clones, items };
+      },
+      onDidRead: read.event,
+    },
     written: async () => {
       await latest;
     },

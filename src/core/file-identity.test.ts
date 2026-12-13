@@ -34,7 +34,7 @@ const exampleDisk = createExampleDisk(ROOT);
 const exampleIdentity = (): Promise<StoriesIdentity> => identityOf(exampleDisk, createExampleGit(ROOT));
 const file = (path: string): { scheme: string; path: string } => ({ scheme: 'file', path });
 
-const clone = (name: string, branch: string | undefined, reasons: string[] = []): ReferenceClone => ({ name, path: `${ROOT}/${name}`, branch, defaultBranch: 'main', reasons });
+const clone = (name: string, branch: string | undefined, reasons: string[] = []): ReferenceClone => ({ name, path: `${ROOT}/${name}`, branch, defaultBranch: 'main', shallow: false, reasons });
 const REFERENCES: ReferenceClone[] = [clone('billing-api', 'main'), clone('admin-tools', 'ACME-104-audit-log', ['on a Sub-task branch'])];
 
 function subtaskOwner(owner: FileOwner): string[] {

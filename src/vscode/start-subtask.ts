@@ -21,28 +21,34 @@ import type { RunningStates } from './running.ts';
 import type { Ports } from './start.ts';
 import { showWarning } from './warning.ts';
 
-/** An item of a step, as the core gives it. */
+/** An item of a step, as the core gives it: one that is not available is shown, and picking it does nothing. */
 interface StepOption {
   label: string;
   description: string;
+  available?: boolean;
 }
 
-/** A picker of one item that is shown (DESIGN.md C12): the picker itself, and the label of the item accepted, or undefined for Esc. */
+/** A picker of one item that is shown (DESIGN.md C12): the picker itself, the label of the item accepted, or undefined for Esc, and the labels of the items that picking does nothing. */
 interface ShownPicker {
   quickPick: vscode.QuickPick<vscode.QuickPickItem>;
   chosen: Promise<string | undefined>;
+  unavailable: Set<string>;
 }
 
-/** Shows a picker of one item with this title, and resolves `chosen` with the label of the item accepted, or undefined when it is hidden, by Esc or by VS Code. */
+/**
+ * Shows a picker of one item with this title, and resolves `chosen` with the label of the item accepted, or undefined when it is hidden, by Esc or by VS Code. An item that is not
+ * available is not accepted: the picker stays open.
+ */
 function showPicker(title: string, help: string): ShownPicker {
   const quickPick = vscode.window.createQuickPick();
   quickPick.title = title;
   quickPick.placeholder = help;
+  const unavailable = new Set<string>();
   const chosen = new Promise<string | undefined>((resolve) => {
     quickPick.onDidAccept(() => {
       const [item] = quickPick.selectedItems;
-      // Enter on a filter that matches nothing accepts no item: the picker stays open, as with any other picker.
-      if (item === undefined) return;
+      // Enter on a filter that matches nothing accepts no item, and Enter on an item that is not available picks nothing: the picker stays open.
+      if (item === undefined || unavailable.has(item.label)) return;
       resolve(item.label);
       quickPick.dispose();
     });
@@ -53,11 +59,12 @@ function showPicker(title: string, help: string): ShownPicker {
     });
   });
   quickPick.show();
-  return { quickPick, chosen };
+  return { quickPick, chosen, unavailable };
 }
 
-/** Gives the picker the items of a step and its help text, with the item the core marked, if any. */
-function showOptions(quickPick: vscode.QuickPick<vscode.QuickPickItem>, help: string, options: readonly StepOption[], picked?: string): void {
+/** Gives the picker the items of a step and its help text, with the item the core marked, if any, and the items the core says are not available. */
+function showOptions({ quickPick, unavailable }: ShownPicker, help: string, options: readonly StepOption[], picked?: string): void {
+  for (const { label, available } of options) if (available === false) unavailable.add(label);
   quickPick.placeholder = help;
   quickPick.items = options.map(({ label, description }) => ({ label, description }));
   const marked = quickPick.items.find(({ label }) => label === picked);
@@ -73,7 +80,8 @@ type BranchChoice = { kind: 'existing'; branch: string } | { kind: 'new'; search
  * search that failed, it closes and the box of the name comes next. Esc while the remote is searched, or on the branches, starts nothing: the answer of the remote is then dropped.
  */
 async function pickBranch(ports: Ports, output: vscode.OutputChannel, target: StartTarget, repo: StartRepo): Promise<BranchChoice | undefined> {
-  const { quickPick, chosen } = showPicker(startTitle(target), branchSearchHelp(target));
+  const shown = showPicker(startTitle(target), branchSearchHelp(target));
+  const { quickPick, chosen } = shown;
   quickPick.busy = true;
   const searched = ports.git.listRemoteBranches(repo.clone).then((search) => ({ search }));
   const first = await Promise.race([searched, chosen.then(() => undefined)]);
@@ -84,7 +92,7 @@ async function pickBranch(ports: Ports, output: vscode.OutputChannel, target: St
     quickPick.dispose();
     return { kind: 'new', search: first.search };
   }
-  showOptions(quickPick, step.help, step.options);
+  showOptions(shown, step.help, step.options);
   const label = await chosen;
   const option = step.options.find((candidate) => candidate.label === label);
   if (option === undefined) return undefined;
@@ -103,9 +111,9 @@ export function registerStartSubtask(context: vscode.ExtensionContext, ports: Po
     vscode.commands.registerCommand(START.command, async (row?: Row) => {
       const target = row?.start;
       if (target === undefined || running.all().has(target.key)) return;
-      const step = repoStep({ title: startTitle(target), help: START_REPO_HELP }, startRepos(await references.latest()), target.repo);
+      const step = repoStep({ title: startTitle(target), help: START_REPO_HELP }, startRepos(await references.latestReading()), target.repo);
       const shown = showPicker(step.title, step.help);
-      showOptions(shown.quickPick, step.help, step.options, step.picked);
+      showOptions(shown, step.help, step.options, step.picked);
       const label = await shown.chosen;
       const repo = step.options.find((option) => option.label === label)?.repo;
       if (repo === undefined) return;

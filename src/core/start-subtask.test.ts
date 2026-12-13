@@ -3,9 +3,23 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import type { AddWorktreeResult, DiskPort, GitPort, PrepareBranchResult, RemoteBranchesReading, RemovalResult } from './ports.ts';
-import { branchNameBox, branchSearchHelp, branchStep, nameBoxOf, repoStep, START_REPO_HELP, startRepos, startSubtask, startTitle, type StartRepo, type StartTarget } from './start-subtask.ts';
+import type { ReferenceClone, ReferenceItem } from './reference-view.ts';
+import {
+  branchNameBox,
+  branchSearchHelp,
+  branchStep,
+  nameBoxOf,
+  repoStep,
+  START_REPO_HELP,
+  startRepos,
+  startSubtask,
+  startTitle,
+  type StartRepo,
+  type StartRepos,
+  type StartTarget,
+} from './start-subtask.ts';
 
-const repo = (name: string, defaultBranch = 'main'): StartRepo => ({ name, clone: `/workspace/${name}`, defaultBranch });
+const repo = (name: string, defaultBranch = 'main', more: Partial<StartRepo> = {}): StartRepo => ({ name, clone: `/workspace/${name}`, defaultBranch, shallow: false, noAccess: false, ...more });
 
 /** The repos of the sandbox, out of order, as the Reference list may have them. */
 const SANDBOX = [repo('web-app'), repo('admin-tools', 'master'), repo('shared-types'), repo('billing-api'), repo('legacy-reports'), repo('docs-site')];
@@ -23,7 +37,7 @@ describe('the title of the steps of the Start', () => {
 });
 
 describe('repoStep, the step of the repo', () => {
-  const step = (repos: StartRepo[], proposed: string) => repoStep({ title: 'Start 102', help: START_REPO_HELP }, repos, proposed);
+  const step = (repos: StartRepo[], proposed: string, unavailable: StartRepos['unavailable'] = []) => repoStep({ title: 'Start 102', help: START_REPO_HELP }, { repos, unavailable }, proposed);
 
   it('has the title and the help text it is given: Start 102 and Pick the repo', () => {
     expect(step(SANDBOX, 'web-app')).toMatchObject({ title: 'Start 102', help: 'Pick the repo' });
@@ -38,7 +52,57 @@ describe('repoStep, the step of the repo', () => {
   });
 
   it('keeps with each option the repo it stands for, so that the choice says which clone and which default', () => {
-    expect(step(SANDBOX, 'web-app').options[0]?.repo).toEqual({ name: 'admin-tools', clone: '/workspace/admin-tools', defaultBranch: 'master' });
+    expect(step(SANDBOX, 'web-app').options[0]?.repo).toEqual({ name: 'admin-tools', clone: '/workspace/admin-tools', defaultBranch: 'master', shallow: false, noAccess: false });
+  });
+
+  it.each([
+    ['a clone that is neither shallow nor with no access', {}, ''],
+    ['a shallow clone, such as docs-site', { shallow: true }, 'shallow'],
+    ['a repo in no access in this window', { noAccess: true }, 'no access'],
+    ['a shallow clone in no access', { shallow: true, noAccess: true }, 'shallow no access'],
+  ] as [string, Partial<StartRepo>, string][])('describes %s with %j', (_name, more, description) => {
+    expect(step([repo('docs-site', 'main', more)], '').options[0]?.description).toBe(description);
+  });
+
+  it('describes docs-site, the shallow clone of the sandbox, as shallow, and the other repos with nothing', () => {
+    const options = step([...SANDBOX.filter(({ name }) => name !== 'docs-site'), repo('docs-site', 'main', { shallow: true })], '').options;
+    expect(options.map(({ label, description }) => [label, description])).toEqual([
+      ['admin-tools', ''],
+      ['billing-api', ''],
+      ['docs-site', 'shallow'],
+      ['legacy-reports', ''],
+      ['shared-types', ''],
+      ['web-app', ''],
+    ]);
+  });
+
+  it.each([
+    ['no repo out', [], 'Pick the repo'],
+    ['a folder that is no git repo', [{ name: 'old-tool', reason: 'not a git repo' }], 'Pick the repo · 1 not available (not a git repo)'],
+    ['a clone whose default is unknown', [{ name: 'old-tool', reason: 'default branch unknown' }], 'Pick the repo · 1 not available (default branch unknown)'],
+    [
+      'two repos out for different reasons, which come in order, whatever the order of the list',
+      [
+        { name: 'a-tool', reason: 'default branch unknown' },
+        { name: 'old-tool', reason: 'not a git repo' },
+      ],
+      'Pick the repo · 2 not available (not a git repo, default branch unknown)',
+    ],
+    [
+      'two repos out for the same reason, said once',
+      [
+        { name: 'old-tool', reason: 'not a git repo' },
+        { name: 'other-tool', reason: 'not a git repo' },
+      ],
+      'Pick the repo · 2 not available (not a git repo)',
+    ],
+  ] as [string, StartRepos['unavailable'], string][])('counts in the help text, with %s: %s', (_name, unavailable, help) => {
+    expect(step(SANDBOX, 'web-app', unavailable).help).toBe(help);
+  });
+
+  it('leaves the repos out of the options, and marks nothing for a proposed repo that is out', () => {
+    const shown = step(SANDBOX, 'old-tool', [{ name: 'old-tool', reason: 'not a git repo' }]);
+    expect([shown.options.map(({ label }) => label), shown.picked]).toEqual([SANDBOX.map(({ name }) => name).sort(), undefined]);
   });
 
   it.each([
@@ -67,17 +131,50 @@ describe('branchNameBox, the box of the name of the new branch', () => {
 });
 
 describe('startRepos, the repos the Start can create a worktree of', () => {
-  it('takes each clone of the Reference with its folder and its default, and leaves out a clone whose default is unknown', () => {
-    expect(
-      startRepos([
-        { name: 'web-app', path: '/workspace/web-app', branch: 'main', defaultBranch: 'main', reasons: [] },
-        { name: 'admin-tools', path: '/workspace/admin-tools', branch: 'ACME-104-audit-log', defaultBranch: 'master', reasons: ['on a Sub-task branch'] },
-        { name: 'old-tool', path: '/workspace/old-tool', branch: 'main', defaultBranch: undefined, reasons: ['default branch unknown'] },
-      ]),
-    ).toEqual([
-      { name: 'web-app', clone: '/workspace/web-app', defaultBranch: 'main' },
-      { name: 'admin-tools', clone: '/workspace/admin-tools', defaultBranch: 'master' },
+  const clone = (name: string, more: Partial<ReferenceClone> = {}): ReferenceClone => ({ name, path: `/workspace/${name}`, branch: 'main', defaultBranch: 'main', shallow: false, reasons: [], ...more });
+  const upToDate = (name: string, shallow = false): ReferenceItem => ({ name, status: { kind: 'upToDate', defaultBranch: 'main', shallow } });
+  const alert = (name: string, ...reasons: Extract<ReferenceItem['status'], { kind: 'alert' }>['reasons']): ReferenceItem => ({ name, status: { kind: 'alert', reasons, defaultBranch: 'main' } });
+
+  it('takes each clone of the Reference, in the order of the list, with its folder, its default, whether it is shallow and whether it has no access', () => {
+    const items = [upToDate('web-app'), alert('admin-tools', 'onSubtaskBranch'), upToDate('docs-site', true), alert('legacy-reports', 'noAccess')];
+    const clones = [
+      clone('web-app'),
+      clone('admin-tools', { branch: 'ACME-104-audit-log', defaultBranch: 'master', reasons: ['on a Sub-task branch'] }),
+      clone('docs-site', { shallow: true }),
+      clone('legacy-reports', { reasons: ['no access'] }),
+    ];
+    expect(startRepos({ items, clones })).toEqual({
+      repos: [
+        { name: 'web-app', clone: '/workspace/web-app', defaultBranch: 'main', shallow: false, noAccess: false },
+        { name: 'admin-tools', clone: '/workspace/admin-tools', defaultBranch: 'master', shallow: false, noAccess: false },
+        { name: 'docs-site', clone: '/workspace/docs-site', defaultBranch: 'main', shallow: true, noAccess: false },
+        { name: 'legacy-reports', clone: '/workspace/legacy-reports', defaultBranch: 'main', shallow: false, noAccess: true },
+      ],
+      unavailable: [],
+    });
+  });
+
+  it('says shallow also for a shallow clone in alert, which the item does not say', () => {
+    expect(startRepos({ items: [alert('docs-site', 'localChanges', 'noAccess')], clones: [clone('docs-site', { shallow: true })] }).repos).toEqual([
+      { name: 'docs-site', clone: '/workspace/docs-site', defaultBranch: 'main', shallow: true, noAccess: true },
     ]);
+  });
+
+  it('leaves out, with the reason, a folder that is no git repo, one git could not read, and a clone whose default is unknown', () => {
+    const items: ReferenceItem[] = [
+      alert('old-tool', 'notAGitRepo'),
+      { name: 'broken', status: { kind: 'alert', reasons: ['notAGitRepo'], defaultBranch: undefined, detail: 'fatal: bad object HEAD' } },
+      upToDate('web-app'),
+      { name: 'odd', status: { kind: 'alert', reasons: ['defaultBranchUnknown', 'notOnDefault'], defaultBranch: undefined } },
+    ];
+    expect(startRepos({ items, clones: [clone('web-app'), clone('odd', { defaultBranch: undefined, reasons: ['default branch unknown'] })] })).toEqual({
+      repos: [{ name: 'web-app', clone: '/workspace/web-app', defaultBranch: 'main', shallow: false, noAccess: false }],
+      unavailable: [
+        { name: 'old-tool', reason: 'not a git repo' },
+        { name: 'broken', reason: 'not a git repo' },
+        { name: 'odd', reason: 'default branch unknown' },
+      ],
+    });
   });
 });
 
@@ -132,10 +229,27 @@ describe('the step of the branch', () => {
       kind: 'pick',
       help: 'Pick the branch',
       options: [
-        { label: 'ACME-301-export-csv', description: 'on the remote', existing: 'ACME-301-export-csv' },
-        { label: 'Create a new branch', description: 'from origin/main', existing: undefined },
+        { label: 'ACME-301-export-csv', description: 'on the remote', existing: 'ACME-301-export-csv', available: true },
+        { label: 'Create a new branch', description: 'from origin/main', existing: undefined, available: true },
       ],
     });
+  });
+
+  it('offers, in a shallow clone, the key branches not available: shallow clone, and Create a new branch as it is', () => {
+    const shallow = repo('docs-site', 'main', { shallow: true });
+    expect(branchStep({ ...ACME_301, key: 'ACME-501', shortKey: '501' }, shallow, found('main', 'ACME-501-new-page', 'ACME-501-old-page'))).toEqual({
+      kind: 'pick',
+      help: 'Pick the branch',
+      options: [
+        { label: 'ACME-501-new-page', description: 'not available: shallow clone', existing: 'ACME-501-new-page', available: false },
+        { label: 'ACME-501-old-page', description: 'not available: shallow clone', existing: 'ACME-501-old-page', available: false },
+        { label: 'Create a new branch', description: 'from origin/main', existing: undefined, available: true },
+      ],
+    });
+  });
+
+  it('goes to the box of the name in a shallow clone too, when the remote has no branch with the key', () => {
+    expect(branchStep(ACME_301, repo('docs-site', 'main', { shallow: true }), found('main'))).toEqual({ kind: 'box', outputLine: undefined });
   });
 
   it('offers two key branches in alphabetical order, before Create a new branch', () => {
@@ -145,7 +259,7 @@ describe('the step of the branch', () => {
 
   it('says the default of the clone chosen: from origin/master in admin-tools', () => {
     const step = branchStep({ ...ACME_301, key: 'ACME-104', shortKey: '104' }, repo('admin-tools', 'master'), found('master', 'ACME-104-audit-log'));
-    expect(step.kind === 'pick' && step.options.at(-1)).toEqual({ label: 'Create a new branch', description: 'from origin/master', existing: undefined });
+    expect(step.kind === 'pick' && step.options.at(-1)).toEqual({ label: 'Create a new branch', description: 'from origin/master', existing: undefined, available: true });
   });
 
   it('goes to the box of the name, with nothing for the output channel, when the remote has no branch with the key', () => {
