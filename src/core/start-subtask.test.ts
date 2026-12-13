@@ -366,6 +366,16 @@ describe('startSubtask, what it undoes when the creation fails', () => {
         outputLine: `${WORKTREE}: EACCES: permission denied, scandir '${ACME_102.folder}'`,
       });
     });
+
+    it('gives the notice of the first reading that failed, and writes the other to the output channel, when neither the folder nor the branches can be read', async () => {
+      const ports = clone({ folderFailsFrom: { listing: 1, error: new Error('EIO: i/o error') }, branchesFailFrom: { reading: 1, output: 'hint: x\nfatal: bad object refs/heads/broken' } });
+      const result = await startIn(ports);
+      expect(ports.calls.map(([name]) => name)).not.toContain('addWorktreeOnNewBranch');
+      expect(result).toEqual({
+        kind: 'failed',
+        warning: { text: 'Start failed in web-app (102). EIO: i/o error', button: 'Show output', outputLine: `${WORKTREE}: EIO: i/o error`, moreOutputLines: ['EIO: i/o error', `${WEB_APP}: fatal: bad object refs/heads/broken`] },
+      });
+    });
   });
 
   describe('when the undoing fails', () => {
@@ -382,6 +392,16 @@ describe('startSubtask, what it undoes when the creation fails', () => {
           `${WORKTREE}: fatal: cannot remove a locked working tree`,
           `${WEB_APP}: error: cannot delete branch 'ACME-102-show-late-fee' used by worktree at '${WORKTREE}'`,
         ],
+      });
+    });
+
+    it('writes the failure of deleting the new branch to the output channel, under the error, and keeps the notice of the creation', async () => {
+      const ports = clone({ creation: { output: SMUDGE, branch: true, folder: false }, deletion: { kind: 'failed', output: 'hint: x\nerror: unable to delete the ref' } });
+      const result = await startIn(ports);
+      expect([...ports.branches]).toEqual(['main', 'ACME-102-show-late-fee']);
+      expect(result.kind === 'failed' && result.warning).toMatchObject({
+        text: 'Start failed in web-app (102). error: external filter false failed 1',
+        moreOutputLines: ['error: external filter false failed 1', 'fatal: src/index.ts: smudge filter bad failed', `${WEB_APP}: error: unable to delete the ref`],
       });
     });
 

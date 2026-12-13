@@ -164,21 +164,28 @@ async function undo(ports: StartPorts, choice: StartChoice, branch: string, befo
  * Starts a Sub-task on a new branch: git creates, from the clone of the Reference, the worktree in a folder with the name of the repo inside the folder of the Sub-task, on the
  * branch, from the default of the clone. The name counts without the spaces of its ends. This is the one end of a Start that worked.
  *
- * Before the creation it notes what is already there, the folder and the branch; one that cannot be noted ends the Start with its error notice, and nothing is created. When the
- * creation fails, what the click made is undone (`undo`), and a failure to undo goes to the output channel, under the error, with the notice as it was.
+ * Before the creation it notes what is already there, the folder and the branch; one that cannot be noted ends the Start with its error notice, and nothing is created; the notice is of
+ * the first, and the other goes to the output channel, under the error. When the creation fails, what the click made is undone (`undo`), and a failure to undo goes to the output channel, under the error, with the notice as it was.
  */
 export async function startSubtask(ports: StartPorts, choice: StartChoice): Promise<StartOutcome> {
   const { target, repo } = choice;
   const worktree = `${target.folder}/${repo.name}`;
   const branch = choice.branch.trim();
   const before = await whatIsThere(ports, choice, branch);
-  const [unread] = before.failures;
-  if (unread !== undefined) return { kind: 'failed', warning: startRefused(target, repo.name, worktree, unread.output) };
+  const [unread, ...alsoUnread] = before.failures;
+  if (unread !== undefined) {
+    const warning = startRefused(target, repo.name, worktree, unread.output);
+    return { kind: 'failed', warning: withMoreLines(warning, alsoUnread.map(({ at, output }) => `${at}: ${firstLineOfRefusal(output)}`)) };
+  }
   const added = await ports.git.addWorktreeOnNewBranch(repo.clone, worktree, branch, repo.defaultBranch);
   if (added.kind === 'added') return { kind: 'started', worktree };
   const warning = startRefused(target, repo.name, worktree, added.output);
-  const undone = await undo(ports, choice, branch, before);
-  return { kind: 'failed', warning: undone.length === 0 ? warning : { ...warning, moreOutputLines: [...(warning.moreOutputLines ?? []), ...undone] } };
+  return { kind: 'failed', warning: withMoreLines(warning, await undo(ports, choice, branch, before)) };
+}
+
+/** The notice with the lines put under its error in the output channel. */
+function withMoreLines(warning: Warning, lines: string[]): Warning {
+  return lines.length === 0 ? warning : { ...warning, moreOutputLines: [...(warning.moreOutputLines ?? []), ...lines] };
 }
 
 /**
