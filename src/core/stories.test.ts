@@ -5,6 +5,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createFailingGit } from '../../sim/ports/failing-git.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import type { BranchReading, DiskPort, GitPort } from './ports.ts';
+import type { PrBranch } from './pr-branches.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
 import { readStoriesFolder, worktreePaths, type StoriesModel } from './stories.ts';
 
@@ -340,6 +341,49 @@ describe('readStoriesFolder, the repo of a Sub-task', () => {
 
   it('ignores a plan folder with no plan ticket', async () => {
     expect((await read({ [`${plan}/README.txt`]: '**Repo:** `billing-api`' })).stories[0]?.subtasks[0]?.repo).toBe('');
+  });
+});
+
+describe('readStoriesFolder, the PR branch of a Sub-task', () => {
+  const plan = `${STORY}/ACME-101/tickets`;
+  const SAVED = new Map([['ACME-101', { repo: 'web-app', branch: 'ACME-101-late-fee' }]]);
+  const readSaved = (files: Record<string, string>, git: GitPort = createMemoryGit({}), saved: ReadonlyMap<string, PrBranch> = SAVED): Promise<StoriesModel> =>
+    readStoriesFolder(createMemoryDisk(files), git, ROOT, DEFAULT_STORIES_SETTINGS, saved);
+
+  it('gives a Sub-task the repo and the branch saved for its whole key', async () => {
+    const model = await readSaved({ [`${STORY}/ACME-101/ticket.md`]: subtaskFile('ACME-100') });
+    expect(model.stories[0]?.subtasks[0]).toMatchObject({ repo: 'web-app', prBranch: { repo: 'web-app', branch: 'ACME-101-late-fee' }, worktree: undefined });
+  });
+
+  it('takes the saved repo before the repo of the first plan ticket', async () => {
+    const model = await readSaved({ [`${plan}/01-first.md`]: '**Repo:** `shared-types`\n' });
+    expect(model.stories[0]?.subtasks[0]?.repo).toBe('web-app');
+  });
+
+  it('takes the name of the worktree folder before the saved repo', async () => {
+    const tree = `${STORY}/ACME-101/billing-api`;
+    const model = await readSaved({ [`${tree}/package.json`]: '{}' }, createMemoryGit({ [tree]: ON_A_BRANCH }));
+    expect(model.stories[0]?.subtasks[0]).toMatchObject({ repo: 'billing-api', prBranch: { repo: 'web-app', branch: 'ACME-101-late-fee' } });
+  });
+
+  it('takes the repo of the first plan ticket for a Sub-task with no saved entry', async () => {
+    const model = await readSaved({ [`${plan}/01-first.md`]: '**Repo:** `shared-types`\n', [`${STORY}/ACME-102/ticket.md`]: '' }, createMemoryGit({}), new Map([['ACME-102', { repo: 'web-app', branch: 'ACME-102-x' }]]));
+    expect(model.stories[0]?.subtasks.map((subtask) => [subtask.key.key, subtask.repo, subtask.prBranch])).toEqual([
+      ['ACME-101', 'shared-types', undefined],
+      ['ACME-102', 'web-app', { repo: 'web-app', branch: 'ACME-102-x' }],
+    ]);
+  });
+
+  it('gives no repo to a Sub-task with no worktree, no saved entry and no plan', async () => {
+    const model = await readSaved({ [`${STORY}/ACME-101/ticket.md`]: subtaskFile('ACME-100') }, createMemoryGit({}), new Map());
+    expect(model.stories[0]?.subtasks[0]).toMatchObject({ repo: '', prBranch: undefined });
+  });
+
+  it('gives the saved entry again to a Sub-task whose folder comes back', async () => {
+    const files = { [`${STORY}/ticket.md`]: issueFile('Story') };
+    expect((await readSaved(files)).stories[0]?.subtasks).toEqual([]);
+    const back = await readSaved({ ...files, [`${STORY}/ACME-101/ticket.md`]: '' });
+    expect(back.stories[0]?.subtasks[0]).toMatchObject({ repo: 'web-app', prBranch: { repo: 'web-app', branch: 'ACME-101-late-fee' } });
   });
 });
 

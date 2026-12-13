@@ -1209,6 +1209,40 @@ describe('loadStoriesView, the doc links', () => {
   });
 });
 
+describe('loadStoriesView, the PR branches', () => {
+  const FILE = `${ROOT}/z-tickets/.ticketree/pr-branches.json`;
+  const labelOf102 = (view: StoriesView): string | undefined => view.rows[0]?.children.find((row) => row.id.endsWith('ACME-102'))?.label;
+
+  it('shows on the row of a Sub-task with no worktree the repo saved for it, before the repo of its plan', async () => {
+    const text = '{"version":1,"subtasks":{"ACME-102":{"repo":"payments-api","branch":"ACME-102-late-fee-row"}}}';
+    const loaded = await loadStoriesView(createExampleDisk(ROOT, { [FILE]: text }), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(labelOf102(loaded.view)).toBe('102 payments-api');
+    expect(loaded.identity.model.stories[0]?.subtasks[1]?.prBranch).toEqual({ repo: 'payments-api', branch: 'ACME-102-late-fee-row' });
+    expect(loaded.view.warnings).toEqual([]);
+  });
+
+  it('gives no notice with no file', async () => {
+    const loaded = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(labelOf102(loaded.view)).toBe('102 web-app');
+    expect(loaded.view.warnings).toEqual([]);
+  });
+
+  it.each([
+    ['invalid JSON', '{ "version": 1, ', `${FILE}: not valid JSON: `],
+    ['an unknown version', '{"version":2,"subtasks":{"ACME-102":{"repo":"payments-api","branch":"x"}}}', `${FILE}: unknown version 2`],
+    ['a field of the wrong type', '{"version":1,"subtasks":{"ACME-102":{"repo":"payments-api","branch":3}}}', `${FILE}: the branch of ACME-102 is not text`],
+  ])('warns once with the file with %s, shows the repo as if there were no file and leaves the file as it was', async (_what, text, line) => {
+    const disk = createExampleDisk(ROOT, { [FILE]: text });
+    const loaded = await loadStoriesView(disk, createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const warnings = loaded.view.warnings.filter((warning) => warning.text === 'Could not read the saved repos and branches.');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]?.button).toBe('Show output');
+    expect(warnings[0]?.outputLine.startsWith(line)).toBe(true);
+    expect(labelOf102(loaded.view)).toBe('102 web-app');
+    expect(await disk.readText(FILE)).toBe(text);
+  });
+});
+
 describe('buildStoriesView, the row Notes of a Story', () => {
   const STORY = `${ROOT}/z-tickets/ACME-100`;
   const storyFile = `Fetched from Jira on 2026-11-20\n\n**Type:** Story\n**Summary:** Late fees\n`;
