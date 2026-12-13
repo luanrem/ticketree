@@ -151,4 +151,19 @@ describe('the picker of window.createQuickPick', () => {
     await Promise.resolve();
     expect(host.quickPicks.map((picker) => picker.open)).toEqual([true]);
   });
+
+  it('lets a scenario wait for an open picker that shows what it wants, once the extension gives it, and not for a closed one', async () => {
+    const waited = host.untilQuickPick((picker) => picker.placeholder === 'Pick the branch');
+    const { quickPick } = choose();
+    quickPick.hide();
+    const second = vscode.window.createQuickPick();
+    second.show();
+    second.placeholder = 'Pick the branch';
+    await expect(waited).resolves.toMatchObject({ placeholder: 'Pick the branch', open: true });
+  });
+
+  it('gives at once the open picker that already shows what the scenario wants', async () => {
+    choose();
+    await expect(host.untilQuickPick((picker) => picker.placeholder === 'Pick the repo')).resolves.toMatchObject({ title: 'Start 102' });
+  });
 });

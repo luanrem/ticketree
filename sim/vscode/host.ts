@@ -321,6 +321,24 @@ export const host = {
     return state.quickPicks;
   },
 
+  /** Resolves with the first open picker that `wanted` accepts, now or when what the pickers show changes: a scenario waits with it for the step it captures. */
+  untilQuickPick(wanted: (picker: ShownQuickPick) => boolean): Promise<ShownQuickPick> {
+    return new Promise((resolve) => {
+      const found = (): ShownQuickPick | undefined => state.quickPicks.find((picker) => picker.open && wanted(picker));
+      const now = found();
+      if (now) {
+        resolve(now);
+        return;
+      }
+      const listening = state.changed.event(() => {
+        const picker = found();
+        if (!picker) return;
+        listening.dispose();
+        resolve(picker);
+      });
+    });
+  },
+
   view(viewId: string): FakeTreeView | undefined {
     return state.treeViews.get(viewId);
   },

@@ -118,3 +118,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 17 Unshallow | `docs/validation/17-unshallow.md` | não |
 | 18 Add Story | `docs/validation/18-add-story.md` | não |
 | 19 Add existing Sub-task | `docs/validation/19-add-existing-subtask.md` | não |
+| 20 Start Sub-task | `docs/validation/20-start-subtask.md` | não |

@@ -46,6 +46,8 @@ O cenário `add-story-new` (`sim/scenarios/add-story-new.ts`) acrescenta, no dis
 
 O cenário `add-subtask-from-pr` (`sim/scenarios/add-subtask-from-pr.ts`) tira do disco de exemplo do simulador a pasta `z-tickets/ACME-200/ACME-201`, com o worktree dela, e roda o "Add existing Sub-task…" na Story 200 com o endereço `https://github.example/acme/web-app/pull/58` na caixa e o `gh` de exemplo, que responde com `pr-view-58.json`. A extensão cria a pasta vazia `ACME-201` e grava `z-tickets/.ticketree/pr-branches.json` com o repo `web-app` e a branch `ACME-201-invoice-filters`: a linha `201 web-app`, `no worktree`, selecionada na Story 200 aberta. O sandbox não muda.
 
+Os cenários `start-pick-repo` e `start-pick-branch` (`sim/scenarios/`) clicam no "Start" e param num passo, sem responder: o primeiro, na linha `102 web-app`, com o passo do repo aberto e `web-app` marcado; o segundo, na linha `301`, com `billing-api` escolhido e o passo da branch aberto. Para o segundo, o git de exemplo do simulador diz que o remoto de `billing-api` tem também a branch `ACME-301-export-csv`, como se alguém a tivesse enviado depois do sandbox. O sandbox não muda.
+
 ## Os PRs gravados
 
 Cada arquivo é a lista dos PRs da branch, com um PR ou nenhum. Nenhum PR gravado vem de fork (`isCrossRepository` falso).
@@ -85,6 +87,7 @@ Estes casos não vêm prontos. O teste que precisa de um deles monta o caso em c
 - uma branch que nunca foi enviada (`local only`), que é um worktree novo de `billing-api` saído de `origin/main`;
 - um worktree com o índice corrompido, em que o `status` falha com `fatal: .git/index: index file smaller than expected`: a falha de leitura do worktree;
 - a pasta da Sub-task `ACME-104`, dona da branch em que `admin-tools` está;
+- os casos do Start, numa pasta temporária: a branch `ACME-301-export-csv`, com um commit próprio, enviada ao remoto de `billing-api` depois do clone da Reference por um clone do remoto feito pelo teste, que a Reference não conhece; um clone de `billing-api` de uma branch só (`--single-branch`), que só conhece a `main`; a Sub-task `ACME-501` (`[docs-site] New page`) numa Story `ACME-500`, de `docs-site`, o clone raso; a branch `ACME-104-audit-log`, em que a Reference de `admin-tools` está, enviada ao remoto, com a pasta da Sub-task `ACME-104`; o nome inválido `bad..name`; e um clone em que o checkout falha depois de o git criar a branch (`* filter=broken` em `.git/info/attributes`, com um filtro obrigatório que falha);
 - um merge parado em conflito;
 - os hooks de commit instalados num worktree.
 

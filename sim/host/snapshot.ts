@@ -102,12 +102,26 @@ export interface TabSnapshot {
   active: boolean;
 }
 
+/** The picker of `window.createQuickPick` open at the top of the window. */
+export interface QuickPickSnapshot {
+  title: string;
+  /** The help text, in the box while nothing is typed. */
+  placeholder: string;
+  items: { label: string; description: string }[];
+  /** The label of the item marked; empty when none is. */
+  active: string;
+  /** The bar of the busy indicator is on, under the box. */
+  busy: boolean;
+}
+
 export interface WorkbenchSnapshot {
   containers: ContainerSnapshot[];
   statusLeft: StatusItemSnapshot[];
   statusRight: StatusItemSnapshot[];
   messages: MessageSnapshot[];
   tabs: TabSnapshot[];
+  /** The open picker; undefined when none is. VS Code shows one at a time, the last one shown. */
+  quickPick: QuickPickSnapshot | undefined;
 }
 
 export interface SnapshotOptions {
@@ -260,6 +274,18 @@ function collectStatus(alignment: StatusBarAlignment): StatusItemSnapshot[] {
     }));
 }
 
+function collectQuickPick(): QuickPickSnapshot | undefined {
+  const open = state.quickPicks.findLast((quickPick) => quickPick.open);
+  if (!open) return undefined;
+  return {
+    title: open.title ?? '',
+    placeholder: open.placeholder ?? '',
+    items: open.items.map(({ label, description }) => ({ label, description: description ?? '' })),
+    active: open.active ?? '',
+    busy: open.busy,
+  };
+}
+
 /** Everything the workbench would show right now. */
 export async function collectWorkbench(manifest: Manifest, options: SnapshotOptions = {}): Promise<WorkbenchSnapshot> {
   const keys = contextKeyValues();
@@ -291,6 +317,7 @@ export async function collectWorkbench(manifest: Manifest, options: SnapshotOpti
         : [],
     ),
     tabs,
+    quickPick: collectQuickPick(),
   };
 }
 

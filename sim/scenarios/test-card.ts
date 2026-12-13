@@ -148,5 +148,14 @@ export const testCard: Scenario = {
     host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/decorated.ts')));
 
     void vscode.window.showInformationMessage('A message, with the main button first.', 'Main', 'Other');
+
+    // A picker nobody answers: it stays open, and the capture freezes its busy bar.
+    const picker = vscode.window.createQuickPick();
+    picker.title = 'Picker title';
+    picker.placeholder = 'help text, while busy';
+    picker.items = [{ label: 'an item', description: 'its description' }, { label: 'the item marked' }];
+    picker.activeItems = [picker.items[1] as vscode.QuickPickItem];
+    picker.busy = true;
+    picker.show();
   },
 };

@@ -16,6 +16,7 @@
   --sim-action: 22px;
   --sim-radius: 2px;
   --sim-radius-large: 4px;
+  --sim-quick-input-width: 600px;
   --sim-font: -apple-system, 'Segoe UI', system-ui, sans-serif;
   --sim-font-mono: ui-monospace, Menlo, Consolas, monospace;
   --sim-font-size: 13px;
@@ -545,6 +546,91 @@ body {
 .dialog .message-buttons {
   grid-column: 1 / -1;
   margin-top: 20px;
+}
+
+/* The picker, at the top of the window, in the middle, as VS Code opens it. */
+.quick-input {
+  position: absolute;
+  top: 8px;
+  left: calc(50% - var(--sim-quick-input-width) / 2);
+  width: var(--sim-quick-input-width);
+  padding-bottom: 6px;
+  background: var(--vscode-quickInput-background);
+  border: 1px solid var(--vscode-widget-border);
+  border-radius: var(--sim-radius-large);
+  box-shadow: 0 0 8px 2px var(--vscode-widget-shadow);
+  color: var(--vscode-quickInput-foreground);
+}
+
+.quick-input-title {
+  padding: 3px 0;
+  background: var(--vscode-quickInputTitle-background);
+  border-radius: var(--sim-radius-large) var(--sim-radius-large) 0 0;
+  text-align: center;
+}
+
+.quick-input-header {
+  padding: 6px 6px 2px;
+}
+
+.quick-input-box {
+  height: 26px;
+  padding: 0 6px;
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-focusBorder);
+  border-radius: var(--sim-radius);
+  line-height: 24px;
+}
+
+.quick-input-placeholder {
+  color: var(--vscode-input-placeholderForeground);
+}
+
+/* The bar of the busy indicator, under the box. VS Code slides it; the simulator draws it still, as the bar of a view. */
+.quick-input-progress {
+  position: relative;
+  height: 2px;
+  margin: 0 6px;
+}
+
+.quick-input-progress::after {
+  position: absolute;
+  top: 0;
+  left: 30%;
+  width: 40%;
+  height: 2px;
+  background: var(--vscode-progressBar-background);
+  content: '';
+}
+
+.quick-input-list {
+  margin-top: 4px;
+  padding: 0 6px;
+}
+
+.quick-input-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  height: var(--sim-row-height);
+  padding: 0 6px;
+  border-radius: var(--sim-radius-large);
+  line-height: var(--sim-row-height);
+}
+
+.quick-input-item.is-active {
+  background: var(--vscode-quickInputList-focusBackground);
+  color: var(--vscode-quickInputList-focusForeground);
+}
+
+.quick-input-description {
+  color: var(--vscode-descriptionForeground);
+  font-size: var(--sim-font-size-small);
+}
+
+.quick-input-item.is-active .quick-input-description {
+  color: inherit;
+  opacity: 0.8;
 }
 
 @media (prefers-reduced-motion: reduce) {
