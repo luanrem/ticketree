@@ -20,7 +20,8 @@ export interface ShownQuickPick {
 /**
  * A picker of one item. It shows nothing until `show`. Once shown it takes the next answer of `answers`: undefined is Esc, which hides it, busy or not; a label is Enter on that item,
  * which waits until the picker is not busy and then puts the item in `selectedItems` and fires `onDidAccept`, as VS Code does; it does not hide by itself. A label that no item
- * has is accepted with nothing selected, as Enter on a filter that matches nothing. With no answer left, it stays open.
+ * has is accepted with nothing selected, as Enter on a filter that matches nothing. A picker the extension leaves open after an accept takes the next answer. With no answer left,
+ * it stays open.
  */
 export class FakeQuickPick {
   selectedItems: readonly vs.QuickPickItem[] = [];
@@ -138,5 +139,7 @@ export class FakeQuickPick {
     shown.answer = next;
     this.changed();
     this.accepted.fire();
+    // A picker the extension leaves open after the accept takes the next answer, as Enter again would.
+    queueMicrotask(() => this.answer());
   }
 }

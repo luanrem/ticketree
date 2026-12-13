@@ -72,7 +72,7 @@ function twoWorktrees(): StoriesModel {
 }
 
 const NO_STORIES: StoriesModel = { stories: [], otherFolders: [], diagnostics: [] };
-const clone = (reasons: string[]): ReferenceClone => ({ name: 'docs-site', path: `${ROOT}/docs-site`, branch: 'main', defaultBranch: 'main', reasons });
+const clone = (reasons: string[]): ReferenceClone => ({ name: 'docs-site', path: `${ROOT}/docs-site`, branch: 'main', defaultBranch: 'main', shallow: false, reasons });
 
 const WHERE: [string, StoriesModel, ReferenceClone[], string | undefined][] = [
     ['in the Reference that git confirmed as a clone, up to date', twoWorktrees(), [clone([])], `${ROOT}/docs-site`],

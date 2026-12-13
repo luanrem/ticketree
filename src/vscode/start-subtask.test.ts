@@ -59,9 +59,9 @@ function workspace(
   return { disk, git, created };
 }
 
-async function open({ disk, git }: { disk: DiskPort; git: GitPort } = workspace()): Promise<void> {
+async function open({ disk, git }: { disk: DiskPort; git: GitPort } = workspace(), referenceRepos: string[] = REFERENCE_REPOS): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
-  host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+  host.setConfiguration({ 'ticketree.referenceRepos': referenceRepos });
   const api = start(host.createContext(), { disk, git, gh: createExampleGh(), clock: createManualClock() });
   await api.statusesRead();
   await api.referencesWritten();
@@ -102,6 +102,22 @@ describe('the step of the repo', () => {
     await pressStart('102 web-app');
     expect(host.quickPicks.map(({ title, placeholder, items, active }) => ({ title, placeholder, labels: items.map((item) => item.label), active }))).toEqual([
       { title: 'Start 102', placeholder: 'Pick the repo', labels: SANDBOX_REPOS, active: 'web-app' },
+    ]);
+  });
+
+  it('describes docs-site, the shallow clone of the sandbox, as shallow, and the other repos with nothing', async () => {
+    await open();
+    host.answerQuickPicks(undefined);
+    await pressStart('102 web-app');
+    expect(host.quickPicks[0]?.items).toEqual(SANDBOX_REPOS.map((label) => ({ label, description: label === 'docs-site' ? 'shallow' : '' })));
+  });
+
+  it('leaves out a Reference that is no git repo, and counts it in the help text: Pick the repo · 1 not available (not a git repo)', async () => {
+    await open(workspace(), [...REFERENCE_REPOS, 'old-tool']);
+    host.answerQuickPicks(undefined);
+    await pressStart('102 web-app');
+    expect(host.quickPicks.map(({ placeholder, items }) => ({ placeholder, labels: items.map((item) => item.label) }))).toEqual([
+      { placeholder: 'Pick the repo · 1 not available (not a git repo)', labels: SANDBOX_REPOS },
     ]);
   });
 
@@ -381,5 +397,43 @@ describe('the step of the branch', () => {
       ['error', "Start failed in admin-tools (104). fatal: 'ACME-104-audit-log' is already used by worktree at '/workspace/admin-tools'", ['Show output']],
     ]);
     expect(await snapshot('104')).toMatchObject({ description: 'no worktree', contextValue: 'subtask.noWorktree' });
+  });
+});
+
+describe('the shallow clone', () => {
+  /** The example data with a Sub-task ACME-501 of docs-site, the shallow clone of the sandbox, and the branch ACME-501-new-page on its remote. */
+  async function withAcme501(): Promise<ReturnType<typeof workspace>> {
+    const ws = workspace(undefined, { 'docs-site': ['ACME-501-new-page'] });
+    await ws.disk.writeText('/workspace/z-tickets/ACME-500/ACME-501/ACME-501.md', '# [docs-site] New page\n');
+    await open(ws);
+    return ws;
+  }
+
+  it('shows ACME-501-new-page as not available: shallow clone, and picking it leaves the step open, with no worktree and no branch created', async () => {
+    const ws = await withAcme501();
+    host.answerQuickPicks('docs-site', 'ACME-501-new-page');
+    void pressStart('501');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(host.quickPicks[1]).toMatchObject({
+      title: 'Start 501',
+      placeholder: 'Pick the branch',
+      items: [
+        { label: 'ACME-501-new-page', description: 'not available: shallow clone' },
+        { label: 'Create a new branch', description: 'from origin/main' },
+      ],
+      answer: 'ACME-501-new-page',
+      open: true,
+    });
+    expect([host.inputBoxes, ws.created, host.messages]).toEqual([[], [], []]);
+    expect(await snapshot('501')).toMatchObject({ description: 'no worktree', contextValue: 'subtask.noWorktree' });
+  });
+
+  it('still creates a new branch, with Create a new branch picked after the branch that is not available', async () => {
+    const ws = await withAcme501();
+    host.answerQuickPicks('docs-site', 'ACME-501-new-page', 'Create a new branch');
+    host.answerInputBoxes('ACME-501-other-page');
+    await pressStart('501');
+    expect(ws.created).toEqual([['/workspace/docs-site', '/workspace/z-tickets/ACME-500/ACME-501/docs-site', 'ACME-501-other-page', 'main']]);
+    expect(host.messages).toEqual([]);
   });
 });

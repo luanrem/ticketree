@@ -82,6 +82,35 @@ describe('the picker of window.createQuickPick', () => {
     await expect(choose().chosen).resolves.toBe('admin-tools');
   });
 
+  it('gives the next answer to a picker the extension leaves open after an accept, as Enter again would', async () => {
+    host.answerQuickPicks('admin-tools', 'web-app');
+    const quickPick = vscode.window.createQuickPick();
+    quickPick.items = REPOS;
+    const accepted: (string | undefined)[] = [];
+    const chosen = new Promise<string | undefined>((resolve) => {
+      quickPick.onDidAccept(() => {
+        const label = quickPick.selectedItems[0]?.label;
+        accepted.push(label);
+        // The extension leaves the picker open on admin-tools, as the Start does on a branch that is not available.
+        if (label === 'admin-tools') return;
+        resolve(label);
+        quickPick.hide();
+      });
+    });
+    quickPick.show();
+    await expect(chosen).resolves.toBe('web-app');
+    expect(accepted).toEqual(['admin-tools', 'web-app']);
+  });
+
+  it('leaves open, with no answer left, a picker the extension leaves open after an accept', async () => {
+    host.answerQuickPicks('admin-tools');
+    const quickPick = vscode.window.createQuickPick();
+    quickPick.items = REPOS;
+    quickPick.show();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(host.quickPicks.map(({ answer, open }) => [answer, open])).toEqual([['admin-tools', true]]);
+  });
+
   it('waits, while it is busy, to accept an item, and accepts it once it is not busy', async () => {
     host.answerQuickPicks('web-app');
     const { quickPick, chosen } = choose((picker) => {
