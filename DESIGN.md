@@ -86,6 +86,7 @@ No VS Code, as medidas são dele. A tabela vale para o simulador, que as imita. 
 | Status bar | `--sim-status-height` | 22 px, letra de 12 px |
 | Botão de linha | `--sim-action` | 22 × 22 px, ícone de 16 px |
 | Raio de canto | `--sim-radius`, `--sim-radius-large` | 2 px (botões), 4 px (avisos e seletor) |
+| Largura do seletor | `--sim-quick-input-width` | 600 px, no alto da janela, no meio, com as opções na altura de linha da árvore |
 
 ## Estrutura de cada tela
 
@@ -488,7 +489,7 @@ O resumo da Story mostra só o estado mais urgente, nesta ordem: `needs permissi
 
 ## Movimento
 
-Não há animação nossa. As duas únicas coisas que se mexem são do VS Code: o ícone `loading~spin` e a barra de progresso da view. Na captura, o simulador congela as duas.
+Não há animação nossa. As únicas coisas que se mexem são do VS Code: o ícone `loading~spin`, a barra de progresso da view e a barra do indicador de ocupado do seletor (C12), embaixo da caixa dele. Na captura, o simulador congela as três.
 
 ## Como conferir
 
@@ -499,4 +500,4 @@ Não há animação nossa. As duas únicas coisas que se mexem são do VS Code: 
 
 O que a captura prova: o que a camada fina entregou à API do VS Code (textos, ordem, ícones, cores, botões). O que ela não prova: como o VS Code de verdade desenha aquilo, onde corta um texto comprido e o que acontece com o teclado. Por isso todo critério de peça nativa é verificado por teste da camada fina, e a captura é apoio.
 
-O simulador desenha hoje a activity bar, as views com suas linhas, a linha selecionada (por `TreeView.reveal`) e a barra de progresso delas, as abas do editor, a status bar, os avisos e a confirmação. Ainda não desenha o seletor (C12), o menu de contexto (C14) nem a coluna do Claude (C9): a feature que primeiro precisar de um deles acrescenta ao simulador.
+O simulador desenha hoje a activity bar, as views com suas linhas, a linha selecionada (por `TreeView.reveal`) e a barra de progresso delas, as abas do editor, a status bar, os avisos, a confirmação e o seletor aberto de `window.createQuickPick` (C12): o título, o texto de ajuda na caixa vazia, as opções com a descrição, o item marcado e a barra do indicador de ocupado. Ainda não desenha as caixas de `window.showInputBox` (C12), o menu de contexto (C14) nem a coluna do Claude (C9): a feature que primeiro precisar de um deles acrescenta ao simulador.

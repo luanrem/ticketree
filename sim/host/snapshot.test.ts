@@ -105,6 +105,19 @@ describe('the workbench snapshot of the test card', () => {
     expect(message.answer).toBe('Main');
   });
 
+  it('shows the picker open over the window, busy, with an item marked', async () => {
+    expect((await collectWorkbench(manifest)).quickPick).toEqual({
+      title: 'Picker title',
+      placeholder: 'help text, while busy',
+      items: [
+        { label: 'an item', description: 'its description' },
+        { label: 'the item marked', description: '' },
+      ],
+      active: 'the item marked',
+      busy: true,
+    });
+  });
+
   it('decorates the tab of an open file', async () => {
     const workbench = await collectWorkbench(manifest);
     expect(workbench.tabs).toEqual([
@@ -157,6 +170,48 @@ describe('the snapshot, with files.readonlyInclude in the configuration', () => 
     host.setConfiguration({ 'files.readonlyInclude': {} });
     host.openTab(new vscode.TabInputText(vscode.Uri.file('/disk/workspace/billing-api/src/late-fee.ts')));
     expect((await collectWorkbench({})).tabs.map((tab) => tab.locked)).toEqual([false, false]);
+  });
+});
+
+describe('the snapshot of a picker of window.createQuickPick', () => {
+  beforeEach(() => host.reset());
+
+  it('has no picker when none is shown', async () => {
+    vscode.window.createQuickPick();
+    expect((await collectWorkbench({})).quickPick).toBeUndefined();
+  });
+
+  it('has the open picker: its title, help text, items with their descriptions, the item marked and the busy indicator', async () => {
+    const quickPick = vscode.window.createQuickPick();
+    quickPick.title = 'Start 102';
+    quickPick.placeholder = 'Pick the repo';
+    quickPick.items = [{ label: 'docs-site', description: 'shallow' }, { label: 'web-app' }];
+    quickPick.activeItems = [quickPick.items[1] as vscode.QuickPickItem];
+    quickPick.busy = true;
+    quickPick.show();
+    expect((await collectWorkbench({})).quickPick).toEqual({
+      title: 'Start 102',
+      placeholder: 'Pick the repo',
+      items: [
+        { label: 'docs-site', description: 'shallow' },
+        { label: 'web-app', description: '' },
+      ],
+      active: 'web-app',
+      busy: true,
+    });
+  });
+
+  it('drops a picker once it is hidden, and shows the one that is open after it', async () => {
+    const first = vscode.window.createQuickPick();
+    first.title = 'Start 301';
+    first.show();
+    first.hide();
+    expect((await collectWorkbench({})).quickPick).toBeUndefined();
+    const second = vscode.window.createQuickPick();
+    second.title = 'Start 301';
+    second.placeholder = 'Pick the branch';
+    second.show();
+    expect((await collectWorkbench({})).quickPick).toMatchObject({ placeholder: 'Pick the branch', items: [], active: '', busy: false });
   });
 });
 

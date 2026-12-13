@@ -2,7 +2,7 @@
 // already in the snapshot. Measures and colours come from sim/workbench.css and sim/theme.css.
 
 import { colorVariable, type Action } from './manifest.ts';
-import type { MessageSnapshot, RowSnapshot, StatusItemSnapshot, ViewSnapshot, WorkbenchSnapshot } from './snapshot.ts';
+import type { MessageSnapshot, QuickPickSnapshot, RowSnapshot, StatusItemSnapshot, ViewSnapshot, WorkbenchSnapshot } from './snapshot.ts';
 
 export interface RenderHandlers {
   toggle(view: string, path: string): void;
@@ -193,6 +193,31 @@ function renderDialog(message: MessageSnapshot, handlers: RenderHandlers): HTMLE
   );
 }
 
+/** The picker at the top of the window: the title, the box with the help text, the bar of the busy indicator, which the capture shows still, and the items, with the one marked. */
+function renderQuickPick(quickPick: QuickPickSnapshot): HTMLElement {
+  return el(
+    'div',
+    { class: 'quick-input', role: 'dialog', 'aria-label': quickPick.title },
+    quickPick.title !== '' && el('div', { class: 'quick-input-title' }, quickPick.title),
+    el('div', { class: 'quick-input-header' }, el('div', { class: 'quick-input-box' }, el('span', { class: 'quick-input-placeholder' }, quickPick.placeholder))),
+    quickPick.busy && el('div', { class: 'quick-input-progress', role: 'progressbar', 'aria-label': 'In progress' }),
+    quickPick.items.length > 0 &&
+      el(
+        'div',
+        { class: 'quick-input-list', role: 'listbox' },
+        ...quickPick.items.map((item) => {
+          const marked = item.label === quickPick.active;
+          return el(
+            'div',
+            { class: marked ? 'quick-input-item is-active' : 'quick-input-item', role: 'option', 'aria-selected': String(marked) },
+            el('span', { class: 'quick-input-label' }, item.label),
+            item.description !== '' && el('span', { class: 'quick-input-description' }, item.description),
+          );
+        }),
+      ),
+  );
+}
+
 /** Replaces the content of `root` with the drawing of `snapshot`. */
 export function renderWorkbench(root: HTMLElement, snapshot: WorkbenchSnapshot, handlers: RenderHandlers, options: RenderOptions = {}): void {
   const active = snapshot.containers[0];
@@ -253,6 +278,7 @@ export function renderWorkbench(root: HTMLElement, snapshot: WorkbenchSnapshot, 
     sidebar,
     editor,
     status,
+    ...(snapshot.quickPick ? [renderQuickPick(snapshot.quickPick)] : []),
     ...(toasts.length > 0 ? [el('div', { class: 'toasts' }, ...toasts.map((message) => renderToast(message, handlers)))] : []),
     ...(dialog ? [renderDialog(dialog, handlers)] : []),
   );

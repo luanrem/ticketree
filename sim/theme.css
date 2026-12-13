@@ -61,6 +61,14 @@
   --vscode-button-secondaryBackground: #313131;
   --vscode-button-secondaryForeground: #cccccc;
   --vscode-widget-shadow: rgba(0, 0, 0, 0.36);
+  --vscode-widget-border: #313131;
+  --vscode-quickInput-background: #222222;
+  --vscode-quickInput-foreground: #cccccc;
+  --vscode-quickInputTitle-background: rgba(255, 255, 255, 0.1);
+  --vscode-quickInputList-focusBackground: #04395e;
+  --vscode-quickInputList-focusForeground: #ffffff;
+  --vscode-input-background: #313131;
+  --vscode-input-placeholderForeground: #989898;
   --sim-page-background: #0d0d0d;
   --sim-page-foreground: #b4b4b4;
 }
@@ -121,6 +129,14 @@
   --vscode-button-secondaryBackground: #e5e5e5;
   --vscode-button-secondaryForeground: #3b3b3b;
   --vscode-widget-shadow: rgba(0, 0, 0, 0.16);
+  --vscode-widget-border: #e5e5e5;
+  --vscode-quickInput-background: #f8f8f8;
+  --vscode-quickInput-foreground: #3b3b3b;
+  --vscode-quickInputTitle-background: rgba(0, 0, 0, 0.06);
+  --vscode-quickInputList-focusBackground: #e8e8e8;
+  --vscode-quickInputList-focusForeground: #000000;
+  --vscode-input-background: #ffffff;
+  --vscode-input-placeholderForeground: #767676;
   --sim-page-background: #dcdcdc;
   --sim-page-foreground: #3b3b3b;
 }
