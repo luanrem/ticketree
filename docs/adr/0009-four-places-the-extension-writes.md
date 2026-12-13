@@ -42,4 +42,8 @@ A decisão acima não muda: os quatro lugares continuam os únicos onde a extens
 
 A decisão acima não muda. O botão "Add a Story…" cria, a pedido do usuário, a pasta vazia da Story na pasta das Stories (`z-tickets/ACME-400`), e a pasta das Stories também, quando ela ainda não existe. Essas pastas não são um quinto lugar: são o que o usuário pediu, como as mudanças do git da emenda da feature 13. A extensão não grava nada dentro da pasta da Story: o issue file, a spec e as notas são das skills.
 
+## Emenda (feature 19): a pasta da Sub-task
+
+A decisão acima não muda. O botão "Add existing Sub-task…" da linha da Story cria, a pedido do usuário, a pasta vazia da Sub-task dentro da pasta da Story (`z-tickets/ACME-300/ACME-302`). Ela não é um quinto lugar: é o mesmo que o usuário faria no Explorer, e a pasta é dele, como a da Story da emenda da feature 18. A extensão não cria a pasta da Story que sumiu nem grava nada dentro da pasta da Sub-task.
+
 Como a decisão não muda, emendar não fere a regra do índice ("para mudar uma decisão, escreva uma nova").
