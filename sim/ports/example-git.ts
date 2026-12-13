@@ -8,8 +8,20 @@ import { createMemoryGit } from './memory-git.ts';
 /** What git says when it fetches `legacy-reports`, whose remote is gone from the sandbox. */
 const MISSING_REMOTE = "fatal: '/sandbox/remotes/missing.git' does not appear to be a git repository";
 
-/** The example worktrees, with the files of their last commit, and Reference, as if the workspace root were `workspaceRoot`. A test that needs a worktree that git reads another way gives the list with it changed. */
-export function createExampleGit(workspaceRoot: string, worktrees: readonly ExampleWorktree[] = EXAMPLE_WORKTREES): GitPort {
+/** The branches of the remote of each Reference of the sandbox: the default, and the branch each worktree pushed. `legacy-reports` has no remote. */
+const EXAMPLE_REMOTES: Record<string, string[]> = {
+  'admin-tools': ['master'],
+  'billing-api': ['main', 'ACME-101-late-fee'],
+  'docs-site': ['main'],
+  'shared-types': ['main', 'ACME-202-filter-types'],
+  'web-app': ['main', 'ACME-201-invoice-filters'],
+};
+
+/**
+ * The example worktrees, with the files of their last commit, and Reference, as if the workspace root were `workspaceRoot`. A test that needs a worktree that git reads another way
+ * gives the list with it changed. `pushed` maps the name of a Reference to the branches someone else pushed to its remote after the sandbox was made, such as `ACME-301-export-csv`.
+ */
+export function createExampleGit(workspaceRoot: string, worktrees: readonly ExampleWorktree[] = EXAMPLE_WORKTREES, pushed: Record<string, string[]> = {}): GitPort {
   const root = workspaceRoot.replace(/\/+$/, '');
   return createMemoryGit(
     Object.fromEntries(worktrees.map(({ path, branch }) => [`${root}/${path}`, branch])),
@@ -20,5 +32,6 @@ export function createExampleGit(workspaceRoot: string, worktrees: readonly Exam
     { [`${root}/legacy-reports`]: { kind: 'failed', detail: MISSING_REMOTE, output: `${MISSING_REMOTE}\nfatal: Could not read from remote repository.` } },
     {},
     Object.fromEntries(worktrees.map(({ path, preview }) => [`${root}/${path}`, preview])),
+    Object.fromEntries(Object.entries(EXAMPLE_REMOTES).map(([name, branches]) => [`${root}/${name}`, [...branches, ...(pushed[name] ?? [])]])),
   );
 }

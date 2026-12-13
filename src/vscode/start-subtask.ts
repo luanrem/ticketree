@@ -1,43 +1,101 @@
 import * as vscode from 'vscode';
 import { resolveBranchNameTemplate } from '../core/branch-name.ts';
+import type { RemoteBranchesReading } from '../core/ports.ts';
 import type { Row } from '../core/row.ts';
-import { nameBoxOf, repoStep, START, START_REPO_HELP, startRepos, startSubtask, startTitle, type RepoStep, type StartRepoOption } from '../core/start-subtask.ts';
+import {
+  branchSearchHelp,
+  branchStep,
+  nameBoxOf,
+  repoStep,
+  START,
+  START_REPO_HELP,
+  startRepos,
+  startSubtask,
+  startTitle,
+  type StartRepo,
+  type StartTarget,
+} from '../core/start-subtask.ts';
 import type { IdentityReader } from './identity.ts';
 import type { ReferenceReader } from './reference-view.ts';
 import type { RunningStates } from './running.ts';
 import type { Ports } from './start.ts';
 import { showWarning } from './warning.ts';
 
-/** Shows a step as a picker of one item (DESIGN.md C12), with the option of the core marked, and resolves with the option accepted, or undefined for Esc. */
-function pick(step: RepoStep): Promise<StartRepoOption | undefined> {
+/** An item of a step, as the core gives it. */
+interface StepOption {
+  label: string;
+  description: string;
+}
+
+/** A picker of one item that is shown (DESIGN.md C12): the picker itself, and the label of the item accepted, or undefined for Esc. */
+interface ShownPicker {
+  quickPick: vscode.QuickPick<vscode.QuickPickItem>;
+  chosen: Promise<string | undefined>;
+}
+
+/** Shows a picker of one item with this title, and resolves `chosen` with the label of the item accepted, or undefined when it is hidden, by Esc or by VS Code. */
+function showPicker(title: string, help: string): ShownPicker {
   const quickPick = vscode.window.createQuickPick();
-  quickPick.title = step.title;
-  quickPick.placeholder = step.help;
-  quickPick.items = step.options.map(({ label, description }) => ({ label, description }));
-  const marked = quickPick.items.find(({ label }) => label === step.picked);
-  if (marked) quickPick.activeItems = [marked];
-  return new Promise((resolve) => {
+  quickPick.title = title;
+  quickPick.placeholder = help;
+  const chosen = new Promise<string | undefined>((resolve) => {
     quickPick.onDidAccept(() => {
-      const [chosen] = quickPick.selectedItems;
+      const [item] = quickPick.selectedItems;
       // Enter on a filter that matches nothing accepts no item: the picker stays open, as with any other picker.
-      if (chosen === undefined) return;
-      resolve(step.options.find(({ label }) => label === chosen.label));
+      if (item === undefined) return;
+      resolve(item.label);
       quickPick.dispose();
     });
-    // Esc, or the picker hidden by VS Code, starts nothing; after an accept the promise is already resolved.
+    // After an accept the promise is already resolved.
     quickPick.onDidHide(() => {
       resolve(undefined);
       quickPick.dispose();
     });
-    quickPick.show();
   });
+  quickPick.show();
+  return { quickPick, chosen };
+}
+
+/** Gives the picker the items of a step and its help text, with the item the core marked, if any. */
+function showOptions(quickPick: vscode.QuickPick<vscode.QuickPickItem>, help: string, options: readonly StepOption[], picked?: string): void {
+  quickPick.placeholder = help;
+  quickPick.items = options.map(({ label, description }) => ({ label, description }));
+  const marked = quickPick.items.find(({ label }) => label === picked);
+  if (marked) quickPick.activeItems = [marked];
+  quickPick.busy = false;
+}
+
+/** What the step of the branch gave: a branch of the remote, or a new branch, with the search of the remote that the box of the name refuses by. */
+type BranchChoice = { kind: 'existing'; branch: string } | { kind: 'new'; search: RemoteBranchesReading };
+
+/**
+ * The step of the branch (DESIGN.md C12): it shows at once, busy, saying which key it looks for, while git asks the remote. With branches to pick it shows them; with none, or with a
+ * search that failed, it closes and the box of the name comes next. Esc while the remote is searched, or on the branches, starts nothing: the answer of the remote is then dropped.
+ */
+async function pickBranch(ports: Ports, output: vscode.OutputChannel, target: StartTarget, repo: StartRepo): Promise<BranchChoice | undefined> {
+  const { quickPick, chosen } = showPicker(startTitle(target), branchSearchHelp(target));
+  quickPick.busy = true;
+  const searched = ports.git.listRemoteBranches(repo.clone).then((search) => ({ search }));
+  const first = await Promise.race([searched, chosen.then(() => undefined)]);
+  if (first === undefined) return undefined;
+  const step = branchStep(target, repo, first.search);
+  if (step.kind === 'box') {
+    if (step.outputLine !== undefined) output.appendLine(step.outputLine);
+    quickPick.dispose();
+    return { kind: 'new', search: first.search };
+  }
+  showOptions(quickPick, step.help, step.options);
+  const label = await chosen;
+  const option = step.options.find((candidate) => candidate.label === label);
+  if (option === undefined) return undefined;
+  return option.existing === undefined ? { kind: 'new', search: first.search } : { kind: 'existing', branch: option.existing };
 }
 
 /**
- * Registers the command of the button `Start` (DESIGN.md C4 and C12): the step of the repo, the box of the name of the new branch, and the creation of the worktree by the core.
- * Esc in either creates nothing. The Sub-task is in `running`, with the Start, only once the name is confirmed, until the Stories folder and the worktrees are read again, so its row
- * says `starting…` all that time and turns into the row of the worktree with no step in between. It shows no message when it works; a refusal has the error notice of the core.
- * Everything it creates goes to `context.subscriptions`.
+ * Registers the command of the button `Start` (DESIGN.md C4 and C12): the step of the repo, the step of the branch and, for a new branch, the box of its name, and the creation of the
+ * worktree by the core. Esc in any of them creates nothing. The Sub-task is in `running`, with the Start, only once the branch is chosen, until the Stories folder and the worktrees
+ * are read again, so its row says `starting…` all that time and turns into the row of the worktree with no step in between. It shows no message when it works; a refusal has the
+ * error notice of the core. Everything it creates goes to `context.subscriptions`.
  */
 export function registerStartSubtask(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, references: ReferenceReader, running: RunningStates): void {
   context.subscriptions.push(
@@ -46,20 +104,28 @@ export function registerStartSubtask(context: vscode.ExtensionContext, ports: Po
       const target = row?.start;
       if (target === undefined || running.all().has(target.key)) return;
       const step = repoStep({ title: startTitle(target), help: START_REPO_HELP }, startRepos(await references.latest()), target.repo);
-      const chosen = await pick(step);
-      if (chosen === undefined) return;
-      const template = resolveBranchNameTemplate(vscode.workspace.getConfiguration('ticketree').get('branchNameTemplate'));
-      const nameBox = await nameBoxOf(ports.git, target, chosen.repo, template);
-      if (nameBox.kind === 'failed') {
-        showWarning(nameBox.warning, output);
-        return;
+      const shown = showPicker(step.title, step.help);
+      showOptions(shown.quickPick, step.help, step.options, step.picked);
+      const label = await shown.chosen;
+      const repo = step.options.find((option) => option.label === label)?.repo;
+      if (repo === undefined) return;
+      const branchChoice = await pickBranch(ports, output, target, repo);
+      if (branchChoice === undefined) return;
+      let branch = branchChoice.kind === 'existing' ? branchChoice.branch : undefined;
+      if (branchChoice.kind === 'new') {
+        const template = resolveBranchNameTemplate(vscode.workspace.getConfiguration('ticketree').get('branchNameTemplate'));
+        const nameBox = await nameBoxOf(ports.git, target, repo, template, branchChoice.search);
+        if (nameBox.kind === 'failed') {
+          showWarning(nameBox.warning, output);
+          return;
+        }
+        branch = await vscode.window.showInputBox({ ...nameBox.box, validateInput: nameBox.refusal });
       }
-      const branch = await vscode.window.showInputBox({ ...nameBox.box, validateInput: nameBox.refusal });
       if (branch === undefined || !running.start(target.key, 'start')) return;
       try {
-        const outcome = await startSubtask(ports, { target, repo: chosen.repo, branch });
+        const outcome = await startSubtask(ports, { target, repo, branch, existing: branchChoice.kind === 'existing' });
         if (outcome.kind === 'failed') showWarning(outcome.warning, output);
-        // The new worktree is found by a reading of the Stories folder, and its row shows `local only` once it is read: only then does the row leave `starting…`.
+        // The new worktree is found by a reading of the Stories folder, and its row shows what git says of it once it is read: only then does the row leave `starting…`.
         await reader.readAgain();
         await reader.statusesRead();
       } finally {

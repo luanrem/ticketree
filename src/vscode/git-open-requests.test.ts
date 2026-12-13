@@ -86,6 +86,10 @@ async function openChanging(): Promise<ReturnType<typeof start>> {
     addWorktreeOnNewBranch: (clone, folder, branch, defaultBranch) => now().addWorktreeOnNewBranch(clone, folder, branch, defaultBranch),
     removeWorktree: (clone, folder) => now().removeWorktree(clone, folder),
     deleteBranch: (clone, branch) => now().deleteBranch(clone, branch),
+    removeFetchLine: (clone, branch) => now().removeFetchLine(clone, branch),
+    listRemoteBranches: (clone) => now().listRemoteBranches(clone),
+    prepareExistingBranch: (clone, branch) => now().prepareExistingBranch(clone, branch),
+    addWorktreeOnExistingBranch: (clone, folder, branch) => now().addWorktreeOnExistingBranch(clone, folder, branch),
   };
   host.setWorkspaceFolders(['/workspace']);
   const api = start(host.createContext(), { disk, git, gh: createExampleGh(), clock: createManualClock() });

@@ -394,4 +394,65 @@ describe('the in-memory git, for the Start', () => {
   ])('refuses to delete %s, as git does', async (_name, branch, output) => {
     expect(await create().deleteBranch('/ws/web-app', branch)).toEqual({ kind: 'failed', output });
   });
+
+  describe('the branches of the remote', () => {
+    const MISSING = "fatal: '/remotes/missing.git' does not appear to be a git repository";
+    const withRemotes = () =>
+      createMemoryGit(
+        { '/ws/z/ACME-1/ACME-11/web-app': { kind: 'branch', name: 'ACME-11-work' } },
+        { '/ws/web-app': clone('main'), '/ws/billing-api': clone('main'), '/ws/legacy-reports': clone('main') },
+        {},
+        { '/ws/z/ACME-1/ACME-11/web-app': { gitDir: '/ws/web-app/.git/worktrees/web-app', commonDir: '/ws/web-app/.git' } },
+        {},
+        { '/ws/legacy-reports': { kind: 'failed', detail: MISSING, output: `${MISSING}\nfatal: Could not read from remote repository.` } },
+        {},
+        {},
+        { '/ws/web-app/': ['main', 'ACME-11-work', 'ACME-15-shared'] },
+      );
+
+    it('lists the branches given for the remote of a clone, with or without a slash at the end, and only the default for a clone given none', async () => {
+      const git = withRemotes();
+      expect(await git.listRemoteBranches('/ws/web-app/')).toEqual({ kind: 'branches', names: ['main', 'ACME-11-work', 'ACME-15-shared'] });
+      expect(await git.listRemoteBranches('/ws/billing-api')).toEqual({ kind: 'branches', names: ['main'] });
+    });
+
+    it.each([
+      ['a clone whose fetch fails, with the error of the fetch', '/ws/legacy-reports', `${MISSING}\nfatal: Could not read from remote repository.`],
+      ['a folder that is no clone', '/ws/nothing', 'fatal: not a git repository (or any of the parent directories): .git'],
+    ])('fails the listing of %s', async (_name, folder, output) => {
+      expect(await withRemotes().listRemoteBranches(folder)).toEqual({ kind: 'failed', output });
+    });
+
+    it('gets ready a branch the remote has, and refuses one it has not, as the fetch of git does', async () => {
+      const git = withRemotes();
+      expect(await git.prepareExistingBranch('/ws/web-app', 'ACME-15-shared')).toEqual({ kind: 'prepared', addedFetchLine: false });
+      expect(await git.prepareExistingBranch('/ws/web-app', 'ACME-16-none')).toEqual({ kind: 'failed', output: "fatal: couldn't find remote ref ACME-16-none", addedFetchLine: false });
+      expect(await git.prepareExistingBranch('/ws/legacy-reports', 'main')).toMatchObject({ kind: 'failed', output: expect.stringMatching(/^fatal: '\/remotes\/missing.git'/) as unknown });
+    });
+
+    it('has no line of fetch to take away in a clone it has, and refuses a folder that is no clone', async () => {
+      const git = withRemotes();
+      expect(await git.removeFetchLine('/ws/web-app', 'ACME-15-shared')).toEqual({ kind: 'removed' });
+      expect(await git.removeFetchLine('/ws/nothing', 'ACME-15-shared')).toEqual({ kind: 'failed', output: 'fatal: not a git repository (or any of the parent directories): .git' });
+    });
+
+    it('makes the folder a worktree of the clone on the branch of the remote, tracking it, level with it and with the default', async () => {
+      const git = withRemotes();
+      const folder = '/ws/z/ACME-1/ACME-15/web-app';
+      expect(await git.addWorktreeOnExistingBranch('/ws/web-app', folder, 'ACME-15-shared')).toEqual({ kind: 'added' });
+      expect(await git.currentBranch(folder)).toEqual({ kind: 'branch', name: 'ACME-15-shared' });
+      expect(await git.readWorktreeStatus(folder)).toMatchObject({ kind: 'read', branch: { kind: 'branch', name: 'ACME-15-shared' }, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false });
+      expect(await git.listLocalBranches('/ws/web-app')).toEqual({ kind: 'branches', names: ['main', 'ACME-11-work', 'ACME-15-shared'] });
+    });
+
+    it.each([
+      ['a branch a worktree is on', 'ACME-11-work', "fatal: 'ACME-11-work' is already used by worktree at '/ws/z/ACME-1/ACME-11/web-app'"],
+      ['the branch the clone is on', 'main', "fatal: 'main' is already used by worktree at '/ws/web-app'"],
+      ['a branch neither the clone nor the remote has', 'ACME-16-none', 'fatal: invalid reference: ACME-16-none'],
+    ])('refuses to make a worktree on %s, as git does, and nothing changes', async (_name, branch, output) => {
+      const git = withRemotes();
+      expect(await git.addWorktreeOnExistingBranch('/ws/web-app', '/ws/z/ACME-1/ACME-16/web-app', branch)).toEqual({ kind: 'failed', output });
+      expect(await git.isWorktreeRoot('/ws/z/ACME-1/ACME-16/web-app')).toEqual({ root: false });
+    });
+  });
 });

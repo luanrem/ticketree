@@ -229,13 +229,34 @@ export type LocalBranchesReading =
   /** `git` did not run, or failed: `output` is all of its error, as git said it, and empty when git ran and said nothing. */
   | { kind: 'failed'; output: string };
 
+/** What the remote of a clone says about its branches. */
+export type RemoteBranchesReading =
+  /** The names of the branches of the remote (`refs/heads/`), without `refs/heads/`, as the remote lists them. */
+  | { kind: 'branches'; names: string[] }
+  /**
+   * `git` did not run, or failed, or was stopped for taking too long: `output` is all of its error, as git said it, `timed out after 30 seconds` when the limit of time stopped it,
+   * and empty when git ran and said nothing.
+   */
+  | { kind: 'failed'; output: string };
+
+/**
+ * What `git` says about getting a branch of the remote ready for a worktree: the clone fetches it, and keeps fetching it. `addedFetchLine` says whether this call added the line of
+ * fetch of the branch to the clone, which a Start that fails takes away (`removeFetchLine`); it is false when the line was there before.
+ */
+export type PrepareBranchResult =
+  | { kind: 'prepared'; addedFetchLine: boolean }
+  /** The fetch found the lock of another fetch in the same repo, as a fetch of the Sync does; `output` is all of the error. It is worth trying again. */
+  | { kind: 'locked'; output: string; addedFetchLine: boolean }
+  /** `git` did not run, or refused: `output` is all of its error, as git said it, and empty when git ran and said nothing. */
+  | { kind: 'failed'; output: string; addedFetchLine: boolean };
+
 /** What `git` says about creating a worktree. */
 export type AddWorktreeResult =
   | { kind: 'added' }
   /** `git` did not run, or refused: `output` is all of its error, as git said it, and empty when git ran and said nothing. The line to show of it is chosen by the core (`firstLineOfRefusal`). */
   | { kind: 'failed'; output: string };
 
-/** What `git` says about taking away a worktree or deleting a branch, which a Start that failed does to undo what it made. */
+/** What `git` says about taking away a worktree, deleting a branch or taking away a line of fetch, which a Start that failed does to undo what it made. */
 export type RemovalResult =
   | { kind: 'removed' }
   /** `git` did not run, or refused: `output` is all of its error, as git said it, and empty when git ran and said nothing. The line to show of it is chosen by the core (`firstLineOfRefusal`). */
@@ -301,6 +322,21 @@ export interface GitPort {
    */
   addWorktreeOnNewBranch(clone: string, folder: string, branch: string, defaultBranch: string): Promise<AddWorktreeResult>;
   /**
+   * The branches of the remote of the clone in this folder, as the remote says them now, and not as the clone knows them: a clone of one branch knows no other. It never waits for a
+   * password and is stopped after 30 seconds. A failure of `git` is a reading, not an exception.
+   */
+  listRemoteBranches(clone: string): Promise<RemoteBranchesReading>;
+  /**
+   * Gets the branch `branch` of the remote ready for a worktree, in the clone in this folder: the clone adds it to the branches it fetches, once, and fetches it, so that
+   * `origin/<branch>` is there, even in a clone of one branch. It never waits for a password and has no limit of time. A refusal is a result, not an exception.
+   */
+  prepareExistingBranch(clone: string, branch: string): Promise<PrepareBranchResult>;
+  /**
+   * Creates, from the clone in this folder, a worktree in `folder` on the branch `branch`: the branch of the clone by that name when there is one, as it is, else a new one at
+   * `origin/<branch>`, tracking it. It never waits for a password and has no limit of time. A refusal is a result, not an exception.
+   */
+  addWorktreeOnExistingBranch(clone: string, folder: string, branch: string): Promise<AddWorktreeResult>;
+  /**
    * Takes away, from the clone in this folder, the worktree in `folder`, with all that is in it, changed or not: git forgets it and deletes its folder. A folder that git has not
    * registered as a worktree of the clone is deleted with all that is in it, so call it only on a folder that the extension made. It never waits for a password. A refusal is a
    * result, not an exception.
@@ -308,6 +344,11 @@ export interface GitPort {
   removeWorktree(clone: string, folder: string): Promise<RemovalResult>;
   /** Deletes, from the clone in this folder, the branch `branch`, whether or not it was merged. It never waits for a password. A refusal is a result, not an exception. */
   deleteBranch(clone: string, branch: string): Promise<RemovalResult>;
+  /**
+   * Takes away, from the clone in this folder, the line of fetch of the branch `branch` that `prepareExistingBranch` added, and only that line: the others, and the `origin/<branch>`
+   * a fetch left, stay. It never waits for a password. A refusal is a result, not an exception.
+   */
+  removeFetchLine(clone: string, branch: string): Promise<RemovalResult>;
 }
 
 /** What one check of a pull request says, as the core reads it from `statusCheckRollup`: passing, failing or still running. */

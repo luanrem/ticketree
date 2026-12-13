@@ -2,17 +2,19 @@ import { execFile } from 'node:child_process';
 import { readdir, realpath, rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { GIT_FAILED } from '../core/first-line.ts';
-import type { AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, LocalBranchesReading, PullResult, ReferenceReading, RemovalResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, LocalBranchesReading, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
 /**
  * How long each request may take before it is stopped (DESIGN.md C11), in one place so that a test reads them: a fetch and the advance of a Reference 2 minutes, the calculation of the preview
- * of a conflict 30 seconds, the Unshallow 30 minutes, all of its commands together. The text of a failure says it in minutes or in seconds, whatever the limit a test gives.
+ * of a conflict 30 seconds, the Unshallow 30 minutes, all of its commands together, and the search of the branches of the remote of the Start 30 seconds. The text of a failure says it in
+ * minutes or in seconds, whatever the limit a test gives.
  */
-export const DEFAULT_TIMEOUTS_MS = { fetch: 2 * 60 * 1000, preview: 30 * 1000, advance: 2 * 60 * 1000, unshallow: 30 * 60 * 1000 };
+export const DEFAULT_TIMEOUTS_MS = { fetch: 2 * 60 * 1000, preview: 30 * 1000, advance: 2 * 60 * 1000, unshallow: 30 * 60 * 1000, remoteBranches: 30 * 1000 };
 /** The fetch and the advance of a Reference say the same text, so that the case is known without learning another. */
 const TIMED_OUT = 'timed out after 2 minutes';
+/** The preview of a conflict and the search of the branches of the remote say the same text, as they have the same limit. */
 const PREVIEW_TIMED_OUT = 'timed out after 30 seconds';
 const UNSHALLOW_TIMED_OUT = 'timed out after 30 minutes';
 
@@ -21,6 +23,11 @@ const UNSHALLOW_TIMED_OUT = 'timed out after 30 minutes';
  * `error: cannot lock ref '...': Unable to create '....lock': File exists.` (docs/reference/git-commands.md). The lock is in the text, and in no exit code.
  */
 const LOCKED = /Unable to create '[^']*\.lock': File exists/;
+
+/** The line of fetch that `git remote set-branches --add origin <branch>` writes in the configuration of the clone. */
+function fetchLineOf(branch: string): string {
+  return `+refs/heads/${branch}:refs/remotes/origin/${branch}`;
+}
 
 interface GitFailure {
   /** The exit code of git; a text like `ENOENT` when git could not be started. */
@@ -100,9 +107,11 @@ function ignoreMissing<T>(fallback: T): (error: unknown) => T {
  * `git` on this machine. `env` is the environment git runs with: the tests pass one that leaves the machine's git configuration out.
  * `fetchTimeoutMs` is how long a fetch may take, 2 minutes unless a test makes it short; `previewTimeoutMs` is how long the calculation of a preview may take, 30 seconds likewise;
  * `advanceTimeoutMs` is how long the advance of a Reference may take, 2 minutes likewise; `unshallowTimeoutMs` is how long the Unshallow may take, all of its commands together,
- * 30 minutes likewise.
+ * 30 minutes likewise; `remoteBranchesTimeoutMs` is how long the search of the branches of the remote may take, 30 seconds likewise.
  */
-export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number; previewTimeoutMs?: number; advanceTimeoutMs?: number; unshallowTimeoutMs?: number } = {}): GitPort {
+export function createNodeGit(
+  options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number; previewTimeoutMs?: number; advanceTimeoutMs?: number; unshallowTimeoutMs?: number; remoteBranchesTimeoutMs?: number } = {},
+): GitPort {
   // The limit of output that Node puts on a child process (1 MB) is lifted: a big output is not a failure of the repo. The status of a worktree with thousands of new files, or the
   // merge of a Reference thousands of files behind, writes more than that, and the cut would read as a failure of git, with an error that git never wrote.
   const git = (cwd: string, ...args: string[]): Promise<string> =>
@@ -386,6 +395,52 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
       // `--quiet` keeps out the line `Preparing worktree (new branch '…')` that git writes before its error, which would be the line the notice shows (docs/reference/git-commands.md).
       // There is no limit of time: in a clone with a filter of blobs the checkout downloads the files, and a checkout cut in the middle leaves a folder half written.
       const answer = await guarded(clone, ['worktree', 'add', '--quiet', '--no-track', '-b', branch, folder, `origin/${defaultBranch}`]);
+      if (answer.kind === 'done') return { kind: 'added' };
+      return { kind: 'failed', output: describeFailureInFull(answer.error) };
+    },
+
+    async listRemoteBranches(clone): Promise<RemoteBranchesReading> {
+      // It asks the remote, and not the refs the clone kept: a clone of one branch knows no other. No pattern goes with it, as the pattern of `ls-remote` counts case and the core
+      // looks for the key with no regard to it. Each line is `<commit>\t refs/heads/<branch>`. A remote that does not answer is stopped by the limit of time, as the preview is.
+      const answer = await guarded(clone, ['ls-remote', '--heads', 'origin'], options.remoteBranchesTimeoutMs ?? DEFAULT_TIMEOUTS_MS.remoteBranches);
+      if (answer.kind === 'failed') return { kind: 'failed', output: answer.timedOut ? PREVIEW_TIMED_OUT : describeFailureInFull(answer.error) };
+      const names = answer.stdout.split('\n').flatMap((line) => {
+        const ref = line.split('\t')[1]?.trim() ?? '';
+        return ref.startsWith('refs/heads/') ? [ref.slice('refs/heads/'.length)] : [];
+      });
+      return { kind: 'branches', names };
+    },
+
+    async prepareExistingBranch(clone, branch): Promise<PrepareBranchResult> {
+      // `set-branches --add` writes one more line of fetch each time it runs, the same line again too (docs/reference/git-commands.md), so it runs only when the line is not there.
+      // `config --get-all` exits 1 when the clone has no line of fetch at all, which is no failure.
+      // Whether this call added the line goes back with the result, so that a Start that fails takes away only a line it added (`removeFetchLine`).
+      const lines = await guarded(clone, ['config', '--get-all', 'remote.origin.fetch']);
+      if (lines.kind === 'failed' && (lines.error as GitFailure).code !== 1) return { kind: 'failed', output: describeFailureInFull(lines.error), addedFetchLine: false };
+      const addedFetchLine = !(lines.kind === 'done' ? lines.stdout.split('\n') : []).includes(fetchLineOf(branch));
+      if (addedFetchLine) {
+        const added = await guarded(clone, ['remote', 'set-branches', '--add', 'origin', branch]);
+        if (added.kind === 'failed') return { kind: 'failed', output: describeFailureInFull(added.error), addedFetchLine: false };
+      }
+      // With the line of fetch there, the fetch of the branch writes `origin/<branch>` too, even in a clone of one branch. It has no limit of time, as the creation has none.
+      // `--quiet` keeps out the line `From <remote>` that git writes before the error of a lock, which would be the line the notice shows.
+      const fetched = await guarded(clone, ['fetch', '--quiet', 'origin', branch]);
+      if (fetched.kind === 'done') return { kind: 'prepared', addedFetchLine };
+      const output = describeFailureInFull(fetched.error);
+      return { kind: LOCKED.test(output) ? 'locked' : 'failed', output, addedFetchLine };
+    },
+
+    async removeFetchLine(clone, branch): Promise<RemovalResult> {
+      // `--fixed-value` compares the line as it is: without it the value is a pattern, and a dot of the name would match another line too (docs/reference/git-commands.md).
+      const answer = await guarded(clone, ['config', '--fixed-value', '--unset', 'remote.origin.fetch', fetchLineOf(branch)]);
+      if (answer.kind === 'done') return { kind: 'removed' };
+      return { kind: 'failed', output: describeFailureInFull(answer.error) };
+    },
+
+    async addWorktreeOnExistingBranch(clone, folder, branch): Promise<AddWorktreeResult> {
+      // With no branch of that name in the clone, git makes it at `origin/<branch>`, tracking it. `--quiet` keeps out the line `Preparing worktree (…)` before the error, as for a new
+      // branch. There is no limit of time, as for a new branch.
+      const answer = await guarded(clone, ['worktree', 'add', '--quiet', folder, branch]);
       if (answer.kind === 'done') return { kind: 'added' };
       return { kind: 'failed', output: describeFailureInFull(answer.error) };
     },

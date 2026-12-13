@@ -274,8 +274,8 @@ describe('what the git adapter does to fetch and to advance a Reference', () => 
       expect(await slowly.advanceReference(sandbox.reference('shared-types'), 'main')).toEqual({ kind: 'advanced' });
     });
 
-    it('gives the fetch 2 minutes, the preview of a conflict 30 seconds, the advance 2 minutes and the Unshallow 30 minutes, unless a test gives a shorter limit', () => {
-      expect(DEFAULT_TIMEOUTS_MS).toEqual({ fetch: 2 * 60 * 1000, preview: 30 * 1000, advance: 2 * 60 * 1000, unshallow: 30 * 60 * 1000 });
+    it('gives the fetch 2 minutes, the preview of a conflict 30 seconds, the advance 2 minutes, the Unshallow 30 minutes and the search of the branches of the remote 30 seconds, unless a test gives a shorter limit', () => {
+      expect(DEFAULT_TIMEOUTS_MS).toEqual({ fetch: 2 * 60 * 1000, preview: 30 * 1000, advance: 2 * 60 * 1000, unshallow: 30 * 60 * 1000, remoteBranches: 30 * 1000 });
     });
 
     it('advances when the merge writes more than 1 MB and exits 0', async () => {
