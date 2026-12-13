@@ -102,6 +102,6 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   registerIssueLink(context);
   registerDocLink(context, ports.disk, output, reader);
   registerAddStory(context, ports.disk, output, reader, stories.treeView);
-  registerAddSubtask(context, ports.disk, output, reader, stories.treeView);
+  registerAddSubtask(context, ports.disk, ports.gh, output, reader, stories.treeView);
   return { ...stories.api, referencesWritten: references.written, gitRequestsAnswered: () => gitOpenRequests.answered() };
 }

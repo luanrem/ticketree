@@ -1,18 +1,57 @@
 import * as vscode from 'vscode';
-import { ADD_EXISTING_SUBTASK, addExistingSubtask, addSubtaskBox, addSubtaskError, readSubtaskTaken, subtaskToAdd } from '../core/add-subtask.ts';
-import type { DiskPort } from '../core/ports.ts';
+import {
+  ADD_EXISTING_SUBTASK,
+  addExistingSubtask,
+  addSubtaskBox,
+  addSubtaskError,
+  prKeyBox,
+  prKeyError,
+  prKeyToAdd,
+  readSubtaskTaken,
+  subtaskToAdd,
+  type AddSubtaskPorts,
+} from '../core/add-subtask.ts';
+import { firstLineOfFailure } from '../core/first-line.ts';
+import { noticeFailureLine, progressFailureLine } from '../core/output-lines.ts';
+import type { DiskPort, GhPort } from '../core/ports.ts';
 import type { Row } from '../core/row.ts';
 import { subtaskRowOf } from '../core/stories-view.ts';
 import type { IdentityReader } from './identity.ts';
 import { currentSettings } from './stories-settings.ts';
 import { showWarning } from './warning.ts';
 
+/** The view whose bar of progress is on while a pull request is read (DESIGN.md C2). */
+const PROGRESS_VIEW = 'ticketree.stories';
+
 /**
- * Registers `Add existing Sub-task…`, the button of the row `story` (DESIGN.md C4 and C12): a box asks the key, the core creates the empty folder of the Sub-task inside
- * the folder of the Story, the tree reads it again at once and reveals the new row, selected and with the focus, which opens the Story. Esc creates nothing, and neither
- * does a key taken: the box refuses it by the last reading of the tree and the folders inside the Story, listed when it opens. Everything it creates goes to `context.subscriptions`.
+ * Registers `Add existing Sub-task…`, the button of the row `story` (DESIGN.md C4 and C12): a box asks the key or the address of a pull request, and the core registers the
+ * Sub-task: by the key it creates the empty folder inside the folder of the Story; by the pull request it reads it with gh, with the bar of progress of the view Stories on,
+ * asks the key in a second box when the pull request has none, saves the repo and the branch and creates the folder. The tree reads it again at once and reveals the new
+ * row, selected and with the focus, which opens the Story. Esc creates nothing, and neither does a key taken: the boxes refuse it by the last reading of the tree and the
+ * folders inside the Story, listed when the first box opens; a key of a pull request that is taken is refused in a notice with no button. Everything it creates goes to
+ * `context.subscriptions`.
  */
-export function registerAddSubtask(context: vscode.ExtensionContext, disk: DiskPort, output: vscode.OutputChannel, reader: IdentityReader, treeView: vscode.TreeView<Row>): void {
+export function registerAddSubtask(
+  context: vscode.ExtensionContext,
+  disk: DiskPort,
+  gh: GhPort,
+  output: vscode.OutputChannel,
+  reader: IdentityReader,
+  treeView: vscode.TreeView<Row>,
+): void {
+  const ports: AddSubtaskPorts = {
+    disk,
+    gh,
+    whileReading(read) {
+      const reading = read();
+      // The bar stays as long as the reading does; one that fails to open goes to the output channel, and the reading goes on.
+      void vscode.window
+        .withProgress({ location: { viewId: PROGRESS_VIEW } }, () => reading.then(() => undefined, () => undefined))
+        .then(undefined, (error: unknown) => output.appendLine(progressFailureLine(PROGRESS_VIEW, firstLineOfFailure(error))));
+      return reading;
+    },
+  };
+
   context.subscriptions.push(
     vscode.commands.registerCommand(ADD_EXISTING_SUBTASK.command, async (row?: Row) => {
       const storyKey = row?.addSubtaskStory;
@@ -23,13 +62,25 @@ export function registerAddSubtask(context: vscode.ExtensionContext, disk: DiskP
       const last = { storyKeys: view.storyKeys, subtaskKeys: view.subtaskKeys, otherFolders: identity.model.otherFolders.map((other) => other.name) };
       const { taken, outputLine } = await readSubtaskTaken(disk, storiesRoot, storyKey, last);
       if (outputLine !== undefined) output.appendLine(outputLine);
-      const choice = subtaskToAdd(await vscode.window.showInputBox({ ...addSubtaskBox(storyKey), validateInput: (text) => addSubtaskError(text, storyKey, taken) }));
+      let choice = subtaskToAdd(await vscode.window.showInputBox({ ...addSubtaskBox(storyKey), validateInput: (text) => addSubtaskError(text, storyKey, taken) }));
       if (choice === undefined) return;
-      const result = await addExistingSubtask(disk, storiesRoot, storyKey, choice);
+      let result = await addExistingSubtask(ports, storiesRoot, storyKey, choice, taken);
+      if (result.kind === 'askKey') {
+        const { saved } = result;
+        choice = prKeyToAdd(await vscode.window.showInputBox({ ...prKeyBox(storyKey, result.number), validateInput: (text) => prKeyError(text, storyKey, taken) }), saved);
+        if (choice === undefined) return;
+        result = await addExistingSubtask(ports, storiesRoot, storyKey, choice, taken);
+      }
       if (result.kind === 'warning') {
         showWarning(result.warning, output);
         return;
       }
+      if (result.kind === 'refused') {
+        // Not awaited: the notice stays until the user closes it.
+        vscode.window.showErrorMessage(result.text).then(undefined, (error: unknown) => output.appendLine(noticeFailureLine(firstLineOfFailure(error))));
+        return;
+      }
+      if (result.kind !== 'created') return;
       await reader.readAgain();
       const added = subtaskRowOf((await reader.latest()).view.rows, storyKey, result.key);
       if (added !== undefined) await treeView.reveal(added, { select: true, focus: true });
