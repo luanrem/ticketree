@@ -69,6 +69,7 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
+    addSubtaskStory: undefined,
     fileClick: undefined,
     tooltip: undefined,
     initialState: 'none',
@@ -128,6 +129,7 @@ function prRow(storyKey: string, subtask: Subtask, prs: PrReadings | undefined):
     link: look.link,
     jira: undefined,
     docLinkStory: undefined,
+    addSubtaskStory: undefined,
     fileClick: undefined,
     tooltip: look.tooltip,
     initialState: 'none',
@@ -157,6 +159,7 @@ function planRow(storyKey: string, subtask: Subtask): Row | undefined {
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
+    addSubtaskStory: undefined,
     // The address goes in its own field, and not in `file`, which would give the row the icon of the file from the theme and its decorations.
     fileClick: { file: progress.opens.path, column: 'active', preview: true },
     tooltip: progress.tooltip,
@@ -195,6 +198,7 @@ function changedFileRows(storyKey: string, subtask: Subtask, status: WorktreeSta
       link: undefined,
       jira: undefined,
       docLinkStory: undefined,
+      addSubtaskStory: undefined,
       fileClick: undefined,
       tooltip: undefined,
       initialState: 'none',
@@ -243,7 +247,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
   // The Pull never applies to a shallow clone, so the two never apply together.
   const unshallow = subtask.worktree && unshallowAppliesToSubtask(status, running) ? subtask.worktree.name : undefined;
   return {
-    id: `subtask:${storyKey}/${subtask.key.key}`,
+    id: subtaskRowId(storyKey, subtask.key.key),
     kind: !withWorktree ? 'subtask.noWorktree' : running ? 'subtask.running' : pull ? 'subtask.behindRemote' : unshallow ? 'subtask.shallow' : 'subtask',
     label: subtask.repo === '' ? shortKey : `${shortKey} ${subtask.repo}`,
     highlights: [[0, shortKey.length]],
@@ -261,6 +265,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
     // Opening the issue does not touch the worktree, so every kind of Sub-task has it, the one with no worktree and the one being pulled too.
     jira: issueUrlBase === undefined ? undefined : issueAddress(issueUrlBase, subtask.key.key),
     docLinkStory: undefined,
+    addSubtaskStory: undefined,
     fileClick: undefined,
     tooltip: [tooltip, ...(indicators?.tooltip ?? [])].join('\n'),
     // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same. One with no worktree only has the row Plan, closed.
@@ -290,6 +295,7 @@ function issueLinkRow(story: Story, issueUrlBase: string): Row {
     link: address,
     jira: undefined,
     docLinkStory: undefined,
+    addSubtaskStory: undefined,
     fileClick: undefined,
     tooltip: address,
     initialState: 'none',
@@ -318,6 +324,7 @@ function docLinkRow(story: Story, docLinks: DocLinks): Row {
     link: link?.url,
     jira: undefined,
     docLinkStory: story.key.key,
+    addSubtaskStory: undefined,
     fileClick: undefined,
     tooltip: link?.url,
     initialState: 'none',
@@ -345,6 +352,7 @@ function noteFileRow(story: Story, path: string): Row {
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
+    addSubtaskStory: undefined,
     fileClick: { file: `${story.folder}/${path}`, column: 'active', preview: true },
     tooltip: undefined,
     initialState: 'none',
@@ -372,6 +380,7 @@ function notesRow(story: Story, notes: Notes): Row {
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
+    addSubtaskStory: undefined,
     fileClick: undefined,
     tooltip: undefined,
     initialState: 'collapsed',
@@ -409,6 +418,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
+    addSubtaskStory: story.key.key,
     fileClick: undefined,
     tooltip: tooltipOf(story.key.key, story.issue),
     initialState: children.length === 0 ? 'none' : hasWorktree ? 'expanded' : 'collapsed',
@@ -452,6 +462,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
+    addSubtaskStory: undefined,
     fileClick: undefined,
     tooltip: undefined,
     initialState: 'none',
@@ -478,6 +489,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
+    addSubtaskStory: undefined,
     fileClick: undefined,
     tooltip: undefined,
     initialState: 'collapsed',
@@ -501,6 +513,10 @@ export function rowsOf(
   return rows;
 }
 
+function subtaskRowId(storyKey: string, key: string): string {
+  return `subtask:${storyKey}/${key}`;
+}
+
 function storyRowId(storyKey: string): string {
   return `story:${storyKey}`;
 }
@@ -508,6 +524,11 @@ function storyRowId(storyKey: string): string {
 /** The row of the Story with this whole key at the first level of the rows; undefined when there is none. */
 export function storyRowOf(rows: Row[], storyKey: string): Row | undefined {
   return rows.find((row) => row.id === storyRowId(storyKey));
+}
+
+/** The first row of the Sub-task with this whole key inside the row of the Story with this whole key; undefined when there is none. */
+export function subtaskRowOf(rows: Row[], storyKey: string, key: string): Row | undefined {
+  return storyRowOf(rows, storyKey)?.children.find((row) => row.id === subtaskRowId(storyKey, key));
 }
 
 /** The rows and the message of the Stories view, from what was read in the Stories folder, and the indicators of the worktrees from what was read of each. */

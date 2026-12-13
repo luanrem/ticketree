@@ -92,6 +92,7 @@ function alertRow(name: string, status: Extract<ReferenceStatus, { kind: 'alert'
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
+    addSubtaskStory: undefined,
     fileClick: undefined,
     // Every reason, even when there is one only: the row says the first and the tooltip says them all. The error of `git`, whether of a reading that failed or of a fetch with no access, comes last.
     tooltip: (status.detail === undefined ? reasons : [...reasons, status.detail]).join('\n'),
@@ -124,6 +125,7 @@ function repoRow(name: string, status: Extract<ReferenceStatus, { kind: 'upToDat
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
+    addSubtaskStory: undefined,
     fileClick: undefined,
     tooltip: undefined,
     initialState: 'none',
@@ -150,6 +152,7 @@ function groupRow(children: Row[]): Row {
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
+    addSubtaskStory: undefined,
     fileClick: undefined,
     tooltip: undefined,
     initialState: 'collapsed',

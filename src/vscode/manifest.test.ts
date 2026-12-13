@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
 import { paletteCommands, titleActions } from '../../sim/host/manifest.ts';
 import { ADD_STORY } from '../core/add-story.ts';
+import { ADD_EXISTING_SUBTASK } from '../core/add-subtask.ts';
 import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY } from '../core/copy-target.ts';
 import { SET_DOC_LINK } from '../core/doc-links.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
@@ -150,7 +151,7 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Pull with repo-pull, Unshallow with cloud-download, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, Open with link-external, and Add a Story… with add, all with the category Ticketree, and no other command', () => {
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Pull with repo-pull, Unshallow with cloud-download, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, Open with link-external, Add a Story… with add, and Add existing Sub-task… with add, all with the category Ticketree, and no other command', () => {
     expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
       { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)', category: 'Ticketree' },
       { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)', category: 'Ticketree' },
@@ -167,6 +168,7 @@ describe('the manifest', () => {
       { command: 'ticketree.setDocLink', title: 'Set doc link…', icon: '$(edit)', category: 'Ticketree' },
       { command: 'ticketree.openLink', title: 'Open', icon: '$(link-external)', category: 'Ticketree' },
       { command: 'ticketree.addStory', title: 'Add a Story…', icon: '$(add)', category: 'Ticketree' },
+      { command: 'ticketree.addExistingSubtask', title: 'Add existing Sub-task…', icon: '$(add)', category: 'Ticketree' },
     ]);
   });
 
@@ -178,7 +180,7 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, PULL, UNSHALLOW, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, PULL, UNSHALLOW, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -207,6 +209,12 @@ describe('the manifest', () => {
 
   it('puts Sync this Story as the first button of a story row in the Stories view', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.syncStory')).toEqual([{ command: 'ticketree.syncStory', when: 'view == ticketree.stories && viewItem == story', group: 'inline@1' }]);
+  });
+
+  it('puts Add existing Sub-task… as the button of a story row in the Stories view, after Sync this Story, and on no other row', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.addExistingSubtask')).toEqual([
+      { command: 'ticketree.addExistingSubtask', when: 'view == ticketree.stories && viewItem == story', group: 'inline@2' },
+    ]);
   });
 
   it('puts Diagnose as the button of a referenceAlert.noAccess row, the kind of a Reference with no access among its reasons, in the Reference view', () => {
@@ -283,6 +291,7 @@ describe('the manifest', () => {
       { command: 'ticketree.openInJira', when: 'false' },
       { command: 'ticketree.setDocLink', when: 'false' },
       { command: 'ticketree.openLink', when: 'false' },
+      { command: 'ticketree.addExistingSubtask', when: 'false' },
       { command: 'ticketree.openInReference', when: REFERENCE_COPY_KEY },
       { command: 'ticketree.compareWithReference', when: REFERENCE_COPY_KEY },
       { command: 'ticketree.addStory', when: 'isWorkspaceTrusted' },

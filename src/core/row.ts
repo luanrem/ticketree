@@ -85,6 +85,8 @@ export interface Row {
   jira: string | undefined;
   /** The whole key of the Story whose doc link the row is, in a `docLink` row; undefined for any other. */
   docLinkStory: string | undefined;
+  /** The whole key of the Story the button `Add existing Sub-task…` of the row registers a Sub-task in, in a `story` row; undefined for any other. */
+  addSubtaskStory: string | undefined;
   /** The file a click on the row opens, in a `noteFile` row and in a `plan` row; undefined for any other. The thin layer then gives the row the command `OPEN_FILE`. */
   fileClick: FileClick | undefined;
   /** Undefined for no tooltip. */

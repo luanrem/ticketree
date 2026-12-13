@@ -3,6 +3,7 @@ import type { Clock } from '../core/clock.ts';
 import type { DiskPort, GhPort, GitPort } from '../core/ports.ts';
 import { createWork } from '../core/work.ts';
 import { registerAddStory } from './add-story.ts';
+import { registerAddSubtask } from './add-subtask.ts';
 import { registerDocLink } from './doc-link.ts';
 import { registerFileDecorations } from './file-decorations.ts';
 import { registerFileStatusBar } from './file-status-bar.ts';
@@ -101,5 +102,6 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   registerIssueLink(context);
   registerDocLink(context, ports.disk, output, reader);
   registerAddStory(context, ports.disk, output, reader, stories.treeView);
+  registerAddSubtask(context, ports.disk, output, reader, stories.treeView);
   return { ...stories.api, referencesWritten: references.written, gitRequestsAnswered: () => gitOpenRequests.answered() };
 }
