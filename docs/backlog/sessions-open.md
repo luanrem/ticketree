@@ -65,6 +65,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 1. **Como escolher entre a pasta da Story e a de uma Sub-task?** A conversa decidiu que as duas existem, não o gesto. Recomendação: o seletor no "New session" do grupo e o item direto no menu da Sub-task. Os critérios acima supõem isso.
 2. **Fato a verificar: abrir um terminal como aba ao lado do editor pela API.** Se funcionar, vale o descrito. Se não, a sessão abre no painel de baixo e a coluna do Claude fica para depois.
 3. **Fato a verificar: a pasta adicional vale quando a sessão nasce numa subpasta do workspace root.** Se valer, nada muda. Se não, a sessão pede aprovação a cada leitura fora da pasta dela; registrar em `docs/reference/manual-checks.md` e avaliar uma regra de leitura no nível do usuário.
+4. **A sessão depois do "Add a Story…" (da feature 18).** O documento da feature 18 pedia que um Claude abrisse na pasta da Story logo depois da criação, sem comando inicial, e o planejamento tirou esse passo de lá até esta feature existir. Ficaram de fora os dois critérios: depois da criação, um terminal é aberto com a pasta `ACME-400` como pasta de trabalho, e o comando enviado não tem texto de pedido inicial; sem o CLI do Claude, a pasta `ACME-400` existe, a linha aparece e nenhum terminal é aberto. Falta decidir se eles entram aqui.
 
 ## Fora do escopo
 

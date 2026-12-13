@@ -58,6 +58,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 1. **De onde sai a chave da Sub-task quando a entrada é um PR?** A conversa disse que repo e branch chegam preenchidos, não como se acha a chave. Recomendação: a primeira issue key no nome da branch; se não houver, a primeira no título do PR; se não houver nenhuma, a caixa pede a chave numa segunda pergunta.
 2. **PR de um repo que não está na lista de Reference.** Recomendação: recusar com `{repo} is not a Reference repo.`, porque o Start precisa do clone para criar o worktree.
+3. **O que reaproveitar da feature 18.** A 18 deixou no núcleo (`src/core/add-story.ts`) a leitura da chave digitada e a recusa da chave que já é Sub-task, e no port do disco a criação de pasta que falha quando o caminho já existe. A spec da 18 previu aqui outras mensagens: `Type an issue key or a pull request URL.` para o que não é chave, e `is already in this Story.` e `is already in Story 200.` para a Sub-task. A spec da 19 confere o que existe quando chegar a vez.
 
 ## Fora do escopo
 

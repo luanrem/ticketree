@@ -63,6 +63,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 2. **Sem a Stories folder, a extensão oferece criar?** A conversa disse achar ou perguntar. Recomendação: dois botões no aviso, `Create z-tickets` e `Choose folder…`, porque num workspace novo a pasta ainda não existe.
 3. **Depende do item 2 de "Em aberto" da feature 01**, o valor padrão de `ticketree.storiesFolder`. Os critérios daqui usam `z-tickets`.
 4. **O botão da view `Reference` vazia.** O `DESIGN.md` põe `Open settings`. Recomendação: com esta feature, trocar por `Choose repos…`, que abre o mesmo seletor.
+5. **O "Add a Story…" já cria a pasta das Stories (feature 18).** Sem a pasta, o botão `+` do título da view `Stories` cria `z-tickets` junto com a pasta da Story. E o dono decidiu, na 18, que a view `Stories` vazia continua só com o texto, sem botão no meio, até esta feature decidir o que ela oferece. O item 2 acima precisa levar isso em conta.
 
 ## Fora do escopo
 
