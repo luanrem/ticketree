@@ -271,6 +271,13 @@ body {
   background: var(--vscode-list-hoverBackground);
 }
 
+.row.is-selected {
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+  outline: 1px solid var(--vscode-list-focusOutline);
+  outline-offset: -1px;
+}
+
 .twistie {
   width: var(--sim-twistie);
   flex: none;
@@ -314,7 +321,8 @@ body {
 }
 
 .row:hover .row-actions,
-.row.is-hover .row-actions {
+.row.is-hover .row-actions,
+.row.is-selected .row-actions {
   display: flex;
 }
 
@@ -324,7 +332,8 @@ body {
 }
 
 .row:hover .row-actions + .row-badge,
-.row.is-hover .row-actions + .row-badge {
+.row.is-hover .row-actions + .row-badge,
+.row.is-selected .row-actions + .row-badge {
   margin-left: 8px;
 }
 

@@ -53,6 +53,13 @@ describe('the workbench snapshot of the test card', () => {
     expect(findRow(view.rows, 'no icon')?.actions).toEqual([]);
   });
 
+  it('marks the row revealed with select as selected, and no other', async () => {
+    const view = await readView('simtest.rows', manifest);
+    const selected = (rows: typeof view.rows): string[] => rows.flatMap((row) => [...(row.selected ? [row.label] : []), ...selected(row.children)]);
+    expect(selected(view.rows)).toEqual(['selected row']);
+    expect(findRow(view.rows, 'selected row')?.actions.map((action) => action.title)).toEqual(['Start', 'Sync']);
+  });
+
   it('does not load the children of a closed row until it is toggled', async () => {
     const closed = await collectWorkbench(manifest);
     const rows = closed.containers[0]?.views[0]?.rows ?? [];

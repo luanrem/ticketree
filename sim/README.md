@@ -13,7 +13,7 @@ Um teste da camada fina usa os passos 1 a 3 e confere os dados. A captura usa os
 
 ## O que ele desenha hoje
 
-A activity bar com o contador, as views com linhas (ícone, cor, destaque, descrição, cor de decoração, sigla, botões no foco), o texto de view vazia, as abas do editor com rótulo (o que `workbench.editor.customLabels.patterns` produz), cor, sigla e cadeado (o que `files.readonlyInclude` cobre, com a regra do padrão relativo à pasta do workspace), a barra de progresso de uma view (parada, pelo `window.withProgress` de uma view), a status bar, os avisos e a confirmação.
+A activity bar com o contador, as views com linhas (ícone, cor, destaque, descrição, cor de decoração, sigla, botões no foco, a linha selecionada por `TreeView.reveal`), o texto de view vazia, as abas do editor com rótulo (o que `workbench.editor.customLabels.patterns` produz), cor, sigla e cadeado (o que `files.readonlyInclude` cobre, com a regra do padrão relativo à pasta do workspace), a barra de progresso de uma view (parada, pelo `window.withProgress` de uma view), a status bar, os avisos e a confirmação.
 
 Ainda não desenha: o seletor, o menu de contexto e a coluna do Claude com as abas de terminal. A feature que primeiro precisar de um deles acrescenta aqui, no mesmo pull request.
 
@@ -23,6 +23,7 @@ Ainda não desenha: o seletor, o menu de contexto e a coluna do Claude com as ab
 2. No `setup`, use `host` para montar o palco (pastas, configurações, abas abertas com `host.openTab`, que aceita os tipos de entrada de aba do VS Code e troca a ativa com `host.activateTab`) e chame a função de início da extensão.
 3. Sem `manifest`, o cenário usa o `package.json` da extensão: as views, os menus e as cores de verdade.
 4. Para mostrar os botões de uma linha, liste a linha em `hover`.
+   A linha que a extensão revela fica selecionada, com os botões à mostra, como no VS Code.
    Para mostrar aberta uma linha que começa fechada (como o grupo `up to date`), liste-a em `opened`: a captura a desenha como o usuário a veria depois de abri-la.
 5. Acrescente o cenário à lista de `sim/scenarios/index.ts`.
 6. Rode `pnpm shot` e abra as duas imagens.

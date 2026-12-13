@@ -495,4 +495,4 @@ Não há animação nossa. As duas únicas coisas que se mexem são do VS Code: 
 
 O que a captura prova: o que a camada fina entregou à API do VS Code (textos, ordem, ícones, cores, botões). O que ela não prova: como o VS Code de verdade desenha aquilo, onde corta um texto comprido e o que acontece com o teclado. Por isso todo critério de peça nativa é verificado por teste da camada fina, e a captura é apoio.
 
-O simulador desenha hoje a activity bar, as views com suas linhas e a barra de progresso delas, as abas do editor, a status bar, os avisos e a confirmação. Ainda não desenha o seletor (C12), o menu de contexto (C14) nem a coluna do Claude (C9): a feature que primeiro precisar de um deles acrescenta ao simulador.
+O simulador desenha hoje a activity bar, as views com suas linhas, a linha selecionada (por `TreeView.reveal`) e a barra de progresso delas, as abas do editor, a status bar, os avisos e a confirmação. Ainda não desenha o seletor (C12), o menu de contexto (C14) nem a coluna do Claude (C9): a feature que primeiro precisar de um deles acrescenta ao simulador.

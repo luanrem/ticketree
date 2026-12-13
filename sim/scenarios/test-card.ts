@@ -22,11 +22,22 @@ function icon(id: string, color?: string): vscode.ThemeIcon {
 }
 
 function provider(roots: Node[]): vscode.TreeDataProvider<Node> {
+  const parents = new Map<Node, Node>();
+  const walk = (parent: Node): void => {
+    for (const child of parent.children ?? []) {
+      parents.set(child, parent);
+      walk(child);
+    }
+  };
+  roots.forEach(walk);
   return {
     getTreeItem: (element) => element.item,
     getChildren: (element) => (element ? (element.children ?? []) : roots),
+    getParent: (element) => parents.get(element),
   };
 }
+
+const selectedRow = node('selected row', { iconPath: icon('repo'), description: 'revealed with select', contextValue: 'withActions' });
 
 const rows: Node[] = [
   node('Icons and theme colours', { iconPath: icon('symbol-color'), contextValue: 'group' }, [
@@ -42,6 +53,7 @@ const rows: Node[] = [
   node('Labels', { iconPath: icon('symbol-text'), contextValue: 'group' }, [
     node('', { label: { label: '101 highlighted key', highlights: [[0, 3]] }, iconPath: icon('repo'), description: 'highlights 0 to 3' }),
     node('row with buttons', { iconPath: icon('repo'), description: 'hovered', contextValue: 'withActions' }),
+    selectedRow,
     node('label in the attention colour', { resourceUri: vscode.Uri.parse('simtest:/attention'), iconPath: icon('repo') }),
     node('label in the error colour', { resourceUri: vscode.Uri.parse('simtest:/error'), iconPath: icon('repo'), description: 'with a badge' }),
     node('decorated.ts', { resourceUri: vscode.Uri.file('/workspace/decorated.ts'), iconPath: vscode.ThemeIcon.File, description: 'points to a file' }),
@@ -95,6 +107,8 @@ export const testCard: Scenario = {
     const view = vscode.window.createTreeView('simtest.rows', { treeDataProvider: provider(rows) });
     view.description = 'view description';
     view.badge = { value: 2, tooltip: '2 need action' };
+    // The imitation selects the row before the promise settles.
+    void view.reveal(selectedRow, { select: true, focus: true });
     // A task that never ends: the bar of the view stays on, and the capture freezes it.
     void vscode.window.withProgress({ location: { viewId: 'simtest.rows' } }, () => new Promise<void>(() => undefined));
 

@@ -76,7 +76,7 @@ function renderRows(view: ViewSnapshot, rows: RowSnapshot[], depth: number, hand
     const element = el(
       'div',
       {
-        class: hovered ? 'row is-hover' : 'row',
+        class: ['row', hovered && 'is-hover', row.selected && 'is-selected'].filter(Boolean).join(' '),
         style: `--depth:${depth}`,
         title: row.tooltip,
         role: 'treeitem',
