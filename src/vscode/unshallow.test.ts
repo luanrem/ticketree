@@ -325,11 +325,13 @@ describe('the button Unshallow, with the port imitated', () => {
     await settle(0);
     const { done } = await click('shared-types');
 
-    // The fetch the Unshallow waits for fails: the repo has no access, and the Reference, now in alert, and the Sub-task say so while the Unshallow waits.
+    // The fetch the Unshallow waits for fails: the repo has no access, and the Reference, now in alert, says so while the Unshallow waits. The Sub-task says unshallowing…, and its
+    // tooltip keeps the line of the no access.
     fetched({ kind: 'failed', detail: 'fatal: nope', output: 'fatal: nope' });
     await settle(0);
     expect(await snapshot('shared-types')).toMatchObject({ contextValue: 'referenceAlert.noAccess', description: 'no access' });
-    expect((await snapshot('202 shared-types', STORIES)).description).toContain('no access');
+    expect(await snapshot('202 shared-types', STORIES)).toMatchObject({ contextValue: 'subtask.running', description: 'unshallowing…' });
+    expect((await snapshot('202 shared-types', STORIES)).tooltip).toContain('fatal: nope');
 
     unshallow.finish();
     await done;
