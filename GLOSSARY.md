@@ -90,7 +90,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Remove worktree | Remove worktree | `removeWorktree` | Apaga a cópia do código de uma Sub-task, depois de mostrar o que seria perdido. |
 | Close Story | Close Story | `closeStory` | Remove os worktrees de todas as Sub-tasks de uma Story. |
 | Adopt | Adopt | `adoptReference` | Transforma uma Reference que está fora da default em worktree de uma Sub-task. |
-| Unshallow | Unshallow | `unshallow` | Completa o histórico de um clone raso e libera as outras branches. |
+| Unshallow | Unshallow | `unshallow` | Completa o histórico de um clone raso e libera as outras branches. Roda na fila do Sync, sem contar na rodada, na mesma pasta em que o Sync busca o repo. |
 | Move under a Story | Move under a Story… | `moveUnderStory` | Leva uma pasta de "Other folders" para dentro de uma Story. |
 
 ## As sessões
