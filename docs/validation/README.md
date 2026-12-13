@@ -116,3 +116,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 15 O progresso do plano | `docs/validation/15-plan-progress.md` | não |
 | 16 O PR de cada Sub-task | `docs/validation/16-pr-status.md` | não |
 | 17 Unshallow | `docs/validation/17-unshallow.md` | não |
+| 18 Add Story | `docs/validation/18-add-story.md` | não |

@@ -42,6 +42,8 @@ O cenário `plan-progress` (`sim/scenarios/plan-progress.ts`) acrescenta, no dis
 
 O cenário `pr-status` (`sim/scenarios/pr-status.ts`) acrescenta, no git e no disco de exemplo do simulador, um worktree de `ACME-102` em `web-app`, na branch `ACME-102-late-fee-row`, em dia com a `main` e sem alteração, que não tem PR (`no PR`), e faz o `gh` de exemplo falhar para `shared-types` com o texto montado `HTTP 404: Not Found` (`no access` em `ACME-202`). A mensagem de verdade do `gh` num repo sem acesso não está gravada. O sandbox não muda.
 
+O cenário `add-story-new` (`sim/scenarios/add-story-new.ts`) acrescenta, no disco de exemplo do simulador, a pasta `z-tickets/ACME-400` vazia, como o botão "Add a Story…" a cria: a linha `400`, sem título, com a cor rosa (`ticketree.storyPink`), a próxima livre depois das de 100, 200 e 300, entre a Story 300 e "Other folders". O sandbox não muda.
+
 ## Os PRs gravados
 
 Cada arquivo é a lista dos PRs da branch, com um PR ou nenhum. Nenhum PR gravado vem de fork (`isCrossRepository` falso).
