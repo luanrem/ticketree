@@ -132,12 +132,13 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - o endereço de um PR real de um repo que o token alcança: a linha nova com a chave e o repo do PR, a barra da view `Stories` enquanto o `gh` lê, e `pr-branches.json` com o repo e a branch do PR;
   - o endereço de um PR de um repo que o token não alcança: o aviso `Cannot read that pull request: no access.` com `Show output`, e a linha do canal com o endereço e a primeira linha do erro de verdade do `gh`. Anotar a mensagem;
   - `gh pr view {endereço} --json number,title,headRefName` no terminal, com o mesmo PR: a saída é um objeto JSON com `number`, `title` e `headRefName`, como `fixtures/gh/pr-view-58.json`. O comando está como não conferido em `docs/reference/git-commands.md`.
-- O Start num VS Code de verdade (`docs/validation/20-start-subtask.md`, partes 1 a 5, a spec da feature 20, "Decisões de teste"):
+- O Start num VS Code de verdade (`docs/validation/20-start-subtask.md`, partes 1 a 6, a spec da feature 20, "Decisões de teste"):
   - o botão `play` "Start" só na linha da Sub-task sem worktree, com o mouse em cima ou com a linha selecionada, e fora da paleta de comandos. Os testes conferem o manifesto;
   - os dois passos de verdade: o seletor no alto da janela com o repo da linha marcado, o passo da branch aparecendo na hora, ocupado, com a barra do próprio seletor, e a branch indisponível de um clone raso que não fecha o passo. Os testes usam a imitação de `createQuickPick`, e a captura congela a barra;
   - a caixa do nome de verdade: o nome proposto já escrito, a mensagem embaixo da caixa enquanto se digita (`Enter a branch name.`, `Branch {nome} already exists.`, `Branch {nome} already exists on the remote.`) e o Enter recusado com ela. Os testes usam a imitação da `showInputBox`;
   - o ícone girando e o `starting…` na linha enquanto o worktree nasce, e a linha virando a do worktree sem aviso nenhum.
-- O Start num repo real, no Codespace (`docs/validation/20-start-subtask.md`, parte 6, a spec da feature 20, "Decisões de teste"). Os testes usam os remotos locais do sandbox e nunca a rede:
+  - a branch do PR: com o repo e a branch guardados em `pr-branches.json`, o repo do PR marcado e a branch dele em primeiro no passo da branch, mesmo sem a chave no nome, e fora dele com outro repo. No exemplo, a entrada é escrita à mão, porque o "Add existing Sub-task…" pede o `gh` de verdade;
+- O Start num repo real, no Codespace (`docs/validation/20-start-subtask.md`, parte 7, a spec da feature 20, "Decisões de teste"). Os testes usam os remotos locais do sandbox e nunca a rede:
   - o Start numa branch nova num clone parcial (`git clone --filter=blob:none`) de um repo de verdade: criar o worktree baixa os arquivos pela rede e pede credencial, e a criação não tem limite de tempo. Anotar quanto tempo a linha ficou em `starting…`, se o VS Code ou o terminal pediu login, e se o worktree nasceu com os arquivos;
   - a procura das branches num remoto de verdade (`git ls-remote --heads origin`, sem pedir senha, com limite de 30 segundos): a branch com a chave da Sub-task aparecendo com `on the remote`, a caixa abrindo direto sem nenhuma, e, num repo que o token não alcança, a caixa com `· no access: cannot check the remote` e a linha do erro de verdade no canal `Ticketree`. Anotar quanto tempo a procura levou e a mensagem do erro;
   - o Start numa branch do remoto de verdade, num clone parcial: o worktree na branch, rastreando a do remoto, sem diferença de commits.
@@ -147,7 +148,7 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
 ## Pendências conhecidas do git e do ambiente
 
 - Os hooks de commit num worktree de verdade, e se algum barra a mensagem padrão do merge.
-- O tempo de clone e de criação de worktree com filtro de blobs, nos repos reais. O da criação, pelo Start, está no roteiro da feature 20 (`docs/validation/20-start-subtask.md`, parte 6).
+- O tempo de clone e de criação de worktree com filtro de blobs, nos repos reais. O da criação, pelo Start, está no roteiro da feature 20 (`docs/validation/20-start-subtask.md`, parte 7).
 - A mensagem de erro do `gh` num repo sem acesso (`docs/validation/16-pr-status.md`, passo 12).
 - O formato real das linhas do `ticket.md` que as skills gravam.
 

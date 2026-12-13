@@ -200,19 +200,20 @@ function renderQuickPick(quickPick: QuickPickSnapshot): HTMLElement {
     { class: 'quick-input', role: 'dialog', 'aria-label': quickPick.title },
     quickPick.title !== '' && el('div', { class: 'quick-input-title' }, quickPick.title),
     el('div', { class: 'quick-input-header' }, el('div', { class: 'quick-input-box' }, el('span', { class: 'quick-input-placeholder' }, quickPick.placeholder))),
-    quickPick.busy && el('div', { class: 'quick-input-progress', role: 'progressbar', 'aria-label': 'Busy' }),
+    quickPick.busy && el('div', { class: 'quick-input-progress', role: 'progressbar', 'aria-label': 'In progress' }),
     quickPick.items.length > 0 &&
       el(
         'div',
         { class: 'quick-input-list', role: 'listbox' },
-        ...quickPick.items.map((item) =>
-          el(
+        ...quickPick.items.map((item) => {
+          const marked = item.label === quickPick.active;
+          return el(
             'div',
-            { class: item.label === quickPick.active ? 'quick-input-item is-active' : 'quick-input-item', role: 'option', 'aria-selected': String(item.label === quickPick.active) },
+            { class: marked ? 'quick-input-item is-active' : 'quick-input-item', role: 'option', 'aria-selected': String(marked) },
             el('span', { class: 'quick-input-label' }, item.label),
             item.description !== '' && el('span', { class: 'quick-input-description' }, item.description),
-          ),
-        ),
+          );
+        }),
       ),
   );
 }
