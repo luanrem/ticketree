@@ -63,6 +63,10 @@ async function openChanging(): Promise<ReturnType<typeof start>> {
       files[path] = text;
       return Promise.resolve();
     },
+    // A path that ends with `/` is an empty folder.
+    createFolder: (path) => live().createFolder(path).then(() => {
+      files[`${path}/`] = '';
+    }),
   };
   const now = (): GitPort => createMemoryGit(worktrees);
   const git: GitPort = {

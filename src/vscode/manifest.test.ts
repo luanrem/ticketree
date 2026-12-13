@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
+import { paletteCommands, titleActions } from '../../sim/host/manifest.ts';
+import { ADD_STORY } from '../core/add-story.ts';
 import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY } from '../core/copy-target.ts';
 import { SET_DOC_LINK } from '../core/doc-links.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
@@ -148,7 +150,7 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Pull with repo-pull, Unshallow with cloud-download, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, and Open with link-external, all with the category Ticketree, and no other command', () => {
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Pull with repo-pull, Unshallow with cloud-download, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, Open with link-external, and Add a Story… with add, all with the category Ticketree, and no other command', () => {
     expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
       { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)', category: 'Ticketree' },
       { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)', category: 'Ticketree' },
@@ -164,6 +166,7 @@ describe('the manifest', () => {
       { command: 'ticketree.openInJira', title: 'Open in Jira', category: 'Ticketree' },
       { command: 'ticketree.setDocLink', title: 'Set doc link…', icon: '$(edit)', category: 'Ticketree' },
       { command: 'ticketree.openLink', title: 'Open', icon: '$(link-external)', category: 'Ticketree' },
+      { command: 'ticketree.addStory', title: 'Add a Story…', icon: '$(add)', category: 'Ticketree' },
     ]);
   });
 
@@ -175,7 +178,7 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, PULL, UNSHALLOW, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, PULL, UNSHALLOW, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -233,9 +236,30 @@ describe('the manifest', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.openLink')).toEqual([{ command: 'ticketree.openLink', when: 'view == ticketree.stories && viewItem == pr', group: 'inline' }]);
   });
 
-  it('puts Sync all repos in the title of the Stories view, in the group navigation, and nowhere else', () => {
+  it('puts Add a Story… and then Sync all repos in the title of the Stories view, in the group navigation, Add a Story… only with the workspace trusted, and nothing else in the title of a view', () => {
     const menus = (manifest.contributes as { menus?: Record<string, { command: string; when?: string; group?: string }[]> }).menus;
-    expect(menus?.['view/title']).toEqual([{ command: 'ticketree.syncAll', when: 'view == ticketree.stories', group: 'navigation' }]);
+    expect(menus?.['view/title']).toEqual([
+      { command: 'ticketree.addStory', when: 'view == ticketree.stories && isWorkspaceTrusted', group: 'navigation@1' },
+      { command: 'ticketree.syncAll', when: 'view == ticketree.stories', group: 'navigation@2' },
+    ]);
+  });
+
+  it('shows the button add, Add a Story…, before the button sync, Sync all repos, in the title of the Stories view, with the workspace trusted', () => {
+    expect(titleActions(manifest, 'ticketree.stories', { isWorkspaceTrusted: true })).toEqual([
+      { command: 'ticketree.addStory', title: 'Add a Story…', icon: 'add' },
+      { command: 'ticketree.syncAll', title: 'Sync all repos', icon: 'sync' },
+    ]);
+  });
+
+  it('offers Add a Story… in the command palette as Ticketree: Add a Story…, with the workspace trusted', () => {
+    expect(paletteCommands(manifest, { isWorkspaceTrusted: true }).filter((action) => action.command === 'ticketree.addStory')).toEqual([
+      { command: 'ticketree.addStory', title: 'Ticketree: Add a Story…', icon: 'add' },
+    ]);
+  });
+
+  it('hides the button Add a Story… and its command in the palette in Restricted Mode, with the workspace not trusted', () => {
+    expect(titleActions(manifest, 'ticketree.stories', { isWorkspaceTrusted: false }).map((action) => action.command)).not.toContain('ticketree.addStory');
+    expect(paletteCommands(manifest, { isWorkspaceTrusted: false }).map((action) => action.command)).not.toContain('ticketree.addStory');
   });
 
   it('puts Open and then Compare with Reference as the buttons of the copies in the Where am I view: Open in both kinds of copy, and Compare only in the copy that has a Reference to compare with', () => {
@@ -245,7 +269,7 @@ describe('the manifest', () => {
     ]);
   });
 
-  it('keeps the commands that need a row out of the command palette, offers the two of the top of the editor only when the context key says they apply, and leaves Sync all repos in it with no rule', () => {
+  it('keeps the commands that need a row out of the command palette, offers the two of the top of the editor only when the context key says they apply, Add a Story… only with the workspace trusted, and leaves Sync all repos in it with no rule', () => {
     const menus = (manifest.contributes as { menus?: Record<string, { command: string; when?: string }[]> }).menus;
     expect(menus?.commandPalette).toEqual([
       { command: 'ticketree.openDiff', when: 'false' },
@@ -261,6 +285,7 @@ describe('the manifest', () => {
       { command: 'ticketree.openLink', when: 'false' },
       { command: 'ticketree.openInReference', when: REFERENCE_COPY_KEY },
       { command: 'ticketree.compareWithReference', when: REFERENCE_COPY_KEY },
+      { command: 'ticketree.addStory', when: 'isWorkspaceTrusted' },
     ]);
   });
 

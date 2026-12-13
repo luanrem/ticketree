@@ -88,4 +88,30 @@ describe('the in-memory disk', () => {
   it('fails to write over a folder', async () => {
     await expect(createMemoryDisk({ '/ws/a/b.md': 'x' }).writeText('/ws/a', 'text')).rejects.toThrow();
   });
+
+  it('creates an empty folder, and the folders that are missing above it', async () => {
+    const disk = createMemoryDisk({ '/ws/readme.md': 'x' });
+    await disk.createFolder('/ws/z-tickets/ACME-400');
+    expect(await disk.list('/ws')).toEqual([
+      { name: 'readme.md', kind: 'file', link: false },
+      { name: 'z-tickets', kind: 'directory', link: false },
+    ]);
+    expect(await disk.list('/ws/z-tickets')).toEqual([{ name: 'ACME-400', kind: 'directory', link: false }]);
+    expect(await disk.isDirectory('/ws/z-tickets/ACME-400')).toBe(true);
+    expect(await disk.list('/ws/z-tickets/ACME-400')).toEqual([]);
+  });
+
+  it('fails to create a folder where there is a folder or a file already, and leaves what was there', async () => {
+    const disk = createMemoryDisk({ '/ws/z-tickets/ACME-100/ticket.md': 'x', '/ws/z-tickets/ACME-400': 'a file' });
+    await expect(disk.createFolder('/ws/z-tickets/ACME-100')).rejects.toThrow('EEXIST');
+    await expect(disk.createFolder('/ws/z-tickets/ACME-400')).rejects.toThrow('EEXIST');
+    expect(await disk.readText('/ws/z-tickets/ACME-100/ticket.md')).toBe('x');
+    expect(await disk.readText('/ws/z-tickets/ACME-400')).toBe('a file');
+  });
+
+  it('fails to create a folder below a file', async () => {
+    const disk = createMemoryDisk({ '/ws/z-tickets': 'a file' });
+    await expect(disk.createFolder('/ws/z-tickets/ACME-400')).rejects.toThrow('ENOTDIR');
+    expect(await disk.readText('/ws/z-tickets')).toBe('a file');
+  });
 });

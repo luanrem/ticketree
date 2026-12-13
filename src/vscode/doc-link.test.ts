@@ -32,6 +32,10 @@ function liveDisk(files: Record<string, string>, writeError?: Error): DiskPort {
       files[path] = text;
       return Promise.resolve();
     },
+    // A path that ends with `/` is an empty folder.
+    createFolder: (path) => now().createFolder(path).then(() => {
+      files[`${path}/`] = '';
+    }),
   };
 }
 

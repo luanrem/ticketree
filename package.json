@@ -138,6 +138,12 @@
         "title": "Open",
         "icon": "$(link-external)",
         "category": "Ticketree"
+      },
+      {
+        "command": "ticketree.addStory",
+        "title": "Add a Story…",
+        "icon": "$(add)",
+        "category": "Ticketree"
       }
     ],
     "menus": {
@@ -205,9 +211,14 @@
       ],
       "view/title": [
         {
+          "command": "ticketree.addStory",
+          "when": "view == ticketree.stories && isWorkspaceTrusted",
+          "group": "navigation@1"
+        },
+        {
           "command": "ticketree.syncAll",
           "when": "view == ticketree.stories",
-          "group": "navigation"
+          "group": "navigation@2"
         }
       ],
       "commandPalette": [
@@ -262,6 +273,10 @@
         {
           "command": "ticketree.compareWithReference",
           "when": "ticketree.activeFileHasReferenceCopy"
+        },
+        {
+          "command": "ticketree.addStory",
+          "when": "isWorkspaceTrusted"
         }
       ],
       "editor/title": [

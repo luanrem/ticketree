@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { labelColorAt, ROW_SCHEME, type Row } from '../core/row.ts';
+import { labelColorAt, parentRow, ROW_SCHEME, type Row } from '../core/row.ts';
 import type { IdentityReader } from './identity.ts';
 import { toTreeItem } from './tree-item.ts';
 
@@ -16,8 +16,14 @@ export interface StoriesTestApi {
   statusesRead(): Promise<void>;
 }
 
+/** The `Stories` view as it was registered: its tree, for the commands that reveal a row of it, and what the test inside VS Code reads of it. */
+export interface RegisteredStoriesView {
+  treeView: vscode.TreeView<Row>;
+  api: StoriesTestApi;
+}
+
 /** Registers the `Stories` view. The tree shows what the reader last read, and asks for its rows again after each reading. */
-export function registerStoriesView(context: vscode.ExtensionContext, reader: IdentityReader): StoriesTestApi {
+export function registerStoriesView(context: vscode.ExtensionContext, reader: IdentityReader): RegisteredStoriesView {
   const treeView: { current?: vscode.TreeView<Row> } = {};
 
   const provider: vscode.TreeDataProvider<Row> = {
@@ -29,6 +35,10 @@ export function registerStoriesView(context: vscode.ExtensionContext, reader: Id
       // Only on a change: setting the message makes the view draw again, and that asks for the rows again.
       if (treeView.current && treeView.current.message !== view.message) treeView.current.message = view.message;
       return view.rows;
+    },
+    // `TreeView.reveal` asks for it.
+    async getParent(row) {
+      return parentRow((await reader.latest()).view.rows, row);
     },
   };
 
@@ -46,5 +56,5 @@ export function registerStoriesView(context: vscode.ExtensionContext, reader: Id
       },
     }),
   );
-  return { storyKeys: async () => (await reader.latest()).view.storyKeys, statusesRead: () => reader.statusesRead() };
+  return { treeView: treeView.current, api: { storyKeys: async () => (await reader.latest()).view.storyKeys, statusesRead: () => reader.statusesRead() } };
 }

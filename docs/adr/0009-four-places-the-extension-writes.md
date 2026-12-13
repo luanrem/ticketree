@@ -38,4 +38,8 @@ A decisão acima não muda: os quatro lugares continuam os únicos onde a extens
 - **O Pull** muda os arquivos e a branch do worktree, só por fast-forward.
 - **A prévia de conflito** grava objetos soltos na pasta de objetos do clone (`merge-tree --write-tree`). Não muda arquivo, índice, branch nem `HEAD`.
 
+## Emenda (feature 18): a pasta da Story
+
+A decisão acima não muda. O botão "Add a Story…" cria, a pedido do usuário, a pasta vazia da Story na pasta das Stories (`z-tickets/ACME-400`), e a pasta das Stories também, quando ela ainda não existe. Essas pastas não são um quinto lugar: são o que o usuário pediu, como as mudanças do git da emenda da feature 13. A extensão não grava nada dentro da pasta da Story: o issue file, a spec e as notas são das skills.
+
 Como a decisão não muda, emendar não fere a regra do índice ("para mudar uma decisão, escreva uma nova").

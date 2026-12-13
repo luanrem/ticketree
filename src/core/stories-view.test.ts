@@ -10,7 +10,7 @@ import type { BranchReading, ChangedFile, ConflictPreview, DiskPort, GitPort, Pu
 import type { PrReading } from './pr-watch.ts';
 import type { Row } from './row.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
-import { buildStoriesView, loadStoriesView, type StoriesView, type StoriesWorktrees } from './stories-view.ts';
+import { buildStoriesView, loadStoriesView, storyRowOf, type StoriesView, type StoriesWorktrees } from './stories-view.ts';
 import type { WorktreeState } from './worktree-state.ts';
 
 const ROOT = '/workspace';
@@ -1518,5 +1518,15 @@ describe('buildStoriesView, the row of the pull request of a Sub-task', () => {
     const none = prRowOf(subtaskRows(await withPrs([[billing, listed('ACME-101-late-fee')]]))[0])?.id;
     const noAccess = prRowOf(subtaskRows(await withPrs([[billing, failedFor('ACME-101-late-fee', 'HTTP 404: Not Found')]]))[0])?.id;
     expect([open, merged, none, noAccess]).toEqual(['pr:ACME-100/ACME-101', 'pr:ACME-100/ACME-101', 'pr:ACME-100/ACME-101', 'pr:ACME-100/ACME-101']);
+  });
+});
+
+describe('storyRowOf', () => {
+  it('finds the row of a Story of the first level by its whole key, and none for a key with no Story', async () => {
+    const view = await exampleView({}, { [`${ROOT}/z-tickets/ACME-400/`]: '' });
+    expect(storyRowOf(view.rows, 'ACME-400')).toMatchObject({ kind: 'story', label: '400' });
+    expect(storyRowOf(view.rows, 'ACME-200')?.label).toBe('200 Invoice list filters');
+    expect(storyRowOf(view.rows, 'ACME-101')).toBeUndefined();
+    expect(storyRowOf(view.rows, 'OPS-7')).toBeUndefined();
   });
 });

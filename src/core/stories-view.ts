@@ -390,7 +390,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     ...story.subtasks.map((subtask) => subtaskRow(story.key.key, subtask, color, worktrees, issueUrlBase)),
   ];
   return {
-    id: `story:${story.key.key}`,
+    id: storyRowId(story.key.key),
     kind: 'story',
     label: summary ? `${shortKey} ${summary}` : shortKey,
     highlights: [[0, shortKey.length]],
@@ -497,6 +497,15 @@ export function rowsOf(
   const rows = model.stories.map((story) => storyRow(story, colors, worktrees, issueUrlBase, docLinks));
   if (model.otherFolders.length > 0) rows.push(otherFoldersRow(model.otherFolders));
   return rows;
+}
+
+function storyRowId(storyKey: string): string {
+  return `story:${storyKey}`;
+}
+
+/** The row of the Story with this whole key at the first level of the rows; undefined when there is none. */
+export function storyRowOf(rows: Row[], storyKey: string): Row | undefined {
+  return rows.find((row) => row.id === storyRowId(storyKey));
 }
 
 /** The rows and the message of the Stories view, from what was read in the Stories folder, and the indicators of the worktrees from what was read of each. */

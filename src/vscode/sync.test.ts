@@ -114,9 +114,12 @@ describe('Sync this repo, with the example data', () => {
     );
   });
 
-  it('puts the button sync, with the tooltip Sync all repos, in the title of the Stories view, and in no other view', async () => {
+  it('puts the button sync, with the tooltip Sync all repos, in the title of the Stories view, after the button add, and in no other view', async () => {
     await open();
-    expect((await readView(VIEW, manifest)).titleActions).toEqual([{ command: SYNC_ALL.command, title: 'Sync all repos', icon: 'sync' }]);
+    expect((await readView(VIEW, manifest)).titleActions).toEqual([
+      { command: 'ticketree.addStory', title: 'Add a Story…', icon: 'add' },
+      { command: SYNC_ALL.command, title: 'Sync all repos', icon: 'sync' },
+    ]);
     expect((await readView('ticketree.reference', manifest)).titleActions).toEqual([]);
     expect((await readView('ticketree.whereAmI', manifest)).titleActions).toEqual([]);
   });

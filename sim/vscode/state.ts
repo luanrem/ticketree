@@ -20,8 +20,8 @@ export class FakeTreeView<T = unknown> {
   readonly onDidChangeSelection = new EventEmitter<{ selection: readonly T[] }>().event;
   readonly onDidChangeVisibility = new EventEmitter<{ visible: boolean }>().event;
   readonly onDidChangeCheckboxState = new EventEmitter<{ items: readonly [T, number][] }>().event;
-  /** Elements passed to reveal(), in order. */
-  readonly revealed: T[] = [];
+  /** Elements passed to reveal(), in order, each with the options it was given. */
+  readonly revealed: { element: T; options: { select?: boolean; focus?: boolean; expand?: boolean | number } | undefined }[] = [];
 
   #message: string | undefined;
   #title: string | undefined;
@@ -65,8 +65,10 @@ export class FakeTreeView<T = unknown> {
     state.changed.fire();
   }
 
-  reveal(element: T): Promise<void> {
-    this.revealed.push(element);
+  reveal(element: T, options?: { select?: boolean; focus?: boolean; expand?: boolean | number }): Promise<void> {
+    // The documentation of reveal: the provider of the tree must implement getParent. This is the error VS Code gives without it.
+    if (typeof this.provider.getParent !== 'function') return Promise.reject(new Error("Required registered TreeDataProvider to implement 'getParent' method to access 'reveal' method"));
+    this.revealed.push({ element, options });
     return Promise.resolve();
   }
 

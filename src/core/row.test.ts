@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ReferenceItem } from './reference-view.ts';
 import { buildReferenceView } from './reference-view.ts';
-import { changedLabelColors, contextValueOf, labelColorAt, rowAddress, type Row } from './row.ts';
+import { changedLabelColors, contextValueOf, labelColorAt, parentRow, rowAddress, type Row } from './row.ts';
 
 const items: ReferenceItem[] = [
   { name: 'admin-tools', status: { kind: 'alert', reasons: ['onSubtaskBranch'], defaultBranch: 'master' } },
@@ -100,3 +100,18 @@ describe('the contextValue of a row', () => {
   });
 });
 
+
+describe('the parent of a row', () => {
+  const { rows } = buildReferenceView(items);
+  const [alert, group] = rows;
+  const inGroup = group?.children[0];
+
+  it('gives no parent to a row of the first level', () => {
+    expect(alert && parentRow(rows, alert)).toBeUndefined();
+    expect(group && parentRow(rows, group)).toBeUndefined();
+  });
+
+  it('gives a row inside another the row it is in, found by its id in the rows given', () => {
+    expect(inGroup && parentRow(rows, { ...inGroup })).toBe(group);
+  });
+});
