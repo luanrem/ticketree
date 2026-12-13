@@ -10,7 +10,7 @@ import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { host } from '../../sim/vscode/host.ts';
-import type { DiskPort } from '../core/ports.ts';
+import type { DiskPort, GhPort, PrOfAddress, PrViewReading } from '../core/ports.ts';
 import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
@@ -286,5 +286,218 @@ describe('the repo saved for a Sub-task, read from pr-branches.json', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await subtasksOf(STORY_200)).toEqual([['201 web-app', 'no worktree']]);
     expect(host.messages).toHaveLength(2);
+  });
+});
+
+describe('Add existing Sub-task…, by the address of a pull request', () => {
+  const FILE = `${STORIES}/.ticketree/pr-branches.json`;
+  const STORY_200 = '200 Invoice list filters';
+  const URL_58 = 'https://github.example/acme/web-app/pull/58';
+  let files: Record<string, string>;
+
+  /** A disk over these files, which the extension changes while it runs: the folders it creates and the files it writes land in them. */
+  function memoryLiveDisk(): DiskPort {
+    const now = (): DiskPort => createMemoryDisk(files);
+    return {
+      list: (path) => now().list(path),
+      isDirectory: (path) => now().isDirectory(path),
+      readText: (path) => now().readText(path),
+      tryReadText: (path) => now().tryReadText(path),
+      tryReadBytes: (path) => now().tryReadBytes(path),
+      writeText: (path, text) => {
+        files[path] = text;
+        return Promise.resolve();
+      },
+      createFolder: (path, options) =>
+        now()
+          .createFolder(path, options)
+          .then(() => {
+            files[`${path}/`] = '';
+          }),
+    };
+  }
+
+  /** The Story 200 without the Sub-task 201, with this gh. */
+  function openStory200(gh: GhPort = createExampleGh()): void {
+    host.setWorkspaceFolders(['/workspace']);
+    start(host.createContext(), { disk: memoryLiveDisk(), git: fetchedAt(createMemoryGit({})), gh, clock: createManualClock() });
+  }
+
+  /** A gh that reads every address as this pull request, and records the addresses it was asked. */
+  function ghOf(pr: PrOfAddress, asked: string[] = []): GhPort {
+    return {
+      ...createExampleGh(),
+      readPr: (_folder, url) => {
+        asked.push(url);
+        return Promise.resolve({ kind: 'pr', pr });
+      },
+    };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    files = { [`${STORIES}/ACME-200/ticket.md`]: '**Type:** Story\n**Summary:** Invoice list filters\n' };
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('criterion 16: creates the folder ACME-201 for the pull request #58 pasted in the Story 200, and shows the row 201 web-app, no worktree, selected in the open Story, with no notice', async () => {
+    openStory200();
+    await addSubtask(STORY_200, URL_58);
+    expect(Object.keys(files)).toContain(`${STORIES}/ACME-200/ACME-201/`);
+    expect(await subtasksOf(STORY_200)).toEqual([['201 web-app', 'no worktree']]);
+    expect(host.view(VIEW)?.revealed).toEqual([{ element: await treeRow(VIEW, '201 web-app'), options: { select: true, focus: true } }]);
+    expect(host.messages).toEqual([]);
+    expect(host.inputBoxes.map((box) => box.rejected)).toEqual([[]]);
+  });
+
+  it('criterion 16: takes the address copied from the browser, with /files and spaces around it, and asks gh for the address without what comes after the number', async () => {
+    const asked: string[] = [];
+    openStory200(ghOf({ number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters' }, asked));
+    await addSubtask(STORY_200, `  ${URL_58}/files `);
+    expect(asked).toEqual([URL_58]);
+    expect(await subtasksOf(STORY_200)).toEqual([['201 web-app', 'no worktree']]);
+  });
+
+  it('criterion 19: turns on the bar of progress of the view Stories while the pull request is read, and turns it off when the reading ends', async () => {
+    let answer!: (reading: PrViewReading) => void;
+    const gh: GhPort = { ...createExampleGh(), readPr: () => new Promise((resolve) => (answer = resolve)) };
+    openStory200(gh);
+    await rows();
+    host.answerInputBoxes(URL_58);
+    const running = vscode.commands.executeCommand('ticketree.addExistingSubtask', await treeRow(VIEW, STORY_200));
+    await vi.advanceTimersByTimeAsync(0);
+    expect([host.viewInProgress(VIEW), host.viewInProgress('ticketree.reference')]).toEqual([true, false]);
+    answer({ kind: 'pr', pr: { number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters' } });
+    await running;
+    expect(host.progressRequests).toEqual([{ viewId: VIEW, open: false }]);
+  });
+
+  it('criterion 19: turns the bar off when the reading fails too', async () => {
+    openStory200();
+    await addSubtask(STORY_200, 'https://github.example/acme/web-app/pull/999');
+    expect(host.progressRequests).toEqual([{ viewId: VIEW, open: false }]);
+  });
+
+  it('criterion 19: shows no bar for a key', async () => {
+    openStory200();
+    await addSubtask(STORY_200, 'ACME-201');
+    expect(host.progressRequests).toEqual([]);
+  });
+
+  it('writes ticketree.stories and the first line of the error to the output channel when the bar does not open, and goes on reading the pull request', async () => {
+    openStory200();
+    await rows();
+    host.failProgress('no bar\nmore');
+    await addSubtask(STORY_200, URL_58);
+    expect(host.outputLines('Ticketree')).toEqual(['ticketree.stories: no bar']);
+    expect(await subtasksOf(STORY_200)).toEqual([['201 web-app', 'no worktree']]);
+  });
+
+  it('criterion 21: asks the key in a second box titled Add existing Sub-task to 200, refuses what is no key and a key taken below it, and registers the key typed with the repo and the branch of the pull request', async () => {
+    files[`${STORIES}/ACME-200/ACME-202/`] = '';
+    openStory200(ghOf({ number: 58, title: 'Fix totals', branch: 'fix-totals' }));
+    await addSubtask(STORY_200, URL_58, 'acme 203', 'ACME-202', ' acme-203 ');
+    expect(host.inputBoxes.map(({ title, prompt, placeHolder, value, rejected, open }) => ({ title, prompt, placeHolder, value, rejected, open }))).toEqual([
+      { title: 'Add existing Sub-task to 200', prompt: 'Sub-task key or pull request URL', placeHolder: undefined, value: '', rejected: [], open: false },
+      {
+        title: 'Add existing Sub-task to 200',
+        prompt: 'No issue key in pull request #58. Type the Sub-task key.',
+        placeHolder: undefined,
+        value: '',
+        rejected: [
+          { value: 'acme 203', message: 'Enter an issue key, like ACME-123.' },
+          { value: 'ACME-202', message: 'ACME-202 is already in this Story.' },
+        ],
+        open: false,
+      },
+    ]);
+    expect(await subtasksOf(STORY_200)).toEqual([
+      ['202', 'no worktree'],
+      ['203 web-app', 'no worktree'],
+    ]);
+    expect(JSON.parse(files[FILE] ?? '')).toEqual({ version: 1, subtasks: { 'ACME-203': { repo: 'web-app', branch: 'fix-totals' } } });
+    expect(host.view(VIEW)?.revealed).toEqual([{ element: await treeRow(VIEW, '203 web-app'), options: { select: true, focus: true } }]);
+  });
+
+  it.each([
+    ['Esc', undefined],
+    ['the empty box confirmed', ''],
+  ])('criterion 21: creates nothing and leaves the state folder as it was with %s in the second box', async (_what, answer) => {
+    openStory200(ghOf({ number: 58, title: 'Fix totals', branch: 'fix-totals' }));
+    await rows();
+    const before = { ...files };
+    await addSubtask(STORY_200, URL_58, answer);
+    expect(host.inputBoxes).toHaveLength(2);
+    expect(files).toEqual(before);
+    expect(host.view(VIEW)?.revealed).toEqual([]);
+  });
+
+  it('criterion 21: refuses in the second box, by the folders of the Story, a key with a hidden folder there', async () => {
+    files[`${STORIES}/ACME-200/ACME-203/ticket.md`] = ['**Key:** ACME-203', '**Type:** Sub-task', '**Parent:** ACME-100', '**Summary:** Elsewhere', ''].join('\n');
+    openStory200(ghOf({ number: 58, title: 'Fix totals', branch: 'fix-totals' }));
+    await addSubtask(STORY_200, URL_58, 'ACME-203', undefined);
+    expect(host.inputBoxes[1]?.rejected).toEqual([{ value: 'ACME-203', message: 'ACME-203 already has a folder in this Story.' }]);
+  });
+
+  it('criterion 24: warns Cannot read that pull request: no access. with Show output, writes the address and the first line of the error to the output channel, and creates nothing', async () => {
+    openStory200();
+    await rows();
+    const before = { ...files };
+    await addSubtask(STORY_200, 'https://github.example/acme/web-app/pull/999');
+    expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Cannot read that pull request: no access.', ['Show output']]]);
+    expect(host.outputLines('Ticketree')).toEqual(['https://github.example/acme/web-app/pull/999: HTTP 404: Not Found']);
+    expect(files).toEqual(before);
+    expect(host.view(VIEW)?.revealed).toEqual([]);
+  });
+
+  it('criterion 25: shows the read notice of the saved file, asks gh nothing and creates nothing for a pull request when the file cannot be read, and registers a key', async () => {
+    files[FILE] = '{ nope';
+    const asked: string[] = [];
+    openStory200(ghOf({ number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters' }, asked));
+    await rows();
+    const shown = host.messages.length;
+    const before = { ...files };
+    await addSubtask(STORY_200, URL_58);
+    expect(host.messages.slice(shown).map((message) => [message.severity, message.text, message.buttons])).toEqual([
+      ['error', 'Could not read the saved repos and branches.', ['Show output']],
+    ]);
+    expect(asked).toEqual([]);
+    expect(files).toEqual(before);
+    expect(host.progressRequests).toEqual([]);
+
+    await addSubtask(STORY_200, 'ACME-201');
+    expect(await subtasksOf(STORY_200)).toEqual([['201', 'no worktree']]);
+    expect(files[FILE]).toBe('{ nope');
+  });
+});
+
+describe('Add existing Sub-task…, refusing the key of a pull request that is taken', () => {
+  let files: Record<string, string>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    files = {};
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    [STORY_100, 'ACME-201 is already in Story 200.'],
+    ['200 Invoice list filters', 'ACME-201 is already in this Story.'],
+  ])('criterion 22: refuses the pull request #58 pasted in the Story %s in a notice with no button, creates nothing and saves nothing', async (story, text) => {
+    open(liveDisk(files));
+    await rows();
+    const before = { ...files };
+    await addSubtask(story, 'https://github.example/acme/web-app/pull/58');
+    expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', text, []]]);
+    expect(files).toEqual(before);
+    expect(host.view(VIEW)?.revealed).toEqual([]);
   });
 });

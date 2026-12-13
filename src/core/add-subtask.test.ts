@@ -1,12 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
-import { addExistingSubtask, addSubtaskBox, addSubtaskError, prSubtaskKey, readSubtaskEntry, subtaskKeyError, subtaskToAdd, type SubtaskTaken } from './add-subtask.ts';
-import type { DiskPort } from './ports.ts';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
+import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
+import {
+  addExistingSubtask,
+  addSubtaskBox,
+  addSubtaskError,
+  prKeyBox,
+  prKeyError,
+  prKeyToAdd,
+  prSubtaskKey,
+  readSubtaskEntry,
+  subtaskKeyError,
+  subtaskToAdd,
+  type AddSubtaskPorts,
+  type SubtaskTaken,
+} from './add-subtask.ts';
+import type { DiskPort, GhPort, PrOfAddress, PrViewReading } from './ports.ts';
+import { readPrBranches } from './pr-branches.ts';
 
 const ROOT = '/workspace';
 const STORIES = `${ROOT}/z-tickets`;
 
 /** What the example data has taken: the last reading of the tree, and the folders inside the Story the box was opened for, none hidden. */
+/** The ports of the registration over this disk and this gh, with no bar of progress. */
+function portsOf(disk: DiskPort, gh: GhPort = createExampleGh()): AddSubtaskPorts {
+  return { disk, gh, whileReading: (read) => read() };
+}
+
 const EXAMPLE: SubtaskTaken = {
   storyKeys: ['ACME-100', 'ACME-200', 'ACME-300'],
   subtaskKeys: new Map([
@@ -104,9 +125,9 @@ describe('readSubtaskEntry, the address of a pull request typed in the box', () 
     expect(addSubtaskError(text, 'ACME-200', EXAMPLE)).toBe('Type an issue key or a pull request URL.');
   });
 
-  it('refuses the address of a pull request, and adds nothing for it, until the box reads pull requests', () => {
-    expect(addSubtaskError('https://github.example/acme/web-app/pull/58', 'ACME-200', EXAMPLE)).toBe('Type an issue key or a pull request URL.');
-    expect(subtaskToAdd('https://github.example/acme/web-app/pull/58')).toBeUndefined();
+  it('criterion 15: takes the address of a pull request with no message, and adds the pull request at its address', () => {
+    expect(addSubtaskError('https://github.example/acme/web-app/pull/58/files', 'ACME-200', EXAMPLE)).toBeUndefined();
+    expect(subtaskToAdd(' https://github.example/acme/web-app/pull/58/files ')).toEqual(PR_58);
   });
 });
 
@@ -177,14 +198,14 @@ describe('subtaskKeyError, the key that is taken', () => {
 describe('addExistingSubtask by the key', () => {
   it('criterion 5: creates the folder ACME-302, empty, in the folder of ACME-300', async () => {
     const disk = createExampleDisk(ROOT);
-    expect(await addExistingSubtask(disk, STORIES, 'ACME-300', { kind: 'key', key: 'ACME-302' })).toEqual({ kind: 'created', key: 'ACME-302' });
+    expect(await addExistingSubtask(portsOf(disk), STORIES, 'ACME-300', { kind: 'key', key: 'ACME-302' }, EXAMPLE)).toEqual({ kind: 'created', key: 'ACME-302' });
     expect(await disk.isDirectory(`${STORIES}/ACME-300/ACME-302`)).toBe(true);
     expect(await disk.list(`${STORIES}/ACME-300/ACME-302`)).toEqual([]);
   });
 
   it('criterion 27: warns Could not create the folder of ACME-302. with Show output, and the path of the folder and the first line of the error for the output channel, when the folder cannot be created', async () => {
     const disk: DiskPort = { ...createExampleDisk(ROOT), createFolder: () => Promise.reject(new Error("\n EACCES: permission denied, mkdir '/workspace/z-tickets/ACME-300/ACME-302' \nmore detail")) };
-    expect(await addExistingSubtask(disk, STORIES, 'ACME-300', { kind: 'key', key: 'ACME-302' })).toEqual({
+    expect(await addExistingSubtask(portsOf(disk), STORIES, 'ACME-300', { kind: 'key', key: 'ACME-302' }, EXAMPLE)).toEqual({
       kind: 'warning',
       warning: {
         text: 'Could not create the folder of ACME-302.',
@@ -196,14 +217,293 @@ describe('addExistingSubtask by the key', () => {
 
   it('criterion 27: warns Could not create the folder of ACME-402. and creates nothing when the folder of the Story is gone', async () => {
     const disk = createExampleDisk(ROOT);
-    const result = await addExistingSubtask(disk, STORIES, 'ACME-400', { kind: 'key', key: 'ACME-402' });
+    const result = await addExistingSubtask(portsOf(disk), STORIES, 'ACME-400', { kind: 'key', key: 'ACME-402' }, EXAMPLE);
     expect(result).toMatchObject({ kind: 'warning', warning: { text: 'Could not create the folder of ACME-402.', button: 'Show output' } });
     expect(result.kind === 'warning' && result.warning.outputLine).toMatch(/^\/workspace\/z-tickets\/ACME-400\/ACME-402: ENOENT/);
     expect(await disk.isDirectory(`${STORIES}/ACME-400`)).toBe(false);
   });
 
   it('criterion 27: warns Could not create the folder of ACME-301. when the name is taken by the time the folder is created', async () => {
-    const result = await addExistingSubtask(createExampleDisk(ROOT), STORIES, 'ACME-300', { kind: 'key', key: 'ACME-301' });
+    const result = await addExistingSubtask(portsOf(createExampleDisk(ROOT)), STORIES, 'ACME-300', { kind: 'key', key: 'ACME-301' }, EXAMPLE);
     expect(result.kind === 'warning' && result.warning.outputLine).toMatch(/^\/workspace\/z-tickets\/ACME-300\/ACME-301: EEXIST/);
+  });
+});
+
+describe('the second box, the key of a pull request with none', () => {
+  const SAVED = { repo: 'web-app', branch: 'fix-totals' };
+
+  it('criterion 21: is titled Add existing Sub-task to 200, with the prompt No issue key in pull request #58. Type the Sub-task key., empty', () => {
+    expect(prKeyBox('ACME-200', 58)).toEqual({ title: 'Add existing Sub-task to 200', prompt: 'No issue key in pull request #58. Type the Sub-task key.', value: '' });
+  });
+
+  it.each([['acme'], ['ACME 201'], ['https://github.example/acme/web-app/pull/58']])('criterion 21: refuses %j, which is no key, with Enter an issue key, like ACME-123., and adds nothing', (text) => {
+    expect(prKeyError(text, 'ACME-200', EXAMPLE)).toBe('Enter an issue key, like ACME-123.');
+    expect(prKeyToAdd(text, SAVED)).toBeUndefined();
+  });
+
+  it.each([
+    ['ACME-202', 'ACME-202 is already in this Story.'],
+    ['ACME-101', 'ACME-101 is already in Story 100.'],
+    ['ACME-200', 'ACME-200 is the Story itself.'],
+    ['acme-300', 'ACME-300 is a Story.'],
+    ['OPS-7', 'OPS-7 already exists in Other folders.'],
+  ])('criterion 21: refuses %s, a key that is taken, as the first box does', (text, message) => {
+    expect(prKeyError(text, 'ACME-200', EXAMPLE)).toBe(message);
+  });
+
+  it('criterion 21: takes acme-203 with no message, and adds ACME-203 with the repo and the branch of the pull request', () => {
+    expect(prKeyError(' acme-203 ', 'ACME-200', EXAMPLE)).toBeUndefined();
+    expect(prKeyToAdd(' acme-203 ', SAVED)).toEqual({ kind: 'prKey', key: 'ACME-203', saved: SAVED });
+  });
+
+  it.each([
+    ['Esc', undefined],
+    ['the empty box confirmed', ''],
+    ['a box of only spaces confirmed', '  '],
+  ])('adds nothing with %s, and shows no message for an empty box', (_what, answer) => {
+    expect(prKeyToAdd(answer, SAVED)).toBeUndefined();
+    if (answer !== undefined) expect(prKeyError(answer, 'ACME-200', EXAMPLE)).toBeUndefined();
+  });
+});
+
+describe('addExistingSubtask by the address of a pull request', () => {
+  const URL_58 = 'https://github.example/acme/web-app/pull/58';
+  const PR_58 = { kind: 'pr', url: URL_58, repo: 'web-app', number: 58 } as const;
+  const FILE = `${STORIES}/.ticketree/pr-branches.json`;
+  const STORY_200 = '**Type:** Story\n**Summary:** Invoice list filters\n';
+  /** What is taken with the Story 200 and no Sub-task 201: the example data less ACME-201. */
+  const WITHOUT_201: SubtaskTaken = { ...EXAMPLE, subtaskKeys: new Map([...EXAMPLE.subtaskKeys, ['ACME-200', ['ACME-202']]]) };
+
+  /** A gh that answers this pull request for every address, and records every call made to it, by the name of the method and its arguments. */
+  function recordingGh(base: GhPort): { gh: GhPort; calls: unknown[][] } {
+    const calls: unknown[][] = [];
+    const gh = new Proxy(base, {
+      get: (target, name: string) => (...args: unknown[]) => {
+        calls.push([name, ...args]);
+        return (target[name as keyof GhPort] as (...all: unknown[]) => unknown)(...args);
+      },
+    });
+    return { gh, calls };
+  }
+
+  /** A gh that reads every address as this pull request. */
+  function ghOf(pr: PrOfAddress): GhPort {
+    return { ...createExampleGh(), readPr: (): Promise<PrViewReading> => Promise.resolve({ kind: 'pr', pr }) };
+  }
+
+  /** The Story 200 without the Sub-task 201, and these files more. */
+  function story200(more: Record<string, string> = {}): { files: Record<string, string>; disk: DiskPort } {
+    const files: Record<string, string> = { [`${STORIES}/ACME-200/ticket.md`]: STORY_200, ...more };
+    return { files, disk: createMemoryDisk(files) };
+  }
+
+  it('criteria 17 and 18: creates the folder ACME-201 in the Story 200 and saves web-app and ACME-201-invoice-filters for it, from the recorded pull request #58, with no network', async () => {
+    const { disk } = story200();
+    expect(await addExistingSubtask(portsOf(disk), STORIES, 'ACME-200', PR_58, WITHOUT_201)).toEqual({ kind: 'created', key: 'ACME-201' });
+    expect(await disk.isDirectory(`${STORIES}/ACME-200/ACME-201`)).toBe(true);
+    expect(await disk.list(`${STORIES}/ACME-200/ACME-201`)).toEqual([]);
+    expect(await readPrBranches(disk, STORIES)).toEqual({ kind: 'readable', branches: new Map([['ACME-201', { repo: 'web-app', branch: 'ACME-201-invoice-filters' }]]) });
+  });
+
+  it('criterion 17: keeps the repo and the branch when the state folder is read again from nothing', async () => {
+    const { disk } = story200();
+    await addExistingSubtask(portsOf(disk), STORIES, 'ACME-200', PR_58, WITHOUT_201);
+    const again = createMemoryDisk({ [FILE]: (await disk.readText(FILE)) ?? '' });
+    expect(await readPrBranches(again, STORIES)).toEqual({ kind: 'readable', branches: new Map([['ACME-201', { repo: 'web-app', branch: 'ACME-201-invoice-filters' }]]) });
+  });
+
+  it('criteria 18 and 26: asks gh only to read the pull request, at its address, in the Stories folder, and calls nothing that writes', async () => {
+    const { gh, calls } = recordingGh(createExampleGh());
+    await addExistingSubtask(portsOf(story200().disk, gh), STORIES, 'ACME-200', PR_58, WITHOUT_201);
+    expect(calls).toEqual([['readPr', STORIES, URL_58]]);
+  });
+
+  it('criterion 26: asks gh nothing for a key, and nothing that writes for a key typed in the second box', async () => {
+    const { gh, calls } = recordingGh(createExampleGh());
+    await addExistingSubtask(portsOf(story200().disk, gh), STORIES, 'ACME-200', { kind: 'key', key: 'ACME-203' }, WITHOUT_201);
+    await addExistingSubtask(portsOf(story200().disk, gh), STORIES, 'ACME-200', { kind: 'prKey', key: 'ACME-204', saved: { repo: 'web-app', branch: 'fix-totals' } }, WITHOUT_201);
+    expect(calls).toEqual([]);
+  });
+
+  it('criterion 19: reads the pull request inside whileReading, which ends when the reading does', async () => {
+    const seen: string[] = [];
+    let reading = false;
+    const gh: GhPort = { ...createExampleGh(), readPr: (folder, url) => (seen.push(reading ? 'read with the bar' : 'read without the bar'), createExampleGh().readPr(folder, url)) };
+    const ports: AddSubtaskPorts = {
+      disk: story200().disk,
+      gh,
+      whileReading: async (read) => {
+        reading = true;
+        try {
+          return await read();
+        } finally {
+          reading = false;
+          seen.push('bar off');
+        }
+      },
+    };
+    await addExistingSubtask(ports, STORIES, 'ACME-200', PR_58, WITHOUT_201);
+    expect(seen).toEqual(['read with the bar', 'bar off']);
+  });
+
+  it.each([
+    ['a branch with the key in lower case', { number: 58, title: 'Filter the invoice list', branch: 'acme-201-invoice-filters' }, 'ACME-201', 'acme-201-invoice-filters'],
+    ['a branch without key and a title with one', { number: 58, title: 'ACME-201: filter the invoice list', branch: 'invoice-filters' }, 'ACME-201', 'invoice-filters'],
+  ])('criterion 20: registers, for %s, the key %s, and saves the branch %s as gh names it', async (_what, pr, key, branch) => {
+    const { disk } = story200();
+    expect(await addExistingSubtask(portsOf(disk, ghOf(pr)), STORIES, 'ACME-200', PR_58, WITHOUT_201)).toEqual({ kind: 'created', key });
+    expect(await readPrBranches(disk, STORIES)).toEqual({ kind: 'readable', branches: new Map([[key, { repo: 'web-app', branch }]]) });
+  });
+
+  it('criterion 21: asks the key, with the number of the pull request, for the branch fix-totals and the title Fix totals, and creates nothing and saves nothing', async () => {
+    const { files, disk } = story200();
+    const before = { ...files };
+    expect(await addExistingSubtask(portsOf(disk, ghOf({ number: 58, title: 'Fix totals', branch: 'fix-totals' })), STORIES, 'ACME-200', PR_58, WITHOUT_201)).toEqual({
+      kind: 'askKey',
+      number: 58,
+      saved: { repo: 'web-app', branch: 'fix-totals' },
+    });
+    expect(await disk.list(`${STORIES}/ACME-200`)).toEqual([{ name: 'ticket.md', kind: 'file', link: false }]);
+    expect(await disk.isDirectory(`${STORIES}/.ticketree`)).toBe(false);
+    expect(files).toEqual(before);
+  });
+
+  it('criterion 21: creates the folder of the key typed in the second box and saves the repo and the branch of the pull request for it', async () => {
+    const { disk } = story200();
+    const choice = { kind: 'prKey', key: 'ACME-203', saved: { repo: 'web-app', branch: 'fix-totals' } } as const;
+    expect(await addExistingSubtask(portsOf(disk), STORIES, 'ACME-200', choice, WITHOUT_201)).toEqual({ kind: 'created', key: 'ACME-203' });
+    expect(await disk.isDirectory(`${STORIES}/ACME-200/ACME-203`)).toBe(true);
+    expect(await readPrBranches(disk, STORIES)).toEqual({ kind: 'readable', branches: new Map([['ACME-203', { repo: 'web-app', branch: 'fix-totals' }]]) });
+  });
+
+  it.each([
+    ['in the Story 100', 'ACME-100', EXAMPLE, {}, 'ACME-201 is already in Story 200.'],
+    ['in the Story 200 that has the 201', 'ACME-200', EXAMPLE, {}, 'ACME-201 is already in this Story.'],
+    ['when ACME-201 is a Story', 'ACME-300', { ...WITHOUT_201, storyKeys: [...EXAMPLE.storyKeys, 'ACME-201'] }, {}, 'ACME-201 is a Story.'],
+    ['when ACME-201 is in Other folders', 'ACME-200', { ...WITHOUT_201, otherFolders: ['ACME-201'] }, {}, 'ACME-201 already exists in Other folders.'],
+    ['when ACME-201 has a hidden folder in the Story', 'ACME-200', { ...WITHOUT_201, storyFolders: ['ACME-201'] }, {}, 'ACME-201 already has a folder in this Story.'],
+  ])('criterion 22: refuses the pull request #58 %s, with no button, creates nothing and leaves the saved file as it was', async (_what, storyKey, taken, _more, text) => {
+    const saved = '{"version":1,"subtasks":{"ACME-901":{"repo":"billing-api","branch":"ACME-901-totals"}}}';
+    const { files, disk } = story200({ [FILE]: saved });
+    const before = { ...files };
+    expect(await addExistingSubtask(portsOf(disk), STORIES, storyKey, PR_58, taken)).toEqual({ kind: 'refused', text });
+    expect(files).toEqual(before);
+    expect(await disk.readText(FILE)).toBe(saved);
+    expect(await disk.list(`${STORIES}/ACME-200`)).toEqual([{ name: 'ticket.md', kind: 'file', link: false }]);
+  });
+
+  it('criterion 23: registers a pull request of a repo out of the Reference list, payments-api, merged, with that repo', async () => {
+    const { disk } = story200();
+    const pr = { kind: 'pr', url: 'https://github.example/acme/payments-api/pull/7', repo: 'payments-api', number: 7 } as const;
+    const ports = portsOf(disk, ghOf({ number: 7, title: 'ACME-201: pay the invoices', branch: 'ACME-201-pay' }));
+    expect(await addExistingSubtask(ports, STORIES, 'ACME-200', pr, WITHOUT_201)).toEqual({ kind: 'created', key: 'ACME-201' });
+    expect(await readPrBranches(disk, STORIES)).toEqual({ kind: 'readable', branches: new Map([['ACME-201', { repo: 'payments-api', branch: 'ACME-201-pay' }]]) });
+  });
+
+  it('criterion 23: registers a pull request of a fork with the repo of its address and the branch as the pull request names it', async () => {
+    const { disk } = story200();
+    const ports = portsOf(disk, ghOf({ number: 58, title: 'Filters', branch: 'ACME-201-invoice-filters-from-fork' }));
+    await addExistingSubtask(ports, STORIES, 'ACME-200', PR_58, WITHOUT_201);
+    expect(await readPrBranches(disk, STORIES)).toEqual({ kind: 'readable', branches: new Map([['ACME-201', { repo: 'web-app', branch: 'ACME-201-invoice-filters-from-fork' }]]) });
+  });
+
+  it('replaces the entry of the same key and keeps the others', async () => {
+    const { disk } = story200({ [FILE]: '{"version":1,"subtasks":{"ACME-201":{"repo":"old","branch":"old"},"ACME-901":{"repo":"billing-api","branch":"ACME-901-totals"}}}' });
+    await addExistingSubtask(portsOf(disk), STORIES, 'ACME-200', PR_58, WITHOUT_201);
+    expect(await readPrBranches(disk, STORIES)).toEqual({
+      kind: 'readable',
+      branches: new Map([
+        ['ACME-201', { repo: 'web-app', branch: 'ACME-201-invoice-filters' }],
+        ['ACME-901', { repo: 'billing-api', branch: 'ACME-901-totals' }],
+      ]),
+    });
+  });
+
+  it.each([
+    ['a pull request that does not exist', 'HTTP 404: Not Found', `${URL_58}: HTTP 404: Not Found`],
+    ['gh that is not installed', 'gh is not installed', `${URL_58}: gh is not installed`],
+    ['a reading that took too long', 'timed out after 30 seconds', `${URL_58}: timed out after 30 seconds`],
+    ['an answer the extension does not understand', 'unexpected answer from gh', `${URL_58}: unexpected answer from gh`],
+    ['an error of many lines with a token in an address', '\nfatal: could not read https://user:t0ken@github.example/acme/web-app\nmore', `${URL_58}: fatal: could not read https://github.example/acme/web-app`],
+  ])('criterion 24: warns Cannot read that pull request: no access. with Show output for %s, with the address and the first line for the output channel, and creates nothing', async (_what, detail, outputLine) => {
+    const { files, disk } = story200();
+    const before = { ...files };
+    const gh: GhPort = { ...createExampleGh(), readPr: () => Promise.resolve({ kind: 'failed', detail }) };
+    expect(await addExistingSubtask(portsOf(disk, gh), STORIES, 'ACME-200', PR_58, WITHOUT_201)).toEqual({
+      kind: 'warning',
+      warning: { text: 'Cannot read that pull request: no access.', button: 'Show output', outputLine },
+    });
+    expect(files).toEqual(before);
+    expect(await disk.list(`${STORIES}/ACME-200`)).toEqual([{ name: 'ticket.md', kind: 'file', link: false }]);
+  });
+
+  it('criterion 24: takes a user and a password out of the address it writes to the output channel', async () => {
+    const gh: GhPort = { ...createExampleGh(), readPr: () => Promise.resolve({ kind: 'failed', detail: 'HTTP 404: Not Found' }) };
+    const pr = { ...PR_58, url: 'https://user:t0ken@github.example/acme/web-app/pull/58' };
+    const result = await addExistingSubtask(portsOf(story200().disk, gh), STORIES, 'ACME-200', pr, WITHOUT_201);
+    expect(result.kind === 'warning' && result.warning.outputLine).toBe(`${URL_58}: HTTP 404: Not Found`);
+  });
+
+  it('criterion 25: gives the read notice of the saved file when it cannot be read, asks gh nothing, creates nothing and leaves the file as it was', async () => {
+    const { files, disk } = story200({ [FILE]: '{ nope' });
+    const before = { ...files };
+    const { gh, calls } = recordingGh(createExampleGh());
+    const result = await addExistingSubtask(portsOf(disk, gh), STORIES, 'ACME-200', PR_58, WITHOUT_201);
+    expect(result).toMatchObject({ kind: 'warning', warning: { text: 'Could not read the saved repos and branches.', button: 'Show output' } });
+    expect(result.kind === 'warning' && result.warning.outputLine).toMatch(/^\/workspace\/z-tickets\/\.ticketree\/pr-branches\.json: not valid JSON: /);
+    expect(calls).toEqual([]);
+    expect(files).toEqual(before);
+    expect(await disk.list(`${STORIES}/ACME-200`)).toEqual([{ name: 'ticket.md', kind: 'file', link: false }]);
+  });
+
+  it('criterion 28: warns Could not save the repo and branch of ACME-201. with Show output, with the path of the file and the first line of the error, and creates no folder', async () => {
+    const { disk } = story200();
+    const failing: DiskPort = { ...disk, writeText: () => Promise.reject(new Error(`ENOSPC: no space left on device, open '${FILE}'\nmore`)) };
+    expect(await addExistingSubtask(portsOf(failing), STORIES, 'ACME-200', PR_58, WITHOUT_201)).toEqual({
+      kind: 'warning',
+      warning: { text: 'Could not save the repo and branch of ACME-201.', button: 'Show output', outputLine: `${FILE}: ENOSPC: no space left on device, open '${FILE}'` },
+    });
+    expect(await disk.isDirectory(`${STORIES}/ACME-200/ACME-201`)).toBe(false);
+  });
+
+  it('criterion 29: warns Could not create the folder of ACME-201. when the folder is not created after the entry is saved, and takes the entry out of the file again', async () => {
+    const saved = '{"version":1,"subtasks":{"ACME-901":{"repo":"billing-api","branch":"ACME-901-totals"}}}';
+    const { disk } = story200({ [FILE]: saved });
+    const failing: DiskPort = { ...disk, createFolder: (path) => Promise.reject(new Error(`EACCES: permission denied, mkdir '${path}'\nmore`)) };
+    expect(await addExistingSubtask(portsOf(failing), STORIES, 'ACME-200', PR_58, WITHOUT_201)).toEqual({
+      kind: 'warning',
+      warning: {
+        text: 'Could not create the folder of ACME-201.',
+        button: 'Show output',
+        outputLine: `${STORIES}/ACME-200/ACME-201: EACCES: permission denied, mkdir '${STORIES}/ACME-200/ACME-201'`,
+      },
+    });
+    expect(await readPrBranches(disk, STORIES)).toEqual({ kind: 'readable', branches: new Map([['ACME-901', { repo: 'billing-api', branch: 'ACME-901-totals' }]]) });
+  });
+
+  it('criterion 29: puts back the entry of the same key the saving replaced when the folder is not created', async () => {
+    const { disk } = story200({ [FILE]: '{"version":1,"subtasks":{"ACME-201":{"repo":"old","branch":"old-branch"}}}' });
+    const failing: DiskPort = { ...disk, createFolder: () => Promise.reject(new Error('EACCES: permission denied')) };
+    await addExistingSubtask(portsOf(failing), STORIES, 'ACME-200', PR_58, WITHOUT_201);
+    expect(await readPrBranches(disk, STORIES)).toEqual({ kind: 'readable', branches: new Map([['ACME-201', { repo: 'old', branch: 'old-branch' }]]) });
+  });
+
+  it('criterion 29: adds the line of the path of the file and the first line of the error when taking the entry out fails too', async () => {
+    const { disk } = story200();
+    let writes = 0;
+    const failing: DiskPort = {
+      ...disk,
+      writeText: (path, text) => (++writes === 1 ? disk.writeText(path, text) : Promise.reject(new Error('EROFS: read-only file system\nmore'))),
+      createFolder: () => Promise.reject(new Error('ENOSPC: no space left on device')),
+    };
+    expect(await addExistingSubtask(portsOf(failing), STORIES, 'ACME-200', PR_58, WITHOUT_201)).toEqual({
+      kind: 'warning',
+      warning: {
+        text: 'Could not create the folder of ACME-201.',
+        button: 'Show output',
+        outputLine: `${STORIES}/ACME-200/ACME-201: ENOSPC: no space left on device`,
+        moreOutputLines: [`${FILE}: EROFS: read-only file system`],
+      },
+    });
   });
 });

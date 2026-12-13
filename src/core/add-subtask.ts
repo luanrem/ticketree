@@ -1,7 +1,9 @@
 import { readTypedKey, storyOfSubtask } from './add-story.ts';
-import { firstLineOf } from './first-line.ts';
+import { firstLineOf, firstLineOfFailure } from './first-line.ts';
 import { parseIssueKey } from './issue-key.ts';
-import type { DiskPort } from './ports.ts';
+import { withoutSecret } from './no-access.ts';
+import type { DiskPort, GhPort } from './ports.ts';
+import { readPrBranches, savePrBranch, takeBackPrBranch, type PrBranch } from './pr-branches.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 /** The command of the button `Add existing Sub-task…` of the row `story`, which stays out of the command palette (DESIGN.md C3 and C4). */
@@ -47,8 +49,11 @@ export function prSubtaskKey(branch: string, title: string): string | undefined 
   return (KEY_IN_TEXT.exec(branch) ?? KEY_IN_TEXT.exec(title))?.[0].toUpperCase();
 }
 
-/** What the box takes and the extension registers. */
-export type SubtaskChoice = { kind: 'key'; key: string };
+/**
+ * What the boxes take and the extension registers: a key typed in the first box, the address of a pull request typed there, or the key typed in the second box for a pull
+ * request already read, with the repo and the branch to save.
+ */
+export type SubtaskChoice = { kind: 'key'; key: string } | { kind: 'pr'; url: string; repo: string; number: number } | { kind: 'prKey'; key: string; saved: PrBranch };
 
 /** What is taken where a Sub-task would be registered, as known when the box opens. */
 export interface SubtaskTaken {
@@ -93,8 +98,7 @@ export async function readSubtaskTaken(disk: DiskPort, storiesRoot: string, stor
 /** Why the box of `Add existing Sub-task…` refuses this text, or undefined when it takes it. Nothing typed is taken: it closes the box as Esc does. */
 export function addSubtaskError(text: string, storyKey: string, taken: SubtaskTaken): string | undefined {
   const entry = readSubtaskEntry(text);
-  // The address of a pull request is refused as any other text until the box reads pull requests.
-  if (entry.kind === 'invalid' || entry.kind === 'pr') return 'Type an issue key or a pull request URL.';
+  if (entry.kind === 'invalid') return 'Type an issue key or a pull request URL.';
   return entry.kind === 'key' ? subtaskKeyError(entry.key, storyKey, taken) : undefined;
 }
 
@@ -102,23 +106,89 @@ export function addSubtaskError(text: string, storyKey: string, taken: SubtaskTa
 export function subtaskToAdd(answer: string | undefined): SubtaskChoice | undefined {
   if (answer === undefined) return undefined;
   const entry = readSubtaskEntry(answer);
-  return entry.kind === 'key' ? { kind: 'key', key: entry.key } : undefined;
+  if (entry.kind === 'key') return { kind: 'key', key: entry.key };
+  return entry.kind === 'pr' ? entry : undefined;
 }
 
-/** What registering a Sub-task came to: its folder created, or the notice to show (DESIGN.md C11). */
-export type AddSubtaskResult = { kind: 'created'; key: string } | { kind: 'warning'; warning: Warning };
+/** The second box of `Add existing Sub-task…` (DESIGN.md C12), for a pull request with no key in its branch nor in its title: the same title as the first, empty. */
+export function prKeyBox(storyKey: string, prNumber: number): { title: string; prompt: string; value: string } {
+  return { ...addSubtaskBox(storyKey), prompt: `No issue key in pull request #${prNumber}. Type the Sub-task key.` };
+}
+
+/** Why the second box refuses this text, or undefined when it takes it: a text that is no key, or a key taken, as the first box says. Nothing typed closes it as Esc does. */
+export function prKeyError(text: string, storyKey: string, taken: SubtaskTaken): string | undefined {
+  const typed = readTypedKey(text);
+  if (typed.kind === 'notAKey') return 'Enter an issue key, like ACME-123.';
+  return typed.kind === 'key' ? subtaskKeyError(typed.key, storyKey, taken) : undefined;
+}
+
+/** What to register for the answer of the second box, with the repo and the branch of the pull request, or undefined to register nothing: Esc, nothing typed, or no key. */
+export function prKeyToAdd(answer: string | undefined, saved: PrBranch): SubtaskChoice | undefined {
+  if (answer === undefined) return undefined;
+  const typed = readTypedKey(answer);
+  return typed.kind === 'key' ? { kind: 'prKey', key: typed.key, saved } : undefined;
+}
 
 /**
- * Registers the Sub-task in the Story: creates its empty folder inside the folder of the Story. A name already there fails, and so does a folder of the Story that is
- * gone: it is never created again, so nothing half done is left.
+ * What registering a Sub-task came to: its folder created; the notice to show, with its button (DESIGN.md C11); the key of the pull request refused, in a notice with no
+ * button; or the key to ask in the second box, for the pull request of this number, whose repo and branch are saved with it.
  */
-export async function addExistingSubtask(disk: DiskPort, storiesRoot: string, storyKey: string, choice: SubtaskChoice): Promise<AddSubtaskResult> {
-  const path = `${storiesRoot}/${storyKey}/${choice.key}`;
+export type AddSubtaskResult =
+  | { kind: 'created'; key: string }
+  | { kind: 'warning'; warning: Warning }
+  | { kind: 'refused'; text: string }
+  | { kind: 'askKey'; number: number; saved: PrBranch };
+
+/** What registering a Sub-task works with. `gh` is only read. */
+export interface AddSubtaskPorts {
+  disk: DiskPort;
+  gh: GhPort;
+  /** Runs the reading of a pull request with the bar of progress of the view Stories on, from before it starts to its end, and gives back what the reading gives. */
+  whileReading<T>(read: () => Promise<T>): Promise<T>;
+}
+
+/**
+ * Registers the Sub-task in the Story, in this order, and stops at the first step that fails, so nothing half done is left. By a key: creates its empty folder inside the
+ * folder of the Story. By the address of a pull request: reads the saved file, and one that cannot be read stops everything before gh is asked; reads the pull request with
+ * gh; takes the key from its branch or its title, or asks it; refuses a key that is taken; saves the repo of the address and the branch gh gives; creates the folder, and
+ * takes the entry out of the file again when the folder fails. A name already there fails the folder, and so does a folder of the Story that is gone: it is never created again.
+ */
+export async function addExistingSubtask(ports: AddSubtaskPorts, storiesRoot: string, storyKey: string, choice: SubtaskChoice, taken: SubtaskTaken): Promise<AddSubtaskResult> {
+  if (choice.kind === 'key') return createSubtaskFolder(ports.disk, storiesRoot, storyKey, choice.key);
+  if (choice.kind === 'prKey') return saveAndCreate(ports.disk, storiesRoot, storyKey, choice.key, choice.saved);
+  const file = await readPrBranches(ports.disk, storiesRoot);
+  if (file.kind === 'unreadable') return { kind: 'warning', warning: file.warning };
+  const reading = await ports.whileReading(() => ports.gh.readPr(storiesRoot, choice.url));
+  if (reading.kind === 'failed') {
+    const outputLine = `${withoutSecret(choice.url)}: ${firstLineOfFailure(reading.detail)}`;
+    return { kind: 'warning', warning: { text: 'Cannot read that pull request: no access.', button: SHOW_OUTPUT, outputLine } };
+  }
+  const saved: PrBranch = { repo: choice.repo, branch: reading.pr.branch };
+  const key = prSubtaskKey(reading.pr.branch, reading.pr.title);
+  if (key === undefined) return { kind: 'askKey', number: reading.pr.number, saved };
+  const refusal = subtaskKeyError(key, storyKey, taken);
+  if (refusal !== undefined) return { kind: 'refused', text: refusal };
+  return saveAndCreate(ports.disk, storiesRoot, storyKey, key, saved);
+}
+
+/** Saves the repo and the branch of the Sub-task, then creates its folder; a folder that fails takes the entry out again, and a taking out that fails adds its line. */
+async function saveAndCreate(disk: DiskPort, storiesRoot: string, storyKey: string, key: string, saved: PrBranch): Promise<AddSubtaskResult> {
+  const saving = await savePrBranch(disk, storiesRoot, key, saved);
+  if (saving.kind === 'failed') return { kind: 'warning', warning: saving.warning };
+  const created = await createSubtaskFolder(disk, storiesRoot, storyKey, key);
+  if (created.kind !== 'warning') return created;
+  const takeBackLine = await takeBackPrBranch(disk, storiesRoot, key, saving.previous);
+  return takeBackLine === undefined ? created : { kind: 'warning', warning: { ...created.warning, moreOutputLines: [takeBackLine] } };
+}
+
+/** Creates the empty folder of the Sub-task inside the folder of the Story, which is never created again. */
+async function createSubtaskFolder(disk: DiskPort, storiesRoot: string, storyKey: string, key: string): Promise<AddSubtaskResult> {
+  const path = `${storiesRoot}/${storyKey}/${key}`;
   return disk.createFolder(path, { parents: false }).then(
-    (): AddSubtaskResult => ({ kind: 'created', key: choice.key }),
+    (): AddSubtaskResult => ({ kind: 'created', key }),
     (error: unknown): AddSubtaskResult => ({
       kind: 'warning',
-      warning: { text: `Could not create the folder of ${choice.key}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${firstLineOf(error)}` },
+      warning: { text: `Could not create the folder of ${key}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${firstLineOf(error)}` },
     }),
   );
 }
