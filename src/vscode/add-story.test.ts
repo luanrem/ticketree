@@ -216,6 +216,50 @@ describe('Add a Story…, refusing a key that is taken', () => {
   });
 });
 
+/** The issue file a skill writes in the folder ACME-400, fetched on 2026-12-01, of this type. */
+function issueFile(type: string): string {
+  return ['Fetched from Jira on 2026-12-01', '', '**Key:** ACME-400', `**Type:** ${type}`, '**Status:** To Do', '**Summary:** Refund flow', ''].join('\n');
+}
+
+describe('Add a Story…, when a skill writes the issue file afterwards', () => {
+  let files: Record<string, string>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    files = {};
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Adds ACME-400 by the button, then writes its issue file of this type, as the skill does, and lets the watcher report it. */
+  async function addThenFetch(type: string): Promise<void> {
+    open(liveDisk(files, example));
+    await addStory('ACME-400');
+    files[`${STORIES}/ACME-400/ticket.md`] = issueFile(type);
+    expect(host.fireWatchers('created', `${STORIES}/ACME-400/ticket.md`)).toBe(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+  }
+
+  it('turns the row 400 into 400 Refund flow, with To Do, as of the fetch date in the tooltip, with no command from the user', async () => {
+    await addThenFetch('Story');
+    const row = findRow(await firstLevel(), '400 Refund flow');
+    expect(row?.tooltip.split('\n')).toEqual(['ACME-400 Refund flow', 'To Do, as of 2026-12-01']);
+    expect((await firstLevel()).map((row) => row.label)).toEqual(['100 Late fees on invoices', '200 Invoice list filters', '300 Export invoices to CSV', '400 Refund flow', 'Other folders']);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('moves ACME-400 out of the Stories into Other folders, with no warning, when the issue file is of the type Task', async () => {
+    await addThenFetch('Task');
+    const rows = await firstLevel();
+    expect(rows.map((row) => row.label)).toEqual(['100 Late fees on invoices', '200 Invoice list filters', '300 Export invoices to CSV', 'Other folders']);
+    expect(findRow(rows, 'Other folders')?.children.map((child) => child.label)).toContain('ACME-400');
+    expect(host.messages).toEqual([]);
+  });
+});
+
 describe('Add a Story…, in a workspace with no Stories folder', () => {
   beforeEach(() => {
     vi.useFakeTimers();
