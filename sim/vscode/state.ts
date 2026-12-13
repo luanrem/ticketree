@@ -14,15 +14,17 @@ export class FakeTreeView<T = unknown> {
   readonly viewId: string;
   readonly provider: vs.TreeDataProvider<T>;
   readonly visible = true;
-  readonly selection: readonly T[] = [];
   readonly onDidExpandElement = new EventEmitter<{ element: T }>().event;
   readonly onDidCollapseElement = new EventEmitter<{ element: T }>().event;
-  readonly onDidChangeSelection = new EventEmitter<{ selection: readonly T[] }>().event;
+  readonly onDidChangeSelection: EventEmitter<{ selection: readonly T[] }>['event'];
   readonly onDidChangeVisibility = new EventEmitter<{ visible: boolean }>().event;
   readonly onDidChangeCheckboxState = new EventEmitter<{ items: readonly [T, number][] }>().event;
   /** Elements passed to reveal(), in order, each with the options it was given. */
   readonly revealed: { element: T; options: { select?: boolean; focus?: boolean; expand?: boolean | number } | undefined }[] = [];
 
+  #selection: readonly T[] = [];
+  /** Tells the listeners of the selection. A function with no T in it, so that a view of rows is still a view of `unknown`. */
+  readonly #tellSelection: () => void;
   #message: string | undefined;
   #title: string | undefined;
   #description: string | undefined;
@@ -31,6 +33,14 @@ export class FakeTreeView<T = unknown> {
   constructor(viewId: string, provider: vs.TreeDataProvider<T>) {
     this.viewId = viewId;
     this.provider = provider;
+    const selectionChanged = new EventEmitter<{ selection: readonly T[] }>();
+    this.onDidChangeSelection = selectionChanged.event;
+    this.#tellSelection = () => selectionChanged.fire({ selection: this.#selection });
+  }
+
+  /** The selected elements. Only a reveal changes it: the imitation has no click. */
+  get selection(): readonly T[] {
+    return this.#selection;
   }
 
   get message(): string | undefined {
@@ -69,6 +79,12 @@ export class FakeTreeView<T = unknown> {
     // The documentation of reveal: the provider of the tree must implement getParent. This is the error VS Code gives without it.
     if (typeof this.provider.getParent !== 'function') return Promise.reject(new Error("Required registered TreeDataProvider to implement 'getParent' method to access 'reveal' method"));
     this.revealed.push({ element, options });
+    // `select` is on unless it is false.
+    if (options?.select !== false) {
+      this.#selection = [element];
+      this.#tellSelection();
+      state.changed.fire();
+    }
     return Promise.resolve();
   }
 

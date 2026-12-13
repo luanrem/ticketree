@@ -44,6 +44,8 @@ O cenário `pr-status` (`sim/scenarios/pr-status.ts`) acrescenta, no git e no di
 
 O cenário `add-story-new` (`sim/scenarios/add-story-new.ts`) acrescenta, no disco de exemplo do simulador, a pasta `z-tickets/ACME-400` vazia, como o botão "Add a Story…" a cria: a linha `400`, sem título, com a cor rosa (`ticketree.storyPink`), a próxima livre depois das de 100, 200 e 300, entre a Story 300 e "Other folders". O sandbox não muda.
 
+O cenário `add-subtask-from-pr` (`sim/scenarios/add-subtask-from-pr.ts`) tira do disco de exemplo do simulador a pasta `z-tickets/ACME-200/ACME-201`, com o worktree dela, e roda o "Add existing Sub-task…" na Story 200 com o endereço `https://github.example/acme/web-app/pull/58` na caixa e o `gh` de exemplo, que responde com `pr-view-58.json`. A extensão cria a pasta vazia `ACME-201` e grava `z-tickets/.ticketree/pr-branches.json` com o repo `web-app` e a branch `ACME-201-invoice-filters`: a linha `201 web-app`, `no worktree`, selecionada na Story 200 aberta. O sandbox não muda.
+
 ## Os PRs gravados
 
 Cada arquivo é a lista dos PRs da branch, com um PR ou nenhum. Nenhum PR gravado vem de fork (`isCrossRepository` falso).

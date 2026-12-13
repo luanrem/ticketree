@@ -38,6 +38,8 @@ export interface RowSnapshot {
   tooltip: string;
   contextValue: string;
   collapsible: 'none' | 'collapsed' | 'expanded';
+  /** The row is in the selection of its view. */
+  selected: boolean;
   /** The command a click runs; empty for none. */
   command: string;
   commandArguments: unknown[];
@@ -152,6 +154,12 @@ async function decorationOf(uri: Uri | undefined): Promise<{ labelColor: string;
   return { labelColor: '', badge: '' };
 }
 
+/** The ids of the TreeItems of the selected elements of the view. */
+async function selectedIdsOf(view: FakeTreeView): Promise<Set<string>> {
+  const items = await Promise.all(view.selection.map(async (element) => await view.provider.getTreeItem(element)));
+  return new Set(items.flatMap((item) => (item.id === undefined ? [] : [item.id])));
+}
+
 async function collectRows(
   view: FakeTreeView,
   manifest: Manifest,
@@ -159,6 +167,7 @@ async function collectRows(
   options: SnapshotOptions,
   element: unknown,
   parentPath: string,
+  selectedIds: ReadonlySet<string>,
 ): Promise<RowSnapshot[]> {
   const children = (await view.provider.getChildren(element)) ?? [];
   const rows: RowSnapshot[] = [];
@@ -186,6 +195,8 @@ async function collectRows(
     const toggled = options.toggled?.has(`${view.viewId}:${path}`) ?? false;
     const open = canOpen && (options.expandAll === true || startsOpen !== toggled);
     const contextValue = item.contextValue ?? '';
+    // VS Code knows an element by the id of its TreeItem, so a selected row stays selected when the tree gives new elements; with no id, by the element itself.
+    const selected = item.id !== undefined ? selectedIds.has(item.id) : view.selection.includes(child);
 
     rows.push({
       path,
@@ -200,10 +211,11 @@ async function collectRows(
       tooltip: tooltipText(item.tooltip),
       contextValue,
       collapsible: !canOpen ? 'none' : open ? 'expanded' : 'collapsed',
+      selected,
       command: item.command?.command ?? '',
       commandArguments: item.command?.arguments ?? [],
       actions: rowActions(manifest, view.viewId, contextValue, keys),
-      children: open ? await collectRows(view, manifest, keys, options, child, path) : [],
+      children: open ? await collectRows(view, manifest, keys, options, child, path, selectedIds) : [],
     });
   }
   return rows;
@@ -216,7 +228,7 @@ async function collectView(
   options: SnapshotOptions,
 ): Promise<ViewSnapshot> {
   const view = state.treeViews.get(declared.id);
-  const rows = view ? await collectRows(view, manifest, keys, options, undefined, '') : [];
+  const rows = view ? await collectRows(view, manifest, keys, options, undefined, '', await selectedIdsOf(view)) : [];
   const message = view?.message ?? '';
   return {
     id: declared.id,

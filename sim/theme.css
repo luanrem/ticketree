@@ -29,6 +29,9 @@
   --vscode-sideBarSectionHeader-foreground: #cccccc;
   --vscode-sideBarSectionHeader-border: #2b2b2b;
   --vscode-list-hoverBackground: #2a2d2e;
+  --vscode-list-activeSelectionBackground: #04395e;
+  --vscode-list-activeSelectionForeground: #ffffff;
+  --vscode-list-focusOutline: #0078d4;
   --vscode-list-highlightForeground: #2aaaff;
   --vscode-list-warningForeground: #cca700;
   --vscode-list-errorForeground: #f88070;
@@ -86,6 +89,9 @@
   --vscode-sideBarSectionHeader-foreground: #1f1f1f;
   --vscode-sideBarSectionHeader-border: #e5e5e5;
   --vscode-list-hoverBackground: #f2f2f2;
+  --vscode-list-activeSelectionBackground: #e8e8e8;
+  --vscode-list-activeSelectionForeground: #000000;
+  --vscode-list-focusOutline: #005fb8;
   --vscode-list-highlightForeground: #0066bf;
   --vscode-list-warningForeground: #855f00;
   --vscode-list-errorForeground: #b01011;

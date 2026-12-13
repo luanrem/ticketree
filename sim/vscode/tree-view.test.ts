@@ -30,4 +30,17 @@ describe('reveal of a tree view', () => {
     await expect(view.reveal(STORY, { select: true, focus: true })).rejects.toThrow("Required registered TreeDataProvider to implement 'getParent' method to access 'reveal' method");
     expect(host.view('demo.rows')?.revealed).toEqual([]);
   });
+
+  it('selects the element revealed, unless select is false, as VS Code does, and tells the listeners of the selection', async () => {
+    const view = vscode.window.createTreeView<Item>('demo.rows', {
+      treeDataProvider: { getTreeItem: (item) => ({ id: item.id }), getChildren: () => [STORY], getParent: () => undefined },
+    });
+    const told: (readonly Item[])[] = [];
+    view.onDidChangeSelection((event) => told.push(event.selection));
+    await view.reveal(STORY, { select: false });
+    expect(view.selection).toEqual([]);
+    await view.reveal(STORY);
+    expect(view.selection).toEqual([STORY]);
+    expect(told).toEqual([[STORY]]);
+  });
 });
