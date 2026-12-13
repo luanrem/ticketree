@@ -12,13 +12,39 @@ export function addSubtaskBox(storyKey: string): { title: string; prompt: string
   return { title: `Add existing Sub-task to ${parseIssueKey(storyKey)?.shortKey ?? storyKey}`, prompt: 'Sub-task key or pull request URL', value: '' };
 }
 
-/** What the text typed in the box comes to: nothing (empty or only spaces), a text the box refuses, or the key, without the spaces around it and in capitals. */
-export type SubtaskEntry = { kind: 'empty' } | { kind: 'invalid' } | { kind: 'key'; key: string };
+/**
+ * What the text typed in the box comes to: nothing (empty or only spaces), a text the box refuses, the key, without the spaces around it and in capitals, or the address of
+ * a pull request, without what comes after its number, with the name of its repo and its number.
+ */
+export type SubtaskEntry = { kind: 'empty' } | { kind: 'invalid' } | { kind: 'key'; key: string } | { kind: 'pr'; url: string; repo: string; number: number };
 
-/** Reads the text typed in the box of `Add existing Sub-task…`: ` acme-302 ` is the key `ACME-302`. */
+/**
+ * The address of a pull request on any site: `http://` or `https://`, whose capitals do not count, then `/{owner}/{repo}/pull/{number}`, and after the number nothing, or
+ * `/`, `?` or `#` and anything, as an address copied from the browser has (`/files`, `#issuecomment-12`, `?w=1`).
+ */
+const PR_ADDRESS = /^([Hh][Tt][Tt][Pp][Ss]?):\/\/([^/\s]+\/[^/?#\s]+\/([^/?#\s]+)\/pull\/(\d+))(?:[/?#].*)?$/;
+
+/** Reads the text typed in the box of `Add existing Sub-task…`: ` acme-302 ` is the key `ACME-302`, and `https://github.example/acme/web-app/pull/58/files` the pull request #58 of `web-app`. */
 export function readSubtaskEntry(text: string): SubtaskEntry {
+  const address = PR_ADDRESS.exec(text.trim());
+  if (address !== null) {
+    const [, scheme = '', rest = '', repo = '', digits = ''] = address;
+    // The scheme goes in small letters, as gh and every browser write it.
+    return { kind: 'pr', url: `${scheme.toLowerCase()}://${rest}`, repo, number: Number(digits) };
+  }
   const typed = readTypedKey(text);
   return typed.kind === 'notAKey' ? { kind: 'invalid' } : typed;
+}
+
+/** The first issue key in a text, read whatever its capitals: `acme-201` in `acme-201-invoice-filters`. */
+const KEY_IN_TEXT = /[A-Za-z][A-Za-z0-9]*-\d+/;
+
+/**
+ * The key of the Sub-task of a pull request, in capitals: the first key in the name of its branch, or else the first one in its title, or undefined when neither has one.
+ * A branch with no real key but a word, a hyphen and a number (`fix-totals-2`) gives one (`TOTALS-2`): the new row shows it, and a wrong folder is removed by hand.
+ */
+export function prSubtaskKey(branch: string, title: string): string | undefined {
+  return (KEY_IN_TEXT.exec(branch) ?? KEY_IN_TEXT.exec(title))?.[0].toUpperCase();
 }
 
 /** What the box takes and the extension registers. */
@@ -67,7 +93,8 @@ export async function readSubtaskTaken(disk: DiskPort, storiesRoot: string, stor
 /** Why the box of `Add existing Sub-task…` refuses this text, or undefined when it takes it. Nothing typed is taken: it closes the box as Esc does. */
 export function addSubtaskError(text: string, storyKey: string, taken: SubtaskTaken): string | undefined {
   const entry = readSubtaskEntry(text);
-  if (entry.kind === 'invalid') return 'Type an issue key or a pull request URL.';
+  // The address of a pull request is refused as any other text until the box reads pull requests.
+  if (entry.kind === 'invalid' || entry.kind === 'pr') return 'Type an issue key or a pull request URL.';
   return entry.kind === 'key' ? subtaskKeyError(entry.key, storyKey, taken) : undefined;
 }
 
@@ -75,7 +102,7 @@ export function addSubtaskError(text: string, storyKey: string, taken: SubtaskTa
 export function subtaskToAdd(answer: string | undefined): SubtaskChoice | undefined {
   if (answer === undefined) return undefined;
   const entry = readSubtaskEntry(answer);
-  return entry.kind === 'key' ? entry : undefined;
+  return entry.kind === 'key' ? { kind: 'key', key: entry.key } : undefined;
 }
 
 /** What registering a Sub-task came to: its folder created, or the notice to show (DESIGN.md C11). */

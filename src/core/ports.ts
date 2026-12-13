@@ -304,6 +304,20 @@ export type PrListReading =
    */
   | { kind: 'failed'; detail: string };
 
+/** A pull request read by its address, as `gh pr view --json number,title,headRefName` gives it: what `Add existing Sub-task…` takes the key and the branch from. */
+export interface PrOfAddress {
+  number: number;
+  title: string;
+  /** The name of the branch of the pull request (`headRefName`), as the pull request gives it, also when it comes from a fork. */
+  branch: string;
+}
+
+/** What `gh` says about the pull request of an address. */
+export type PrViewReading =
+  | { kind: 'pr'; pr: PrOfAddress }
+  /** As in `PrListReading`: the error as gh wrote it, whole, or the text of the extension for the cases gh does not say. */
+  | { kind: 'failed'; detail: string };
+
 /** `gh`, as the core sees it. It only reads: nothing here writes to a pull request. */
 export interface GhPort {
   /**
@@ -311,4 +325,9 @@ export interface GhPort {
    * exception: the other worktrees go on.
    */
   listBranchPrs(worktree: string, branch: string): Promise<PrListReading>;
+  /**
+   * The pull request at `url`, in any state and from any repo, asked in `folder`, the Stories folder: the whole address tells gh the repo, so the remote of the folder does
+   * not count. A failure of `gh` is a reading, not an exception.
+   */
+  readPr(folder: string, url: string): Promise<PrViewReading>;
 }

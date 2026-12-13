@@ -509,6 +509,7 @@ describe('the pull requests asked again at the Sync, with the example data', () 
     const tracked = {
       holding: false,
       gh: {
+        ...inner,
         async listBranchPrs(worktree, branch) {
           events.push(`gh:${worktree}`);
           if (tracked.holding) await new Promise<void>((resolve) => waiting.push(resolve));

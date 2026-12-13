@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
-import { addExistingSubtask, addSubtaskBox, addSubtaskError, readSubtaskEntry, subtaskKeyError, subtaskToAdd, type SubtaskTaken } from './add-subtask.ts';
+import { addExistingSubtask, addSubtaskBox, addSubtaskError, prSubtaskKey, readSubtaskEntry, subtaskKeyError, subtaskToAdd, type SubtaskTaken } from './add-subtask.ts';
 import type { DiskPort } from './ports.ts';
 
 const ROOT = '/workspace';
@@ -36,7 +36,7 @@ describe('readSubtaskEntry, the text of the box of Add existing Sub-task…', ()
     expect(subtaskToAdd('OPS-302')).toEqual({ kind: 'key', key: 'OPS-302' });
   });
 
-  it.each([['acme'], ['ACME-'], ['302'], ['ACME 302'], ['ACME-302x'], ['-302'], ['ACME-302 ACME-303'], ['https://github.example/acme/web-app/pull/58']])(
+  it.each([['acme'], ['ACME-'], ['302'], ['ACME 302'], ['ACME-302x'], ['-302'], ['ACME-302 ACME-303']])(
     'criterion 9: refuses %j, a text that is no key, with Type an issue key or a pull request URL., and adds nothing',
     (text) => {
       expect(readSubtaskEntry(text)).toEqual({ kind: 'invalid' });
@@ -56,6 +56,77 @@ describe('readSubtaskEntry, the text of the box of Add existing Sub-task…', ()
 
   it('criterion 4: adds nothing when the box is closed with Esc', () => {
     expect(subtaskToAdd(undefined)).toBeUndefined();
+  });
+});
+
+describe('readSubtaskEntry, the address of a pull request typed in the box', () => {
+  const PR_58 = { kind: 'pr', url: 'https://github.example/acme/web-app/pull/58', repo: 'web-app', number: 58 };
+
+  it.each([
+    ['https://github.example/acme/web-app/pull/58'],
+    ['https://github.example/acme/web-app/pull/58/files'],
+    ['https://github.example/acme/web-app/pull/58#issuecomment-12'],
+    ['https://github.example/acme/web-app/pull/58?w=1'],
+    ['https://github.example/acme/web-app/pull/58/'],
+    ['  https://github.example/acme/web-app/pull/58 \t'],
+  ])('criterion 15: reads %j as the pull request #58 of web-app, at its address without what comes after the number', (text) => {
+    expect(readSubtaskEntry(text)).toEqual(PR_58);
+  });
+
+  it.each([
+    ['http://github.example/acme/web-app/pull/58', 'http://github.example/acme/web-app/pull/58'],
+    ['HTTPS://github.example/acme/web-app/pull/58', 'https://github.example/acme/web-app/pull/58'],
+    ['Http://github.example/acme/web-app/pull/58/files', 'http://github.example/acme/web-app/pull/58'],
+  ])('criterion 15: reads %j, with http or a beginning in capitals, as the pull request at %s', (text, url) => {
+    expect(readSubtaskEntry(text)).toEqual({ ...PR_58, url });
+  });
+
+  it('criterion 15: takes the address of any site, a company GitHub with a port too', () => {
+    expect(readSubtaskEntry('https://git.example.com:8443/billing/payments-api/pull/7')).toEqual({
+      kind: 'pr',
+      url: 'https://git.example.com:8443/billing/payments-api/pull/7',
+      repo: 'payments-api',
+      number: 7,
+    });
+  });
+
+  it.each([
+    ['an address without the number of a pull request', 'https://github.example/acme/web-app/pull/'],
+    ['an address without anything after pull', 'https://github.example/acme/web-app/pull'],
+    ['an address of another page', 'https://github.example/acme/web-app/issues/58'],
+    ['an address without http:// nor https://', 'github.example/acme/web-app/pull/58'],
+    ['an address of another scheme', 'ftp://github.example/acme/web-app/pull/58'],
+    ['an address without owner', 'https://github.example/web-app/pull/58'],
+    ['an address with a number followed by letters', 'https://github.example/acme/web-app/pull/58abc'],
+    ['an address followed by another word', 'https://github.example/acme/web-app/pull/58 ACME-201'],
+  ])('criterion 15: refuses %s as the criterion 9 does', (_what, text) => {
+    expect(readSubtaskEntry(text)).toEqual({ kind: 'invalid' });
+    expect(addSubtaskError(text, 'ACME-200', EXAMPLE)).toBe('Type an issue key or a pull request URL.');
+  });
+
+  it('refuses the address of a pull request, and adds nothing for it, until the box reads pull requests', () => {
+    expect(addSubtaskError('https://github.example/acme/web-app/pull/58', 'ACME-200', EXAMPLE)).toBe('Type an issue key or a pull request URL.');
+    expect(subtaskToAdd('https://github.example/acme/web-app/pull/58')).toBeUndefined();
+  });
+});
+
+describe('prSubtaskKey, the key of the Sub-task of a pull request', () => {
+  it.each([
+    ['a branch with a key', 'ACME-201-invoice-filters', 'ACME-201: filter the invoice list', 'ACME-201'],
+    ['a branch in lower case', 'acme-201-invoice-filters', 'Filter the invoice list', 'ACME-201'],
+    ['a branch with the key after a folder', 'feature/acme-201-invoice-filters', '', 'ACME-201'],
+    ['the key of the branch before another one of the title', 'ACME-201-invoice-filters', 'ACME-999: filter the invoice list', 'ACME-201'],
+    ['a branch without key and a title with one', 'invoice-filters', 'ACME-201: filter the invoice list', 'ACME-201'],
+    ['a branch without key and a title in lower case', 'invoice-filters', 'acme-201 filter the invoice list', 'ACME-201'],
+    ['a branch with more than one key', 'ACME-201-ACME-202-filters', 'Filters', 'ACME-201'],
+    ['a title with more than one key', 'filters', 'OPS-7 and ACME-201: filters', 'OPS-7'],
+    ['a branch of a word, a hyphen and a number', 'fix-totals-2', 'Fix totals', 'TOTALS-2'],
+  ])('criterion 20: gives, for %s, %s and %j, the key %s', (_what, branch, title, key) => {
+    expect(prSubtaskKey(branch, title)).toBe(key);
+  });
+
+  it('criterion 20: gives no key for the branch fix-totals and the title Fix totals', () => {
+    expect(prSubtaskKey('fix-totals', 'Fix totals')).toBeUndefined();
   });
 });
 
