@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import { createExampleDisk } from '../../sim/ports/example-disk.ts';
+import { addExistingSubtask, addSubtaskBox, addSubtaskError, readSubtaskEntry, subtaskKeyError, subtaskToAdd, type SubtaskTaken } from './add-subtask.ts';
+import type { DiskPort } from './ports.ts';
+
+const ROOT = '/workspace';
+const STORIES = `${ROOT}/z-tickets`;
+
+/** What the example data has taken: the last reading of the tree, and the folders inside the Story the box was opened for, none hidden. */
+const EXAMPLE: SubtaskTaken = {
+  storyKeys: ['ACME-100', 'ACME-200', 'ACME-300'],
+  subtaskKeys: new Map([
+    ['ACME-100', ['ACME-101', 'ACME-102']],
+    ['ACME-200', ['ACME-201', 'ACME-202']],
+    ['ACME-300', ['ACME-301']],
+  ]),
+  otherFolders: ['_retro', 'OPS-7', 'scratch'],
+  storyFolders: [],
+};
+
+describe('the box of Add existing Sub-task…', () => {
+  it('is titled Add existing Sub-task to 300, with the prompt Sub-task key or pull request URL, empty and with no placeholder, for the Story ACME-300', () => {
+    expect(addSubtaskBox('ACME-300')).toEqual({ title: 'Add existing Sub-task to 300', prompt: 'Sub-task key or pull request URL', value: '' });
+  });
+});
+
+describe('readSubtaskEntry, the text of the box of Add existing Sub-task…', () => {
+  it.each([['ACME-302'], [' acme-302 '], ['acme-302'], ['Acme-302'], ['\tACME-302  ']])('criterion 7: reads %j as the key ACME-302, with no message, and adds ACME-302', (text) => {
+    expect(readSubtaskEntry(text)).toEqual({ kind: 'key', key: 'ACME-302' });
+    expect(addSubtaskError(text, 'ACME-300', EXAMPLE)).toBeUndefined();
+    expect(subtaskToAdd(text)).toEqual({ kind: 'key', key: 'ACME-302' });
+  });
+
+  it('criterion 8: takes OPS-302 in the Story ACME-300, a key of another project', () => {
+    expect(addSubtaskError('OPS-302', 'ACME-300', EXAMPLE)).toBeUndefined();
+    expect(subtaskToAdd('OPS-302')).toEqual({ kind: 'key', key: 'OPS-302' });
+  });
+
+  it.each([['acme'], ['ACME-'], ['302'], ['ACME 302'], ['ACME-302x'], ['-302'], ['ACME-302 ACME-303'], ['https://github.example/acme/web-app/pull/58']])(
+    'criterion 9: refuses %j, a text that is no key, with Type an issue key or a pull request URL., and adds nothing',
+    (text) => {
+      expect(readSubtaskEntry(text)).toEqual({ kind: 'invalid' });
+      expect(addSubtaskError(text, 'ACME-300', EXAMPLE)).toBe('Type an issue key or a pull request URL.');
+      expect(subtaskToAdd(text)).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ['the empty text', ''],
+    ['a text of only spaces', '   '],
+  ])('criterion 3: reads %s as nothing, with no message, and adds nothing', (_what, text) => {
+    expect(readSubtaskEntry(text)).toEqual({ kind: 'empty' });
+    expect(addSubtaskError(text, 'ACME-300', EXAMPLE)).toBeUndefined();
+    expect(subtaskToAdd(text)).toBeUndefined();
+  });
+
+  it('criterion 4: adds nothing when the box is closed with Esc', () => {
+    expect(subtaskToAdd(undefined)).toBeUndefined();
+  });
+});
+
+describe('subtaskKeyError, the key that is taken', () => {
+  it.each([
+    ['ACME-101', 'ACME-100', EXAMPLE, 'ACME-101 is already in this Story.'],
+    ['ACME-201', 'ACME-100', EXAMPLE, 'ACME-201 is already in Story 200.'],
+    ['ACME-100', 'ACME-100', EXAMPLE, 'ACME-100 is the Story itself.'],
+    ['ACME-200', 'ACME-100', EXAMPLE, 'ACME-200 is a Story.'],
+    ['OPS-7', 'ACME-100', EXAMPLE, 'OPS-7 already exists in Other folders.'],
+    ['ACME-302', 'ACME-300', { ...EXAMPLE, storyFolders: ['ACME-301', 'ACME-302'] }, 'ACME-302 already has a folder in this Story.'],
+  ])('criteria 10 and 11: refuses %s in the Story %s with the message', (key, storyKey, taken, message) => {
+    expect(subtaskKeyError(key, storyKey, taken)).toBe(message);
+  });
+
+  it.each([
+    ['acme-101', 'ACME-101 is already in this Story.'],
+    ['acme-201', 'ACME-201 is already in Story 200.'],
+    ['acme-100', 'ACME-100 is the Story itself.'],
+    ['acme-200', 'ACME-200 is a Story.'],
+    ['ops-7', 'OPS-7 already exists in Other folders.'],
+  ])('refuses %s typed in lower case in the Story ACME-100 as in capitals', (text, message) => {
+    expect(addSubtaskError(text, 'ACME-100', EXAMPLE)).toBe(message);
+  });
+
+  it('refuses ACME-302 when the hidden folder in the Story is acme-302, in other capitals', () => {
+    expect(subtaskKeyError('ACME-302', 'ACME-300', { ...EXAMPLE, storyFolders: ['acme-302'] })).toBe('ACME-302 already has a folder in this Story.');
+  });
+
+  it('refuses a key in Other folders in other capitals, ops-7 on the disk', () => {
+    expect(subtaskKeyError('OPS-7', 'ACME-100', { ...EXAMPLE, otherFolders: ['ops-7'] })).toBe('OPS-7 already exists in Other folders.');
+  });
+
+  it('says the Sub-task of this Story before its folder, which the Story folder lists too', () => {
+    expect(subtaskKeyError('ACME-301', 'ACME-300', { ...EXAMPLE, storyFolders: ['ACME-301'] })).toBe('ACME-301 is already in this Story.');
+  });
+
+  it('says this Story before another one when the same key is a Sub-task of both', () => {
+    const subtaskKeys = new Map([...EXAMPLE.subtaskKeys, ['ACME-300', ['ACME-201']]]);
+    expect(subtaskKeyError('ACME-201', 'ACME-300', { ...EXAMPLE, subtaskKeys })).toBe('ACME-201 is already in this Story.');
+  });
+
+  it('takes ACME-302 in the Story ACME-300 when nothing has it', () => {
+    expect(subtaskKeyError('ACME-302', 'ACME-300', EXAMPLE)).toBeUndefined();
+  });
+});
+
+describe('addExistingSubtask by the key', () => {
+  it('criterion 5: creates the folder ACME-302, empty, in the folder of ACME-300', async () => {
+    const disk = createExampleDisk(ROOT);
+    expect(await addExistingSubtask(disk, STORIES, 'ACME-300', { kind: 'key', key: 'ACME-302' })).toEqual({ kind: 'created', key: 'ACME-302' });
+    expect(await disk.isDirectory(`${STORIES}/ACME-300/ACME-302`)).toBe(true);
+    expect(await disk.list(`${STORIES}/ACME-300/ACME-302`)).toEqual([]);
+  });
+
+  it('criterion 27: warns Could not create the folder of ACME-302. with Show output, and the path of the folder and the first line of the error for the output channel, when the folder cannot be created', async () => {
+    const disk: DiskPort = { ...createExampleDisk(ROOT), createFolder: () => Promise.reject(new Error("\n EACCES: permission denied, mkdir '/workspace/z-tickets/ACME-300/ACME-302' \nmore detail")) };
+    expect(await addExistingSubtask(disk, STORIES, 'ACME-300', { kind: 'key', key: 'ACME-302' })).toEqual({
+      kind: 'warning',
+      warning: {
+        text: 'Could not create the folder of ACME-302.',
+        button: 'Show output',
+        outputLine: "/workspace/z-tickets/ACME-300/ACME-302: EACCES: permission denied, mkdir '/workspace/z-tickets/ACME-300/ACME-302'",
+      },
+    });
+  });
+
+  it('criterion 27: warns Could not create the folder of ACME-402. and creates nothing when the folder of the Story is gone', async () => {
+    const disk = createExampleDisk(ROOT);
+    const result = await addExistingSubtask(disk, STORIES, 'ACME-400', { kind: 'key', key: 'ACME-402' });
+    expect(result).toMatchObject({ kind: 'warning', warning: { text: 'Could not create the folder of ACME-402.', button: 'Show output' } });
+    expect(result.kind === 'warning' && result.warning.outputLine).toMatch(/^\/workspace\/z-tickets\/ACME-400\/ACME-402: ENOENT/);
+    expect(await disk.isDirectory(`${STORIES}/ACME-400`)).toBe(false);
+  });
+
+  it('criterion 27: warns Could not create the folder of ACME-301. when the name is taken by the time the folder is created', async () => {
+    const result = await addExistingSubtask(createExampleDisk(ROOT), STORIES, 'ACME-300', { kind: 'key', key: 'ACME-301' });
+    expect(result.kind === 'warning' && result.warning.outputLine).toMatch(/^\/workspace\/z-tickets\/ACME-300\/ACME-301: EEXIST/);
+  });
+});

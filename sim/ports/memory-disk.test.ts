@@ -109,6 +109,14 @@ describe('the in-memory disk', () => {
     expect(await disk.readText('/ws/z-tickets/ACME-400')).toBe('a file');
   });
 
+  it('fails to create a folder whose folder above is missing, with parents: false, and creates nothing', async () => {
+    const disk = createMemoryDisk({ '/ws/z-tickets/ACME-300/ticket.md': 'x' });
+    await expect(disk.createFolder('/ws/z-tickets/ACME-400/ACME-402', { parents: false })).rejects.toThrow('ENOENT');
+    expect(await disk.isDirectory('/ws/z-tickets/ACME-400')).toBe(false);
+    await disk.createFolder('/ws/z-tickets/ACME-300/ACME-302', { parents: false });
+    expect(await disk.list('/ws/z-tickets/ACME-300/ACME-302')).toEqual([]);
+  });
+
   it('fails to create a folder below a file', async () => {
     const disk = createMemoryDisk({ '/ws/z-tickets': 'a file' });
     await expect(disk.createFolder('/ws/z-tickets/ACME-400')).rejects.toThrow('ENOTDIR');

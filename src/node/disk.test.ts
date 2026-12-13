@@ -140,6 +140,23 @@ describe('the disk adapter, against the sandbox', () => {
     expect(await disk.isDirectory(`${sandbox.storiesRoot}/GLOSSARY.md`)).toBe(false);
   });
 
+  it('criterion 5 of feature 19: creates the folder ACME-302 empty in the folder of ACME-300, with parents: false', async () => {
+    await disk.createFolder(`${sandbox.storiesRoot}/ACME-300/ACME-302`, { parents: false });
+    expect(await readdir(`${sandbox.storiesRoot}/ACME-300/ACME-302`)).toEqual([]);
+    await rm(`${sandbox.storiesRoot}/ACME-300/ACME-302`, { recursive: true });
+  });
+
+  it('fails to create the folder ACME-301 that is there in the folder of ACME-300, with parents: false, and leaves it as it was', async () => {
+    const before = await readdir(`${sandbox.storiesRoot}/ACME-300/ACME-301`);
+    await expect(disk.createFolder(`${sandbox.storiesRoot}/ACME-300/ACME-301`, { parents: false })).rejects.toThrow('EEXIST');
+    expect(await readdir(`${sandbox.storiesRoot}/ACME-300/ACME-301`)).toEqual(before);
+  });
+
+  it('fails to create the folder ACME-402 in the folder of ACME-400, which is missing, with parents: false, and creates neither', async () => {
+    await expect(disk.createFolder(`${sandbox.storiesRoot}/ACME-400/ACME-402`, { parents: false })).rejects.toThrow('ENOENT');
+    expect(await disk.isDirectory(`${sandbox.storiesRoot}/ACME-400`)).toBe(false);
+  });
+
   it('lets the core find the three Stories and the three other folders of the sandbox', async () => {
     const model = await readStoriesFolder(disk, createMemoryGit({}), sandbox.workspace, DEFAULT_STORIES_SETTINGS);
     expect(model.stories.map((story) => story.key.key)).toEqual(['ACME-100', 'ACME-200', 'ACME-300']);

@@ -92,13 +92,14 @@ export function createMemoryDisk(files: Record<string, string | Uint8Array>, lin
       addPath(key, false);
       return Promise.resolve();
     },
-    createFolder(path) {
+    createFolder(path, options) {
       const parts = resolve(path).split('/');
-      // The real disk fails the same way: a name taken by a folder or a file, and a folder above that is a file.
+      // The real disk fails the same way: a name taken by a folder or a file, a folder above that is a file, and with no parents, a folder above that is missing.
       for (let index = 1; index <= parts.length; index += 1) {
         const kind = children.get(parts.slice(0, index - 1).join('/'))?.get(parts[index - 1] ?? '');
         if (index === parts.length && kind !== undefined) return Promise.reject(new Error(`EEXIST: file already exists, mkdir '${path}'`));
         if (kind === 'file') return Promise.reject(new Error(`ENOTDIR: not a directory, mkdir '${path}'`));
+        if (index < parts.length && kind === undefined && options?.parents === false) return Promise.reject(new Error(`ENOENT: no such file or directory, mkdir '${path}'`));
       }
       addPath(parts.join('/'), true);
       return Promise.resolve();

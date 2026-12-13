@@ -61,8 +61,8 @@ export function createNodeDisk(): DiskPort {
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, text, 'utf8');
     },
-    async createFolder(path) {
-      await mkdir(dirname(path), { recursive: true });
+    async createFolder(path, options) {
+      if (options?.parents !== false) await mkdir(dirname(path), { recursive: true });
       // Not recursive, so that a path that is already there, folder or file, fails with EEXIST instead of passing.
       await mkdir(path);
     },

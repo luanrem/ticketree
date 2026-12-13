@@ -37,8 +37,11 @@ export interface DiskPort {
   tryReadBytes(path: string): Promise<BytesReading>;
   /** Writes the text to the file, replacing what was there and creating the folders that are missing. A failure is thrown. */
   writeText(path: string, text: string): Promise<void>;
-  /** Creates an empty folder and the folders that are missing above it. A path that is already there, folder or file, fails, as does any other failure: a failure is thrown. */
-  createFolder(path: string): Promise<void>;
+  /**
+   * Creates an empty folder and the folders that are missing above it; with `parents: false`, a folder missing above it fails instead. A path that is already there,
+   * folder or file, fails, as does any other failure: a failure is thrown.
+   */
+  createFolder(path: string, options?: { parents: boolean }): Promise<void>;
 }
 
 /** What `git` says about the branch a worktree is on. */

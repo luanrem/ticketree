@@ -10,7 +10,7 @@ import type { BranchReading, ChangedFile, ConflictPreview, DiskPort, GitPort, Pu
 import type { PrReading } from './pr-watch.ts';
 import type { Row } from './row.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
-import { buildStoriesView, loadStoriesView, storyRowOf, type StoriesView, type StoriesWorktrees } from './stories-view.ts';
+import { buildStoriesView, loadStoriesView, storyRowOf, subtaskRowOf, type StoriesView, type StoriesWorktrees } from './stories-view.ts';
 import type { WorktreeState } from './worktree-state.ts';
 
 const ROOT = '/workspace';
@@ -78,6 +78,16 @@ describe('buildStoriesView, with the example data', () => {
       icon: 'circle-filled',
       iconColor: 'ticketree.storyBlue',
     });
+  });
+
+  it('gives each Story row its whole key for Add existing Sub-task…, and no other row of the tree', async () => {
+    const all = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...all(row.children)]);
+    const marked = all((await exampleView()).rows).filter((row) => row.addSubtaskStory !== undefined);
+    expect(marked.map((row) => [row.kind, row.addSubtaskStory])).toEqual([
+      ['story', 'ACME-100'],
+      ['story', 'ACME-200'],
+      ['story', 'ACME-300'],
+    ]);
   });
 
   it('gives the Story ACME-100 a tooltip with the whole key and title, then the status and the date of the fetch', async () => {
@@ -1129,6 +1139,7 @@ describe('buildStoriesView, the doc link of a Story', () => {
       tooltip: undefined,
       link: undefined,
       docLinkStory: 'ACME-100',
+      addSubtaskStory: undefined,
       fileClick: undefined,
       initialState: 'none',
       children: [],
@@ -1149,6 +1160,7 @@ describe('buildStoriesView, the doc link of a Story', () => {
       tooltip: 'https://docs.example/late-fees',
       link: 'https://docs.example/late-fees',
       docLinkStory: 'ACME-100',
+      addSubtaskStory: undefined,
       fileClick: undefined,
     });
     expect(rows[1]?.children[0]).toMatchObject({ kind: 'docLink', description: 'not set', tooltip: undefined, link: undefined, docLinkStory: 'ACME-200' });
@@ -1240,6 +1252,7 @@ describe('buildStoriesView, the row Notes of a Story', () => {
       link: undefined,
       jira: undefined,
       docLinkStory: undefined,
+      addSubtaskStory: undefined,
       fileClick: { file: `${STORY}/docs/adr/0001-round-late-fees-per-invoice.md`, column: 'active', preview: true },
       tooltip: undefined,
       initialState: 'none',
@@ -1334,6 +1347,7 @@ describe('buildStoriesView, the row Plan of a Sub-task', () => {
       link: undefined,
       jira: undefined,
       docLinkStory: undefined,
+      addSubtaskStory: undefined,
       fileClick: { file: `${plan('ACME-101')}/01-calculate-late-fee.md`, column: 'active', preview: true },
       tooltip: '01: Calculate the late fee of an overdue invoice',
       initialState: 'none',
@@ -1414,6 +1428,7 @@ describe('buildStoriesView, the row of the pull request of a Sub-task', () => {
       link: 'https://github.example/acme/billing-api/pull/220',
       jira: undefined,
       docLinkStory: undefined,
+      addSubtaskStory: undefined,
       fileClick: undefined,
       tooltip: 'ACME-101: add late fee calculation',
       initialState: 'none',
@@ -1539,5 +1554,15 @@ describe('storyRowOf', () => {
     expect(storyRowOf(view.rows, 'ACME-200')?.label).toBe('200 Invoice list filters');
     expect(storyRowOf(view.rows, 'ACME-101')).toBeUndefined();
     expect(storyRowOf(view.rows, 'OPS-7')).toBeUndefined();
+  });
+});
+
+describe('subtaskRowOf', () => {
+  it('finds the row of a Sub-task inside the row of its Story by the two whole keys, and none for a key the Story does not have', async () => {
+    const view = await exampleView({}, { [`${ROOT}/z-tickets/ACME-300/ACME-302/`]: '' });
+    expect(subtaskRowOf(view.rows, 'ACME-300', 'ACME-302')).toMatchObject({ kind: 'subtask.noWorktree', label: '302', description: 'no worktree' });
+    expect(subtaskRowOf(view.rows, 'ACME-200', 'ACME-201')?.label).toBe('201 web-app');
+    expect(subtaskRowOf(view.rows, 'ACME-100', 'ACME-201')).toBeUndefined();
+    expect(subtaskRowOf(view.rows, 'ACME-400', 'ACME-401')).toBeUndefined();
   });
 });

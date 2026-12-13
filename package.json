@@ -144,6 +144,12 @@
         "title": "Add a Story…",
         "icon": "$(add)",
         "category": "Ticketree"
+      },
+      {
+        "command": "ticketree.addExistingSubtask",
+        "title": "Add existing Sub-task…",
+        "icon": "$(add)",
+        "category": "Ticketree"
       }
     ],
     "menus": {
@@ -177,6 +183,11 @@
           "command": "ticketree.syncStory",
           "when": "view == ticketree.stories && viewItem == story",
           "group": "inline@1"
+        },
+        {
+          "command": "ticketree.addExistingSubtask",
+          "when": "view == ticketree.stories && viewItem == story",
+          "group": "inline@2"
         },
         {
           "command": "ticketree.diagnose",
@@ -264,6 +275,10 @@
         },
         {
           "command": "ticketree.openLink",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.addExistingSubtask",
           "when": "false"
         },
         {
