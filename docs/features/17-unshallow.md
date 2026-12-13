@@ -6,31 +6,76 @@ Um clone raso mostra contagens erradas e não deixa atualizar. O Unshallow compl
 
 ## Como deve ser
 
-- A linha `referenceRepo` de um repo raso mostra `{defaultBranch} · shallow` e tem o botão `cloud-download` "Unshallow". Repo completo não tem o botão.
-- O clique completa o histórico do clone e passa a enxergar todas as branches do remoto, não só a default.
+- A linha `referenceRepo` de um repo raso e em dia mostra `{defaultBranch} · shallow`, tem o tipo `referenceRepo.shallow` e o botão `cloud-download` "Unshallow". Repo completo não tem o botão. A Reference rasa em alerta (`local changes`, por exemplo) também não: a linha `referenceAlert` continua só com o motivo.
+- O mesmo comando está no menu de clique direito da Sub-task cujo worktree foi lido num clone raso, sem ação rodando (tipo `subtask.shallow`), logo depois do `Open in Jira`, inclusive num repo que não está na lista de Reference. O comando fica fora da paleta.
+- O Unshallow roda na mesma pasta em que o Sync busca o repo: a Reference, quando o git a confirmou como clone, mesmo em alerta; senão, o primeiro worktree do repo, na ordem das Stories.
+- O clique completa o histórico do clone e passa a enxergar todas as branches do remoto, não só a default. Ele não avança a Reference: o próximo Sync a avança.
 - O Unshallow não pede confirmação: ele só muda o que ninguém edita.
-- Enquanto roda, a linha mostra o estado Carregando do C3: ícone `loading~spin` e descrição `unshallowing…`.
-- Ele entra na mesma fila do Sync, para nunca rodar junto com outra busca no mesmo repo.
-- Depois dele, o `shallow` some da linha da Reference e de todos os worktrees daquele repo. Os atrasos voltam a ser contados, o `↑` e o `local only` voltam a aparecer, e o Update e o Start em branch existente deixam de estar desabilitados por esse motivo.
+- Do clique até o fim, inclusive esperando na fila, a linha da Reference em dia mostra o estado Carregando do C3 (tipo `referenceRepo.running`, ícone `loading~spin`, descrição `unshallowing…`, nenhum botão), e toda Sub-task com worktree do repo também (`subtask.running`). Um segundo pedido no mesmo repo, enquanto o primeiro roda ou espera, não faz nada.
+- Ele entra no fim da fila do Sync, para nunca rodar junto com outra busca no mesmo repo; um Sync pedido depois dele espera. Não conta no `Syncing i of n`, não mostra a barra de progresso e, sozinho na fila, não abre rodada.
+- Esbarrando na trava de outra busca, tenta de novo uma vez, 5 segundos depois. O Unshallow inteiro é encerrado depois de 30 minutos.
+- No fim, a Reference e os worktrees do repo são relidos, e só então as linhas saem de `unshallowing…`. Depois dele, o `shallow` some da linha da Reference e de todos os worktrees daquele repo, os atrasos voltam a ser contados, e o `↑` e o `local only` voltam a aparecer. Um Unshallow que dá certo tira o repo de `no access`. Dando certo, nenhum aviso.
 - A Reference continua no mesmo commit, e nenhum arquivo de worktree muda.
-- Se falhar, aparece um aviso de erro (C11) com o botão `Show output`, e a linha continua como estava.
+- Se falhar, aparece o aviso de erro `Unshallow failed in {repo}. {primeira linha do erro}` (C11), com o botão `Show output`, e a linha mostra o que o git diz: continua como estava quando nada mudou no repo, e perde o `shallow` quando o histórico já tinha sido completado antes da falha. A falha não põe o repo em `no access`.
 
 ## Critérios de aceitação
 
-Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada critério é verificado por teste, do núcleo ou da camada fina, com os dados de exemplo. A captura do simulador serve de apoio a quem revisa.
+Tudo aqui é peça nativa do VS Code. Cada critério é verificado por teste, do núcleo, do adaptador ou da camada fina, com os dados de exemplo; as capturas do simulador servem de apoio a quem revisa. Nada roda num VS Code de verdade (decisão do dono).
 
-- [ ] A linha de `docs-site` é do tipo `referenceRepo`, tem a descrição `main · shallow` e um botão só, de ícone `cloud-download` e tooltip `Unshallow`. (teste da camada fina, com o sandbox)
-- [ ] A linha de `billing-api` tem a descrição `main` e nenhum botão. (teste da camada fina, com o sandbox)
-- [ ] Depois do Unshallow em `docs-site`, o git informa que o repo não é mais raso, e o número de commits alcançáveis a partir da `main` é igual ao do remoto. (teste do adaptador, com o sandbox)
-- [ ] Depois do Unshallow, uma branch que o teste criou no remoto de `docs-site` é enxergada pelo clone. Antes, não era. (teste do adaptador, com o sandbox)
-- [ ] Depois do Unshallow, a linha de `docs-site` tem a descrição `main` e não tem mais o botão. (teste da camada fina, com o sandbox)
-- [ ] Um worktree criado em `docs-site` antes do Unshallow mostra `shallow`. Depois, não mostra, e o Update dele não está desabilitado por clone raso. (teste do adaptador, com o sandbox)
-- [ ] O Unshallow não abre nenhuma confirmação. (teste da camada fina)
-- [ ] Enquanto roda, a linha tem o ícone `loading~spin` e a descrição `unshallowing…`. (teste da camada fina)
-- [ ] Um pedido de Unshallow feito durante uma busca do Sync no mesmo repo só começa quando a busca termina. (teste do núcleo, com o port de git imitado)
-- [ ] Antes e depois do Unshallow, a Reference de `docs-site` está no mesmo commit e não tem alteração local. (teste do adaptador, com o sandbox)
-- [ ] Com o remoto de `docs-site` apagado do disco, o Unshallow falha: aparece um aviso de erro com o botão `Show output`, e a linha continua com `main · shallow` e com o botão. (teste do adaptador, com o sandbox)
-- [ ] O simulador tem o cenário `reference-shallow`, e `pnpm shot` grava as duas imagens dele, com a linha de `docs-site` e o botão visíveis. (captura do simulador)
+### A linha da Reference
+
+- [x] A linha de `docs-site` tem o tipo `referenceRepo.shallow`, a descrição `main · shallow` e um botão só, de ícone `cloud-download` e tooltip `Unshallow`. (teste da camada fina, com o sandbox)
+- [x] A linha de `billing-api` tem o tipo `referenceRepo`, a descrição `main` e nenhum botão. (teste da camada fina, com o sandbox)
+- [x] O botão vale, por tabela: Reference em dia e rasa, sim; em dia e completa, não; em alerta, rasa ou não (`docs-site` com `local changes`, por exemplo), não, e a linha `referenceAlert` continua como antes. (teste do núcleo)
+- [x] O comando `ticketree.unshallow` tem a categoria `Ticketree`, o título `Unshallow`, o ícone `$(cloud-download)` e fica fora da paleta de comandos. (teste da camada fina, pelo manifesto)
+
+### O git
+
+- [x] Depois do Unshallow em `docs-site`, o git diz que o repo não é mais raso, e o número de commits alcançáveis a partir da `main` é igual ao do remoto (3 no sandbox). (teste do adaptador, com o sandbox)
+- [x] Uma branch que o teste criou no remoto de `docs-site` não é enxergada pelo clone antes do Unshallow (`refs/remotes/origin/{branch}` não existe) e é enxergada depois. (teste do adaptador, com o sandbox)
+- [x] Um worktree criado em `docs-site` antes do Unshallow lê `shallow` verdadeiro. Depois, lê falso; e, depois de um commit novo na `main` do remoto e de uma busca, lê `behindDefault` igual a 1: as contagens voltam. (teste do adaptador, com o sandbox)
+- [x] Antes e depois do Unshallow, a Reference de `docs-site` está no mesmo commit e sem alteração local, e o worktree do critério anterior tem os mesmos arquivos alterados. (teste do adaptador, com o sandbox)
+- [x] Com o remoto de `docs-site` apagado do disco, o Unshallow falha com a primeira linha do erro do git (`fatal: '…' does not appear to be a git repository`) e o erro inteiro, e o repo continua raso. (teste do adaptador, com o sandbox)
+- [x] Num clone que já não é raso, mas ainda enxerga uma branch só (o histórico foi completado e a busca das branches falhou antes), o Unshallow não pede de novo o histórico: libera e busca as outras branches, e dá certo. (teste do adaptador, com o sandbox)
+- [x] Com a trava de outra busca no clone (`refs/remotes/origin/main.lock`), o Unshallow responde `locked`, e não falha comum. (teste do adaptador, com o sandbox)
+- [x] Todo comando do Unshallow roda com `GIT_TERMINAL_PROMPT=0` e sem limite de tamanho de saída, e o Unshallow inteiro é encerrado depois de 30 minutos: a falha é `timed out after 30 minutes`, na primeira linha e no texto inteiro, qualquer que seja o tempo que o teste dê. (teste do adaptador, com um `git` falso no `PATH`)
+
+### A fila
+
+- [x] Um Unshallow pedido durante uma busca do Sync no mesmo repo só começa quando a busca termina. (teste do núcleo, com o port de git imitado)
+- [x] Um Unshallow pedido no meio de uma rodada entra depois de todos os repos que esperavam naquele momento, e um Sync pedido depois dele espera o fim dele, inclusive a releitura que o fim pede. (teste do núcleo, com o port imitado)
+- [x] O Unshallow não conta no `{i}` nem no `{n}` do `Syncing i of n`. Sozinho na fila, ele não abre rodada: o progresso não é dito, e a rodada não tem clique. No meio de uma rodada, o `{i}` e o `{n}` são os mesmos que seriam sem ele, e a rodada termina quando a última busca dela termina, mesmo com um Unshallow ainda esperando. (teste do núcleo, com o port imitado)
+- [x] Um Unshallow que esbarra na trava de outra busca é tentado de novo uma vez, depois de 5 segundos (`LOCK_RETRY_MS`); se esbarrar de novo, o resultado é falha, com a primeira linha da trava. (teste do núcleo, com o port imitado e a espera imitada)
+- [x] O erro que a fila entrega de um Unshallow vem limpo de usuário e senha (`https://x:segredo@host/r.git` vira `https://host/r.git`). (teste do núcleo)
+- [x] Um Unshallow que dá certo tira o repo de `no access`, como uma busca que dá certo; um que falha, ou que esbarra na trava, não muda o `no access`. (teste do núcleo)
+
+### O clique e a linha da Reference
+
+- [x] O Unshallow não abre nenhuma confirmação. (teste da camada fina)
+- [x] Do clique até o fim, inclusive enquanto espera na fila, a linha de `docs-site` tem o tipo `referenceRepo.running`, o ícone `loading~spin`, a descrição `unshallowing…` e nenhum botão; o rótulo continua `docs-site`. (teste da camada fina)
+- [x] A linha só sai de `unshallowing…` depois da releitura da Reference e dos worktrees do repo que o fim do Unshallow pede. (teste da camada fina, com o port imitado)
+- [x] Um segundo pedido de Unshallow no mesmo repo, enquanto o primeiro roda ou espera, não faz nada: o git é chamado uma vez. (teste da camada fina, com o port imitado)
+- [x] O Unshallow não abre a barra de progresso nas views e não muda o item Busca da status bar. (teste da camada fina, com o port imitado)
+- [x] Depois do Unshallow, a linha de `docs-site` tem o tipo `referenceRepo`, a descrição `main` e nenhum botão, e nenhum aviso aparece. (teste da camada fina, com o sandbox)
+- [x] Com o remoto de `docs-site` apagado do disco, o Unshallow mostra o aviso de erro `Unshallow failed in docs-site. fatal: '{caminho}' does not appear to be a git repository`, com o botão `Show output`. O canal de saída recebe `{caminho da Reference}: {primeira linha}` e, embaixo, o erro inteiro, sem as linhas `hint:`. A linha continua `main · shallow`, com o botão, e o repo não vira `no access`. (teste da camada fina, com o sandbox)
+- [x] Quando o port diz que falhou e a releitura diz que o repo já não é raso, aparece o aviso de erro e a linha fica `main`, sem o botão. (teste da camada fina, com o port imitado)
+- [x] O Unshallow encerrado pelo limite mostra `Unshallow failed in docs-site. timed out after 30 minutes`; o que esbarra duas vezes na trava mostra a primeira linha da trava. (teste da camada fina, com o port imitado)
+- [x] Um Unshallow que dá certo num repo `no access` tira o `no access` da Reference e das Sub-tasks daquele repo. (teste da camada fina, com o port imitado)
+
+### A Sub-task
+
+- [x] A linha de uma Sub-task com worktree lido num clone raso tem o tipo `subtask.shallow`. O menu de clique direito dela tem `Unshallow`, depois de `Open in Jira` (`when` `view == ticketree.stories && viewItem == subtask.shallow`, grupo `navigation@5`), e o botão `Sync this repo` continua nela. (teste do núcleo e da camada fina, pelo manifesto)
+- [x] Não têm o tipo `subtask.shallow`, e por isso não têm `Unshallow` no menu: a Sub-task num clone completo, a sem worktree, a de leitura que falhou ou que ainda não chegou, e a que está rodando uma ação. (teste do núcleo, por tabela)
+- [x] O Unshallow pelo menu da Sub-task roda na mesma pasta em que o Sync busca o repo: na Reference, quando o git a confirmou como clone, mesmo em alerta; senão, no primeiro worktree do repo, na ordem das Stories. (teste do núcleo e da camada fina, com o port imitado)
+- [x] Enquanto o Unshallow de um repo roda ou espera, pedido pela Reference ou pelo menu, toda Sub-task com worktree daquele repo tem o tipo `subtask.running`, o ícone `loading~spin`, a descrição `unshallowing…` e nenhum botão; o `Open in Jira` continua no menu. (teste da camada fina, com o port imitado)
+- [x] Depois do Unshallow, a linha de cada Sub-task daquele repo perde o `shallow` e volta a mostrar os indicadores que a leitura der. Num repo sem Reference, buscado pelo worktree, também. (teste da camada fina, com o port imitado)
+
+### Simulador e documentos
+
+- [x] O simulador tem o cenário `reference-shallow`, com a view Reference, o grupo `up to date` aberto e o mouse sobre a linha de `docs-site`, e `pnpm shot` grava as duas imagens dele, com a linha e o botão visíveis. (captura do simulador)
+- [x] O simulador tem o cenário `unshallow-running`, com a linha de `docs-site` em `unshallowing…` e o ícone parado, e `pnpm shot` grava as duas imagens dele. (captura do simulador)
+- [x] `DESIGN.md`, `docs/reference/git-commands.md`, `docs/reference/manual-checks.md`, `fixtures/README.md` e `docs/validation/` dizem o que o código faz; o estado da feature em `docs/README.md` está certo. (conferido na revisão e no fechamento)
+- [x] O roteiro do dono é `docs/validation/17-unshallow.md`, com a linha na tabela de `docs/validation/README.md`. (conferido na revisão)
 
 ## Decisões já tomadas
 
@@ -38,27 +83,69 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Um clone raso também traz uma branch só. O Unshallow completa o histórico e libera as outras branches, senão o Start em branch existente continuaria falhando.
 - A marca fica na linha da Reference, porque o clone é um só para todos os worktrees daquele repo (ADR 0001).
 - Não pede confirmação: só muda o que ninguém edita.
-- Usa o token do ambiente. Sem acesso, falha e avisa (ADR 0008). Os comandos confirmados estão em `docs/reference/git-commands.md`.
+- Usa o token do ambiente. Sem acesso, falha e avisa (ADR 0008). Os comandos confirmados estão em `docs/reference/git-commands.md`, na linha "Completar um clone raso".
 
 ## Testing Decisions
 
-- **Quando o botão vale (núcleo):** função pura sobre o estado da Reference. Testada por tabela.
-- **A fila (núcleo):** a mesma do Sync. Testada com port imitado, para garantir que não roda junto com outra busca no mesmo repo.
-- **Completar o histórico (adaptador):** testado contra o sandbox, com `docs-site`, que nasce raso e tem remoto local. O teste cria uma segunda branch no remoto e um worktree no repo antes de rodar.
-- **Linha, botão, estado Carregando e aviso (camada fina):** testados com a imitação do `vscode`.
-- **Não se testa:** o tempo e o tamanho de um histórico de verdade.
-- **Só o dono testa à mão:** rodar o Unshallow num repo grande de verdade, com o token do Codespace, e anotar o tempo e o quanto o disco cresce.
+- Um bom teste aqui confere o que se vê de fora: a linha (tipo, ícone, descrição, botão), o aviso e as linhas do canal, e o que o git diz do repo. Não confere o jeito de fazer.
+- **Núcleo:** a regra de quando o Unshallow vale e de onde roda, por tabela; a fila, com o port de git imitado e a espera imitada, no molde dos testes da fila do Sync; o aviso e o `no access`, puros.
+- **Adaptador:** contra o sandbox, numa pasta temporária, com `docs-site`, que nasce raso, com 3 commits no remoto e uma branch só. O teste cria a branch nova no remoto e o worktree antes de rodar; apaga o remoto para a falha; cria o `.lock` para a trava; e usa um `git` falso no `PATH` para o limite de tempo e o `GIT_TERMINAL_PROMPT=0`.
+- **Camada fina, com o VS Code de mentira:** com o sandbox para as linhas de `docs-site` e `billing-api`, o Unshallow que dá certo e o que falha com o remoto apagado; com o port imitado no resto, inclusive o Unshallow que nunca termina, para o estado Carregando.
+- **Manifesto:** o comando `ticketree.unshallow`, o botão da `referenceRepo.shallow`, o item do menu da `subtask.shallow`, fora da paleta, e o `Sync this repo` aceitando `subtask.shallow`.
+- **Simulador:** os cenários `reference-shallow` e `unshallow-running`, e as duas imagens de cada um no `pnpm shot`. O menu de clique direito não é desenhado pelo simulador: fica testado pelo manifesto.
+- **Não se testa:** o tempo e o tamanho de um histórico de verdade; o aviso de espaço em disco (fora desta versão).
+- **Só o dono confere à mão (`docs/reference/manual-checks.md`):** rodar o Unshallow num repo grande de verdade, com o token do Codespace, e anotar o tempo e o quanto o disco cresce; o ícone girando na Reference e nas Sub-tasks; o `Unshallow` no menu de clique direito da Sub-task. Nada roda num VS Code de verdade além do teste que já existe; o dono decidiu não acrescentar um.
 
-## Em aberto (para o grill)
+## Decisões do planejamento
 
-1. **O Unshallow também aparece na Sub-task que mostra `shallow`?** O desenho original punha o botão na linha que mostra o estado. O `DESIGN.md` só o põe na `referenceRepo`. Recomendação: também no menu de contexto da linha `subtask` com `shallow`, levando à mesma ação.
-2. **Avisar do espaço em disco antes?** O disco do Codespace do autor estava em 82%. Recomendação: não na primeira versão; o estado Carregando basta.
+O planejamento (SOF-386) respondeu os dois itens que estavam em aberto e as escolhas que o documento não fazia. O dono decidiu em 2026-12-12, num cartão só.
+
+1. **Menu da Sub-task:** o Unshallow também aparece no menu de clique direito da Sub-task que mostra `shallow`, levando à mesma ação.
+2. **Espaço em disco:** não avisar nesta versão.
+3. **Reference rasa em alerta:** sem o botão; só a linha em dia o tem. O menu da Sub-task continua valendo para esse repo.
+4. **Repo raso sem Reference, com worktree:** o Unshallow roda pela pasta do worktree, como o Sync.
+5. **Fila:** o Unshallow entra no fim da fila do Sync; um Sync pedido depois dele espera.
+6. **Contador e barra:** o Unshallow não aparece no `Syncing i of n` nem na barra de progresso; só a linha mostra.
+7. **Sub-tasks do repo:** todas mostram `unshallowing…` enquanto ele roda, sem botões, como no Pull.
+8. **Texto do erro:** `Unshallow failed in {repo}. {primeira linha do erro}`, sem a Sub-task.
+9. **`no access`:** um Unshallow que dá certo apaga o `no access` daquele repo; um que falha não o cria.
+10. **Tempo:** 30 minutos; depois disso, a falha `timed out after 30 minutes`.
+11. **Falha no meio:** aviso de erro, e a linha como o git diz (sem `shallow` se o histórico já foi completado).
+12. **Trava de outra busca:** tenta de novo uma vez, depois de 5 segundos; se travar de novo, aviso de erro.
+13. **Sucesso:** sem aviso.
+14. **O critério do Update:** passa a testar a leitura do worktree (o `shallow` some e as contagens voltam). O Update e o Start herdam isso quando chegarem.
+15. **Capturas:** duas, `reference-shallow` e a da linha em `unshallowing…`.
+16. **Onde testar:** regras no núcleo, git contra o sandbox, tela pela imitação do VS Code; o repo grande de verdade fica com o dono.
+
+Decisões técnicas da spec, decorrentes das respostas:
+
+- **Tipos de linha:** `referenceRepo.shallow`, `referenceRepo.running` e `subtask.shallow`. A API só deixa pôr ou tirar botão e item de menu pelo `contextValue`, então o raso e o rodando precisam de tipo próprio.
+- **Onde roda pelo menu:** a mesma pasta do Sync (Reference confirmada, mesmo em alerta; senão o primeiro worktree). Completar o histórico não mexe em arquivo, então a Reference em alerta não impede; é a regra que a decisão 4 cita.
+- **Quando começa o `unshallowing…`:** no clique, e não quando a fila chega nele, para o clique ter resposta na hora e o segundo clique não ter botão.
+- **A linha da Reference em alerta durante o Unshallow:** não muda. O estado Carregando vale para a linha que tem a ação (decisão 3).
+- **O limite de 30 minutos vale para o Unshallow inteiro**, não por comando: cada comando recebe o que sobra.
+- **Pergunta de antes (`--is-shallow-repository`):** o `fetch --unshallow` falha num clone completo, então um Unshallow depois de uma falha no meio só termina o que faltou. Isso faz a nova tentativa da trava (decisão 12) funcionar mesmo quando a trava vem na última busca.
+- **A rodada termina antes de um Unshallow que sobra na fila:** o `Syncing i of n` e a barra descrevem só as buscas (decisão 6).
+- **Item Arquivo da status bar:** não guarda a leitura durante o Unshallow, porque o worktree não muda no meio; muda junto com a linha, na releitura do fim.
+- **Sem avanço da Reference:** o critério da Reference no mesmo commit exige isso; o próximo Sync a avança.
+- **A hora da última busca** pode mudar depois de um Unshallow, porque ele grava o `FETCH_HEAD`. Isso não pede código: a hora é relida como antes.
+
+### Correções do documento da feature
+
+- O documento dizia que o `DESIGN.md` só punha o Unshallow na `referenceRepo`. O C14 já o listava no menu da `subtask` ("só em clone raso"). A decisão 1 confirma o C14.
+- O critério "o Update dele não está desabilitado por clone raso" virou "a leitura do worktree diz `shallow` falso e as contagens voltam" (decisão 14): o Update ainda não existe.
+- "Se falhar, … a linha continua como estava" vale quando nada mudou no repo; numa falha no meio, a linha mostra o que o git diz (decisão 11).
 
 ## Fora do escopo
 
+- Avisar do espaço em disco antes de começar.
+- O botão na Reference rasa em alerta.
 - Trocar o jeito de clonar. Clonar com filtro de arquivos sob demanda é recomendação para o ambiente novo, não função da extensão.
-- Fazer Unshallow em segundo plano ou em todos os repos de uma vez.
-- O Start em branch existente (`20-start-subtask`) e o Update (`update.md`), que só deixam de estar bloqueados.
+- Fazer Unshallow em segundo plano, automático ou em todos os repos de uma vez.
+- Avançar a Reference depois do Unshallow (o próximo Sync faz).
+- O Start em branch existente (`20-start-subtask`) e o Update (`update.md`), que só herdam o `shallow` falso da leitura.
+- Mensagem de sucesso.
+- Teste num VS Code de verdade.
 
 ## Depende de
 
