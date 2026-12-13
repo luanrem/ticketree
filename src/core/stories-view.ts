@@ -33,6 +33,8 @@ export interface StoriesView {
   diagnostics: string[];
   /** The whole key of each Story of the first level, in the order of the rows. The test inside VS Code reads it. */
   storyKeys: string[];
+  /** The whole keys of the Sub-tasks of each Story of the first level, by the whole key of the Story, in the order of the rows. The box of `Add a Story…` refuses them. */
+  subtaskKeys: Map<string, string[]>;
 }
 
 function tooltipOf(key: string, issue: Story['issue']): string {
@@ -524,6 +526,7 @@ export function buildStoriesView(
     warnings: [...warningsOf(model), ...fileWarnings],
     diagnostics: model.diagnostics,
     storyKeys: model.stories.map((story) => story.key.key),
+    subtaskKeys: new Map(model.stories.map((story) => [story.key.key, story.subtasks.map((subtask) => subtask.key.key)])),
   };
 }
 

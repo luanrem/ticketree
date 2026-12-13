@@ -1,6 +1,6 @@
 import { firstLineOf } from './first-line.ts';
 import { parseIssueKey } from './issue-key.ts';
-import type { DiskPort } from './ports.ts';
+import type { DiskEntry, DiskPort } from './ports.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 /** The command of the button `Add a Story…` in the title of the view `Stories`, which the command palette offers too (DESIGN.md C2 and C3). */
@@ -20,9 +20,42 @@ export function readTypedKey(text: string): TypedKey {
   return key === undefined ? { kind: 'notAKey' } : { kind: 'key', key: key.key };
 }
 
-/** Why the box of `Add a Story…` refuses this text, or undefined when it takes it. An empty text is taken: it closes the box and adds nothing. */
-export function addStoryError(text: string): string | undefined {
-  return readTypedKey(text).kind === 'notAKey' ? 'Not an issue key. Example: ACME-400.' : undefined;
+/** What is taken where a Story would be added, as known when the box opens. */
+export interface TakenNames {
+  /** The first level of the Stories folder, folders and files; undefined when it could not be listed. */
+  entries: readonly DiskEntry[] | undefined;
+  /** The whole key of each Story of the last reading of the tree. */
+  storyKeys: readonly string[];
+  /** The whole keys of the Sub-tasks of each Story of the last reading, by the whole key of the Story, in the order of the tree. */
+  subtaskKeys: ReadonlyMap<string, readonly string[]>;
+}
+
+/** The whole key of the Story this key is a Sub-task of, the first in the order of the tree; undefined when it is no Sub-task. */
+export function storyOfSubtask(key: string, subtaskKeys: ReadonlyMap<string, readonly string[]>): string | undefined {
+  for (const [storyKey, keys] of subtaskKeys) if (keys.includes(key)) return storyKey;
+  return undefined;
+}
+
+/** Why the key is taken, or undefined when it is free: the first rule that holds of a Story, a file, another folder and a Sub-task, in this order (DESIGN.md C12). */
+function takenError(key: string, taken: TakenNames): string | undefined {
+  // With no listing, the Stories of the last reading are all the first level known.
+  const entries = taken.entries ?? taken.storyKeys.map((name): DiskEntry => ({ name, kind: 'directory', link: false }));
+  // A name in other capitals counts too: on the disk of a Mac it is the same folder.
+  const same = entries.filter((entry) => entry.name.toUpperCase() === key);
+  if (same.some((entry) => entry.kind === 'directory' && taken.storyKeys.includes(entry.name))) return `${key} already exists.`;
+  const sameFile = same.find((entry) => entry.kind === 'file');
+  if (sameFile !== undefined) return `${sameFile.name} already exists.`;
+  const sameFolder = same.find((entry) => entry.kind === 'directory');
+  if (sameFolder !== undefined) return `${sameFolder.name} already exists in Other folders.`;
+  const storyKey = storyOfSubtask(key, taken.subtaskKeys);
+  return storyKey === undefined ? undefined : `${key} is already in Story ${parseIssueKey(storyKey)?.shortKey ?? storyKey}.`;
+}
+
+/** Why the box of `Add a Story…` refuses this text, or undefined when it takes it: a text that is no key, or a key taken. An empty text is taken: it closes the box and adds nothing. */
+export function addStoryError(text: string, taken: TakenNames): string | undefined {
+  const typed = readTypedKey(text);
+  if (typed.kind === 'notAKey') return 'Not an issue key. Example: ACME-400.';
+  return typed.kind === 'key' ? takenError(typed.key, taken) : undefined;
 }
 
 /** The key of the Story to add for the answer of the box, or undefined to add nothing: Esc (undefined), an empty text, or a text that is no key. */

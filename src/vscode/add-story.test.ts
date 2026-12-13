@@ -15,11 +15,17 @@ import { start } from './start.ts';
 const VIEW = 'ticketree.stories';
 const STORIES = '/workspace/z-tickets';
 
+/** The failures a disk of the tests gives from the moment they are set: creating a folder, listing the Stories folder. */
+interface Failures {
+  create?: Error;
+  listStories?: Error;
+}
+
 /** A disk over the example workspace and these files, which the extension changes while it runs: what it writes and the folders it creates land in the record. */
-function liveDisk(files: Record<string, string>, base: (files: Record<string, string>) => DiskPort, createError?: Error): DiskPort {
+function liveDisk(files: Record<string, string>, base: (files: Record<string, string>) => DiskPort, failures: Failures = {}): DiskPort {
   const now = (): DiskPort => base(files);
   return {
-    list: (path) => now().list(path),
+    list: (path) => (path === STORIES && failures.listStories ? Promise.reject(failures.listStories) : now().list(path)),
     isDirectory: (path) => now().isDirectory(path),
     readText: (path) => now().readText(path),
     tryReadText: (path) => now().tryReadText(path),
@@ -29,7 +35,7 @@ function liveDisk(files: Record<string, string>, base: (files: Record<string, st
       return Promise.resolve();
     },
     createFolder: (path) => {
-      if (createError) return Promise.reject(createError);
+      if (failures.create) return Promise.reject(failures.create);
       // A path that ends with `/` is an empty folder.
       return now()
         .createFolder(path)
@@ -149,7 +155,7 @@ describe('Add a Story…, with the example data', () => {
   });
 
   it('warns Could not create the Story ACME-400. with Show output, writes the path and the first line of the error to the output channel, and the tree stays as it was, when the folder cannot be created', async () => {
-    open(liveDisk(files, example, new Error("EACCES: permission denied, mkdir '/workspace/z-tickets/ACME-400'\nmore detail")));
+    open(liveDisk(files, example, { create: new Error("EACCES: permission denied, mkdir '/workspace/z-tickets/ACME-400'\nmore detail") }));
     await firstLevel();
     await addStory('ACME-400');
     expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Could not create the Story ACME-400.', ['Show output']]]);
@@ -163,6 +169,50 @@ describe('Add a Story…, with the example data', () => {
     await addStory('ACME-400');
     expect(host.inputBoxes).toEqual([]);
     expect(files).toEqual({});
+  });
+});
+
+describe('Add a Story…, refusing a key that is taken', () => {
+  let files: Record<string, string>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    files = {};
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['ACME-100', {}, 'ACME-100 already exists.'],
+    ['acme-100', {}, 'ACME-100 already exists.'],
+    ['OPS-7', {}, 'OPS-7 already exists in Other folders.'],
+    ['ACME-400', { [`${STORIES}/ACME-400`]: 'x' }, 'ACME-400 already exists.'],
+    ['ACME-101', {}, 'ACME-101 is already in Story 100.'],
+    ['ACME-201', {}, 'ACME-201 is already in Story 200.'],
+  ])('keeps %j in the box with a message, and the Stories folder and the state folder stay as they were', async (text, more: Record<string, string>, message) => {
+    Object.assign(files, more);
+    open(liveDisk(files, example));
+    await firstLevel();
+    const before = { ...files };
+    await addStory(text, undefined);
+    expect(host.inputBoxes[0]?.rejected).toEqual([{ value: text, message }]);
+    expect(files).toEqual(before);
+    expect(host.view(VIEW)?.revealed).toEqual([]);
+  });
+
+  it('writes Could not read z-tickets with the first line of the error to the output channel, opens the box and refuses ACME-100 by the last reading, when the Stories folder cannot be listed', async () => {
+    const failures: Failures = {};
+    open(liveDisk(files, example, failures));
+    await firstLevel();
+    const before = { ...files };
+    failures.listStories = new Error("EACCES: permission denied, scandir '/workspace/z-tickets'\nmore detail");
+    await addStory('ACME-100', undefined);
+    expect(host.outputLines('Ticketree')).toEqual(["Could not read z-tickets: EACCES: permission denied, scandir '/workspace/z-tickets'"]);
+    expect(host.inputBoxes[0]?.rejected).toEqual([{ value: 'ACME-100', message: 'ACME-100 already exists.' }]);
+    expect(files).toEqual(before);
   });
 });
 

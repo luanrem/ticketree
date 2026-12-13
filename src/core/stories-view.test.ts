@@ -57,6 +57,16 @@ describe('buildStoriesView, with the example data', () => {
     expect((await exampleView()).storyKeys).toEqual(['ACME-100', 'ACME-200', 'ACME-300']);
   });
 
+  it('lists the whole keys of the Sub-tasks of each Story, in the order of the rows', async () => {
+    expect((await exampleView()).subtaskKeys).toEqual(
+      new Map([
+        ['ACME-100', ['ACME-101', 'ACME-102']],
+        ['ACME-200', ['ACME-201', 'ACME-202']],
+        ['ACME-300', ['ACME-301']],
+      ]),
+    );
+  });
+
   it('gives the Story ACME-100 its label, highlight, icon and kind', async () => {
     const story = (await exampleView()).rows[0];
     expect(story).toMatchObject({
@@ -179,11 +189,11 @@ describe('buildStoriesView, Stories', () => {
 
 describe('buildStoriesView, the empty view', () => {
   it('has no rows and says where it looked when the Stories folder does not exist', async () => {
-    expect(await viewOf({ [`${ROOT}/web-app/package.json`]: '{}' })).toEqual({ rows: [], message: 'No Stories found in z-tickets.', warnings: [], diagnostics: [], storyKeys: [] });
+    expect(await viewOf({ [`${ROOT}/web-app/package.json`]: '{}' })).toEqual({ rows: [], message: 'No Stories found in z-tickets.', warnings: [], diagnostics: [], storyKeys: [], subtaskKeys: new Map() });
   });
 
   it('has no rows and the message when the Stories folder is empty', async () => {
-    expect(await viewOf({ [`${ROOT}/z-tickets/`]: '' })).toEqual({ rows: [], message: 'No Stories found in z-tickets.', warnings: [], diagnostics: [], storyKeys: [] });
+    expect(await viewOf({ [`${ROOT}/z-tickets/`]: '' })).toEqual({ rows: [], message: 'No Stories found in z-tickets.', warnings: [], diagnostics: [], storyKeys: [], subtaskKeys: new Map() });
   });
 
   it('names the configured Stories folder in the message', async () => {
@@ -214,6 +224,7 @@ describe('loadStoriesView', () => {
       warnings: [],
       diagnostics: [],
       storyKeys: [],
+      subtaskKeys: new Map(),
     });
   });
 
