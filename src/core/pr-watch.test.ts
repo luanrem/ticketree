@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import type { GhPort, PrListReading, PullRequest } from './ports.ts';
 import { PR_REREAD_INTERVAL_MS, createPrWatch, type BranchWorktree, type PrWatch } from './pr-watch.ts';
@@ -24,6 +25,7 @@ function heldGh() {
   // Lets what an answer started settle: the next question, and the telling of the change.
   const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
   const gh: GhPort = {
+    ...createExampleGh(),
     listBranchPrs: (worktree, branch) =>
       new Promise<PrListReading>((resolve, reject) => {
         questions.push({

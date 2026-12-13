@@ -8,7 +8,7 @@ Tudo aqui é fictício. Não use nomes, chaves nem números de projetos reais em
 |---|---|
 | `fixtures/workspace/z-tickets/` | Uma Stories folder pronta: Stories, Sub-tasks, issue files, specs e plan tickets, no formato que as skills gravam. |
 | `scripts/sandbox.ts` | Monta um workspace completo numa pasta: os repos com remotos locais, a Stories folder copiada daqui e os worktrees. `pnpm sandbox` grava em `.sandbox/`. Os testes chamam a mesma função numa pasta temporária. |
-| `fixtures/gh/` | Saídas gravadas do `gh`: a lista dos PRs da branch de cada Sub-task, como `gh pr list --json` a escreve, para os testes que leem PR sem rede e para o `gh` de exemplo do simulador (`sim/ports/example-gh.ts`). Ver `fixtures/gh/README.md`. |
+| `fixtures/gh/` | Saídas gravadas do `gh`: a lista dos PRs da branch de cada Sub-task, como `gh pr list --json` a escreve, e um PR lido pelo endereço, como `gh pr view --json` o escreve, para os testes que leem PR sem rede e para o `gh` de exemplo do simulador (`sim/ports/example-gh.ts`). Ver `fixtures/gh/README.md`. |
 | `fixtures/hooks/` | Entradas de hook do Claude Code, com os campos documentados, para os testes de estado de sessão e de cerca. |
 
 ## O workspace do sandbox
@@ -53,6 +53,8 @@ Cada arquivo é a lista dos PRs da branch, com um PR ou nenhum. Nenhum PR gravad
 | `ACME-101` | `pr-list-acme-101.json` | #220, "ACME-101: add late fee calculation" | aberto, checagens passando |
 | `ACME-201` | `pr-list-acme-201.json` | #58, "ACME-201: filter the invoice list" | rascunho, uma checagem falhando |
 | `ACME-202` | `pr-list-acme-202.json` | nenhum: a lista vazia | |
+
+`pr-view-58.json` é o PR #58 lido pelo endereço `https://github.example/acme/web-app/pull/58`, como a caixa "Add existing Sub-task…" o lê: número 58, título "ACME-201: filter the invoice list", branch `ACME-201-invoice-filters`. O `gh` de exemplo responde por endereço só a ele; qualquer outro endereço falha com o texto montado `HTTP 404: Not Found`.
 
 ## O que o sandbox não traz
 

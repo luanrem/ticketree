@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { readPrList } from '../core/gh-pr-list.ts';
-import type { GhPort, PrListReading } from '../core/ports.ts';
+import { readPrView } from '../core/gh-pr-view.ts';
+import type { GhPort, PrListReading, PrViewReading } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -15,6 +16,9 @@ const GH_FAILED = 'gh failed';
 
 /** The fields the core reads of each pull request (`readPrList`). */
 const FIELDS = 'number,title,state,isDraft,url,isCrossRepository,statusCheckRollup';
+
+/** The fields the core reads of the pull request of an address (`readPrView`). */
+const VIEW_FIELDS = 'number,title,headRefName';
 
 interface GhFailure {
   /** The exit code of gh; a text like `ENOENT` when gh could not be started. */
@@ -52,37 +56,49 @@ async function surelyNoFolder(path: string): Promise<boolean> {
 }
 
 /**
- * `gh` on this machine. It only reads: the only command it runs is `gh pr list`. `env` is the environment gh runs with, from which it takes its token; `timeoutMs` is how long a
- * question may take, 30 seconds unless a test makes it short.
+ * `gh` on this machine. It only reads: the only commands it runs are `gh pr list` and `gh pr view`. `env` is the environment gh runs with, from which it takes its token;
+ * `timeoutMs` is how long a question may take, 30 seconds unless a test makes it short.
  */
 export function createNodeGh(options: { env?: NodeJS.ProcessEnv; timeoutMs?: number } = {}): GhPort {
+  /**
+   * What gh wrote on its output for these arguments, run in `folder`, or how it failed. No shell, so that a branch or an address is one argument whatever it holds.
+   * `GH_PROMPT_DISABLED=1` makes it fail, and not wait, where it would ask something, such as which repo is the default of a clone with two remotes. A long list is no
+   * failure, so the limit of output is lifted. An error that Node throws at once, before the promise, is a failure like the others.
+   */
+  const ask = (folder: string, args: string[]): Promise<{ stdout: string } | { failure: GhFailure }> =>
+    Promise.resolve()
+      .then(() =>
+        run('gh', args, {
+          cwd: folder,
+          env: { ...(options.env ?? process.env), GH_PROMPT_DISABLED: '1' },
+          maxBuffer: Infinity,
+          timeout: options.timeoutMs ?? DEFAULT_GH_TIMEOUT_MS,
+        }),
+      )
+      .then(
+        ({ stdout }) => ({ stdout }),
+        (error: unknown) => ({ failure: error as GhFailure }),
+      );
+
   return {
     async listBranchPrs(worktree, branch): Promise<PrListReading> {
       // The error of a gh that does not start is the same for a gh that is not installed and for a folder that does not exist (`spawn gh ENOENT`), and a folder that is a file
       // makes Node throw `spawn ENOTDIR` at once (docs/reference/git-commands.md): so the folder is checked before, and again when gh does not start.
       if (await surelyNoFolder(worktree)) return { kind: 'failed', detail: FOLDER_NOT_FOUND };
-      // No shell, so that a branch is one argument whatever it holds. gh finds the repo by the remote of the folder it runs in. `GH_PROMPT_DISABLED=1` makes it fail, and not
-      // wait, where it would ask something, such as which repo is the default of a clone with two remotes. A long list is no failure, so the limit of output is lifted.
-      // An error that Node throws at once, before the promise, is a failure like the others.
-      const answer = await Promise.resolve()
-        .then(() =>
-          run('gh', ['pr', 'list', '--head', branch, '--state', 'all', '--limit', '100', '--json', FIELDS], {
-            cwd: worktree,
-            env: { ...(options.env ?? process.env), GH_PROMPT_DISABLED: '1' },
-            maxBuffer: Infinity,
-            timeout: options.timeoutMs ?? DEFAULT_GH_TIMEOUT_MS,
-          }),
-        )
-        .then(
-          ({ stdout }) => ({ stdout }),
-          (error: unknown) => ({ failure: error as GhFailure }),
-        );
+      // gh finds the repo by the remote of the folder it runs in.
+      const answer = await ask(worktree, ['pr', 'list', '--head', branch, '--state', 'all', '--limit', '100', '--json', FIELDS]);
       if ('failure' in answer) {
         // A gh that did not start, in a folder that went away after the check.
         if (typeof answer.failure.code === 'string' && (await surelyNoFolder(worktree))) return { kind: 'failed', detail: FOLDER_NOT_FOUND };
         return { kind: 'failed', detail: describeFailure(answer.failure) };
       }
       return readPrList(answer.stdout);
+    },
+
+    async readPr(folder, url): Promise<PrViewReading> {
+      // The whole address tells gh the repo, so the remote of the folder does not count.
+      const answer = await ask(folder, ['pr', 'view', url, '--json', VIEW_FIELDS]);
+      return 'failure' in answer ? { kind: 'failed', detail: describeFailure(answer.failure) } : readPrView(answer.stdout);
     },
   };
 }

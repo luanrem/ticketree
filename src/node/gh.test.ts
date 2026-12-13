@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readPrList } from '../core/gh-pr-list.ts';
+import { readPrView } from '../core/gh-pr-view.ts';
 import { fakeGh } from './fake-gh.ts';
 import { createNodeGh } from './gh.ts';
 
@@ -125,5 +126,71 @@ describe('what the gh adapter says about the pull requests of a branch', () => {
   it('does not stop a question that ends before the limit', async () => {
     const gh = await ghRunning(`sleep 0.2; cat '${join(FIXTURES, 'pr-list-acme-101.json')}'`, 60_000);
     expect(await gh.listBranchPrs(worktree, 'ACME-101-late-fee')).toMatchObject({ kind: 'list', prs: [{ number: 220 }] });
+  });
+});
+
+describe('what the gh adapter says about the pull request of an address', () => {
+  const URL = 'https://github.example/acme/web-app/pull/58';
+  let folder: string;
+  let stories: string;
+
+  beforeAll(async () => {
+    folder = await realpath(await mkdtemp(join(tmpdir(), 'ticketree-gh-view-')));
+    stories = join(folder, 'z-tickets');
+    await mkdir(stories, { recursive: true });
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  async function ghRunning(body: string, timeoutMs?: number): Promise<ReturnType<typeof createNodeGh>> {
+    return createNodeGh({ env: await fakeGh(folder, body, process.env), timeoutMs });
+  }
+
+  it('criterion 30: gives, for the recorded answer of the pull request #58, the pull request that the core reads from it', async () => {
+    const gh = await ghRunning(`cat '${join(FIXTURES, 'pr-view-58.json')}'`);
+    const reading = await gh.readPr(stories, URL);
+    expect(reading).toEqual(readPrView(await readFile(join(FIXTURES, 'pr-view-58.json'), 'utf8')));
+    expect(reading).toEqual({ kind: 'pr', pr: { number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters' } });
+  });
+
+  it('criterion 30: runs only gh pr view, with the address and the fields of the command, in the Stories folder', async () => {
+    const asked = join(folder, 'asked.txt');
+    const gh = await ghRunning(`pwd > '${asked}'; printf '%s\\n' "$@" >> '${asked}'; cat '${join(FIXTURES, 'pr-view-58.json')}'`);
+    await gh.readPr(stories, URL);
+    expect((await readFile(asked, 'utf8')).split('\n')).toEqual([stories, 'pr', 'view', URL, '--json', 'number,title,headRefName', '']);
+  });
+
+  it('criterion 30: runs gh with GH_PROMPT_DISABLED=1, whatever the environment it was given', async () => {
+    const { GH_PROMPT_DISABLED: _asked, ...without } = await fakeGh(folder, 'echo "prompt disabled=$GH_PROMPT_DISABLED" >&2; exit 1', process.env);
+    expect(await createNodeGh({ env: without }).readPr(stories, URL)).toEqual({ kind: 'failed', detail: 'prompt disabled=1' });
+  });
+
+  it('criterion 30: fails with the first line with text of the error gh wrote, trimmed, as for a pull request that the token does not reach', async () => {
+    const gh = await ghRunning(`printf '\\n  HTTP 404: Not Found (https://api.github.example/graphql)  \\nsecond line\\n' >&2; exit 1`);
+    expect(await gh.readPr(stories, URL)).toEqual({ kind: 'failed', detail: 'HTTP 404: Not Found (https://api.github.example/graphql)' });
+  });
+
+  it('criterion 30: fails with gh failed when gh exits with a code other than 0 and writes nothing', async () => {
+    const gh = await ghRunning(`cat '${join(FIXTURES, 'pr-view-58.json')}'; exit 1`);
+    expect(await gh.readPr(stories, URL)).toEqual({ kind: 'failed', detail: 'gh failed' });
+  });
+
+  it('criterion 30: fails with unexpected answer from gh when gh answers with something that is not a pull request', async () => {
+    const gh = await ghRunning(`echo '[]'`);
+    expect(await gh.readPr(stories, URL)).toEqual({ kind: 'failed', detail: 'unexpected answer from gh' });
+  });
+
+  it('criterion 30: fails with gh is not installed when gh does not start (ENOENT), with a PATH that has no gh', async () => {
+    const gh = createNodeGh({ env: { ...process.env, PATH: join(folder, 'no-gh-here') } });
+    expect(await gh.readPr(stories, URL)).toEqual({ kind: 'failed', detail: 'gh is not installed' });
+  });
+
+  it('criterion 30: stops a question that takes longer than the limit, and fails with timed out after 30 seconds, whatever the limit of the test', async () => {
+    const gh = await ghRunning('exec sleep 30', 400);
+    const started = Date.now();
+    expect(await gh.readPr(stories, URL)).toEqual({ kind: 'failed', detail: 'timed out after 30 seconds' });
+    expect(Date.now() - started).toBeLessThan(10_000);
   });
 });

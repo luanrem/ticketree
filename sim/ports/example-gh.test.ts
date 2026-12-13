@@ -35,3 +35,18 @@ describe('the example gh with a failing repo', () => {
     expect(reading.kind === 'list' && reading.prs.map((pr) => pr.number)).toEqual([58]);
   });
 });
+
+describe('the example gh, by the address of a pull request', () => {
+  const gh = createExampleGh();
+
+  it('answers for the address of the pull request #58 with its recorded answer, in any folder', async () => {
+    expect(await gh.readPr('/tmp/sandbox/z-tickets', 'https://github.example/acme/web-app/pull/58')).toEqual({
+      kind: 'pr',
+      pr: { number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters' },
+    });
+  });
+
+  it('fails with HTTP 404: Not Found for an address with no recorded answer', async () => {
+    expect(await gh.readPr('/workspace/z-tickets', 'https://github.example/acme/web-app/pull/999')).toEqual({ kind: 'failed', detail: 'HTTP 404: Not Found' });
+  });
+});

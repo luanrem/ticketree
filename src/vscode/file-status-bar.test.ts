@@ -37,7 +37,7 @@ function levelGit(): GitPort {
 }
 
 /** A gh that says no branch has a pull request, so that the text of the item is the one of the identity, whenever its answers come. The tests of the pull request ask for the example. */
-const noPrGh: GhPort = { listBranchPrs: () => Promise.resolve({ kind: 'list', prs: [] }) };
+const noPrGh: GhPort = { ...createExampleGh(), listBranchPrs: () => Promise.resolve({ kind: 'list', prs: [] }) };
 
 function open(disk: DiskPort = createExampleDisk(ROOT), git: GitPort = levelGit(), gh: GhPort = noPrGh, clock: Clock = createManualClock()): vscode.ExtensionContext {
   host.setWorkspaceFolders([ROOT]);
@@ -599,6 +599,7 @@ describe('the file item of the status bar, with the pull request of the branch',
   const shownText = (): string[] => shownOnTheLeft().map((item) => item.text);
   /** The gh of the example, with what it says about the branch of ACME-101 given by the test, asked again at each question. */
   const ghSaying = (answer: () => PrListReading): GhPort => ({
+    ...createExampleGh(),
     listBranchPrs: (worktree, branch) => (worktree === ACME_101 ? Promise.resolve(answer()) : createExampleGh().listBranchPrs(worktree, branch)),
   });
   const failed: PrListReading = { kind: 'failed', detail: 'HTTP 404: Not Found' };

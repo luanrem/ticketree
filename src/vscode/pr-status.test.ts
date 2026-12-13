@@ -40,7 +40,7 @@ function moveBranch(worktrees: ExampleWorktree[], path: string, branch: string):
 /** A gh that answers for a worktree what `answers` gives for its path at the time of the question, and as the example one for any other. */
 function ghWith(answers: Map<string, PrListReading>): GhPort {
   const inner = createExampleGh();
-  return { listBranchPrs: (worktree, branch) => Promise.resolve(answers.get(worktree) ?? inner.listBranchPrs(worktree, branch)) };
+  return { ...inner, listBranchPrs: (worktree, branch) => Promise.resolve(answers.get(worktree) ?? inner.listBranchPrs(worktree, branch)) };
 }
 
 const failed = (detail: string): PrListReading => ({ kind: 'failed', detail });
@@ -55,6 +55,7 @@ function heldGh(inner: GhPort = createExampleGh()) {
   let on = 0;
   let most = 0;
   const gh: GhPort = {
+    ...inner,
     async listBranchPrs(worktree, branch): Promise<PrListReading> {
       asked.push(`${worktree} @ ${branch}`);
       most = Math.max(most, ++on);
@@ -411,6 +412,7 @@ describe('the pull requests asked again every 5 minutes', () => {
     const asked: string[] = [];
     const clock = createManualClock();
     const gh: GhPort = {
+      ...inner,
       listBranchPrs(worktree, branch) {
         asked.push(`${worktree} @ ${branch}`);
         return inner.listBranchPrs(worktree, branch);
