@@ -149,9 +149,10 @@ describe('Open diff, the button and the click of a changed file row, with the sa
     }
   });
 
-  it('registers the command of the diff next to the commands of the buttons of the copies, and no other', async () => {
+  it('registers the command of the diff next to the commands of the buttons of the copies and of the title of the Stories view, and no other', async () => {
     await started();
     expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.')).sort()).toEqual([
+      'ticketree.addStory',
       'ticketree.compareCopy',
       'ticketree.compareWithReference',
       'ticketree.diagnose',
