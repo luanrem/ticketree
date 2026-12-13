@@ -11,6 +11,7 @@ import { notesOf, type Notes } from './notes.ts';
 import { planProgressOf } from './plan-progress.ts';
 import type { NoAccess } from './no-access.ts';
 import type { DiskPort, GitPort, PrListReading, WorktreeStatus } from './ports.ts';
+import { readPrBranches } from './pr-branches.ts';
 import { currentPrReading, type PrReadings } from './pr-watch.ts';
 import { pullApplies } from './pull.ts';
 import type { WorktreeState } from './worktree-state.ts';
@@ -561,7 +562,7 @@ export interface LoadedStoriesView {
 }
 
 /**
- * Reads the Stories folder, gives the Stories their colors, reads their doc links and builds the view. With no workspace folder open it is the same as a
+ * Reads the PR branches and the Stories folder, gives the Stories their colors, reads their doc links and builds the view. With no workspace folder open it is the same as a
  * Stories folder that is not there. `remembered` is what the last reading gave back, and `worktrees` what is known of the worktrees: what was last read of each, the repos whose last fetch failed, and the Sub-tasks whose Pull is running. `issueUrlBase` is the issue URL base when it is valid.
  */
 export async function loadStoriesView(
@@ -577,13 +578,15 @@ export async function loadStoriesView(
     const identity: StoriesIdentity = { model: { stories: [], otherFolders: [], diagnostics: [] }, colors: new Map() };
     return { view: buildStoriesView(identity.model, settings, identity.colors, []), identity, remembered: new Map(remembered), docLinks: new Map() };
   }
-  const model = await readStoriesFolder(disk, git, workspaceRoot, settings);
   const storiesRoot = `${workspaceRoot}/${settings.storiesFolder}`;
+  const branches = await readPrBranches(disk, storiesRoot);
+  // An unreadable file shows every Sub-task with the repo it would have with no file, until a reading finds it readable again.
+  const model = await readStoriesFolder(disk, git, workspaceRoot, settings, branches.kind === 'readable' ? branches.branches : new Map());
   const resolved = await resolveStoryColors(disk, storiesRoot, model.stories.map((story) => story.key.key), remembered);
   const links = await readDocLinks(disk, storiesRoot);
   // An unreadable file shows every Story with no link, until a reading finds it readable again.
   const docLinks = links.kind === 'readable' ? links.links : new Map<string, DocLink>();
-  const warnings = links.kind === 'readable' ? resolved.warnings : [...resolved.warnings, links.warning];
+  const warnings = [...resolved.warnings, ...(links.kind === 'readable' ? [] : [links.warning]), ...(branches.kind === 'readable' ? [] : [branches.warning])];
   return {
     view: buildStoriesView(model, settings, resolved.colors, warnings, worktrees, issueUrlBase, docLinks),
     identity: { model, colors: resolved.colors },

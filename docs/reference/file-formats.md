@@ -13,6 +13,7 @@ Os exemplos estão em `fixtures/workspace/z-tickets/`, no formato que as skills 
     .ticketree/                 state folder: um dos lugares em que a extensão grava
       story-colors.json         a cor de cada Story
       doc-links.json            o link do doc de cada Story
+      pr-branches.json          o repo e a branch guardados de cada Sub-task registrada por PR
       vscode-settings.json      o que a extensão gravou nas configurações do VS Code
     ACME-100/                   Story
       ticket.md                 issue file
@@ -115,7 +116,7 @@ Quatro lugares, e mais nenhum (ADR 0009).
 
 ### A state folder (`.ticketree/`, dentro da Stories folder)
 
-Guarda o que não existe em outro arquivo: a cor de cada Story, o link do doc de cada Story, as entradas de configuração do VS Code que são da extensão, e o estado de cada sessão.
+Guarda o que não existe em outro arquivo: a cor de cada Story, o link do doc de cada Story, o repo e a branch guardados de cada Sub-task registrada por PR, as entradas de configuração do VS Code que são da extensão, e o estado de cada sessão.
 
 Regras do formato, para a feature que criar cada arquivo:
 
@@ -163,6 +164,32 @@ O link do doc de cada Story, que a linha `Doc` da Story mostra e abre (C4 do `DE
 - Arquivo ausente vale como sem links, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `links` que não é objeto, link que não é objeto, link sem `url` de texto, `name` que não é texto, `url` que não vale pela regra acima) dá o aviso `Could not read the doc links.`, a cada leitura da árvore enquanto a falha durar, e toda Story mostra `not set`. A extensão nunca o apaga nem o reescreve: "Set doc link…" repete o aviso e não abre as caixas.
 - "Set doc link…" relê o arquivo antes de gravar, e grava só a Story do clique: os links das outras, inclusive os de Stories cuja pasta sumiu, ficam como estavam. Endereço vazio apaga o link; apagar o último deixa `"links": {}`, sem apagar o arquivo. Apagar um link que o arquivo não tem não grava nada.
 - Gravação que falha dá o aviso `Could not save the doc link.`, e a linha `Doc` fica como estava antes do clique.
+
+#### `pr-branches.json`
+
+O repo e a branch do PR pelo qual uma Sub-task foi registrada ("PR branch" no `GLOSSARY.md`), por chave inteira da Sub-task. A linha da Sub-task sem worktree mostra o repo guardado (C4 do `DESIGN.md`, "Repo da `subtask`"), e o Start vai propor os dois. O arquivo também se edita à mão; uma edição aparece na leitura seguinte da árvore. A pasta `.ticketree` e o arquivo só são criados quando há uma entrada para gravar.
+
+```json
+{
+  "version": 1,
+  "subtasks": {
+    "ACME-201": { "repo": "web-app", "branch": "ACME-201-invoice-filters" }
+  }
+}
+```
+
+| Campo | O que é |
+|---|---|
+| `version` | `1`. Outra versão torna o arquivo ilegível |
+| `subtasks` | objeto da issue key inteira da Sub-task para a entrada |
+| `repo` | o nome do repo no endereço do PR (`/{dono}/{repo}/pull/…`), sem conferir com a lista de Reference. Texto |
+| `branch` | a branch do PR, como o `gh` a nomeia (`headRefName`). Texto |
+
+- O repo da linha vale nesta ordem: a pasta do worktree, o repo guardado, o do primeiro plan ticket.
+- Uma entrada nova da mesma chave troca a que existe; as outras ficam como estão no arquivo, relido antes de gravar. A entrada de uma Sub-task cuja pasta sumiu fica no arquivo e volta a valer quando a pasta volta.
+- Quando a entrada se grava e o que vinha depois falha, a extensão a tira de novo: relê o arquivo e põe de volta a entrada da mesma chave que havia, ou tira a chave. Se a gravação criou o arquivo, ele fica com `"subtasks": {}`.
+- Arquivo ausente vale como sem entradas, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `subtasks` que não é objeto, entrada que não é objeto, `repo` ou `branch` que não é texto) dá o aviso `Could not read the saved repos and branches.`, a cada leitura da árvore enquanto a falha durar, e as linhas mostram o repo como se o arquivo não existisse. A extensão nunca o apaga nem o reescreve.
+- Gravação que falha dá o aviso `Could not save the repo and branch of {chave}.`
 
 #### `vscode-settings.json`
 

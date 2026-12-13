@@ -7,6 +7,8 @@ import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
+import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort } from '../core/ports.ts';
 import { start } from './start.ts';
@@ -218,5 +220,71 @@ describe('Add existing Sub-task…, refusing a key that is taken', () => {
     await addSubtask(STORY_100, 'ACME-101', undefined);
     expect(host.outputLines('Ticketree')).toEqual(["/workspace/z-tickets/ACME-100: EACCES: permission denied, scandir '/workspace/z-tickets/ACME-100'"]);
     expect(host.inputBoxes[0]?.rejected).toEqual([{ value: 'ACME-101', message: 'ACME-101 is already in this Story.' }]);
+  });
+});
+
+describe('the repo saved for a Sub-task, read from pr-branches.json', () => {
+  const FILE = `${STORIES}/.ticketree/pr-branches.json`;
+  const STORY_200 = '200 Invoice list filters';
+  const SAVED_201 = '{"version":1,"subtasks":{"ACME-201":{"repo":"web-app","branch":"ACME-201-invoice-filters"}}}';
+  let files: Record<string, string>;
+
+  /** The Story 200 with the folder of ACME-201 empty: no worktree and no plan, so nothing but the saved file names its repo. */
+  function openStory200(): void {
+    host.setWorkspaceFolders(['/workspace']);
+    const disk = (): DiskPort => createMemoryDisk(files);
+    const live: DiskPort = { ...disk(), list: (path) => disk().list(path), readText: (path) => disk().readText(path), tryReadText: (path) => disk().tryReadText(path) };
+    start(host.createContext(), { disk: live, git: fetchedAt(createMemoryGit({})), gh: createExampleGh(), clock: createManualClock() });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    files = { [`${STORIES}/ACME-200/ticket.md`]: '**Type:** Story\n**Summary:** Invoice list filters\n', [`${STORIES}/ACME-200/ACME-201/`]: '' };
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('criterion 12: shows the row 201 web-app, no worktree, with the repo saved in the state folder', async () => {
+    files[FILE] = SAVED_201;
+    openStory200();
+    expect(await subtasksOf(STORY_200)).toEqual([['201 web-app', 'no worktree']]);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('shows the row 201 with no repo and no notice with no file', async () => {
+    openStory200();
+    expect(await subtasksOf(STORY_200)).toEqual([['201', 'no worktree']]);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('criterion 14: warns Could not read the saved repos and branches. with Show output, writes the path of the file and the first line of the error to the output channel, shows the row as with no file and leaves the file as it was', async () => {
+    files[FILE] = '{"version":2,"subtasks":{}}';
+    openStory200();
+    expect(await subtasksOf(STORY_200)).toEqual([['201', 'no worktree']]);
+    expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons, message.modal])).toEqual([
+      ['error', 'Could not read the saved repos and branches.', ['Show output'], false],
+    ]);
+    expect(host.outputLines('Ticketree')).toEqual([`${FILE}: unknown version 2`]);
+    expect(files[FILE]).toBe('{"version":2,"subtasks":{}}');
+  });
+
+  it('criterion 14: warns once per reading of the tree while the failure lasts, and shows the saved repo once the file reads again', async () => {
+    files[FILE] = '{ nope';
+    openStory200();
+    await rows();
+    host.setWindowFocused(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await rows();
+    expect(host.messages.map((message) => message.text)).toEqual(['Could not read the saved repos and branches.', 'Could not read the saved repos and branches.']);
+
+    files[FILE] = SAVED_201;
+    host.setWindowFocused(false);
+    host.setWindowFocused(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await subtasksOf(STORY_200)).toEqual([['201 web-app', 'no worktree']]);
+    expect(host.messages).toHaveLength(2);
   });
 });
