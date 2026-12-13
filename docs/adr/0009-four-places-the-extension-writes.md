@@ -50,4 +50,6 @@ A decisão acima não muda. O botão "Add existing Sub-task…" da linha da Stor
 
 A decisão acima não muda. O Start roda o git no clone da Reference, a pedido do usuário, e o git cria o worktree, com a pasta dele dentro da pasta da Sub-task (`z-tickets/ACME-100/ACME-102/web-app`), e a branch nova no clone. São o trabalho normal do git, como as mudanças da emenda da feature 13, e não um quinto lugar de dados da extensão. A extensão não grava nada dentro da pasta do worktree.
 
+Quando a criação falha, o Start tira o que aquele clique criou, e só isso. Antes de criar, ele anota o que já existe: alguma coisa com o nome do repo na pasta da Sub-task e a branch no clone. Na falha, o git tira o worktree que registrou (`git worktree remove --force`), com a pasta dele, quando a pasta não existia antes; uma pasta que o git não registrou e que não existia antes é apagada. Depois o git apaga a branch (`git branch -D`), quando ela não existia antes. Uma pasta vazia com o nome do repo que existia antes, e que o git leva junto com o worktree que não consegue criar, é criada de novo, vazia como era. O que existia antes do clique não é tocado: um nome de branch que o clone já tem, ou uma pasta com arquivos, o git recusa antes de criar qualquer coisa.
+
 Como a decisão não muda, emendar não fere a regra do índice ("para mudar uma decisão, escreva uma nova").

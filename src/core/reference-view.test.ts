@@ -298,6 +298,8 @@ describe('loading the Reference view', () => {
       readLastFetch: () => Promise.reject(new Error('not asked')),
       listLocalBranches: () => Promise.reject(new Error('not asked')),
       addWorktreeOnNewBranch: () => Promise.reject(new Error('not asked')),
+      removeWorktree: () => Promise.reject(new Error('not asked')),
+      deleteBranch: () => Promise.reject(new Error('not asked')),
       readReference: (path) => {
         asked.push(path);
         return Promise.resolve(readings[path] ?? { kind: 'notARepo' });

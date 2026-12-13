@@ -1,7 +1,7 @@
 import { branchNameRefusal, proposedBranchName } from './branch-name.ts';
-import { firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
+import { firstLineOfFailure, firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
 import { compareNames } from './issue-key.ts';
-import type { GitPort } from './ports.ts';
+import type { DiskPort, GitPort } from './ports.ts';
 import type { ReferenceClone } from './reference-view.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
@@ -96,19 +96,89 @@ export interface StartChoice {
   branch: string;
 }
 
-/** How a Start ended: the worktree was created, in this folder, or git refused and nothing more was done. */
+/** How a Start ended: the worktree was created, in this folder, or it failed and what the click made was undone. */
 export type StartOutcome = { kind: 'started'; worktree: string } | { kind: 'failed'; warning: Warning };
+
+/** The ports the Start works through: git, which creates the worktree and undoes it, and the disk, which says what is in the folder of the Sub-task. */
+export interface StartPorts {
+  git: GitPort;
+  disk: DiskPort;
+}
+
+/** What is there, before or after the creation, of what a Start makes: the folder with the name of the repo in the folder of the Sub-task, and the branch in the clone. */
+interface WhatIsThere {
+  /** Undefined when the folder of the Sub-task could not be listed. */
+  folder: boolean | undefined;
+  /** Undefined when the branches of the clone could not be listed. */
+  branch: boolean | undefined;
+  /** What could not be read, in the order of `folder` and `branch`: where, and the error, whole for git and its first line for the disk. */
+  failures: { at: string; output: string }[];
+}
+
+/** Reads whether the folder of the worktree and the branch are there: anything by the name of the repo counts, a folder or a file, as git refuses to create the worktree on either. */
+async function whatIsThere({ git, disk }: StartPorts, choice: StartChoice, branch: string): Promise<WhatIsThere> {
+  const { target, repo } = choice;
+  const [entries, branches] = await Promise.all([
+    disk.list(target.folder).then(
+      (list) => ({ kind: 'listed' as const, names: list.map(({ name }) => name) }),
+      (error: unknown) => ({ kind: 'failed' as const, output: firstLineOfFailure(error) }),
+    ),
+    git.listLocalBranches(repo.clone),
+  ]);
+  return {
+    folder: entries.kind === 'listed' ? entries.names.includes(repo.name) : undefined,
+    branch: branches.kind === 'branches' ? branches.names.includes(branch) : undefined,
+    failures: [...(entries.kind === 'failed' ? [{ at: target.folder, output: entries.output }] : []), ...(branches.kind === 'failed' ? [{ at: repo.clone, output: branches.output }] : [])],
+  };
+}
+
+/**
+ * Undoes what the click made, and only that, after a creation that failed: the worktree in a folder that was not there before, and then its branch, which git does not delete while a
+ * worktree is on it, when the branch was not there before. An empty folder that was there before and that git took away with the worktree it failed to make is made again. What
+ * cannot be read or undone gives a line of the output channel each, and the rest goes on.
+ */
+async function undo(ports: StartPorts, choice: StartChoice, branch: string, before: WhatIsThere): Promise<string[]> {
+  const { repo } = choice;
+  const worktree = `${choice.target.folder}/${repo.name}`;
+  const after = await whatIsThere(ports, choice, branch);
+  const lines = after.failures.map(({ at, output }) => `${at}: ${firstLineOfRefusal(output)}`);
+  if (before.folder === false && after.folder === true) {
+    const removed = await ports.git.removeWorktree(repo.clone, worktree);
+    if (removed.kind === 'failed') lines.push(`${worktree}: ${firstLineOfRefusal(removed.output)}`);
+  }
+  if (before.folder === true && after.folder === false) {
+    try {
+      await ports.disk.createFolder(worktree, { parents: false });
+    } catch (error) {
+      lines.push(`${worktree}: ${firstLineOfFailure(error)}`);
+    }
+  }
+  if (before.branch === false && after.branch === true) {
+    const deleted = await ports.git.deleteBranch(repo.clone, branch);
+    if (deleted.kind === 'failed') lines.push(`${repo.clone}: ${firstLineOfRefusal(deleted.output)}`);
+  }
+  return lines;
+}
 
 /**
  * Starts a Sub-task on a new branch: git creates, from the clone of the Reference, the worktree in a folder with the name of the repo inside the folder of the Sub-task, on the
  * branch, from the default of the clone. The name counts without the spaces of its ends. This is the one end of a Start that worked.
+ *
+ * Before the creation it notes what is already there, the folder and the branch; one that cannot be noted ends the Start with its error notice, and nothing is created. When the
+ * creation fails, what the click made is undone (`undo`), and a failure to undo goes to the output channel, under the error, with the notice as it was.
  */
-export async function startSubtask(git: GitPort, choice: StartChoice): Promise<StartOutcome> {
+export async function startSubtask(ports: StartPorts, choice: StartChoice): Promise<StartOutcome> {
   const { target, repo } = choice;
   const worktree = `${target.folder}/${repo.name}`;
-  const added = await git.addWorktreeOnNewBranch(repo.clone, worktree, choice.branch.trim(), repo.defaultBranch);
-  if (added.kind === 'failed') return { kind: 'failed', warning: startRefused(target, repo.name, worktree, added.output) };
-  return { kind: 'started', worktree };
+  const branch = choice.branch.trim();
+  const before = await whatIsThere(ports, choice, branch);
+  const [unread] = before.failures;
+  if (unread !== undefined) return { kind: 'failed', warning: startRefused(target, repo.name, worktree, unread.output) };
+  const added = await ports.git.addWorktreeOnNewBranch(repo.clone, worktree, branch, repo.defaultBranch);
+  if (added.kind === 'added') return { kind: 'started', worktree };
+  const warning = startRefused(target, repo.name, worktree, added.output);
+  const undone = await undo(ports, choice, branch, before);
+  return { kind: 'failed', warning: undone.length === 0 ? warning : { ...warning, moreOutputLines: [...(warning.moreOutputLines ?? []), ...undone] } };
 }
 
 /**

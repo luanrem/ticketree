@@ -71,6 +71,8 @@ function gitWithout(gone: Set<string>): GitPort {
     readLastFetch: (folder) => example.readLastFetch(folder),
     listLocalBranches: (clone) => example.listLocalBranches(clone),
     addWorktreeOnNewBranch: (clone, folder, branch, defaultBranch) => example.addWorktreeOnNewBranch(clone, folder, branch, defaultBranch),
+    removeWorktree: (clone, folder) => example.removeWorktree(clone, folder),
+    deleteBranch: (clone, branch) => example.deleteBranch(clone, branch),
   };
 }
 

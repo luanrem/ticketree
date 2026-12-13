@@ -569,6 +569,8 @@ function openChanging(files: Record<string, string>, worktrees: Record<string, B
     readLastFetch: (folder) => createMemoryGit(worktrees).readLastFetch(folder),
     listLocalBranches: (clone) => createMemoryGit(worktrees).listLocalBranches(clone),
     addWorktreeOnNewBranch: (clone, folder, branch, defaultBranch) => createMemoryGit(worktrees).addWorktreeOnNewBranch(clone, folder, branch, defaultBranch),
+    removeWorktree: (clone, folder) => createMemoryGit(worktrees).removeWorktree(clone, folder),
+    deleteBranch: (clone, branch) => createMemoryGit(worktrees).deleteBranch(clone, branch),
   };
   return open(disk, ['/workspace'], git);
 }
