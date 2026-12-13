@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
-import type { AddWorktreeResult, DiskPort, GitPort, RemovalResult } from './ports.ts';
-import { branchNameBox, nameBoxOf, repoStep, START_REPO_HELP, startRepos, startSubtask, startTitle, type StartRepo, type StartTarget } from './start-subtask.ts';
+import type { AddWorktreeResult, DiskPort, GitPort, PrepareBranchResult, RemoteBranchesReading, RemovalResult } from './ports.ts';
+import { branchNameBox, branchSearchHelp, branchStep, nameBoxOf, repoStep, START_REPO_HELP, startRepos, startSubtask, startTitle, type StartRepo, type StartTarget } from './start-subtask.ts';
 
 const repo = (name: string, defaultBranch = 'main'): StartRepo => ({ name, clone: `/workspace/${name}`, defaultBranch });
 
@@ -10,6 +11,10 @@ const repo = (name: string, defaultBranch = 'main'): StartRepo => ({ name, clone
 const SANDBOX = [repo('web-app'), repo('admin-tools', 'master'), repo('shared-types'), repo('billing-api'), repo('legacy-reports'), repo('docs-site')];
 
 const ACME_102: StartTarget = { key: 'ACME-102', shortKey: '102', folder: '/workspace/z-tickets/ACME-100/ACME-102', repo: 'web-app', title: '[web-app] Show late fee' };
+const ACME_301: StartTarget = { key: 'ACME-301', shortKey: '301', folder: '/workspace/z-tickets/ACME-300/ACME-301', repo: '', title: '[billing-api] CSV export endpoint' };
+
+/** What the search of the remote of web-app finds in the sandbox: its default and the branch of ACME-201. */
+const REMOTE_OF_WEB_APP: RemoteBranchesReading = { kind: 'branches', names: ['main', 'ACME-201-invoice-filters'] };
 
 describe('the title of the steps of the Start', () => {
   it('is Start and the short key of the Sub-task: Start 102', () => {
@@ -79,7 +84,7 @@ describe('startRepos, the repos the Start can create a worktree of', () => {
 describe('nameBoxOf, the box of the name ready to open', () => {
   it('has the box of the name, and refuses by the branches of the clone of the repo chosen, listed once', async () => {
     const { git, calls } = recording();
-    const reading = await nameBoxOf(git, ACME_102, repo('web-app'), '{key}-{slug}');
+    const reading = await nameBoxOf(git, ACME_102, repo('web-app'), '{key}-{slug}', REMOTE_OF_WEB_APP);
     expect(reading.kind === 'box' && reading.box).toEqual({ title: 'Start 102', prompt: 'Name the new branch, made from origin/main', value: 'ACME-102-show-late-fee' });
     expect(reading.kind === 'box' && [reading.refusal('ACME-201-invoice-filters'), reading.refusal(''), reading.refusal('ACME-102-show-late-fee')]).toEqual([
       'Branch ACME-201-invoice-filters already exists.',
@@ -91,7 +96,7 @@ describe('nameBoxOf, the box of the name ready to open', () => {
 
   it('ends the Start with its error notice when the branches of the clone cannot be listed', async () => {
     const { git } = recording();
-    const reading = await nameBoxOf({ ...git, listLocalBranches: () => Promise.resolve({ kind: 'failed', output: 'fatal: bad object refs/heads/broken' }) }, ACME_102, repo('web-app'), '{key}-{slug}');
+    const reading = await nameBoxOf({ ...git, listLocalBranches: () => Promise.resolve({ kind: 'failed', output: 'fatal: bad object refs/heads/broken' }) }, ACME_102, repo('web-app'), '{key}-{slug}', REMOTE_OF_WEB_APP);
     expect(reading).toEqual({
       kind: 'failed',
       warning: {
@@ -101,6 +106,58 @@ describe('nameBoxOf, the box of the name ready to open', () => {
         moreOutputLines: ['fatal: bad object refs/heads/broken'],
       },
     });
+  });
+
+  it('refuses a name that already exists on the remote, when the search of the remote worked', async () => {
+    const reading = await nameBoxOf(recording().git, ACME_301, repo('billing-api'), '{key}-{slug}', { kind: 'branches', names: ['main', 'ACME-301-export-csv'] });
+    expect(reading.kind === 'box' && reading.refusal(' ACME-301-export-csv')).toBe('Branch ACME-301-export-csv already exists on the remote.');
+  });
+
+  it('says in the help text that the remote could not be checked, and refuses no name for being on the remote, when the search failed', async () => {
+    const reading = await nameBoxOf(recording().git, ACME_301, repo('legacy-reports'), '{key}-{slug}', { kind: 'failed', output: 'timed out after 30 seconds' });
+    expect(reading.kind === 'box' && reading.box).toEqual({ title: 'Start 301', prompt: 'Name the new branch, made from origin/main · no access: cannot check the remote', value: 'ACME-301-csv-export-endpoint' });
+    expect(reading.kind === 'box' && reading.refusal('ACME-301-export-csv')).toBeUndefined();
+  });
+});
+
+describe('the step of the branch', () => {
+  const found = (...names: string[]): RemoteBranchesReading => ({ kind: 'branches', names });
+
+  it('says, while the remote is searched, which key it looks for: Looking for branches of ACME-301 on the remote…', () => {
+    expect(branchSearchHelp(ACME_301)).toBe('Looking for branches of ACME-301 on the remote…');
+  });
+
+  it('offers the key branch of the remote, on the remote, first, and Create a new branch, from origin/main, second, with the help text Pick the branch', () => {
+    expect(branchStep(ACME_301, repo('billing-api'), found('main', 'ACME-101-late-fee', 'ACME-301-export-csv'))).toEqual({
+      kind: 'pick',
+      help: 'Pick the branch',
+      options: [
+        { label: 'ACME-301-export-csv', description: 'on the remote', existing: 'ACME-301-export-csv' },
+        { label: 'Create a new branch', description: 'from origin/main', existing: undefined },
+      ],
+    });
+  });
+
+  it('offers two key branches in alphabetical order, before Create a new branch', () => {
+    const step = branchStep(ACME_301, repo('billing-api'), found('ACME-301-export-csv-v2', 'main', 'ACME-301-export-csv'));
+    expect(step.kind === 'pick' && step.options.map(({ label }) => label)).toEqual(['ACME-301-export-csv', 'ACME-301-export-csv-v2', 'Create a new branch']);
+  });
+
+  it('says the default of the clone chosen: from origin/master in admin-tools', () => {
+    const step = branchStep({ ...ACME_301, key: 'ACME-104', shortKey: '104' }, repo('admin-tools', 'master'), found('master', 'ACME-104-audit-log'));
+    expect(step.kind === 'pick' && step.options.at(-1)).toEqual({ label: 'Create a new branch', description: 'from origin/master', existing: undefined });
+  });
+
+  it('goes to the box of the name, with nothing for the output channel, when the remote has no branch with the key', () => {
+    expect(branchStep(ACME_301, repo('billing-api'), found('main', 'ACME-101-late-fee', 'ACME-3010-other'))).toEqual({ kind: 'box', outputLine: undefined });
+  });
+
+  it.each([
+    ['a remote that does not exist', "fatal: '/remotes/missing.git' does not appear to be a git repository\nfatal: Could not read from remote repository.", "/workspace/legacy-reports: fatal: '/remotes/missing.git' does not appear to be a git repository"],
+    ['a search that took more than 30 seconds', 'timed out after 30 seconds', '/workspace/legacy-reports: timed out after 30 seconds'],
+    ['a git that said nothing', '', '/workspace/legacy-reports: git failed'],
+  ])('goes to the box of the name, and gives the output channel the path of the Reference and the first line of the error, for %s', (_name, output, line) => {
+    expect(branchStep(ACME_301, repo('legacy-reports'), { kind: 'failed', output })).toEqual({ kind: 'box', outputLine: line });
   });
 });
 
@@ -117,8 +174,8 @@ function recording(added: AddWorktreeResult = { kind: 'added' }): { git: GitPort
 }
 
 /** The ports of the Start with the example disk, where the folder of ACME-102 has no folder web-app, and a git that records each call. */
-function startPorts(added: AddWorktreeResult = { kind: 'added' }): { git: GitPort; disk: DiskPort; calls: string[][] } {
-  return { ...recording(added), disk: createMemoryDisk({ [`${ACME_102.folder}/ACME-102.md`]: '' }) };
+function startPorts(added: AddWorktreeResult = { kind: 'added' }): { git: GitPort; disk: DiskPort; clock: ManualClock; calls: string[][] } {
+  return { ...recording(added), disk: createMemoryDisk({ [`${ACME_102.folder}/ACME-102.md`]: '' }), clock: createManualClock() };
 }
 
 describe('startSubtask, on a new branch', () => {
@@ -206,13 +263,29 @@ function clone(
     folderFailsFrom?: { listing: number; error: Error };
     /** The creation of a folder throws this error. */
     createFolderFails?: Error;
+    /** What git answers each time it is asked to get a branch of the remote ready, in order; once they run out, it is ready. */
+    preparations?: PrepareBranchResult[];
   } = {},
-): { git: GitPort; disk: DiskPort; calls: string[][]; branches: Set<string>; folder: () => 'nothing' | 'emptyFolder' | 'folderWithFile' } {
+): { git: GitPort; disk: DiskPort; clock: ManualClock; calls: string[][]; branches: Set<string>; folder: () => 'nothing' | 'emptyFolder' | 'folderWithFile' } {
   const calls: string[][] = [];
   const branches = new Set(options.branches ?? ['main']);
   let folder = options.before ?? 'nothing';
   let branchReadings = 0;
   let folderListings = 0;
+  const preparations = [...(options.preparations ?? [])];
+  /** git creating the worktree, on a new branch or on one of the remote: it works unless `creation` says how it fails. */
+  const create = (branch: string): Promise<AddWorktreeResult> => {
+    const failure = options.creation;
+    if (failure === undefined) {
+      branches.add(branch);
+      folder = 'folderWithFile';
+      return Promise.resolve({ kind: 'added' });
+    }
+    if (failure.branch) branches.add(branch);
+    if (failure.folder) folder = 'folderWithFile';
+    if (failure.takesEmptyFolder && folder === 'emptyFolder') folder = 'nothing';
+    return Promise.resolve({ kind: 'failed', output: failure.output });
+  };
   const git: GitPort = {
     ...createExampleGit('/workspace'),
     listLocalBranches(at) {
@@ -221,18 +294,17 @@ function clone(
       if (failing && ++branchReadings >= failing.reading) return Promise.resolve({ kind: 'failed', output: failing.output });
       return Promise.resolve({ kind: 'branches', names: [...branches] });
     },
+    prepareExistingBranch(at, branch) {
+      calls.push(['prepareExistingBranch', at, branch]);
+      return Promise.resolve(preparations.shift() ?? { kind: 'prepared' });
+    },
     addWorktreeOnNewBranch(at, path, branch, defaultBranch) {
       calls.push(['addWorktreeOnNewBranch', at, path, branch, defaultBranch]);
-      const failure = options.creation;
-      if (failure === undefined) {
-        branches.add(branch);
-        folder = 'folderWithFile';
-        return Promise.resolve({ kind: 'added' });
-      }
-      if (failure.branch) branches.add(branch);
-      if (failure.folder) folder = 'folderWithFile';
-      if (failure.takesEmptyFolder && folder === 'emptyFolder') folder = 'nothing';
-      return Promise.resolve({ kind: 'failed', output: failure.output });
+      return create(branch);
+    },
+    addWorktreeOnExistingBranch(at, path, branch) {
+      calls.push(['addWorktreeOnExistingBranch', at, path, branch]);
+      return create(branch);
     },
     removeWorktree(at, path) {
       calls.push(['removeWorktree', at, path]);
@@ -262,7 +334,7 @@ function clone(
       return Promise.resolve();
     },
   };
-  return { git, disk, calls, branches, folder: () => folder };
+  return { git, disk, clock: createManualClock(), calls, branches, folder: () => folder };
 }
 
 const WEB_APP = '/workspace/web-app';
@@ -430,5 +502,77 @@ describe('startSubtask, what it undoes when the creation fails', () => {
       const result = await startIn(ports);
       expect(JSON.stringify(result)).not.toContain('secret');
     });
+  });
+});
+
+/** Resolves once the Start waits on the clock, so that the time a test moves counts from the start of the wait. */
+async function waitedOnce(clock: ManualClock): Promise<void> {
+  while (clock.pending() === 0) await new Promise((resolve) => setImmediate(resolve));
+}
+
+describe('startSubtask, on a branch of the remote', () => {
+  const LOCKED = "error: cannot lock ref 'refs/remotes/origin/ACME-102-show-late-fee': Unable to create '/workspace/web-app/.git/refs/remotes/origin/ACME-102-show-late-fee.lock': File exists.";
+  const startOn = (ports: ReturnType<typeof clone>, branch = 'ACME-102-show-late-fee') => startSubtask(ports, { target: ACME_102, repo: repo('web-app'), branch, existing: true });
+  const gitCalls = (calls: string[][]) => calls.filter(([name]) => name !== 'list' && name !== 'listLocalBranches');
+
+  it('notes what is there, gets the branch of the remote ready in the clone, and creates the worktree on it, in the folder web-app of ACME-102', async () => {
+    const ports = clone();
+    expect(await startOn(ports)).toEqual({ kind: 'started', worktree: WORKTREE });
+    expect(ports.calls.slice(0, 2).map(([name]) => name).sort()).toEqual(['list', 'listLocalBranches']);
+    expect(gitCalls(ports.calls)).toEqual([
+      ['prepareExistingBranch', WEB_APP, 'ACME-102-show-late-fee'],
+      ['addWorktreeOnExistingBranch', WEB_APP, WORKTREE, 'ACME-102-show-late-fee'],
+    ]);
+  });
+
+  it('tries the fetch again once, 5 seconds later by the clock, when it found the lock of another fetch, and then creates the worktree', async () => {
+    const ports = clone({ preparations: [{ kind: 'locked', output: LOCKED }] });
+    const started = startOn(ports);
+    await waitedOnce(ports.clock);
+    await ports.clock.advance(4999);
+    expect(gitCalls(ports.calls)).toEqual([['prepareExistingBranch', WEB_APP, 'ACME-102-show-late-fee']]);
+    await ports.clock.advance(1);
+    expect(await started).toEqual({ kind: 'started', worktree: WORKTREE });
+    expect(gitCalls(ports.calls).map(([name]) => name)).toEqual(['prepareExistingBranch', 'prepareExistingBranch', 'addWorktreeOnExistingBranch']);
+  });
+
+  it('fails as a creation that fails, with the line of the lock, and creates nothing, when it finds the lock again', async () => {
+    const ports = clone({ preparations: [{ kind: 'locked', output: LOCKED }, { kind: 'locked', output: `${LOCKED}\n\nAnother git process seems to be running in this repository` }] });
+    const started = startOn(ports);
+    await waitedOnce(ports.clock);
+    await ports.clock.advance(5000);
+    const result = await started;
+    expect(gitCalls(ports.calls).map(([name]) => name)).toEqual(['prepareExistingBranch', 'prepareExistingBranch']);
+    expect(result.kind === 'failed' && result.warning).toMatchObject({ text: `Start failed in web-app (102). ${LOCKED}`, button: 'Show output', outputLine: `${WORKTREE}: ${LOCKED}` });
+    expect([ports.folder(), [...ports.branches]]).toEqual(['nothing', ['main']]);
+  });
+
+  it('fails with the error of git, and creates nothing, when the fetch of the branch fails', async () => {
+    const ports = clone({ preparations: [{ kind: 'failed', output: "fatal: couldn't find remote ref ACME-102-show-late-fee" }] });
+    const result = await startOn(ports);
+    expect(gitCalls(ports.calls).map(([name]) => name)).toEqual(['prepareExistingBranch']);
+    expect(result.kind === 'failed' && result.warning.text).toBe("Start failed in web-app (102). fatal: couldn't find remote ref ACME-102-show-late-fee");
+  });
+
+  it('undoes what the click made when the creation fails after git made the branch: the worktree, and then the branch', async () => {
+    const ports = clone({ creation: { output: SMUDGE, branch: true, folder: true } });
+    const result = await startOn(ports);
+    expect(gitCalls(ports.calls).map(([name, ...rest]) => [name, rest.at(-1)])).toEqual([
+      ['prepareExistingBranch', 'ACME-102-show-late-fee'],
+      ['addWorktreeOnExistingBranch', 'ACME-102-show-late-fee'],
+      ['removeWorktree', WORKTREE],
+      ['deleteBranch', 'ACME-102-show-late-fee'],
+    ]);
+    expect([ports.folder(), [...ports.branches]]).toEqual(['nothing', ['main']]);
+    expect(result.kind === 'failed' && result.warning.text).toBe('Start failed in web-app (102). error: external filter false failed 1');
+  });
+
+  it('does not touch a branch the clone had, already open in another folder, when git refuses it', async () => {
+    const used = "fatal: 'ACME-102-show-late-fee' is already used by worktree at '/workspace/web-app'";
+    const ports = clone({ branches: ['main', 'ACME-102-show-late-fee'], creation: { output: used, branch: false, folder: false } });
+    const result = await startOn(ports);
+    expect(gitCalls(ports.calls).map(([name]) => name)).toEqual(['prepareExistingBranch', 'addWorktreeOnExistingBranch']);
+    expect([...ports.branches]).toEqual(['main', 'ACME-102-show-late-fee']);
+    expect(result.kind === 'failed' && result.warning.text).toBe(`Start failed in web-app (102). ${used}`);
   });
 });

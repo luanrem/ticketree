@@ -37,11 +37,13 @@ export function proposedBranchName(key: string, title: string | undefined, templ
 
 /**
  * What the box of the name of the new branch says under it (DESIGN.md C12), or undefined when the name is accepted. The name counts without the spaces of its ends: empty is
- * `Enter a branch name.`, and a name the clone already has among its branches is `Branch {name} already exists.`.
+ * `Enter a branch name.`, a name the clone already has among its branches is `Branch {name} already exists.`, and a name the remote has is `Branch {name} already exists on the remote.`.
+ * The branches of the remote are undefined when the search of the remote failed: then no name is refused for being on the remote.
  */
-export function branchNameRefusal(typed: string, cloneBranches: readonly string[]): string | undefined {
+export function branchNameRefusal(typed: string, cloneBranches: readonly string[], remoteBranches?: readonly string[]): string | undefined {
   const name = typed.trim();
   if (name === '') return 'Enter a branch name.';
   if (cloneBranches.includes(name)) return `Branch ${name} already exists.`;
+  if (remoteBranches?.includes(name)) return `Branch ${name} already exists on the remote.`;
   return undefined;
 }

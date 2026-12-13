@@ -423,6 +423,9 @@ describe('the file item of the status bar, keeping up with the Stories folder', 
         addWorktreeOnNewBranch: (clone, folder, branch, defaultBranch) => createMemoryGit(worktrees).addWorktreeOnNewBranch(clone, folder, branch, defaultBranch),
         removeWorktree: (clone, folder) => createMemoryGit(worktrees).removeWorktree(clone, folder),
         deleteBranch: (clone, branch) => createMemoryGit(worktrees).deleteBranch(clone, branch),
+        listRemoteBranches: (clone) => createMemoryGit(worktrees).listRemoteBranches(clone),
+        prepareExistingBranch: (clone, branch) => createMemoryGit(worktrees).prepareExistingBranch(clone, branch),
+        addWorktreeOnExistingBranch: (clone, folder, branch) => createMemoryGit(worktrees).addWorktreeOnExistingBranch(clone, folder, branch),
       },
     };
   }

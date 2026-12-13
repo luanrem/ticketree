@@ -73,4 +73,22 @@ describe('branchNameRefusal, what the box of the name says under it', () => {
   it('accepts a name that the clone does not have', () => {
     expect(branchNameRefusal('ACME-102-show-the-fee', clone)).toBeUndefined();
   });
+
+  describe('with the branches of the remote, when the search of the remote worked', () => {
+    const remote = ['main', 'ACME-301-export-csv'];
+
+    it.each([
+      ['a name that only the remote has', 'ACME-301-export-csv', 'Branch ACME-301-export-csv already exists on the remote.'],
+      ['the same name, with the spaces of the ends', ' ACME-301-export-csv  ', 'Branch ACME-301-export-csv already exists on the remote.'],
+      ['a name both have, which the clone refuses first', 'main', 'Branch main already exists.'],
+      ['an empty name', ' ', 'Enter a branch name.'],
+      ['a name neither has', 'ACME-301-csv-export-endpoint', undefined],
+    ])('refuses %s', (_name, typed, refusal) => {
+      expect(branchNameRefusal(typed, clone, remote)).toBe(refusal);
+    });
+
+    it('accepts a name of the remote when the search failed, which gives no branches of the remote', () => {
+      expect(branchNameRefusal('ACME-301-export-csv', clone, undefined)).toBeUndefined();
+    });
+  });
 });

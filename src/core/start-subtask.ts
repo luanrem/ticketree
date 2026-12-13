@@ -1,8 +1,11 @@
 import { branchNameRefusal, proposedBranchName } from './branch-name.ts';
+import type { Clock } from './clock.ts';
 import { firstLineOfFailure, firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
 import { compareNames } from './issue-key.ts';
-import type { DiskPort, GitPort } from './ports.ts';
+import { keyBranches } from './key-branch.ts';
+import type { DiskPort, GitPort, PrepareBranchResult, RemoteBranchesReading } from './ports.ts';
 import type { ReferenceClone } from './reference-view.ts';
+import { LOCK_RETRY_MS } from './sync-queue.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 /** The command of the button `Start`, on the `subtask.noWorktree` row; it takes the row, whose `start` says what to start (DESIGN.md C4). */
@@ -68,10 +71,49 @@ export function repoStep(texts: { title: string; help: string }, repos: readonly
   return { ...texts, options, picked: options.find((option) => option.label === proposed)?.label };
 }
 
+/** The help text of the step of the branch while the remote is searched for the branches with the key (DESIGN.md C12): `Looking for branches of ACME-301 on the remote…`. */
+export function branchSearchHelp(target: StartTarget): string {
+  return `Looking for branches of ${target.key} on the remote…`;
+}
+
+/** An option of the step of the branch: the label and the description of its item, and the branch of the remote it stands for, or undefined for a new branch. */
+export interface BranchOption {
+  label: string;
+  description: string;
+  existing: string | undefined;
+}
+
+/**
+ * The step of the branch, once the remote answered: the options to pick from, with their help text, or, with no branch to pick, the box of the name right away. A search that
+ * failed gives the line for the output channel; the `no access` of the repo does not change, as only the Sync changes it.
+ */
+export type BranchStep = { kind: 'pick'; help: string; options: BranchOption[] } | { kind: 'box'; outputLine: string | undefined };
+
+/**
+ * The step of the branch (DESIGN.md C12): the key branches of the remote, in alphabetical order, each `on the remote`, and last `Create a new branch`, `from origin/{default}` of the
+ * clone chosen. With no key branch, or with a search that failed, the box of the name opens right away; a failure gives the output channel `{clone}: {first line of the error}`.
+ */
+export function branchStep(target: StartTarget, repo: StartRepo, search: RemoteBranchesReading): BranchStep {
+  if (search.kind === 'failed') return { kind: 'box', outputLine: `${repo.clone}: ${firstLineOfRefusal(search.output)}` };
+  const found = keyBranches(search.names, target.key);
+  if (found.length === 0) return { kind: 'box', outputLine: undefined };
+  return {
+    kind: 'pick',
+    help: 'Pick the branch',
+    options: [
+      ...found.map((name) => ({ label: name, description: 'on the remote', existing: name })),
+      { label: 'Create a new branch', description: `from origin/${repo.defaultBranch}`, existing: undefined },
+    ],
+  };
+}
+
 /** The box of the name of the new branch (DESIGN.md C12): the title, the help text with the default of the clone chosen, and the proposed name as its value. */
 export function branchNameBox(target: StartTarget, repo: StartRepo, template: string): { title: string; prompt: string; value: string } {
   return { title: startTitle(target), prompt: `Name the new branch, made from origin/${repo.defaultBranch}`, value: proposedBranchName(target.key, target.title, template) };
 }
+
+/** What the help text of the box of the name adds when the search of the remote failed. */
+const CANNOT_CHECK_THE_REMOTE = 'no access: cannot check the remote';
 
 /** The box of the name, ready to open: what it shows, and what it says under it for each name typed. */
 export type NameBoxReading =
@@ -81,28 +123,41 @@ export type NameBoxReading =
 
 /**
  * Gets the box of the name ready for the repo chosen: the branches of its clone are listed once, now, so that the box refuses a name the clone has without asking git at each
- * key. A listing that fails ends the Start with its error notice, as a creation that fails does.
+ * key. A name the remote has is refused too, by the search of the remote of this Start; when the search failed, no name is refused for that, and the help text says the remote
+ * could not be checked. A listing that fails ends the Start with its error notice, as a creation that fails does.
  */
-export async function nameBoxOf(git: GitPort, target: StartTarget, repo: StartRepo, template: string): Promise<NameBoxReading> {
+export async function nameBoxOf(git: GitPort, target: StartTarget, repo: StartRepo, template: string, search: RemoteBranchesReading): Promise<NameBoxReading> {
   const branches = await git.listLocalBranches(repo.clone);
   if (branches.kind === 'failed') return { kind: 'failed', warning: startRefused(target, repo.name, `${target.folder}/${repo.name}`, branches.output) };
-  return { kind: 'box', box: branchNameBox(target, repo, template), refusal: (typed) => branchNameRefusal(typed, branches.names) };
+  const box = branchNameBox(target, repo, template);
+  const remote = search.kind === 'branches' ? search.names : undefined;
+  return {
+    kind: 'box',
+    box: remote === undefined ? { ...box, prompt: `${box.prompt} · ${CANNOT_CHECK_THE_REMOTE}` } : box,
+    refusal: (typed) => branchNameRefusal(typed, branches.names, remote),
+  };
 }
 
-/** What the Start of a Sub-task was asked: the Sub-task, the repo chosen and the name of the new branch, as typed. */
+/** What the Start of a Sub-task was asked: the Sub-task, the repo chosen and the branch, the name of the new branch as typed or the name of a branch of the remote. */
 export interface StartChoice {
   target: StartTarget;
   repo: StartRepo;
   branch: string;
+  /** True for a branch of the remote, which the worktree takes; else the branch is a new one, from the default of the clone. */
+  existing?: boolean;
 }
 
 /** How a Start ended: the worktree was created, in this folder, or it failed and what the click made was undone. */
 export type StartOutcome = { kind: 'started'; worktree: string } | { kind: 'failed'; warning: Warning };
 
-/** The ports the Start works through: git, which creates the worktree and undoes it, and the disk, which says what is in the folder of the Sub-task. */
+/**
+ * The ports the Start works through: git, which creates the worktree and undoes it, the disk, which says what is in the folder of the Sub-task, and the clock, which says when to
+ * try again a fetch that found the lock of another.
+ */
 export interface StartPorts {
   git: GitPort;
   disk: DiskPort;
+  clock: Clock;
 }
 
 /** What is there, before or after the creation, of what a Start makes: the folder with the name of the repo in the folder of the Sub-task, and the branch in the clone. */
@@ -161,8 +216,9 @@ async function undo(ports: StartPorts, choice: StartChoice, branch: string, befo
 }
 
 /**
- * Starts a Sub-task on a new branch: git creates, from the clone of the Reference, the worktree in a folder with the name of the repo inside the folder of the Sub-task, on the
- * branch, from the default of the clone. The name counts without the spaces of its ends. This is the one end of a Start that worked.
+ * Starts a Sub-task: git creates, from the clone of the Reference, the worktree in a folder with the name of the repo inside the folder of the Sub-task, on a new branch from the
+ * default of the clone, or on a branch of the remote, which the clone fetches first and the worktree tracks. The name counts without the spaces of its ends. This is the one end
+ * of a Start that worked.
  *
  * Before the creation it notes what is already there, the folder and the branch; one that cannot be noted ends the Start with its error notice, and nothing is created; the notice is of
  * the first, and the other goes to the output channel, under the error. When the creation fails, what the click made is undone (`undo`), and a failure to undo goes to the output channel, under the error, with the notice as it was.
@@ -177,10 +233,26 @@ export async function startSubtask(ports: StartPorts, choice: StartChoice): Prom
     const warning = startRefused(target, repo.name, worktree, unread.output);
     return { kind: 'failed', warning: withMoreLines(warning, alsoUnread.map(({ at, output }) => `${at}: ${firstLineOfRefusal(output)}`)) };
   }
-  const added = await ports.git.addWorktreeOnNewBranch(repo.clone, worktree, branch, repo.defaultBranch);
+  if (choice.existing === true) {
+    const prepared = await prepareExistingBranch(ports, repo.clone, branch);
+    // Nothing of the folder or of the branches of the clone is made yet: there is nothing to undo.
+    if (prepared.kind !== 'prepared') return { kind: 'failed', warning: startRefused(target, repo.name, worktree, prepared.output) };
+  }
+  const added = choice.existing === true ? await ports.git.addWorktreeOnExistingBranch(repo.clone, worktree, branch) : await ports.git.addWorktreeOnNewBranch(repo.clone, worktree, branch, repo.defaultBranch);
   if (added.kind === 'added') return { kind: 'started', worktree };
   const warning = startRefused(target, repo.name, worktree, added.output);
   return { kind: 'failed', warning: withMoreLines(warning, await undo(ports, choice, branch, before)) };
+}
+
+/**
+ * Gets the branch of the remote ready in the clone. A fetch that finds the lock of another fetch in the same repo, such as the autofetch of the Git of VS Code, is tried again once,
+ * after the same wait as in the queue of the Sync; a lock found again is a failure, with its error.
+ */
+async function prepareExistingBranch({ git, clock }: StartPorts, clone: string, branch: string): Promise<PrepareBranchResult> {
+  const first = await git.prepareExistingBranch(clone, branch);
+  if (first.kind !== 'locked') return first;
+  await new Promise<void>((resolve) => clock.after(LOCK_RETRY_MS, resolve));
+  return git.prepareExistingBranch(clone, branch);
 }
 
 /** The notice with the lines put under its error in the output channel. */

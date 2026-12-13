@@ -22,6 +22,12 @@ describe('the example git, fetching as the sandbox does', () => {
     expect(await git.fetch('/workspace/z-tickets/ACME-200/ACME-201/web-app')).toEqual({ kind: 'fetched' });
   });
 
+  it('lists the branches of the remote of billing-api as the sandbox has them, with the ones a test pushed, and fails the listing of legacy-reports as its fetch fails', async () => {
+    expect(await git.listRemoteBranches('/workspace/billing-api')).toEqual({ kind: 'branches', names: ['main', 'ACME-101-late-fee'] });
+    expect(await createExampleGit('/workspace', undefined, { 'billing-api': ['ACME-301-export-csv'] }).listRemoteBranches('/workspace/billing-api')).toEqual({ kind: 'branches', names: ['main', 'ACME-101-late-fee', 'ACME-301-export-csv'] });
+    expect(await git.listRemoteBranches('/workspace/legacy-reports')).toMatchObject({ kind: 'failed', output: expect.stringMatching(/does not appear to be a git repository/) as unknown });
+  });
+
   it('unshallows docs-site, the shallow Reference, which then reads shallow false', async () => {
     const example = createExampleGit('/workspace');
     expect(await example.readReference('/workspace/docs-site')).toMatchObject({ kind: 'repo', shallow: true });

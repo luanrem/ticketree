@@ -9,8 +9,10 @@ import type {
   GitPort,
   LastFetchReading,
   LocalBranchesReading,
+  PrepareBranchResult,
   PullResult,
   ReferenceReading,
+  RemoteBranchesReading,
   RemovalResult,
   UnshallowResult,
   WorktreeGitFoldersReading,
@@ -66,6 +68,10 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `removeWorktree` forgets a worktree of the clone, with its branch, as the branches of the port are those of its worktrees; a folder that is no worktree is taken away as the adapter
  * takes away one git did not register, which here is nothing to do. `deleteBranch` refuses the branch of a worktree or of the clone, as git does, and one the clone does not have,
  * which is any other: the port keeps no branch without a worktree.
+ * `remotes` maps the folder of a clone to the branches of its remote; a clone that is not there has only its default on the remote. `listRemoteBranches` gives them, and fails as the
+ * fetch of the folder fails (`fetches`). `prepareExistingBranch` refuses a branch the remote has not, and fails as the fetch does. `addWorktreeOnExistingBranch` makes the folder a
+ * worktree of the clone on the branch, level with its remote branch and with the default, tracking it; it refuses, with the first line git gives, a branch a worktree or the clone is
+ * on, a branch neither the clone nor the remote has, and a folder that is already a worktree.
  */
 export function createMemoryGit(
   worktrees: Record<string, BranchReading>,
@@ -76,6 +82,7 @@ export function createMemoryGit(
   fetches: Record<string, Extract<FetchResult, { kind: 'failed' }>> = {},
   lastFetches: Record<string, LastFetchReading> = {},
   previews: Record<string, ConflictPreviewResult> = {},
+  remotes: Record<string, string[]> = {},
 ): GitPort {
   const known = new Map(Object.entries(worktrees).map(([path, branch]) => [normalize(path), branch]));
   const clones = new Map(Object.entries(references).map(([path, reading]) => [normalize(path), reading]));
@@ -85,6 +92,7 @@ export function createMemoryGit(
   const fetchedAt = new Map(Object.entries(lastFetches).map(([path, reading]) => [normalize(path), reading]));
   const previewed = new Map(Object.entries(previews).map(([path, result]) => [normalize(path), result]));
   const refused = new Map(Object.entries(fetches).map(([path, failure]) => [normalize(path), failure]));
+  const onRemote = new Map(Object.entries(remotes).map(([path, names]) => [normalize(path), names]));
   /** The folder of git a clone or a worktree shares with the others of its repo. */
   const commonDirOf = (root: string): string => (clones.has(root) ? `${root}/.git` : (placed.get(root)?.commonDir ?? `/git-of-memory${root}/common`));
   /** The branches of a clone: the one it is on, its default and the one of each worktree of its repo, each once. */
@@ -93,6 +101,23 @@ export function createMemoryGit(
     const own = reading?.kind === 'repo' ? [...(reading.branch.kind === 'branch' ? [reading.branch.name] : []), ...(reading.defaultBranch === undefined ? [] : [reading.defaultBranch])] : [];
     const ofWorktrees = [...known].filter(([path, branch]) => branch.kind === 'branch' && !clones.has(path) && commonDirOf(path) === `${clone}/.git`).map(([, branch]) => (branch.kind === 'branch' ? branch.name : ''));
     return [...new Set([...own, ...ofWorktrees])];
+  };
+  /** The branches of the remote of a clone: the ones given, else its default. */
+  const remoteBranchesOf = (clone: string): string[] => {
+    const reading = clones.get(clone);
+    return onRemote.get(clone) ?? (reading?.kind === 'repo' && reading.defaultBranch !== undefined ? [reading.defaultBranch] : []);
+  };
+  /** The folder of the clone or of the worktree of its repo that is on the branch, if any: git keeps a branch to one of them. */
+  const folderOn = (clone: string, branch: string): string | undefined => {
+    const reading = clones.get(clone);
+    if (reading?.kind === 'repo' && reading.branch.kind === 'branch' && reading.branch.name === branch) return clone;
+    return [...known].find(([path, given]) => given.kind === 'branch' && given.name === branch && !clones.has(path) && commonDirOf(path) === `${clone}/.git`)?.[0];
+  };
+  /** Makes the folder a worktree of the clone on the branch, with the folders of git of a worktree of the clone and what reading it says. */
+  const addWorktree = (clone: string, path: string, branch: string, status: Extract<WorktreeStatus, { kind: 'read' }>): void => {
+    known.set(path, { kind: 'branch', name: branch });
+    placed.set(path, { gitDir: `${clone}/.git/worktrees/${path.split('/').pop() ?? ''}`, commonDir: `${clone}/.git` });
+    told.set(path, status);
   };
   return {
     isWorktreeRoot: (path) => Promise.resolve({ root: known.has(normalize(path)) }),
@@ -168,9 +193,7 @@ export function createMemoryGit(
       if (reading?.kind !== 'repo') return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
       if (branchesOf(root).includes(branch)) return Promise.resolve({ kind: 'failed', output: `fatal: a branch named '${branch}' already exists` });
       if (known.has(path)) return Promise.resolve({ kind: 'failed', output: `fatal: '${path}' already exists` });
-      known.set(path, { kind: 'branch', name: branch });
-      placed.set(path, { gitDir: `${root}/.git/worktrees/${path.split('/').pop() ?? ''}`, commonDir: `${root}/.git` });
-      told.set(path, {
+      addWorktree(root, path, branch, {
         kind: 'read',
         branch: { kind: 'branch', name: branch },
         defaultBranch,
@@ -180,6 +203,45 @@ export function createMemoryGit(
         behindRemote: 0,
         unpushed: 0,
         localOnly: true,
+        localChanges: [],
+        shallow: reading.shallow,
+      });
+      return Promise.resolve({ kind: 'added' });
+    },
+    listRemoteBranches(clone): Promise<RemoteBranchesReading> {
+      const root = normalize(clone);
+      const failure = refused.get(root);
+      if (failure) return Promise.resolve({ kind: 'failed', output: failure.output });
+      if (!clones.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      return Promise.resolve({ kind: 'branches', names: remoteBranchesOf(root) });
+    },
+    prepareExistingBranch(clone, branch): Promise<PrepareBranchResult> {
+      const root = normalize(clone);
+      const failure = refused.get(root);
+      if (failure) return Promise.resolve({ kind: 'failed', output: failure.output });
+      if (!clones.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      if (!remoteBranchesOf(root).includes(branch)) return Promise.resolve({ kind: 'failed', output: `fatal: couldn't find remote ref ${branch}` });
+      return Promise.resolve({ kind: 'prepared' });
+    },
+    addWorktreeOnExistingBranch(clone, folder, branch): Promise<AddWorktreeResult> {
+      const root = normalize(clone);
+      const path = normalize(folder);
+      const reading = clones.get(root);
+      if (reading?.kind !== 'repo') return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      const on = folderOn(root, branch);
+      if (on !== undefined) return Promise.resolve({ kind: 'failed', output: `fatal: '${branch}' is already used by worktree at '${on}'` });
+      if (!branchesOf(root).includes(branch) && !remoteBranchesOf(root).includes(branch)) return Promise.resolve({ kind: 'failed', output: `fatal: invalid reference: ${branch}` });
+      if (known.has(path)) return Promise.resolve({ kind: 'failed', output: `fatal: '${path}' already exists` });
+      addWorktree(root, path, branch, {
+        kind: 'read',
+        branch: { kind: 'branch', name: branch },
+        defaultBranch: reading.defaultBranch,
+        commit: ONE_COMMIT,
+        defaultCommit: ONE_COMMIT,
+        behindDefault: 0,
+        behindRemote: 0,
+        unpushed: 0,
+        localOnly: false,
         localChanges: [],
         shallow: reading.shallow,
       });
@@ -196,9 +258,7 @@ export function createMemoryGit(
     deleteBranch(clone, branch): Promise<RemovalResult> {
       const root = normalize(clone);
       if (!clones.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
-      const reading = clones.get(root);
-      const own = reading?.kind === 'repo' && reading.branch.kind === 'branch' && reading.branch.name === branch;
-      const on = own ? root : [...known].find(([path, given]) => given.kind === 'branch' && given.name === branch && !clones.has(path) && commonDirOf(path) === `${root}/.git`)?.[0];
+      const on = folderOn(root, branch);
       if (on !== undefined) return Promise.resolve({ kind: 'failed', output: `error: cannot delete branch '${branch}' used by worktree at '${on}'` });
       return Promise.resolve({ kind: 'failed', output: `error: branch '${branch}' not found` });
     },

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { indicatorsOf } from '../core/indicators.ts';
 import { startSubtask, type StartRepo, type StartTarget } from '../core/start-subtask.ts';
+import { createSystemClock } from './clock.ts';
 import { createNodeDisk } from './disk.ts';
 import { fakeGit } from './fake-git.ts';
 import { createNodeGit } from './git.ts';
@@ -16,7 +17,7 @@ describe('what the git adapter does to start a Sub-task on a new branch', () => 
   let folder: string;
   let sandbox: Sandbox;
   const git = createNodeGit({ env: hermetic });
-  const ports = { git, disk: createNodeDisk() };
+  const ports = { git, disk: createNodeDisk(), clock: createSystemClock() };
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'ticketree-git-start-'));
@@ -91,7 +92,7 @@ describe('what the git adapter does to undo a Start that failed', () => {
   let sandbox: Sandbox;
   let scratchCount = 0;
   const git = createNodeGit({ env: hermetic });
-  const ports = { git, disk: createNodeDisk() };
+  const ports = { git, disk: createNodeDisk(), clock: createSystemClock() };
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'ticketree-git-start-undo-'));
@@ -238,5 +239,136 @@ describe('what the git adapter does to undo a Start that failed', () => {
       const repo = await ownClone('shared-types');
       expect(await git.deleteBranch(repo.clone, 'main')).toEqual({ kind: 'failed', output: `error: cannot delete branch 'main' used by worktree at '${repo.clone}'` });
     });
+  });
+});
+
+describe('what the git adapter does to start a Sub-task on a branch of the remote', () => {
+  let folder: string;
+  let sandbox: Sandbox;
+  let scratchCount = 0;
+  const git = createNodeGit({ env: hermetic });
+  const ports = { git, disk: createNodeDisk(), clock: createSystemClock() };
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-git-start-existing-'));
+    sandbox = await buildSandbox(join(folder, 'sandbox'));
+    // Someone else pushed ACME-301-export-csv, with a commit of its own, after the clone of the Reference: the Reference does not know it.
+    const other = join(folder, 'other');
+    await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'billing-api.git'), other);
+    await sandbox.git(other, 'switch', '--quiet', '-c', 'ACME-301-export-csv');
+    await sandbox.git(other, 'commit', '--quiet', '--allow-empty', '-m', 'ACME-301: export the invoices as CSV');
+    await sandbox.git(other, 'push', '--quiet', 'origin', 'ACME-301-export-csv');
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  /** A folder of a Sub-task of its own, with its issue file. */
+  async function subtaskFolder(key: string): Promise<StartTarget> {
+    const path = join(folder, `story-${++scratchCount}`, key);
+    await mkdir(path, { recursive: true });
+    await writeFile(join(path, `${key}.md`), `# ${key}\n`);
+    return { key, shortKey: key.split('-')[1] ?? key, folder: path, repo: '', title: undefined };
+  }
+
+  /** A clone of billing-api of its own, made by `git clone` with these options. */
+  async function cloneOfBillingApi(...options: string[]): Promise<StartRepo> {
+    const clone = join(folder, `billing-api-own-${++scratchCount}`);
+    await sandbox.git(folder, 'clone', '--quiet', ...options, `file://${join(sandbox.remotes, 'billing-api.git')}`, clone);
+    return { name: 'billing-api', clone, defaultBranch: 'main' };
+  }
+
+  const fetchLines = async (clone: string) => (await sandbox.git(clone, 'config', '--get-all', 'remote.origin.fetch')).split('\n');
+
+  it('lists the branches of the remote of billing-api, ACME-301-export-csv among them, which the clone of the Reference does not know', async () => {
+    const reading = await git.listRemoteBranches(sandbox.reference('billing-api'));
+    expect(reading.kind === 'branches' && [...reading.names].sort()).toEqual(['ACME-101-late-fee', 'ACME-301-export-csv', 'main']);
+    await expect(sandbox.git(sandbox.reference('billing-api'), 'rev-parse', '--verify', '--quiet', 'origin/ACME-301-export-csv')).rejects.toThrow();
+  });
+
+  it("fails the listing of legacy-reports, whose remote does not exist, with the error of git: fatal: '…' does not appear to be a git repository", async () => {
+    const reading = await git.listRemoteBranches(sandbox.reference('legacy-reports'));
+    expect(reading.kind === 'failed' && reading.output.split('\n')[0]).toBe(`fatal: '${join(sandbox.remotes, 'missing.git')}' does not appear to be a git repository`);
+  });
+
+  it('stops the listing after 30 seconds, with timed out after 30 seconds, whatever the limit a test gives', async () => {
+    // A git that sleeps: `exec` makes the sleep the process that the limit stops.
+    const slow = createNodeGit({ env: await fakeGit(folder, 'exec sleep 30', hermetic), remoteBranchesTimeoutMs: 400 });
+    const began = Date.now();
+    expect(await slow.listRemoteBranches(sandbox.reference('billing-api'))).toEqual({ kind: 'failed', output: 'timed out after 30 seconds' });
+    expect(Date.now() - began).toBeLessThan(10_000);
+  });
+
+  it('runs every command of the branch of the remote in the clone with GIT_TERMINAL_PROMPT=0, whatever the environment says, so that git never waits for a password', async () => {
+    const env = await fakeGit(folder, 'echo "$PWD $GIT_TERMINAL_PROMPT $*" >> "$(dirname "$0")/calls"', { ...hermetic, GIT_TERMINAL_PROMPT: '1' });
+    const faked = createNodeGit({ env });
+    const clone = sandbox.reference('billing-api');
+    await faked.listRemoteBranches(clone);
+    await faked.prepareExistingBranch(clone, 'ACME-301-export-csv');
+    await faked.addWorktreeOnExistingBranch(clone, '/elsewhere/billing-api', 'ACME-301-export-csv');
+    const bin = (env.PATH ?? '').split(':')[0] ?? '';
+    expect((await readFile(join(bin, 'calls'), 'utf8')).trim().split('\n')).toEqual([
+      `${clone} 0 ls-remote --heads origin`,
+      `${clone} 0 config --get-all remote.origin.fetch`,
+      `${clone} 0 remote set-branches --add origin ACME-301-export-csv`,
+      `${clone} 0 fetch --quiet origin ACME-301-export-csv`,
+      `${clone} 0 worktree add --quiet /elsewhere/billing-api ACME-301-export-csv`,
+    ]);
+  });
+
+  it('creates, for ACME-301, the worktree of billing-api on ACME-301-export-csv, tracking the branch of the same name on the remote, with no commit of difference', async () => {
+    const target = await subtaskFolder('ACME-301');
+    const repo = await cloneOfBillingApi();
+    const result = await startSubtask(ports, { target, repo, branch: 'ACME-301-export-csv', existing: true });
+    const worktree = join(target.folder, 'billing-api');
+    expect(result).toEqual({ kind: 'started', worktree });
+    expect(await git.currentBranch(worktree)).toEqual({ kind: 'branch', name: 'ACME-301-export-csv' });
+    expect(await sandbox.git(worktree, 'rev-parse', '--abbrev-ref', '@{u}')).toBe('origin/ACME-301-export-csv');
+    expect(await sandbox.git(worktree, 'rev-list', '--left-right', '--count', 'HEAD...@{u}')).toBe('0\t0');
+    expect(await sandbox.git(worktree, 'log', '-1', '--format=%s')).toBe('ACME-301: export the invoices as CSV');
+  });
+
+  it('finds the branch of the remote in a clone of one branch, which knows only the default, and creates the worktree on it', async () => {
+    const repo = await cloneOfBillingApi('--single-branch');
+    expect(await sandbox.git(repo.clone, 'branch', '-r')).not.toContain('ACME-301-export-csv');
+    const listed = await git.listRemoteBranches(repo.clone);
+    expect(listed.kind === 'branches' && listed.names).toContain('ACME-301-export-csv');
+    const target = await subtaskFolder('ACME-301');
+    expect(await startSubtask(ports, { target, repo, branch: 'ACME-301-export-csv', existing: true })).toEqual({ kind: 'started', worktree: join(target.folder, 'billing-api') });
+    expect(await sandbox.git(join(target.folder, 'billing-api'), 'rev-list', '--left-right', '--count', 'HEAD...@{u}')).toBe('0\t0');
+  });
+
+  it('adds the branch to the branches the clone fetches once, however many times it is got ready', async () => {
+    const repo = await cloneOfBillingApi('--single-branch');
+    expect(await git.prepareExistingBranch(repo.clone, 'ACME-301-export-csv')).toEqual({ kind: 'prepared' });
+    expect(await git.prepareExistingBranch(repo.clone, 'ACME-301-export-csv')).toEqual({ kind: 'prepared' });
+    expect(await fetchLines(repo.clone)).toEqual(['+refs/heads/main:refs/remotes/origin/main', '+refs/heads/ACME-301-export-csv:refs/remotes/origin/ACME-301-export-csv']);
+  });
+
+  it('says locked when the fetch of the branch finds the lock of another fetch, as the autofetch of the Git of VS Code leaves it', async () => {
+    const repo = await cloneOfBillingApi('--single-branch');
+    await mkdir(join(repo.clone, '.git/refs/remotes/origin'), { recursive: true });
+    await writeFile(join(repo.clone, '.git/refs/remotes/origin/ACME-301-export-csv.lock'), '');
+    const result = await git.prepareExistingBranch(repo.clone, 'ACME-301-export-csv');
+    expect(result.kind === 'locked' && result.output.split('\n')[0]).toMatch(/^error: cannot lock ref 'refs\/remotes\/origin\/ACME-301-export-csv': Unable to create '.*\.lock': File exists\.$/);
+  });
+
+  it('fails the fetch of a branch the remote has not, with the error of git', async () => {
+    const repo = await cloneOfBillingApi();
+    expect(await git.prepareExistingBranch(repo.clone, 'ACME-301-gone')).toEqual({ kind: 'failed', output: "fatal: couldn't find remote ref ACME-301-gone" });
+  });
+
+  it("refuses, with the line of git, a branch already open in another folder: the Reference of admin-tools is on ACME-104-audit-log, and nothing is created", async () => {
+    const reference = sandbox.reference('admin-tools');
+    await sandbox.git(reference, 'push', '--quiet', 'origin', 'ACME-104-audit-log');
+    const target = await subtaskFolder('ACME-104');
+    const before = await readdir(target.folder);
+    const worktrees = await sandbox.git(reference, 'worktree', 'list', '--porcelain');
+    const result = await startSubtask(ports, { target, repo: { name: 'admin-tools', clone: reference, defaultBranch: 'master' }, branch: 'ACME-104-audit-log', existing: true });
+    expect(result.kind === 'failed' && result.warning.text).toBe(`Start failed in admin-tools (104). fatal: 'ACME-104-audit-log' is already used by worktree at '${reference}'`);
+    expect(await readdir(target.folder)).toEqual(before);
+    expect(await sandbox.git(reference, 'worktree', 'list', '--porcelain')).toBe(worktrees);
+    expect(await sandbox.git(reference, 'branch', '--show-current')).toBe('ACME-104-audit-log');
   });
 });

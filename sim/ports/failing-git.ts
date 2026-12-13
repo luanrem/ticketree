@@ -10,8 +10,10 @@ import type {
   GitPort,
   LastFetchReading,
   LocalBranchesReading,
+  PrepareBranchResult,
   PullResult,
   ReferenceReading,
+  RemoteBranchesReading,
   RemovalResult,
   UnshallowResult,
   WorktreeGitFoldersReading,
@@ -20,7 +22,7 @@ import type {
 } from '../../src/core/ports.ts';
 
 /**
- * A git that answers every folder as git does when it cannot run: no folder is a worktree root, and every reading, fetch, advance, pull, Unshallow, listing of branches, creation of a worktree, removal of a worktree and deletion of a branch fails with `detail`. A folder is no repo for
+ * A git that answers every folder as git does when it cannot run: no folder is a worktree root, and every reading, fetch, advance, pull, Unshallow, listing of branches of the clone or of the remote, preparation of a branch of the remote, creation of a worktree, removal of a worktree and deletion of a branch fails with `detail`. A folder is no repo for
  * `readReference`, which is how the Reference list goes on without git. Each answer is written with the type of the port, so that the typecheck fails when a type gets a property it
  * does not have, as it did when a copy of this in a test went on with the old one.
  */
@@ -39,6 +41,8 @@ export function createFailingGit(detail: string): GitPort {
   const lastFetch: LastFetchReading = { kind: 'unreadable', detail };
   const branches: LocalBranchesReading = { kind: 'failed', output: detail };
   const added: AddWorktreeResult = { kind: 'failed', output: detail };
+  const remoteBranches: RemoteBranchesReading = { kind: 'failed', output: detail };
+  const prepared: PrepareBranchResult = { kind: 'failed', output: detail };
   const removal: RemovalResult = { kind: 'failed', output: detail };
   return {
     isWorktreeRoot: () => Promise.resolve(notRoot),
@@ -55,6 +59,9 @@ export function createFailingGit(detail: string): GitPort {
     readLastFetch: () => Promise.resolve(lastFetch),
     listLocalBranches: () => Promise.resolve(branches),
     addWorktreeOnNewBranch: () => Promise.resolve(added),
+    listRemoteBranches: () => Promise.resolve(remoteBranches),
+    prepareExistingBranch: () => Promise.resolve(prepared),
+    addWorktreeOnExistingBranch: () => Promise.resolve(added),
     removeWorktree: () => Promise.resolve(removal),
     deleteBranch: () => Promise.resolve(removal),
   };
