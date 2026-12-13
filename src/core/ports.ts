@@ -235,6 +235,12 @@ export type AddWorktreeResult =
   /** `git` did not run, or refused: `output` is all of its error, as git said it, and empty when git ran and said nothing. The line to show of it is chosen by the core (`firstLineOfRefusal`). */
   | { kind: 'failed'; output: string };
 
+/** What `git` says about taking away a worktree or deleting a branch, which a Start that failed does to undo what it made. */
+export type RemovalResult =
+  | { kind: 'removed' }
+  /** `git` did not run, or refused: `output` is all of its error, as git said it, and empty when git ran and said nothing. The line to show of it is chosen by the core (`firstLineOfRefusal`). */
+  | { kind: 'failed'; output: string };
+
 /** `git`, as the core sees it. Paths are text, with `/` as the separator. */
 export interface GitPort {
   /** Whether `git` confirms the folder is the root of a worktree, not a folder inside one, nor a repo with no work tree, nor a folder with a fake `.git`. */
@@ -294,6 +300,14 @@ export interface GitPort {
    * tracking no branch. It never waits for a password and has no limit of time: in a clone with a filter of blobs it downloads files. A refusal is a result, not an exception.
    */
   addWorktreeOnNewBranch(clone: string, folder: string, branch: string, defaultBranch: string): Promise<AddWorktreeResult>;
+  /**
+   * Takes away, from the clone in this folder, the worktree in `folder`, with all that is in it, changed or not: git forgets it and deletes its folder. A folder that git has not
+   * registered as a worktree of the clone is deleted with all that is in it, so call it only on a folder that the extension made. It never waits for a password. A refusal is a
+   * result, not an exception.
+   */
+  removeWorktree(clone: string, folder: string): Promise<RemovalResult>;
+  /** Deletes, from the clone in this folder, the branch `branch`, whether or not it was merged. It never waits for a password. A refusal is a result, not an exception. */
+  deleteBranch(clone: string, branch: string): Promise<RemovalResult>;
 }
 
 /** What one check of a pull request says, as the core reads it from `statusCheckRollup`: passing, failing or still running. */

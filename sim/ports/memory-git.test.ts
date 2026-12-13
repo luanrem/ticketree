@@ -370,4 +370,28 @@ describe('the in-memory git, for the Start', () => {
     expect(await git.addWorktreeOnNewBranch(from, folder, branch, 'main')).toEqual({ kind: 'failed', output });
     expect(await git.listLocalBranches('/ws/web-app')).toEqual({ kind: 'branches', names: ['main', 'ACME-11-work'] });
   });
+
+  it('forgets a worktree it takes away, and its branch with it', async () => {
+    const git = create();
+    const folder = '/ws/z/ACME-1/ACME-13/web-app';
+    await git.addWorktreeOnNewBranch('/ws/web-app', folder, 'ACME-13-new', 'main');
+    expect(await git.removeWorktree('/ws/web-app', folder)).toEqual({ kind: 'removed' });
+    expect(await git.isWorktreeRoot(folder)).toEqual({ root: false });
+    expect(await git.listLocalBranches('/ws/web-app')).toEqual({ kind: 'branches', names: ['main', 'ACME-11-work'] });
+  });
+
+  it.each([
+    ['a folder that is no clone', '/ws/nothing', '/ws/z/ACME-1/ACME-11/web-app', 'fatal: not a git repository (or any of the parent directories): .git'],
+    ['a worktree of another clone', '/ws/web-app', '/ws/z/ACME-1/ACME-12/billing-api', "fatal: '/ws/z/ACME-1/ACME-12/billing-api' is not a working tree"],
+  ])('refuses to take away a worktree from %s', async (_name, from, folder, output) => {
+    expect(await create().removeWorktree(from, folder)).toEqual({ kind: 'failed', output });
+  });
+
+  it.each([
+    ['the branch of a worktree', 'ACME-11-work', "error: cannot delete branch 'ACME-11-work' used by worktree at '/ws/z/ACME-1/ACME-11/web-app'"],
+    ['the branch the clone is on', 'main', "error: cannot delete branch 'main' used by worktree at '/ws/web-app'"],
+    ['a branch the clone does not have', 'ACME-99-none', "error: branch 'ACME-99-none' not found"],
+  ])('refuses to delete %s, as git does', async (_name, branch, output) => {
+    expect(await create().deleteBranch('/ws/web-app', branch)).toEqual({ kind: 'failed', output });
+  });
 });

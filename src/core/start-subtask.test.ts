@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
-import type { AddWorktreeResult, GitPort } from './ports.ts';
+import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
+import type { AddWorktreeResult, DiskPort, GitPort, RemovalResult } from './ports.ts';
 import { branchNameBox, nameBoxOf, repoStep, START_REPO_HELP, startRepos, startSubtask, startTitle, type StartRepo, type StartTarget } from './start-subtask.ts';
 
 const repo = (name: string, defaultBranch = 'main'): StartRepo => ({ name, clone: `/workspace/${name}`, defaultBranch });
@@ -115,26 +116,30 @@ function recording(added: AddWorktreeResult = { kind: 'added' }): { git: GitPort
   return { git, calls };
 }
 
+/** The ports of the Start with the example disk, where the folder of ACME-102 has no folder web-app, and a git that records each call. */
+function startPorts(added: AddWorktreeResult = { kind: 'added' }): { git: GitPort; disk: DiskPort; calls: string[][] } {
+  return { ...recording(added), disk: createMemoryDisk({ [`${ACME_102.folder}/ACME-102.md`]: '' }) };
+}
+
 describe('startSubtask, on a new branch', () => {
   it('creates, from the clone of the Reference, the worktree in a folder with the name of the repo inside the folder of the Sub-task, on the branch, from the default of the clone', async () => {
-    const { git, calls } = recording();
-    await startSubtask(git, { target: ACME_102, repo: repo('web-app'), branch: 'ACME-102-show-late-fee' });
-    expect(calls).toEqual([['addWorktreeOnNewBranch', '/workspace/web-app', '/workspace/z-tickets/ACME-100/ACME-102/web-app', 'ACME-102-show-late-fee', 'main']]);
+    const ports = startPorts();
+    await startSubtask(ports, { target: ACME_102, repo: repo('web-app'), branch: 'ACME-102-show-late-fee' });
+    expect(ports.calls.filter(([name]) => name === 'addWorktreeOnNewBranch')).toEqual([['addWorktreeOnNewBranch', '/workspace/web-app', '/workspace/z-tickets/ACME-100/ACME-102/web-app', 'ACME-102-show-late-fee', 'main']]);
   });
 
   it('takes the name without the spaces of its ends', async () => {
-    const { git, calls } = recording();
-    await startSubtask(git, { target: ACME_102, repo: repo('web-app'), branch: '  ACME-102-fee ' });
-    expect(calls[0]?.[3]).toBe('ACME-102-fee');
+    const ports = startPorts();
+    await startSubtask(ports, { target: ACME_102, repo: repo('web-app'), branch: '  ACME-102-fee ' });
+    expect(ports.calls.find(([name]) => name === 'addWorktreeOnNewBranch')?.[3]).toBe('ACME-102-fee');
   });
 
   it('says it was created, and where the worktree is, when git creates it', async () => {
-    const { git } = recording();
-    expect(await startSubtask(git, { target: ACME_102, repo: repo('web-app'), branch: 'ACME-102-show-late-fee' })).toEqual({ kind: 'started', worktree: '/workspace/z-tickets/ACME-100/ACME-102/web-app' });
+    expect(await startSubtask(startPorts(), { target: ACME_102, repo: repo('web-app'), branch: 'ACME-102-show-late-fee' })).toEqual({ kind: 'started', worktree: '/workspace/z-tickets/ACME-100/ACME-102/web-app' });
   });
 
   describe('when git refuses', () => {
-    const start = (output: string) => startSubtask(recording({ kind: 'failed', output }).git, { target: ACME_102, repo: repo('web-app'), branch: 'bad..name' });
+    const start = (output: string) => startSubtask(startPorts({ kind: 'failed', output }), { target: ACME_102, repo: repo('web-app'), branch: 'bad..name' });
 
     it("gives the error notice Start failed in {repo} ({shortKey}). with the first line of the error and the button Show output: fatal: 'bad..name' is not a valid branch name", async () => {
       expect(await start("fatal: 'bad..name' is not a valid branch name")).toEqual({
@@ -168,6 +173,262 @@ describe('startSubtask, on a new branch', () => {
       const result = await start("fatal: unable to access 'https://sam:secret@git.example/acme/web-app.git/'");
       expect(JSON.stringify(result)).not.toContain('secret');
       expect(result.kind === 'failed' && result.warning.text).toBe("Start failed in web-app (102). fatal: unable to access 'https://git.example/acme/web-app.git/'");
+    });
+  });
+});
+
+/** How git's creation of the worktree ends, in a test of what the Start undoes: what it leaves behind when it fails with `output`. */
+interface Creation {
+  output: string;
+  /** The new branch is left in the clone, as when the checkout of the files fails after git made the branch. */
+  branch: boolean;
+  /** The folder of the worktree is left, with a file in it, as when git is stopped before it cleans up. */
+  folder: boolean;
+  /** An empty folder that was there before is taken away, as git takes away the folder of a worktree it fails to make. */
+  takesEmptyFolder?: boolean;
+}
+
+/**
+ * The clone of web-app and the folder of ACME-102 as the Start sees them, through its two ports, and every call of the Start that changes or reads them, in order. Before the click
+ * the clone has `branches`, and the folder of ACME-102 has, by the name web-app, nothing, an empty folder or a folder with a file. `creation` stands in for git creating the
+ * worktree, which works unless it says how it fails; `removal`, `deletion` and the readings stand in for git undoing it, and for the readings of the clone and of the disk.
+ */
+function clone(
+  options: {
+    branches?: string[];
+    before?: 'nothing' | 'emptyFolder' | 'folderWithFile';
+    creation?: Creation;
+    removal?: RemovalResult;
+    deletion?: RemovalResult;
+    /** Each reading of the branches fails with this output, from the nth on (1 is the one before the creation). */
+    branchesFailFrom?: { reading: number; output: string };
+    /** Each listing of the folder of ACME-102 throws this error, from the nth on. */
+    folderFailsFrom?: { listing: number; error: Error };
+    /** The creation of a folder throws this error. */
+    createFolderFails?: Error;
+  } = {},
+): { git: GitPort; disk: DiskPort; calls: string[][]; branches: Set<string>; folder: () => 'nothing' | 'emptyFolder' | 'folderWithFile' } {
+  const calls: string[][] = [];
+  const branches = new Set(options.branches ?? ['main']);
+  let folder = options.before ?? 'nothing';
+  let branchReadings = 0;
+  let folderListings = 0;
+  const git: GitPort = {
+    ...createExampleGit('/workspace'),
+    listLocalBranches(at) {
+      calls.push(['listLocalBranches', at]);
+      const failing = options.branchesFailFrom;
+      if (failing && ++branchReadings >= failing.reading) return Promise.resolve({ kind: 'failed', output: failing.output });
+      return Promise.resolve({ kind: 'branches', names: [...branches] });
+    },
+    addWorktreeOnNewBranch(at, path, branch, defaultBranch) {
+      calls.push(['addWorktreeOnNewBranch', at, path, branch, defaultBranch]);
+      const failure = options.creation;
+      if (failure === undefined) {
+        branches.add(branch);
+        folder = 'folderWithFile';
+        return Promise.resolve({ kind: 'added' });
+      }
+      if (failure.branch) branches.add(branch);
+      if (failure.folder) folder = 'folderWithFile';
+      if (failure.takesEmptyFolder && folder === 'emptyFolder') folder = 'nothing';
+      return Promise.resolve({ kind: 'failed', output: failure.output });
+    },
+    removeWorktree(at, path) {
+      calls.push(['removeWorktree', at, path]);
+      const result = options.removal ?? { kind: 'removed' };
+      if (result.kind === 'removed') folder = 'nothing';
+      return Promise.resolve(result);
+    },
+    deleteBranch(at, branch) {
+      calls.push(['deleteBranch', at, branch]);
+      const result = options.deletion ?? { kind: 'removed' };
+      if (result.kind === 'removed') branches.delete(branch);
+      return Promise.resolve(result);
+    },
+  };
+  const disk: DiskPort = {
+    ...createMemoryDisk({}),
+    list(path) {
+      calls.push(['list', path]);
+      const failing = options.folderFailsFrom;
+      if (failing && ++folderListings >= failing.listing) return Promise.reject(failing.error);
+      return Promise.resolve(path === ACME_102.folder && folder !== 'nothing' ? [{ name: 'web-app', kind: 'directory', link: false }] : []);
+    },
+    createFolder(path, given) {
+      calls.push(['createFolder', path, JSON.stringify(given)]);
+      if (options.createFolderFails) return Promise.reject(options.createFolderFails);
+      if (path === `${ACME_102.folder}/web-app`) folder = 'emptyFolder';
+      return Promise.resolve();
+    },
+  };
+  return { git, disk, calls, branches, folder: () => folder };
+}
+
+const WEB_APP = '/workspace/web-app';
+const WORKTREE = `${ACME_102.folder}/web-app`;
+const INVALID = "fatal: 'bad..name' is not a valid branch name";
+const SMUDGE = 'error: external filter false failed 1\nfatal: src/index.ts: smudge filter bad failed';
+
+describe('startSubtask, what it undoes when the creation fails', () => {
+  const startIn = (ports: ReturnType<typeof clone>, branch = 'ACME-102-show-late-fee') => startSubtask(ports, { target: ACME_102, repo: repo('web-app'), branch });
+  const undoing = (calls: string[][]) => calls.filter(([name]) => ['removeWorktree', 'deleteBranch', 'createFolder'].includes(name ?? ''));
+
+  it('notes, before the creation, the branches of the clone and what is in the folder of the Sub-task', async () => {
+    const ports = clone();
+    await startIn(ports);
+    expect(ports.calls.slice(0, 2).map(([name, at]) => [name, at]).sort()).toEqual([
+      ['list', ACME_102.folder],
+      ['listLocalBranches', WEB_APP],
+    ]);
+    expect(ports.calls[2]?.[0]).toBe('addWorktreeOnNewBranch');
+  });
+
+  it('undoes nothing when the Start works', async () => {
+    const ports = clone();
+    expect(await startIn(ports)).toEqual({ kind: 'started', worktree: WORKTREE });
+    expect(undoing(ports.calls)).toEqual([]);
+  });
+
+  it('undoes nothing when git refuses before it made anything, such as an invalid name, and the notice is the refusal of git', async () => {
+    const ports = clone({ creation: { output: INVALID, branch: false, folder: false } });
+    const result = await startIn(ports, 'bad..name');
+    expect(undoing(ports.calls)).toEqual([]);
+    expect(result).toEqual({ kind: 'failed', warning: { text: `Start failed in web-app (102). ${INVALID}`, button: 'Show output', outputLine: `${WORKTREE}: ${INVALID}`, moreOutputLines: [INVALID] } });
+  });
+
+  it('deletes the new branch that git made before the checkout of the files failed, and leaves the folder of the Sub-task as it was', async () => {
+    const ports = clone({ creation: { output: SMUDGE, branch: true, folder: false } });
+    const result = await startIn(ports);
+    expect(undoing(ports.calls)).toEqual([['deleteBranch', WEB_APP, 'ACME-102-show-late-fee']]);
+    expect([...ports.branches]).toEqual(['main']);
+    expect(ports.folder()).toBe('nothing');
+    expect(result.kind === 'failed' && result.warning.text).toBe('Start failed in web-app (102). error: external filter false failed 1');
+  });
+
+  it('takes away the worktree that git left, and then its branch, which git cannot delete while a worktree is on it', async () => {
+    const ports = clone({ creation: { output: SMUDGE, branch: true, folder: true } });
+    await startIn(ports);
+    expect(undoing(ports.calls)).toEqual([
+      ['removeWorktree', WEB_APP, WORKTREE],
+      ['deleteBranch', WEB_APP, 'ACME-102-show-late-fee'],
+    ]);
+    expect([ports.folder(), [...ports.branches]]).toEqual(['nothing', ['main']]);
+  });
+
+  it('deletes the branch by the name without the spaces of its ends, the one git made', async () => {
+    const ports = clone({ creation: { output: SMUDGE, branch: true, folder: false } });
+    await startIn(ports, '  ACME-102-fee ');
+    expect(undoing(ports.calls)).toEqual([['deleteBranch', WEB_APP, 'ACME-102-fee']]);
+  });
+
+  it('does not touch a branch that was there before the click', async () => {
+    const ports = clone({ branches: ['main', 'ACME-102-show-late-fee'], creation: { output: "fatal: a branch named 'ACME-102-show-late-fee' already exists", branch: true, folder: false } });
+    await startIn(ports);
+    expect(undoing(ports.calls)).toEqual([]);
+    expect([...ports.branches]).toEqual(['main', 'ACME-102-show-late-fee']);
+  });
+
+  it('does not touch a folder web-app that was there before the click, with files in it', async () => {
+    const ports = clone({ before: 'folderWithFile', creation: { output: `fatal: '${WORKTREE}' already exists`, branch: false, folder: true } });
+    await startIn(ports);
+    expect(undoing(ports.calls)).toEqual([]);
+    expect(ports.folder()).toBe('folderWithFile');
+  });
+
+  it('makes again the empty folder web-app that was there before the click, when git took it away with the worktree it failed to make', async () => {
+    const ports = clone({ before: 'emptyFolder', creation: { output: SMUDGE, branch: true, folder: false, takesEmptyFolder: true } });
+    await startIn(ports);
+    expect(undoing(ports.calls)).toEqual([
+      ['createFolder', WORKTREE, JSON.stringify({ parents: false })],
+      ['deleteBranch', WEB_APP, 'ACME-102-show-late-fee'],
+    ]);
+    expect(ports.folder()).toBe('emptyFolder');
+  });
+
+  describe('when it cannot note what is there before the creation', () => {
+    it('ends with the error notice of the Start and creates nothing, when the branches of the clone cannot be listed', async () => {
+      const ports = clone({ branchesFailFrom: { reading: 1, output: 'fatal: bad object refs/heads/broken' } });
+      const result = await startIn(ports);
+      expect(ports.calls.map(([name]) => name)).not.toContain('addWorktreeOnNewBranch');
+      expect(result).toEqual({
+        kind: 'failed',
+        warning: { text: 'Start failed in web-app (102). fatal: bad object refs/heads/broken', button: 'Show output', outputLine: `${WORKTREE}: fatal: bad object refs/heads/broken`, moreOutputLines: ['fatal: bad object refs/heads/broken'] },
+      });
+    });
+
+    it('ends with the error notice of the Start and creates nothing, when the folder of the Sub-task cannot be listed', async () => {
+      const ports = clone({ folderFailsFrom: { listing: 1, error: new Error(`EACCES: permission denied, scandir '${ACME_102.folder}'`) } });
+      const result = await startIn(ports);
+      expect(ports.calls.map(([name]) => name)).not.toContain('addWorktreeOnNewBranch');
+      expect(result.kind === 'failed' && result.warning).toMatchObject({
+        text: `Start failed in web-app (102). EACCES: permission denied, scandir '${ACME_102.folder}'`,
+        outputLine: `${WORKTREE}: EACCES: permission denied, scandir '${ACME_102.folder}'`,
+      });
+    });
+
+    it('gives the notice of the first reading that failed, and writes the other to the output channel, when neither the folder nor the branches can be read', async () => {
+      const ports = clone({ folderFailsFrom: { listing: 1, error: new Error('EIO: i/o error') }, branchesFailFrom: { reading: 1, output: 'hint: x\nfatal: bad object refs/heads/broken' } });
+      const result = await startIn(ports);
+      expect(ports.calls.map(([name]) => name)).not.toContain('addWorktreeOnNewBranch');
+      expect(result).toEqual({
+        kind: 'failed',
+        warning: { text: 'Start failed in web-app (102). EIO: i/o error', button: 'Show output', outputLine: `${WORKTREE}: EIO: i/o error`, moreOutputLines: ['EIO: i/o error', `${WEB_APP}: fatal: bad object refs/heads/broken`] },
+      });
+    });
+  });
+
+  describe('when the undoing fails', () => {
+    it('writes the failure of taking the worktree away to the output channel, under the error, and keeps the notice of the creation', async () => {
+      const ports = clone({ creation: { output: SMUDGE, branch: true, folder: true }, removal: { kind: 'failed', output: 'hint: x\nfatal: cannot remove a locked working tree' }, deletion: { kind: 'failed', output: `error: cannot delete branch 'ACME-102-show-late-fee' used by worktree at '${WORKTREE}'` } });
+      const result = await startIn(ports);
+      expect(result.kind === 'failed' && result.warning).toEqual({
+        text: 'Start failed in web-app (102). error: external filter false failed 1',
+        button: 'Show output',
+        outputLine: `${WORKTREE}: error: external filter false failed 1`,
+        moreOutputLines: [
+          'error: external filter false failed 1',
+          'fatal: src/index.ts: smudge filter bad failed',
+          `${WORKTREE}: fatal: cannot remove a locked working tree`,
+          `${WEB_APP}: error: cannot delete branch 'ACME-102-show-late-fee' used by worktree at '${WORKTREE}'`,
+        ],
+      });
+    });
+
+    it('writes the failure of deleting the new branch to the output channel, under the error, and keeps the notice of the creation', async () => {
+      const ports = clone({ creation: { output: SMUDGE, branch: true, folder: false }, deletion: { kind: 'failed', output: 'hint: x\nerror: unable to delete the ref' } });
+      const result = await startIn(ports);
+      expect([...ports.branches]).toEqual(['main', 'ACME-102-show-late-fee']);
+      expect(result.kind === 'failed' && result.warning).toMatchObject({
+        text: 'Start failed in web-app (102). error: external filter false failed 1',
+        moreOutputLines: ['error: external filter false failed 1', 'fatal: src/index.ts: smudge filter bad failed', `${WEB_APP}: error: unable to delete the ref`],
+      });
+    });
+
+    it('writes to the output channel that the branches of the clone could not be listed again, and deletes no branch', async () => {
+      const ports = clone({ creation: { output: SMUDGE, branch: true, folder: false }, branchesFailFrom: { reading: 2, output: 'fatal: bad object refs/heads/broken' } });
+      const result = await startIn(ports);
+      expect(undoing(ports.calls)).toEqual([]);
+      expect(result.kind === 'failed' && result.warning.moreOutputLines?.at(-1)).toBe(`${WEB_APP}: fatal: bad object refs/heads/broken`);
+    });
+
+    it('writes to the output channel that the folder of the Sub-task could not be listed again, and takes no worktree away', async () => {
+      const ports = clone({ creation: { output: SMUDGE, branch: true, folder: true }, folderFailsFrom: { listing: 2, error: new Error('EIO: i/o error') } });
+      const result = await startIn(ports);
+      expect(undoing(ports.calls)).toEqual([['deleteBranch', WEB_APP, 'ACME-102-show-late-fee']]);
+      expect(result.kind === 'failed' && result.warning.moreOutputLines?.at(-1)).toBe(`${ACME_102.folder}: EIO: i/o error`);
+    });
+
+    it('writes to the output channel that the empty folder could not be made again', async () => {
+      const ports = clone({ before: 'emptyFolder', creation: { output: SMUDGE, branch: false, folder: false, takesEmptyFolder: true }, createFolderFails: new Error('EACCES: permission denied') });
+      const result = await startIn(ports);
+      expect(result.kind === 'failed' && result.warning.moreOutputLines?.at(-1)).toBe(`${WORKTREE}: EACCES: permission denied`);
+    });
+
+    it('cleans the user and the password of an address out of the lines of the undoing', async () => {
+      const ports = clone({ creation: { output: SMUDGE, branch: true, folder: false }, deletion: { kind: 'failed', output: "fatal: unable to access 'https://sam:secret@git.example/acme/web-app.git/'" } });
+      const result = await startIn(ports);
+      expect(JSON.stringify(result)).not.toContain('secret');
     });
   });
 });

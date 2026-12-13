@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
-import { readdir, realpath, stat } from 'node:fs/promises';
+import { readdir, realpath, rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { GIT_FAILED } from '../core/first-line.ts';
-import type { AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, LocalBranchesReading, PullResult, ReferenceReading, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, LocalBranchesReading, PullResult, ReferenceReading, RemovalResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -387,6 +387,37 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
       // There is no limit of time: in a clone with a filter of blobs the checkout downloads the files, and a checkout cut in the middle leaves a folder half written.
       const answer = await guarded(clone, ['worktree', 'add', '--quiet', '--no-track', '-b', branch, folder, `origin/${defaultBranch}`]);
       if (answer.kind === 'done') return { kind: 'added' };
+      return { kind: 'failed', output: describeFailureInFull(answer.error) };
+    },
+
+    async removeWorktree(clone, folder): Promise<RemovalResult> {
+      // `--force` takes the worktree away with its changed and new files: the core calls it only on a worktree that the click made (docs/reference/git-commands.md).
+      const answer = await guarded(clone, ['worktree', 'remove', '--force', folder]);
+      if (answer.kind === 'done') return { kind: 'removed' };
+      // A folder that git did not register, as one left by a git stopped before it cleaned up, is one git refuses with `is not a working tree`: it is deleted here, by its place
+      // among the worktrees of the clone, and not by the text of the refusal.
+      const listed = await guarded(clone, ['worktree', 'list', '--porcelain', '-z']);
+      if (listed.kind === 'failed') return { kind: 'failed', output: describeFailureInFull(answer.error) };
+      const registered = await Promise.all(
+        listed.stdout
+          .split('\0')
+          .filter((field) => field.startsWith('worktree '))
+          .map((field) => realpath(field.slice('worktree '.length)).catch(() => field.slice('worktree '.length))),
+      );
+      const here = await realpath(folder).catch(() => folder);
+      if (registered.includes(here)) return { kind: 'failed', output: describeFailureInFull(answer.error) };
+      try {
+        await rm(folder, { recursive: true, force: true });
+        return { kind: 'removed' };
+      } catch (error) {
+        return { kind: 'failed', output: describeFailureInFull(error) };
+      }
+    },
+
+    async deleteBranch(clone, branch): Promise<RemovalResult> {
+      // `-D` deletes the branch whether or not it was merged: a branch the click made has no commit of its own, and git would still refuse `-d` on one it cannot see merged.
+      const answer = await guarded(clone, ['branch', '-D', branch]);
+      if (answer.kind === 'done') return { kind: 'removed' };
       return { kind: 'failed', output: describeFailureInFull(answer.error) };
     },
 

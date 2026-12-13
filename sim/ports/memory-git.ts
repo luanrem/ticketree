@@ -11,6 +11,7 @@ import type {
   LocalBranchesReading,
   PullResult,
   ReferenceReading,
+  RemovalResult,
   UnshallowResult,
   WorktreeGitFoldersReading,
   WorktreeStatus,
@@ -62,6 +63,9 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `addWorktreeOnNewBranch` changes what the port says afterwards too: the folder is a worktree of the clone on the new branch, level with the default and `local only`, and the clone has
  * the branch. A clone that is not there, a branch the clone already has and a folder that is already a worktree are refused, with the first line git gives, and nothing changes. It
  * holds data and not a disk: a test that reads the Stories again creates the folder on its disk.
+ * `removeWorktree` forgets a worktree of the clone, with its branch, as the branches of the port are those of its worktrees; a folder that is no worktree is taken away as the adapter
+ * takes away one git did not register, which here is nothing to do. `deleteBranch` refuses the branch of a worktree or of the clone, as git does, and one the clone does not have,
+ * which is any other: the port keeps no branch without a worktree.
  */
 export function createMemoryGit(
   worktrees: Record<string, BranchReading>,
@@ -180,6 +184,23 @@ export function createMemoryGit(
         shallow: reading.shallow,
       });
       return Promise.resolve({ kind: 'added' });
+    },
+    removeWorktree(clone, folder): Promise<RemovalResult> {
+      const root = normalize(clone);
+      const path = normalize(folder);
+      if (!clones.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      if (known.has(path) && commonDirOf(path) !== `${root}/.git`) return Promise.resolve({ kind: 'failed', output: `fatal: '${path}' is not a working tree` });
+      for (const map of [known, placed, told]) map.delete(path);
+      return Promise.resolve({ kind: 'removed' });
+    },
+    deleteBranch(clone, branch): Promise<RemovalResult> {
+      const root = normalize(clone);
+      if (!clones.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      const reading = clones.get(root);
+      const own = reading?.kind === 'repo' && reading.branch.kind === 'branch' && reading.branch.name === branch;
+      const on = own ? root : [...known].find(([path, given]) => given.kind === 'branch' && given.name === branch && !clones.has(path) && commonDirOf(path) === `${root}/.git`)?.[0];
+      if (on !== undefined) return Promise.resolve({ kind: 'failed', output: `error: cannot delete branch '${branch}' used by worktree at '${on}'` });
+      return Promise.resolve({ kind: 'failed', output: `error: branch '${branch}' not found` });
     },
     readWorktreeStatus(path) {
       const given = told.get(normalize(path));

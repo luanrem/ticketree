@@ -84,6 +84,8 @@ async function openChanging(): Promise<ReturnType<typeof start>> {
     readLastFetch: (folder) => now().readLastFetch(folder),
     listLocalBranches: (clone) => now().listLocalBranches(clone),
     addWorktreeOnNewBranch: (clone, folder, branch, defaultBranch) => now().addWorktreeOnNewBranch(clone, folder, branch, defaultBranch),
+    removeWorktree: (clone, folder) => now().removeWorktree(clone, folder),
+    deleteBranch: (clone, branch) => now().deleteBranch(clone, branch),
   };
   host.setWorkspaceFolders(['/workspace']);
   const api = start(host.createContext(), { disk, git, gh: createExampleGh(), clock: createManualClock() });

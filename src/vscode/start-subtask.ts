@@ -57,7 +57,7 @@ export function registerStartSubtask(context: vscode.ExtensionContext, ports: Po
       const branch = await vscode.window.showInputBox({ ...nameBox.box, validateInput: nameBox.refusal });
       if (branch === undefined || !running.start(target.key, 'start')) return;
       try {
-        const outcome = await startSubtask(ports.git, { target, repo: chosen.repo, branch });
+        const outcome = await startSubtask(ports, { target, repo: chosen.repo, branch });
         if (outcome.kind === 'failed') showWarning(outcome.warning, output);
         // The new worktree is found by a reading of the Stories folder, and its row shows `local only` once it is read: only then does the row leave `starting…`.
         await reader.readAgain();

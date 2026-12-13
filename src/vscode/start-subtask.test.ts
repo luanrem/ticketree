@@ -9,7 +9,7 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
-import type { AddWorktreeResult, DiskPort, GitPort } from '../core/ports.ts';
+import type { AddWorktreeResult, DiskPort, GitPort, RemovalResult } from '../core/ports.ts';
 import { START } from '../core/start-subtask.ts';
 import { start } from './start.ts';
 
@@ -233,5 +233,34 @@ describe('the creation', () => {
       ['error', "Start failed in web-app (102). fatal: 'bad..name' is not a valid branch name", ['Show output']],
     ]);
     expect(await snapshot('102 web-app')).toMatchObject({ icon: 'repo', description: 'no worktree', contextValue: 'subtask.noWorktree' });
+  });
+
+  it('deletes the branch git made before the checkout failed, writes the error to the output channel, and the row goes back to no worktree', async () => {
+    let made = false;
+    const ws = workspace(() => {
+      made = true;
+      return Promise.resolve({ kind: 'failed', output: 'hint: x\nerror: external filter false failed 1\nfatal: src/index.ts: smudge filter broken failed' });
+    });
+    const deleted: string[][] = [];
+    const git: GitPort = {
+      ...ws.git,
+      async listLocalBranches(clone) {
+        const reading = await ws.git.listLocalBranches(clone);
+        return made && reading.kind === 'branches' ? { kind: 'branches', names: [...reading.names, 'ACME-102-show-late-fee'] } : reading;
+      },
+      deleteBranch: (clone, branch): Promise<RemovalResult> => (deleted.push([clone, branch]), Promise.resolve({ kind: 'removed' })),
+    };
+    await open({ disk: ws.disk, git });
+    host.answerQuickPicks('web-app');
+    host.answerInputBoxes('ACME-102-show-late-fee');
+    await pressStart('102 web-app');
+    expect(deleted).toEqual([['/workspace/web-app', 'ACME-102-show-late-fee']]);
+    expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Start failed in web-app (102). error: external filter false failed 1', ['Show output']]]);
+    expect(host.outputLines('Ticketree').slice(-3)).toEqual([
+      `${ACME_102}/web-app: error: external filter false failed 1`,
+      'error: external filter false failed 1',
+      'fatal: src/index.ts: smudge filter broken failed',
+    ]);
+    expect(await snapshot('102 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, description: 'no worktree', contextValue: 'subtask.noWorktree' });
   });
 });
