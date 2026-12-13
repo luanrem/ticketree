@@ -171,7 +171,7 @@ export function createIdentityReader(
       },
     );
     const reading: Reading = loaded ?? {
-      view: { rows: [], message: undefined, warnings: [], diagnostics: [], storyKeys: [] },
+      view: { rows: [], message: undefined, warnings: [], diagnostics: [], storyKeys: [], subtaskKeys: new Map() },
       identity: { model: { stories: [], otherFolders: [], diagnostics: [] }, colors: new Map() },
       docLinks: new Map(),
     };

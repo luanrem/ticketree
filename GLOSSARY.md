@@ -11,7 +11,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Issue key | `ACME-101` | `IssueKey` | A chave de uma issue no rastreador: letras maiúsculas e dígitos, hífen, número. |
 | Short key | `101` | `shortKey` | Só o número da chave. É o que a árvore, a aba e a status bar mostram; a chave inteira fica no tooltip e na linha do Jira. |
 | Story | Story | `Story`, `storyKey` | A issue pai. Tem o doc, a spec e as notas da família. É a unidade da árvore. Quem diz que uma issue é Story é o rastreador, pelo tipo gravado no issue file. |
-| Add a Story | `Add a Story…` (botão `add` no título da view `Stories` e na paleta) | `ticketree.addStory` | Cria a pasta vazia de uma Story pela chave, na pasta das Stories, e a mostra na árvore na hora. A chave é lida sem os espaços das pontas e em maiúsculas. Não grava issue file. |
+| Add a Story | `Add a Story…` (botão `add` no título da view `Stories` e na paleta) | `ticketree.addStory` | Cria a pasta vazia de uma Story pela chave, na pasta das Stories, e a mostra na árvore na hora. A chave é lida sem os espaços das pontas e em maiúsculas. Recusa o nome que já está na pasta das Stories (sem contar maiúsculas, pasta ou arquivo) e a chave que já é Sub-task. Não grava issue file. |
 | Sub-task | Sub-task | `Subtask`, `subtaskKey` | A issue filha onde o código acontece: um repo, uma branch, um PR. |
 | Family | (não aparece) | `family` | Uma Story e todas as Sub-tasks dela. |
 | Plan | Plan | `Plan` | O conjunto dos arquivos de plano de uma Sub-task. |
