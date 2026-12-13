@@ -222,6 +222,19 @@ export type PullResult =
    */
   | { kind: 'failed'; output: string };
 
+/** What `git` says about the branches of a clone. */
+export type LocalBranchesReading =
+  /** The names of the branches of the clone (`refs/heads/`), as git lists them; the branches of its worktrees are among them, as they share the refs. */
+  | { kind: 'branches'; names: string[] }
+  /** `git` did not run, or failed: `output` is all of its error, as git said it, and empty when git ran and said nothing. */
+  | { kind: 'failed'; output: string };
+
+/** What `git` says about creating a worktree. */
+export type AddWorktreeResult =
+  | { kind: 'added' }
+  /** `git` did not run, or refused: `output` is all of its error, as git said it, and empty when git ran and said nothing. The line to show of it is chosen by the core (`firstLineOfRefusal`). */
+  | { kind: 'failed'; output: string };
+
 /** `git`, as the core sees it. Paths are text, with `/` as the separator. */
 export interface GitPort {
   /** Whether `git` confirms the folder is the root of a worktree, not a folder inside one, nor a repo with no work tree, nor a folder with a fake `.git`. */
@@ -274,6 +287,13 @@ export interface GitPort {
    * nothing of the remote. A failure to read is a reading, not an exception.
    */
   readLastFetch(folder: string): Promise<LastFetchReading>;
+  /** The branches of the clone in this folder, as the clone has them: nothing asks the remote. It never waits for a password. A failure of `git` is a reading, not an exception. */
+  listLocalBranches(clone: string): Promise<LocalBranchesReading>;
+  /**
+   * Creates, from the clone in this folder, a worktree in `folder` on a new branch `branch`, made from `origin/<defaultBranch>` as the clone knows it, with no fetch before, and
+   * tracking no branch. It never waits for a password and has no limit of time: in a clone with a filter of blobs it downloads files. A refusal is a result, not an exception.
+   */
+  addWorktreeOnNewBranch(clone: string, folder: string, branch: string, defaultBranch: string): Promise<AddWorktreeResult>;
 }
 
 /** What one check of a pull request says, as the core reads it from `statusCheckRollup`: passing, failing or still running. */

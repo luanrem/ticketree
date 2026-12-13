@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { GIT_FAILED } from '../core/first-line.ts';
-import type { AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, PullResult, ReferenceReading, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, LocalBranchesReading, PullResult, ReferenceReading, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -372,6 +372,22 @@ export function createNodeGit(options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs
       } catch (error) {
         return { kind: 'unreadable', detail: describeFailure(error) };
       }
+    },
+
+    async listLocalBranches(clone): Promise<LocalBranchesReading> {
+      // It reads the refs of the clone, which its worktrees share, and asks the remote nothing; the guards are there so that no command of the Start goes without them.
+      const answer = await guarded(clone, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/']);
+      if (answer.kind === 'failed') return { kind: 'failed', output: describeFailureInFull(answer.error) };
+      return { kind: 'branches', names: answer.stdout.split('\n').filter((name) => name !== '') };
+    },
+
+    async addWorktreeOnNewBranch(clone, folder, branch, defaultBranch): Promise<AddWorktreeResult> {
+      // From `origin/<default>` as the last fetch left it, with no fetch before. `--no-track` keeps the new branch from tracking the default, which would send its push there.
+      // `--quiet` keeps out the line `Preparing worktree (new branch '…')` that git writes before its error, which would be the line the notice shows (docs/reference/git-commands.md).
+      // There is no limit of time: in a clone with a filter of blobs the checkout downloads the files, and a checkout cut in the middle leaves a folder half written.
+      const answer = await guarded(clone, ['worktree', 'add', '--quiet', '--no-track', '-b', branch, folder, `origin/${defaultBranch}`]);
+      if (answer.kind === 'done') return { kind: 'added' };
+      return { kind: 'failed', output: describeFailureInFull(answer.error) };
     },
 
     async worktreeGitFolders(path): Promise<WorktreeGitFoldersReading> {

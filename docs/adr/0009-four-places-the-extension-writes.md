@@ -46,4 +46,8 @@ A decisão acima não muda. O botão "Add a Story…" cria, a pedido do usuário
 
 A decisão acima não muda. O botão "Add existing Sub-task…" da linha da Story cria, a pedido do usuário, a pasta vazia da Sub-task dentro da pasta da Story (`z-tickets/ACME-300/ACME-302`). Ela não é um quinto lugar: é o mesmo que o usuário faria no Explorer, e a pasta é dele, como a da Story da emenda da feature 18. A extensão não cria a pasta da Story que sumiu nem grava nada dentro da pasta da Sub-task.
 
+## Emenda (feature 20): o Start
+
+A decisão acima não muda. O Start roda o git no clone da Reference, a pedido do usuário, e o git cria o worktree, com a pasta dele dentro da pasta da Sub-task (`z-tickets/ACME-100/ACME-102/web-app`), e a branch nova no clone. São o trabalho normal do git, como as mudanças da emenda da feature 13, e não um quinto lugar de dados da extensão. A extensão não grava nada dentro da pasta do worktree.
+
 Como a decisão não muda, emendar não fere a regra do índice ("para mudar uma decisão, escreva uma nova").

@@ -13,6 +13,7 @@ import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
 import type { GitPort, PullResult, WorktreeStatus } from '../core/ports.ts';
 import { PULL } from '../core/pull.ts';
+import { START } from '../core/start-subtask.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { start } from './start.ts';
 
@@ -70,14 +71,14 @@ describe('the button Pull, with the example data', () => {
     }
   });
 
-  it('puts the button Sync this repo after Pull on ACME-202, gives ACME-101 only Sync this repo, and gives the Sub-task with no worktree no button', async () => {
+  it('puts the button Sync this repo after Pull on ACME-202, gives ACME-101 only Sync this repo, and gives the Sub-task with no worktree no button but Start', async () => {
     await open();
     expect(await buttonsOf('202 shared-types')).toEqual([
       [PULL.command, 'Pull', 'repo-pull'],
       [SYNC_SUBTASK.command, 'Sync this repo', 'sync'],
     ]);
     expect(await buttonsOf('101 billing-api')).toEqual([[SYNC_SUBTASK.command, 'Sync this repo', 'sync']]);
-    expect(await buttonsOf('102 web-app')).toEqual([]);
+    expect(await buttonsOf('102 web-app')).toEqual([[START.command, 'Start', 'play']]);
   });
 
   it('puts the button Pull on no other kind of row than the Sub-tasks that are behind their remote branch', async () => {

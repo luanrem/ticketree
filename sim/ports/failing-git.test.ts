@@ -30,6 +30,11 @@ describe('a git that fails at everything', () => {
     expect(await git.pull('/a')).toEqual({ kind: 'failed', output: 'some detail' });
   });
 
+  it('fails the listing of the branches of a clone and the creation of a worktree with the detail as the whole output', async () => {
+    expect(await git.listLocalBranches('/a')).toEqual({ kind: 'failed', output: 'some detail' });
+    expect(await git.addWorktreeOnNewBranch('/a', '/b/a', 'ACME-1-x', 'main')).toEqual({ kind: 'failed', output: 'some detail' });
+  });
+
   it('cannot read when the last fetch was', async () => {
     expect(await git.readLastFetch('/a')).toEqual({ kind: 'unreadable', detail: 'some detail' });
   });

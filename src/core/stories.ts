@@ -25,6 +25,8 @@ export interface Worktree {
 
 export interface Subtask {
   key: IssueKey;
+  /** The folder of the Sub-task, inside the folder of its Story, with its name as the disk has it. */
+  folder: string;
   /** What the issue file says; undefined when the folder has no issue file. */
   issue: IssueFile | undefined;
   /** The name of the worktree folder; without a worktree, the saved repo of its PR branch, else the repo of the first plan ticket; empty when none is known. */
@@ -211,7 +213,7 @@ async function readSubtasks(
     const { plan, repo } = await readPlan(disk, folder, settings, worktree !== undefined, diagnostics);
     const blockerFiles = await readBlockerFiles(disk, folder, storiesRoot, plan, planMarkers(settings), diagnostics);
     const prBranch = prBranches.get(key.key);
-    subtasks.push({ key, issue, repo: worktree?.name ?? prBranch?.repo ?? repo, prBranch, worktree, plan, blockerFiles });
+    subtasks.push({ key, folder, issue, repo: worktree?.name ?? prBranch?.repo ?? repo, prBranch, worktree, plan, blockerFiles });
   }
   return subtasks.sort((a, b) => a.key.number - b.key.number || compareNames(a.key.key, b.key.key));
 }

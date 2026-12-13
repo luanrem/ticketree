@@ -1,5 +1,5 @@
 // The Stories view with the example data: three Stories with their Sub-tasks, the indicators of their worktrees and their branches and, at the end, Other folders, closed.
-// The mouse is over the Story 100 and the Sub-task 101, which show their buttons Sync this Story and Sync this repo.
+// The mouse is over the Story 100 and the Sub-tasks 101 and 102, which show their buttons Sync this Story, Sync this repo and Start.
 
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
@@ -17,6 +17,8 @@ export const storiesBasic: Scenario = {
     { view: 'ticketree.stories', path: '0' },
     // 101 billing-api comes after the rows Doc and Notes of the Story 100.
     { view: 'ticketree.stories', path: '0/2' },
+    // 102 web-app, with no worktree, has the button Start.
+    { view: 'ticketree.stories', path: '0/3' },
   ],
   async setup() {
     host.setWorkspaceFolders(['/workspace']);

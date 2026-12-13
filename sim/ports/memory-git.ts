@@ -1,6 +1,20 @@
 // A GitPort that lives in memory, for tests of the core and for the simulator.
 
-import type { BranchReading, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, PullResult, ReferenceReading, UnshallowResult, WorktreeGitFoldersReading, WorktreeStatus } from '../../src/core/ports.ts';
+import type {
+  AddWorktreeResult,
+  BranchReading,
+  CommittedFileReading,
+  ConflictPreviewResult,
+  FetchResult,
+  GitPort,
+  LastFetchReading,
+  LocalBranchesReading,
+  PullResult,
+  ReferenceReading,
+  UnshallowResult,
+  WorktreeGitFoldersReading,
+  WorktreeStatus,
+} from '../../src/core/ports.ts';
 
 import { EXAMPLE_NOW } from './manual-clock.ts';
 
@@ -44,6 +58,10 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `unshallow` changes what the port says afterwards too: the Reference and the worktrees of the repo of the folder, which are those whose folders of git share its folder (`<clone>/.git` for
  * a clone), read `shallow` false, with the rest as it was.
  * `previews` maps the folder of a worktree to the preview of a conflict that git gives for it; a worktree that is not there merges clean, as one that has nothing in conflict with the default branch.
+ * `listLocalBranches` gives, for a clone, the branch it is on, its default and the branch of each worktree that shares its folder of git (`<clone>/.git`), with the ones the port created.
+ * `addWorktreeOnNewBranch` changes what the port says afterwards too: the folder is a worktree of the clone on the new branch, level with the default and `local only`, and the clone has
+ * the branch. A clone that is not there, a branch the clone already has and a folder that is already a worktree are refused, with the first line git gives, and nothing changes. It
+ * holds data and not a disk: a test that reads the Stories again creates the folder on its disk.
  */
 export function createMemoryGit(
   worktrees: Record<string, BranchReading>,
@@ -65,6 +83,13 @@ export function createMemoryGit(
   const refused = new Map(Object.entries(fetches).map(([path, failure]) => [normalize(path), failure]));
   /** The folder of git a clone or a worktree shares with the others of its repo. */
   const commonDirOf = (root: string): string => (clones.has(root) ? `${root}/.git` : (placed.get(root)?.commonDir ?? `/git-of-memory${root}/common`));
+  /** The branches of a clone: the one it is on, its default and the one of each worktree of its repo, each once. */
+  const branchesOf = (clone: string): string[] => {
+    const reading = clones.get(clone);
+    const own = reading?.kind === 'repo' ? [...(reading.branch.kind === 'branch' ? [reading.branch.name] : []), ...(reading.defaultBranch === undefined ? [] : [reading.defaultBranch])] : [];
+    const ofWorktrees = [...known].filter(([path, branch]) => branch.kind === 'branch' && !clones.has(path) && commonDirOf(path) === `${clone}/.git`).map(([, branch]) => (branch.kind === 'branch' ? branch.name : ''));
+    return [...new Set([...own, ...ofWorktrees])];
+  };
   return {
     isWorktreeRoot: (path) => Promise.resolve({ root: known.has(normalize(path)) }),
     currentBranch: (path) => Promise.resolve(known.get(normalize(path)) ?? { kind: 'failed', detail: NOT_A_REPO }),
@@ -126,6 +151,35 @@ export function createMemoryGit(
         told.set(root, { ...status, behindRemote: 0, commit: (status.commit.startsWith('f') ? '0' : 'f') + status.commit.slice(1) });
       }
       return Promise.resolve({ kind: 'pulled' });
+    },
+    listLocalBranches(clone): Promise<LocalBranchesReading> {
+      const root = normalize(clone);
+      if (!clones.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      return Promise.resolve({ kind: 'branches', names: branchesOf(root) });
+    },
+    addWorktreeOnNewBranch(clone, folder, branch, defaultBranch): Promise<AddWorktreeResult> {
+      const root = normalize(clone);
+      const path = normalize(folder);
+      const reading = clones.get(root);
+      if (reading?.kind !== 'repo') return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      if (branchesOf(root).includes(branch)) return Promise.resolve({ kind: 'failed', output: `fatal: a branch named '${branch}' already exists` });
+      if (known.has(path)) return Promise.resolve({ kind: 'failed', output: `fatal: '${path}' already exists` });
+      known.set(path, { kind: 'branch', name: branch });
+      placed.set(path, { gitDir: `${root}/.git/worktrees/${path.split('/').pop() ?? ''}`, commonDir: `${root}/.git` });
+      told.set(path, {
+        kind: 'read',
+        branch: { kind: 'branch', name: branch },
+        defaultBranch,
+        commit: ONE_COMMIT,
+        defaultCommit: ONE_COMMIT,
+        behindDefault: 0,
+        behindRemote: 0,
+        unpushed: 0,
+        localOnly: true,
+        localChanges: [],
+        shallow: reading.shallow,
+      });
+      return Promise.resolve({ kind: 'added' });
     },
     readWorktreeStatus(path) {
       const given = told.get(normalize(path));

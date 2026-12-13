@@ -2,6 +2,7 @@ import type { CopyTarget } from './copy-target.ts';
 import type { FileDiff } from './file-diff.ts';
 import type { FileClick } from './file-click.ts';
 import type { PullTarget } from './pull.ts';
+import type { StartTarget } from './start-subtask.ts';
 import type { SyncScope } from './sync-repos.ts';
 
 /** The kinds of row (`contextValue`) of DESIGN.md C4 that the tree has so far. */
@@ -16,13 +17,13 @@ export type RowKind =
   /** A note of a Story, inside Notes, which a click opens as a single click in the Explorer does. */
   | 'noteFile'
   | 'subtask'
-  /** A Sub-task with no worktree: the button "Sync this repo" can only be left out of it by the `contextValue`. */
+  /** A Sub-task with no worktree and no action running: the button "Sync this repo" can only be left out of it, and the button "Start" put on it, by the `contextValue`. */
   | 'subtask.noWorktree'
   /** A Sub-task with a worktree on which the Pull applies (`pullApplies`): the button "Pull" can only be put on it by the `contextValue`, together with "Sync this repo". */
   | 'subtask.behindRemote'
   /** A Sub-task whose worktree is read in a shallow clone, with no action running (`unshallowAppliesToSubtask`): the item "Unshallow" of its menu can only be put on it by the `contextValue`, and it keeps "Sync this repo". */
   | 'subtask.shallow'
-  /** A Sub-task with a worktree on which an action is running (`pulling…`, `unshallowing…`): it has no button at all, and only the `contextValue` can take them off. */
+  /** A Sub-task on which an action is running (`pulling…`, `unshallowing…`, and `starting…`, which runs on one with no worktree): it has no button at all, and only the `contextValue` can take them off. */
   | 'subtask.running'
   | 'branch'
   /** The row of the pull request of the branch of a Sub-task, which a click and its button `Open` open in the browser. */
@@ -77,6 +78,8 @@ export interface Row {
   sync: SyncScope | undefined;
   /** What the button `Pull` of the row needs, in a `subtask.behindRemote` row; undefined for any other. The thin layer then hands the row to the command of the button. */
   pull: PullTarget | undefined;
+  /** What the button `Start` of the row needs, in a `subtask.noWorktree` row; undefined for any other. The thin layer then hands the row to the command of the button. */
+  start: StartTarget | undefined;
   /** The name of the repo whose clone the button `Unshallow` of the row, or the item of its menu, completes, in a `referenceRepo.shallow` row and a `subtask.shallow` row; undefined for any other. The thin layer then hands the row to the command of the button. */
   unshallow: string | undefined;
   /** The address a click on the row opens outside VS Code, in an `issueLink` row, in a `docLink` row with a link and in a `pr` row; undefined for any other. The thin layer then gives the row the command `OPEN_LINK`. */

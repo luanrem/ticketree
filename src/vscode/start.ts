@@ -14,8 +14,9 @@ import { createNoAccessStates, registerDiagnose } from './no-access.ts';
 import { registerOpenCopy } from './open-copy.ts';
 import { registerOpenDiff } from './open-diff.ts';
 import { registerPull } from './pull.ts';
-import { createPullingStates } from './pulling.ts';
 import { registerReferenceView } from './reference-view.ts';
+import { createRunningStates } from './running.ts';
+import { registerStartSubtask } from './start-subtask.ts';
 import { registerStoriesView, type StoriesTestApi } from './stories-view.ts';
 import { registerSync } from './sync.ts';
 import { registerUnshallow } from './unshallow.ts';
@@ -83,18 +84,19 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const gitOpenRequests = createGitOpenRequests(context, output);
   // The repos whose last fetch failed: the Stories, the Reference and the status bar all say it, so they share it.
   const noAccess = createNoAccessStates(context);
-  // The Sub-tasks whose Pull is running: the rows of the Stories say `pulling…` for them.
-  const pulling = createPullingStates(context);
+  // The Sub-tasks on which an action of their row is running: the rows of the Stories say `pulling…` or `starting…` for them.
+  const running = createRunningStates(context);
   // The repos whose Unshallow runs or waits: the rows of the Reference and of their Sub-tasks say `unshallowing…` for them.
   const unshallowing = createUnshallowingStates(context);
-  const reader = createIdentityReader(context, ports, output, workspaceSettings, gitOpenRequests, noAccess, pulling, unshallowing);
+  const reader = createIdentityReader(context, ports, output, workspaceSettings, gitOpenRequests, noAccess, running, unshallowing);
   registerFileDecorations(context, ports, output, reader);
   const stories = registerStoriesView(context, reader);
   const references = registerReferenceView(context, ports, output, workspaceSettings, noAccess, unshallowing);
-  registerFileStatusBar(context, output, reader, references.reader, noAccess, pulling);
+  registerFileStatusBar(context, output, reader, references.reader, noAccess, running);
   const queue = registerSync(context, ports, output, reader, references, noAccess);
   registerUnshallow(context, output, reader, references, queue, unshallowing, noAccess);
-  registerPull(context, ports, output, reader, pulling, noAccess);
+  registerPull(context, ports, output, reader, running, noAccess);
+  registerStartSubtask(context, ports, output, reader, references.reader, running);
   registerDiagnose(context, output, noAccess);
   const whereAmI = registerWhereAmIView(context, ports, output, reader, references.reader);
   registerOpenDiff(context, ports.git, output);

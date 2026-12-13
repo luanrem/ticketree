@@ -22,6 +22,7 @@ const key = (text: string): NonNullable<ReturnType<typeof parseIssueKey>> => {
 function subtask(story: string, name: string, repo = 'billing-api'): Subtask {
   return {
     key: key(name),
+    folder: `${STORIES}/${story}/${name}`,
     issue: undefined,
     repo,
     prBranch: undefined,
