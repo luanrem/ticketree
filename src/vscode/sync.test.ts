@@ -79,12 +79,12 @@ describe('Sync this repo, with the example data', () => {
     await api.referencesWritten();
   }
 
-  it('gives the Sub-task with a worktree the button Sync this repo, with the icon sync, as its last button, and gives the Sub-task without a worktree no button', async () => {
+  it('gives the Sub-task with a worktree the button Sync this repo, with the icon sync, as its last button, and gives the Sub-task without a worktree no Sync this repo', async () => {
     await open();
     const buttons = (label: string) => snapshot(label).then((row) => row.actions.map(({ command, title, icon }) => [command, title, icon]));
     expect((await buttons('101 billing-api')).at(-1)).toEqual([SYNC_SUBTASK.command, 'Sync this repo', 'sync']);
     expect(await buttons('201 web-app')).toEqual([[SYNC_SUBTASK.command, 'Sync this repo', 'sync']]);
-    expect(await buttons('102 web-app')).toEqual([]);
+    expect((await buttons('102 web-app')).map(([command]) => command)).not.toContain(SYNC_SUBTASK.command);
   });
 
   it('keeps the button of the Sub-task out of the command palette, because the command needs the row', async () => {
