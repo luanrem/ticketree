@@ -1,6 +1,7 @@
 // A GitPort that fails at everything, with the text it is given, for tests of what the extension does when git cannot run.
 
 import type {
+  AddWorktreeResult,
   AdvanceResult,
   BranchReading,
   CommittedFileReading,
@@ -8,6 +9,7 @@ import type {
   FetchResult,
   GitPort,
   LastFetchReading,
+  LocalBranchesReading,
   PullResult,
   ReferenceReading,
   UnshallowResult,
@@ -17,7 +19,7 @@ import type {
 } from '../../src/core/ports.ts';
 
 /**
- * A git that answers every folder as git does when it cannot run: no folder is a worktree root, and every reading, fetch, advance, pull and Unshallow fails with `detail`. A folder is no repo for
+ * A git that answers every folder as git does when it cannot run: no folder is a worktree root, and every reading, fetch, advance, pull, Unshallow, listing of branches and creation of a worktree fails with `detail`. A folder is no repo for
  * `readReference`, which is how the Reference list goes on without git. Each answer is written with the type of the port, so that the typecheck fails when a type gets a property it
  * does not have, as it did when a copy of this in a test went on with the old one.
  */
@@ -34,6 +36,8 @@ export function createFailingGit(detail: string): GitPort {
   const unshallowed: UnshallowResult = { kind: 'failed', detail, output: detail };
   const preview: ConflictPreviewResult = { kind: 'failed', detail };
   const lastFetch: LastFetchReading = { kind: 'unreadable', detail };
+  const branches: LocalBranchesReading = { kind: 'failed', output: detail };
+  const added: AddWorktreeResult = { kind: 'failed', output: detail };
   return {
     isWorktreeRoot: () => Promise.resolve(notRoot),
     currentBranch: () => Promise.resolve(branch),
@@ -47,5 +51,7 @@ export function createFailingGit(detail: string): GitPort {
     unshallow: () => Promise.resolve(unshallowed),
     previewConflicts: () => Promise.resolve(preview),
     readLastFetch: () => Promise.resolve(lastFetch),
+    listLocalBranches: () => Promise.resolve(branches),
+    addWorktreeOnNewBranch: () => Promise.resolve(added),
   };
 }

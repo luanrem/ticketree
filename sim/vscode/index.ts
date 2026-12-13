@@ -7,6 +7,7 @@
 import type * as vs from 'vscode';
 import { isSaveOrRevertCommand, saveAllByWorkspace, saveByWorkspace, type FakeTextDocument } from './documents.ts';
 import { Disposable, EventEmitter } from './events.ts';
+import { FakeQuickPick } from './quick-pick.ts';
 import {
   FakeOutputChannel,
   FakeStatusBarItem,
@@ -241,6 +242,11 @@ export const window = {
     state.inputBoxes.push(box);
     state.changed.fire();
     return answerInputBox(box, (value) => options.validateInput?.(value));
+  },
+
+  /** Only what the Start uses (sim/vscode/quick-pick.ts): the title, the help text, the items, the item marked, busy, accepting and hiding. */
+  createQuickPick(): FakeQuickPick {
+    return new FakeQuickPick(state.quickPicks, state.quickPickAnswers, () => state.changed.fire());
   },
 
   tabGroups: {

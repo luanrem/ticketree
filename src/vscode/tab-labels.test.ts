@@ -69,6 +69,8 @@ function gitWithout(gone: Set<string>): GitPort {
     unshallow: (folder) => example.unshallow(folder),
     previewConflicts: (folder, pair) => example.previewConflicts(folder, pair),
     readLastFetch: (folder) => example.readLastFetch(folder),
+    listLocalBranches: (clone) => example.listLocalBranches(clone),
+    addWorktreeOnNewBranch: (clone, folder, branch, defaultBranch) => example.addWorktreeOnNewBranch(clone, folder, branch, defaultBranch),
   };
 }
 

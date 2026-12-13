@@ -5,7 +5,7 @@ import { fileItemFailureLine } from '../core/output-lines.ts';
 import { activeFile } from './active-file.ts';
 import type { IdentityReader } from './identity.ts';
 import type { NoAccessStates } from './no-access.ts';
-import type { PullingStates } from './pulling.ts';
+import type { RunningStates } from './running.ts';
 import type { ReferenceReader } from './reference-view.ts';
 
 // The items of VS Code itself have a priority of 0 or more, and the higher the priority, the further to the left. Below all of them,
@@ -16,7 +16,7 @@ const PRIORITY = -100;
  * The file item of the status bar: whose the file of the active tab is (DESIGN.md C8). It follows the tabs, the Pull of a Sub-task and each reading of the Stories folder, of the worktrees, of the pull requests and of the Reference. The core says what it shows and whether
  * it shows; this only moves that to the item. It has no click. Everything it creates goes to `context.subscriptions`.
  */
-export function registerFileStatusBar(context: vscode.ExtensionContext, output: vscode.OutputChannel, reader: IdentityReader, references: ReferenceReader, noAccess: NoAccessStates, pulling: PullingStates): void {
+export function registerFileStatusBar(context: vscode.ExtensionContext, output: vscode.OutputChannel, reader: IdentityReader, references: ReferenceReader, noAccess: NoAccessStates, running: RunningStates): void {
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, PRIORITY);
   let disposed = false;
 
@@ -24,7 +24,7 @@ export function registerFileStatusBar(context: vscode.ExtensionContext, output: 
     const [{ identity }, clones] = await Promise.all([reader.latest(), references.latest()]);
     if (disposed) return;
     // The tab is read after the readings, not before: the one that changed while the readers worked is the one that counts.
-    const shown = fileItemOf(identity, activeFile(), clones, reader.statuses(), noAccess.all(), pulling.held(), reader.prs());
+    const shown = fileItemOf(identity, activeFile(), clones, reader.statuses(), noAccess.all(), running.held(), reader.prs());
     if (!shown) {
       item.hide();
       return;
@@ -46,7 +46,7 @@ export function registerFileStatusBar(context: vscode.ExtensionContext, output: 
     reader.onDidRead(refresh),
     references.onDidRead(refresh),
     // The item changes when the row does: when the Sub-task leaves `pulling…`, after the reading of the end.
-    pulling.onDidChange(refresh),
+    running.onDidChange(refresh),
   );
   refresh();
 }

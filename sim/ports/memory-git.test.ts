@@ -323,3 +323,51 @@ describe('the in-memory git', () => {
     });
   });
 });
+
+describe('the in-memory git, for the Start', () => {
+  const clone = (branch: string, shallow = false): ReferenceReading => ({ kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow });
+  const create = () =>
+    createMemoryGit(
+      { '/ws/z/ACME-1/ACME-11/web-app': { kind: 'branch', name: 'ACME-11-work' }, '/ws/z/ACME-1/ACME-12/billing-api': { kind: 'branch', name: 'ACME-12-other' } },
+      { '/ws/web-app': clone('main'), '/ws/billing-api': clone('ACME-9-old'), '/ws/docs-site': clone('main', true) },
+      {},
+      { '/ws/z/ACME-1/ACME-11/web-app': { gitDir: '/ws/web-app/.git/worktrees/web-app', commonDir: '/ws/web-app/.git' }, '/ws/z/ACME-1/ACME-12/billing-api': { gitDir: '/ws/billing-api/.git/worktrees/billing-api', commonDir: '/ws/billing-api/.git' } },
+    );
+
+  it('lists, for a clone, the branch it is on, its default and the branch of each worktree of its repo, each once', async () => {
+    const git = create();
+    expect(await git.listLocalBranches('/ws/web-app')).toEqual({ kind: 'branches', names: ['main', 'ACME-11-work'] });
+    expect(await git.listLocalBranches('/ws/billing-api/')).toEqual({ kind: 'branches', names: ['ACME-9-old', 'main', 'ACME-12-other'] });
+  });
+
+  it('fails the listing of a folder that is no clone', async () => {
+    expect(await create().listLocalBranches('/ws/z')).toEqual({ kind: 'failed', output: 'fatal: not a git repository (or any of the parent directories): .git' });
+  });
+
+  it('makes the folder a worktree of the clone on the new branch, level with the default and local only, and the clone has the branch', async () => {
+    const git = create();
+    const folder = '/ws/z/ACME-1/ACME-13/web-app';
+    expect(await git.addWorktreeOnNewBranch('/ws/web-app', folder, 'ACME-13-new', 'main')).toEqual({ kind: 'added' });
+    expect(await git.isWorktreeRoot(folder)).toEqual({ root: true });
+    expect(await git.currentBranch(folder)).toEqual({ kind: 'branch', name: 'ACME-13-new' });
+    expect(await git.readWorktreeStatus(folder)).toMatchObject({ kind: 'read', branch: { kind: 'branch', name: 'ACME-13-new' }, defaultBranch: 'main', behindDefault: 0, localOnly: true, shallow: false });
+    expect(await git.worktreeGitFolders(folder)).toEqual({ kind: 'folders', gitDir: '/ws/web-app/.git/worktrees/web-app', commonDir: '/ws/web-app/.git' });
+    expect(await git.listLocalBranches('/ws/web-app')).toEqual({ kind: 'branches', names: ['main', 'ACME-11-work', 'ACME-13-new'] });
+  });
+
+  it('reads a worktree of a shallow clone as shallow', async () => {
+    const git = create();
+    await git.addWorktreeOnNewBranch('/ws/docs-site', '/ws/z/ACME-1/ACME-14/docs-site', 'ACME-14-page', 'main');
+    expect(await git.readWorktreeStatus('/ws/z/ACME-1/ACME-14/docs-site')).toMatchObject({ shallow: true });
+  });
+
+  it.each([
+    ['a folder that is no clone', '/ws/nothing', '/ws/z/ACME-1/ACME-13/web-app', 'ACME-13-new', 'fatal: not a git repository (or any of the parent directories): .git'],
+    ['a branch the clone already has', '/ws/web-app', '/ws/z/ACME-1/ACME-13/web-app', 'ACME-11-work', "fatal: a branch named 'ACME-11-work' already exists"],
+    ['a folder that is already a worktree', '/ws/web-app', '/ws/z/ACME-1/ACME-12/billing-api', 'ACME-13-new', "fatal: '/ws/z/ACME-1/ACME-12/billing-api' already exists"],
+  ])('refuses %s, and nothing changes', async (_name, from, folder, branch, output) => {
+    const git = create();
+    expect(await git.addWorktreeOnNewBranch(from, folder, branch, 'main')).toEqual({ kind: 'failed', output });
+    expect(await git.listLocalBranches('/ws/web-app')).toEqual({ kind: 'branches', names: ['main', 'ACME-11-work'] });
+  });
+});

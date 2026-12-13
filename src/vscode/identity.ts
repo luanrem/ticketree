@@ -12,7 +12,7 @@ import type { StoryColor } from '../core/story-colors.ts';
 import { readsStoriesAgain, storiesWatchPattern, storyFolderNames, type WatchedChange } from '../core/stories-watch.ts';
 import type { GitOpenRequests } from './git-open-requests.ts';
 import type { NoAccessStates } from './no-access.ts';
-import type { PullingStates } from './pulling.ts';
+import type { RunningStates } from './running.ts';
 import { QUIET_TIME_MS } from './quiet.ts';
 import type { Ports } from './start.ts';
 import { currentSettings } from './stories-settings.ts';
@@ -121,7 +121,7 @@ export function createIdentityReader(
   workspaceSettings: WorkspaceSettings,
   gitOpenRequests: GitOpenRequests,
   noAccess: NoAccessStates,
-  pulling: PullingStates,
+  running: RunningStates,
   unshallowing: UnshallowingStates,
 ): IdentityReader {
   const read = new vscode.EventEmitter<void>();
@@ -135,7 +135,7 @@ export function createIdentityReader(
   const prs = createPrWatch({ gh: ports.gh, clock: ports.clock, changed: () => rebuildRows(), log: (line) => output.appendLine(line) });
   context.subscriptions.push({ dispose: () => prs.dispose() });
   /** Everything known of the worktrees, which the rows of the Sub-tasks show. */
-  const worktreesKnown = () => ({ statuses: states.statuses(), noAccess: noAccess.all(), pulling: pulling.all(), unshallowing: unshallowing.all(), prs: prs.readings() });
+  const worktreesKnown = () => ({ statuses: states.statuses(), noAccess: noAccess.all(), running: running.all(), unshallowing: unshallowing.all(), prs: prs.readings() });
   const fireLabelColors = (before: Reading, after: Reading): void => {
     const changed = changedLabelColors(before.view.rows, after.view.rows);
     if (changed.length > 0) labelColorsChanged.fire(changed.map((address) => vscode.Uri.from(address)));
@@ -206,7 +206,7 @@ export function createIdentityReader(
     }),
   );
 
-  // A reading of a worktree, a repo that lost or got back its access, a Sub-task that began or ended its Pull, a repo that began or ended its Unshallow, or an answer of gh, changes its row only: the rows are built again from the same reading of the Stories folder.
+  // A reading of a worktree, a repo that lost or got back its access, a Sub-task that began or ended an action of its row, a repo that began or ended its Unshallow, or an answer of gh, changes its row only: the rows are built again from the same reading of the Stories folder.
   const rebuildRows = (): void => {
     latest = latest.then((current) => {
       if (disposed) return current;
@@ -219,7 +219,7 @@ export function createIdentityReader(
       return next;
     });
   };
-  context.subscriptions.push(states.onDidChange(rebuildRows), noAccess.onDidChange(rebuildRows), pulling.onDidChange(rebuildRows), unshallowing.onDidChange(rebuildRows));
+  context.subscriptions.push(states.onDidChange(rebuildRows), noAccess.onDidChange(rebuildRows), running.onDidChange(rebuildRows), unshallowing.onDidChange(rebuildRows));
 
   const statusesRead = async (): Promise<void> => {
     // The readings of the worktrees are asked while the Stories folder is read; their results are put in the rows after them.

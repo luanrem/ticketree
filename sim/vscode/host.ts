@@ -6,6 +6,7 @@ import { closeDocument, openDocument, saveDocument, setDocumentDirty } from './d
 import type { Disposable } from './events.ts';
 import { globMatches } from './glob.ts';
 import { contextKeyValues, fireConfigurationChanged, resetState, state, viewInProgress, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownInputBox, type ShownMessage } from './state.ts';
+import type { ShownQuickPick } from './quick-pick.ts';
 import { activateTab, closeTab, openTab, type OpenTabOptions } from './tabs.ts';
 import { ExtensionMode, Selection, Uri } from './types.ts';
 
@@ -308,6 +309,16 @@ export const host = {
   /** The boxes of `window.showInputBox` the extension opened, in order, the closed ones too. */
   get inputBoxes(): ShownInputBox[] {
     return state.inputBoxes;
+  },
+
+  /** Acts as the user answering the next pickers of `window.createQuickPick`, in order: the label of the item to accept with Enter, or undefined for Esc. */
+  answerQuickPicks(...answers: (string | undefined)[]): void {
+    state.quickPickAnswers.push(...answers);
+  },
+
+  /** The pickers of `window.createQuickPick` the extension showed, in order, the closed ones too. */
+  get quickPicks(): ShownQuickPick[] {
+    return state.quickPicks;
   },
 
   view(viewId: string): FakeTreeView | undefined {

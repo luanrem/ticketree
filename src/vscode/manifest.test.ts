@@ -10,6 +10,8 @@ import { OPEN_IN_JIRA, OPEN_LINK } from '../core/issue-link.ts';
 import { DIAGNOSE } from '../core/no-access.ts';
 import { PULL } from '../core/pull.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
+import { DEFAULT_BRANCH_NAME_TEMPLATE } from '../core/branch-name.ts';
+import { START } from '../core/start-subtask.ts';
 import { STORY_COLORS, storyColorId } from '../core/story-colors.ts';
 import { SYNC_ALL, SYNC_STORY, SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { UNSHALLOW } from '../core/unshallow.ts';
@@ -119,6 +121,11 @@ describe('the manifest', () => {
     });
   });
 
+  it('declares the template of the name of a new branch: a text, {key}-{slug} by default, the default the core falls back to', () => {
+    expect(properties['ticketree.branchNameTemplate']).toMatchObject({ type: 'string', default: '{key}-{slug}' });
+    expect(DEFAULT_BRANCH_NAME_TEMPLATE).toBe(properties['ticketree.branchNameTemplate']?.default);
+  });
+
   it('declares the defaults the core falls back to', () => {
     expect(DEFAULT_STORIES_SETTINGS).toEqual({
       storiesFolder: properties['ticketree.storiesFolder']?.default,
@@ -151,13 +158,14 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Pull with repo-pull, Unshallow with cloud-download, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, Open with link-external, Add a Story… with add, and Add existing Sub-task… with add, all with the category Ticketree, and no other command', () => {
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Start with play, Pull with repo-pull, Unshallow with cloud-download, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, Open with link-external, Add a Story… with add, and Add existing Sub-task… with add, all with the category Ticketree, and no other command', () => {
     expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
       { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)', category: 'Ticketree' },
       { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)', category: 'Ticketree' },
       { command: 'ticketree.compareCopy', title: 'Compare with Reference', icon: '$(diff)', category: 'Ticketree' },
       { command: 'ticketree.openInReference', title: 'Open in Reference', icon: '$(go-to-file)', category: 'Ticketree' },
       { command: 'ticketree.compareWithReference', title: 'Compare with Reference', icon: '$(diff)', category: 'Ticketree' },
+      { command: 'ticketree.startSubtask', title: 'Start', icon: '$(play)', category: 'Ticketree' },
       { command: 'ticketree.pull', title: 'Pull', icon: '$(repo-pull)', category: 'Ticketree' },
       { command: 'ticketree.unshallow', title: 'Unshallow', icon: '$(cloud-download)', category: 'Ticketree' },
       { command: 'ticketree.syncSubtask', title: 'Sync this repo', icon: '$(sync)', category: 'Ticketree' },
@@ -180,7 +188,7 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, PULL, UNSHALLOW, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, PULL, UNSHALLOW, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -191,6 +199,10 @@ describe('the manifest', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.syncSubtask')).toEqual([
       { command: 'ticketree.syncSubtask', when: 'view == ticketree.stories && (viewItem == subtask || viewItem == subtask.behindRemote || viewItem == subtask.shallow)', group: 'inline@11' },
     ]);
+  });
+
+  it('puts Start as the button of a subtask.noWorktree row, the kind of a Sub-task with no worktree and no action running, in the Stories view, as the first of its buttons', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.startSubtask')).toEqual([{ command: 'ticketree.startSubtask', when: 'view == ticketree.stories && viewItem == subtask.noWorktree', group: 'inline@1' }]);
   });
 
   it('puts Pull as the button of a subtask.behindRemote row, the kind of a Sub-task behind its remote branch, in the Stories view, before Sync this repo', () => {
@@ -283,6 +295,7 @@ describe('the manifest', () => {
       { command: 'ticketree.openDiff', when: 'false' },
       { command: 'ticketree.openCopy', when: 'false' },
       { command: 'ticketree.compareCopy', when: 'false' },
+      { command: 'ticketree.startSubtask', when: 'false' },
       { command: 'ticketree.pull', when: 'false' },
       { command: 'ticketree.syncSubtask', when: 'false' },
       { command: 'ticketree.syncStory', when: 'false' },

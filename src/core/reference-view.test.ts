@@ -296,6 +296,8 @@ describe('loading the Reference view', () => {
       unshallow: () => Promise.reject(new Error('not asked')),
       previewConflicts: () => Promise.reject(new Error('not asked')),
       readLastFetch: () => Promise.reject(new Error('not asked')),
+      listLocalBranches: () => Promise.reject(new Error('not asked')),
+      addWorktreeOnNewBranch: () => Promise.reject(new Error('not asked')),
       readReference: (path) => {
         asked.push(path);
         return Promise.resolve(readings[path] ?? { kind: 'notARepo' });

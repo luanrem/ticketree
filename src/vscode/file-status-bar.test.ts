@@ -419,6 +419,8 @@ describe('the file item of the status bar, keeping up with the Stories folder', 
         unshallow: (folder) => createMemoryGit(worktrees).unshallow(folder),
         previewConflicts: (folder, pair) => createMemoryGit(worktrees).previewConflicts(folder, pair),
         readLastFetch: (folder) => createMemoryGit(worktrees).readLastFetch(folder),
+        listLocalBranches: (clone) => createMemoryGit(worktrees).listLocalBranches(clone),
+        addWorktreeOnNewBranch: (clone, folder, branch, defaultBranch) => createMemoryGit(worktrees).addWorktreeOnNewBranch(clone, folder, branch, defaultBranch),
       },
     };
   }

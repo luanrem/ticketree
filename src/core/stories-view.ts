@@ -66,6 +66,7 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
     copy: undefined,
     sync: undefined,
     pull: undefined,
+    start: undefined,
     unshallow: undefined,
     link: undefined,
     jira: undefined,
@@ -126,6 +127,7 @@ function prRow(storyKey: string, subtask: Subtask, prs: PrReadings | undefined):
     copy: undefined,
     sync: undefined,
     pull: undefined,
+    start: undefined,
     unshallow: undefined,
     link: look.link,
     jira: undefined,
@@ -156,6 +158,7 @@ function planRow(storyKey: string, subtask: Subtask): Row | undefined {
     copy: undefined,
     sync: undefined,
     pull: undefined,
+    start: undefined,
     unshallow: undefined,
     link: undefined,
     jira: undefined,
@@ -195,6 +198,7 @@ function changedFileRows(storyKey: string, subtask: Subtask, status: WorktreeSta
       copy: undefined,
       sync: undefined,
       pull: undefined,
+      start: undefined,
       unshallow: undefined,
       link: undefined,
       jira: undefined,
@@ -210,20 +214,26 @@ function changedFileRows(storyKey: string, subtask: Subtask, status: WorktreeSta
 /** The repos whose last fetch failed, by name: the repo of a worktree is the name of its folder. */
 export type NoAccessByRepo = ReadonlyMap<string, NoAccess>;
 
-/** The whole keys of the Sub-tasks whose Pull is running, such as `ACME-202`. */
-export type PullingKeys = ReadonlySet<string>;
+/** An action of a button of the row of a Sub-task, which the row shows while it runs. */
+export type RunningAction = 'pull' | 'start';
+
+/** The Sub-tasks on which an action is running, by whole key such as `ACME-202`, with the action. */
+export type RunningActions = ReadonlyMap<string, RunningAction>;
+
+/** What the row of a Sub-task says while each action runs (DESIGN.md C3). */
+const RUNNING_DESCRIPTIONS: Record<RunningAction, string> = { pull: 'pulling…', start: 'starting…' };
 
 /** The repos whose Unshallow runs or waits in the queue, by name: the repo of a worktree is the name of its folder. */
 export type UnshallowingRepos = ReadonlySet<string>;
 
 /**
- * What is known of the worktrees, which the rows of the Sub-tasks show. A field that is not given is empty: nothing read, no repo without access, no Pull running, no Unshallow
+ * What is known of the worktrees, which the rows of the Sub-tasks show. A field that is not given is empty: nothing read, no repo without access, no action running, no Unshallow
  * running, no answer of gh.
  */
 export interface StoriesWorktrees {
   statuses?: WorktreeStatuses;
   noAccess?: NoAccessByRepo;
-  pulling?: PullingKeys;
+  running?: RunningActions;
   unshallowing?: UnshallowingRepos;
   prs?: PrReadings;
 }
@@ -239,20 +249,23 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
   const status = state?.status;
   const indicators = state ? indicatorsOf(state.status, subtask.worktree && worktrees.noAccess?.get(subtask.worktree.name), state.preview) : undefined;
   const tooltip = tooltipOf(subtask.key.key, subtask.issue);
-  // A Sub-task stays in `pulling…` until it leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the Pull asked for.
+  // A Sub-task stays in `pulling…` or `starting…` until it leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the action asked for.
+  // The Pull only runs on a worktree, and the Start runs on a Sub-task with none, which has one by the reading of its end.
   // Every Sub-task with a worktree of a repo whose Unshallow runs or waits stays in `unshallowing…` the same way, until the repo leaves the set.
-  const pulling = withWorktree && worktrees.pulling?.has(subtask.key.key) === true;
+  const action = worktrees.running?.get(subtask.key.key);
+  const acting = action === 'start' || (action === 'pull' && withWorktree) ? action : undefined;
   const unshallowing = subtask.worktree !== undefined && worktrees.unshallowing?.has(subtask.worktree.name) === true;
-  const running = pulling || unshallowing;
+  const running = acting !== undefined || unshallowing;
   const pull = !running && subtask.worktree && pullApplies(status) ? { worktree: subtask.worktree.path, repo: subtask.repo, shortKey, key: subtask.key.key } : undefined;
+  const start = !running && !withWorktree ? { key: subtask.key.key, shortKey, folder: subtask.folder, repo: subtask.repo, title: subtask.issue?.summary } : undefined;
   // The Pull never applies to a shallow clone, so the two never apply together.
   const unshallow = subtask.worktree && unshallowAppliesToSubtask(status, running) ? subtask.worktree.name : undefined;
   return {
     id: subtaskRowId(storyKey, subtask.key.key),
-    kind: !withWorktree ? 'subtask.noWorktree' : running ? 'subtask.running' : pull ? 'subtask.behindRemote' : unshallow ? 'subtask.shallow' : 'subtask',
+    kind: running ? 'subtask.running' : !withWorktree ? 'subtask.noWorktree' : pull ? 'subtask.behindRemote' : unshallow ? 'subtask.shallow' : 'subtask',
     label: subtask.repo === '' ? shortKey : `${shortKey} ${subtask.repo}`,
     highlights: [[0, shortKey.length]],
-    description: pulling ? 'pulling…' : unshallowing ? 'unshallowing…' : withWorktree ? (indicators?.description ?? '') : 'no worktree',
+    description: acting ? RUNNING_DESCRIPTIONS[acting] : unshallowing ? 'unshallowing…' : withWorktree ? (indicators?.description ?? '') : 'no worktree',
     icon: running ? 'loading~spin' : 'repo',
     iconColor: withWorktree ? storyColor : 'disabledForeground',
     labelColor: indicators?.severity && SEVERITY_COLORS[indicators.severity],
@@ -261,6 +274,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
     copy: undefined,
     sync: withWorktree ? { kind: 'subtask', subtask: subtask.key.key } : undefined,
     pull,
+    start,
     unshallow,
     link: undefined,
     // Opening the issue does not touch the worktree, so every kind of Sub-task has it, the one with no worktree and the one being pulled too.
@@ -292,6 +306,7 @@ function issueLinkRow(story: Story, issueUrlBase: string): Row {
     copy: undefined,
     sync: undefined,
     pull: undefined,
+    start: undefined,
     unshallow: undefined,
     link: address,
     jira: undefined,
@@ -321,6 +336,7 @@ function docLinkRow(story: Story, docLinks: DocLinks): Row {
     copy: undefined,
     sync: undefined,
     pull: undefined,
+    start: undefined,
     unshallow: undefined,
     link: link?.url,
     jira: undefined,
@@ -349,6 +365,7 @@ function noteFileRow(story: Story, path: string): Row {
     copy: undefined,
     sync: undefined,
     pull: undefined,
+    start: undefined,
     unshallow: undefined,
     link: undefined,
     jira: undefined,
@@ -377,6 +394,7 @@ function notesRow(story: Story, notes: Notes): Row {
     copy: undefined,
     sync: undefined,
     pull: undefined,
+    start: undefined,
     unshallow: undefined,
     link: undefined,
     jira: undefined,
@@ -415,6 +433,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     copy: undefined,
     sync: { kind: 'story', story: story.key.key },
     pull: undefined,
+    start: undefined,
     unshallow: undefined,
     link: undefined,
     jira: undefined,
@@ -459,6 +478,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     copy: undefined,
     sync: undefined,
     pull: undefined,
+    start: undefined,
     unshallow: undefined,
     link: undefined,
     jira: undefined,
@@ -486,6 +506,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     copy: undefined,
     sync: undefined,
     pull: undefined,
+    start: undefined,
     unshallow: undefined,
     link: undefined,
     jira: undefined,
@@ -563,7 +584,7 @@ export interface LoadedStoriesView {
 
 /**
  * Reads the PR branches and the Stories folder, gives the Stories their colors, reads their doc links and builds the view. With no workspace folder open it is the same as a
- * Stories folder that is not there. `remembered` is what the last reading gave back, and `worktrees` what is known of the worktrees: what was last read of each, the repos whose last fetch failed, and the Sub-tasks whose Pull is running. `issueUrlBase` is the issue URL base when it is valid.
+ * Stories folder that is not there. `remembered` is what the last reading gave back, and `worktrees` what is known of the worktrees: what was last read of each, the repos whose last fetch failed, and the Sub-tasks on which an action is running. `issueUrlBase` is the issue URL base when it is valid.
  */
 export async function loadStoriesView(
   disk: DiskPort,

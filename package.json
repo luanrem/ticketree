@@ -87,6 +87,12 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.startSubtask",
+        "title": "Start",
+        "icon": "$(play)",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.pull",
         "title": "Pull",
         "icon": "$(repo-pull)",
@@ -170,6 +176,11 @@
           "group": "inline@2"
         },
         {
+          "command": "ticketree.startSubtask",
+          "when": "view == ticketree.stories && viewItem == subtask.noWorktree",
+          "group": "inline@1"
+        },
+        {
           "command": "ticketree.pull",
           "when": "view == ticketree.stories && viewItem == subtask.behindRemote",
           "group": "inline@6"
@@ -243,6 +254,10 @@
         },
         {
           "command": "ticketree.compareCopy",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.startSubtask",
           "when": "false"
         },
         {
@@ -379,6 +394,11 @@
           "type": "string",
           "default": "**Blocked by:**",
           "description": "The start of the line of a plan ticket that says what blocks it."
+        },
+        "ticketree.branchNameTemplate": {
+          "type": "string",
+          "default": "{key}-{slug}",
+          "description": "The name of a new branch: {key} is the whole key of the Sub-task, {slug} the start of its title."
         }
       }
     },

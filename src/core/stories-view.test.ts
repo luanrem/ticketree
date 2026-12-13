@@ -865,7 +865,7 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
     return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
       ...(given.statuses && { statuses: withoutPreviews(given.statuses) }),
       ...(given.noAccess && { noAccess: new Map(given.noAccess) }),
-      ...(given.pulling && { pulling: new Set(given.pulling) }),
+      ...(given.pulling && { running: new Map(given.pulling.map((key) => [key, 'pull'] as const)) }),
     });
   }
 
@@ -961,8 +961,59 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
     });
 
     it('asks no git: loadStoriesView takes the Sub-tasks with the Pull running like the repos with no access', async () => {
-      const { view } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map(), { pulling: new Set(['ACME-202']) });
+      const { view } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map(), { running: new Map([['ACME-202', 'pull']]) });
       expect(row202(view)).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'pulling…' });
+    });
+  });
+});
+
+describe('buildStoriesView, the Start on the row of a Sub-task with no worktree', () => {
+  const webApp = `${ROOT}/z-tickets/ACME-100/ACME-102/web-app`;
+  const walk = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...walk(row.children)]);
+
+  async function withWorktrees(given: { running?: [string, 'pull' | 'start'][]; git?: GitPort } = {}): Promise<StoriesView> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), given.git ?? createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { ...(given.running && { running: new Map(given.running) }) });
+  }
+
+  it('gives the row of ACME-102 what the Start takes: the whole key, the short key, the folder of the Sub-task, the repo of the row and the title of its issue file', async () => {
+    expect(subtaskRows(await withWorktrees())[1]?.start).toEqual({ key: 'ACME-102', shortKey: '102', folder: `${ROOT}/z-tickets/ACME-100/ACME-102`, repo: 'web-app', title: '[web-app] Show late fee' });
+  });
+
+  it('gives ACME-301, with no plan and no saved PR, an empty repo, so that the step of the repo marks nothing', async () => {
+    const row = subtaskRows(await withWorktrees(), 2)[0];
+    expect(row?.start).toMatchObject({ key: 'ACME-301', repo: '', title: '[billing-api] CSV export endpoint' });
+  });
+
+  it('takes the Start to no row but the Sub-tasks with no worktree: the ones with a worktree, the Stories and the other rows have none', async () => {
+    expect(walk((await withWorktrees()).rows).filter((row) => row.start !== undefined).map((row) => [row.kind, row.label])).toEqual([
+      ['subtask.noWorktree', '102 web-app'],
+      ['subtask.noWorktree', '301'],
+    ]);
+  });
+
+  describe('while its Start is running', () => {
+    it('gives the row of ACME-102 the icon loading~spin, the description starting…, the kind with no buttons and no Start, and keeps its label, color, tooltip and children', async () => {
+      const before = subtaskRows(await withWorktrees())[1];
+      const running = subtaskRows(await withWorktrees({ running: [['ACME-102', 'start']] }))[1];
+      expect(running).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'starting…', start: undefined });
+      expect(running).toMatchObject({ id: before?.id, label: before?.label, iconColor: before?.iconColor, tooltip: before?.tooltip, initialState: before?.initialState, children: before?.children });
+    });
+
+    it('keeps the row in starting… once the worktree is there, so that it leaves the state only when the Sub-task leaves the set', async () => {
+      const git = createExampleGit(ROOT);
+      await git.addWorktreeOnNewBranch(`${ROOT}/web-app`, webApp, 'ACME-102-show-late-fee', 'main');
+      const disk = createExampleDisk(ROOT, { [`${webApp}/src/index.ts`]: '' });
+      const { identity } = await loadStoriesView(disk, git, ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+      const running = subtaskRows(buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { running: new Map([['ACME-102', 'start']]) }))[1];
+      expect(running).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'starting…' });
+      const after = subtaskRows(buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {}))[1];
+      expect(after).toMatchObject({ kind: 'subtask', icon: 'repo', label: '102 web-app', start: undefined });
+    });
+
+    it('changes no other Sub-task: ACME-301 keeps its Start', async () => {
+      const view = await withWorktrees({ running: [['ACME-102', 'start']] });
+      expect(subtaskRows(view, 2)[0]).toMatchObject({ kind: 'subtask.noWorktree', description: 'no worktree', start: { key: 'ACME-301' } });
     });
   });
 });
@@ -993,7 +1044,7 @@ describe('buildStoriesView, the Unshallow on the row of a Sub-task', () => {
     const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
     return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
       ...(given.statuses && { statuses: withoutPreviews(given.statuses) }),
-      ...(given.pulling && { pulling: new Set(given.pulling) }),
+      ...(given.pulling && { running: new Map(given.pulling.map((key) => [key, 'pull'] as const)) }),
       ...(given.unshallowing && { unshallowing: new Set(given.unshallowing) }),
     });
   }
@@ -1282,6 +1333,7 @@ describe('buildStoriesView, the row Notes of a Story', () => {
       copy: undefined,
       sync: undefined,
       pull: undefined,
+      start: undefined,
       unshallow: undefined,
       link: undefined,
       jira: undefined,
@@ -1377,6 +1429,7 @@ describe('buildStoriesView, the row Plan of a Sub-task', () => {
       copy: undefined,
       sync: undefined,
       pull: undefined,
+      start: undefined,
       unshallow: undefined,
       link: undefined,
       jira: undefined,
@@ -1458,6 +1511,7 @@ describe('buildStoriesView, the row of the pull request of a Sub-task', () => {
       copy: undefined,
       sync: undefined,
       pull: undefined,
+      start: undefined,
       unshallow: undefined,
       link: 'https://github.example/acme/billing-api/pull/220',
       jira: undefined,
