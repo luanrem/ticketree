@@ -871,12 +871,16 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
   it.each([
     ['level with its own remote branch', read({ behindRemote: 0 })],
     ['behind the default only', read({ behindDefault: 3 })],
-    ['a shallow clone', read({ behindRemote: 4, shallow: true })],
     ['a detached HEAD', read({ behindRemote: 4, branch: { kind: 'detachedHead' } })],
     ['a reading that failed', failed],
   ])('keeps the kind subtask and gives the Pull nothing to take for a worktree that is %s', async (_name, status) => {
     const row = row202(await withWorktrees({ statuses: [[sharedTypes, status]] }));
     expect(row).toMatchObject({ kind: 'subtask', pull: undefined });
+  });
+
+  it('gives the Pull nothing to take for a worktree of a shallow clone, which is a subtask.shallow row', async () => {
+    const row = row202(await withWorktrees({ statuses: [[sharedTypes, read({ behindRemote: 4, shallow: true })]] }));
+    expect(row).toMatchObject({ kind: 'subtask.shallow', pull: undefined });
   });
 
   it('keeps the kind subtask for a worktree that was not read yet', async () => {
@@ -938,6 +942,96 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
     it('asks no git: loadStoriesView takes the Sub-tasks with the Pull running like the repos with no access', async () => {
       const { view } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map(), { pulling: new Set(['ACME-202']) });
       expect(row202(view)).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'pulling…' });
+    });
+  });
+});
+
+describe('buildStoriesView, the Unshallow on the row of a Sub-task', () => {
+  const billing = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const webApp = `${ROOT}/z-tickets/ACME-200/ACME-201/web-app`;
+  const sharedTypes = `${ROOT}/z-tickets/ACME-200/ACME-202/shared-types`;
+
+  function read(changes: Partial<Extract<WorktreeStatus, { kind: 'read' }>> = {}): WorktreeStatus {
+    return {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-202-filter-types' },
+      defaultBranch: 'main',
+      commit: '3c2a7d9e5f1b6c0a8d4e2f9b7c5a1d3e0f6b8c42',
+      defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02',
+      behindDefault: 0,
+      behindRemote: 0,
+      unpushed: 0,
+      localOnly: false,
+      localChanges: [],
+      shallow: false,
+      ...changes,
+    };
+  }
+
+  async function withWorktrees(given: { statuses?: [string, WorktreeStatus][]; pulling?: string[]; unshallowing?: string[] }): Promise<StoriesView> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
+      ...(given.statuses && { statuses: withoutPreviews(given.statuses) }),
+      ...(given.pulling && { pulling: new Set(given.pulling) }),
+      ...(given.unshallowing && { unshallowing: new Set(given.unshallowing) }),
+    });
+  }
+
+  const row202 = (view: StoriesView): Row | undefined => subtaskRows(view, 1)[1];
+  const failed: WorktreeStatus = { kind: 'failed', detail: 'fatal: broken' };
+
+  it('gives the Sub-task whose worktree is read in a shallow clone the kind subtask.shallow, the repo of its worktree for the Unshallow, and keeps the Sync this repo of its row', async () => {
+    const row = row202(await withWorktrees({ statuses: [[sharedTypes, read({ shallow: true })]] }));
+    expect(row).toMatchObject({ kind: 'subtask.shallow', unshallow: 'shared-types', sync: { kind: 'subtask', subtask: 'ACME-202' }, icon: 'repo', description: 'shallow' });
+  });
+
+  it.each([
+    ['a worktree in a complete clone', [[sharedTypes, read()]], [], 'subtask'],
+    ['a worktree not read yet', [], [], 'subtask'],
+    ['a worktree whose reading failed', [[sharedTypes, failed]], [], 'subtask'],
+    ['a shallow worktree whose Pull runs', [[sharedTypes, read({ shallow: true })]], ['ACME-202'], 'subtask.running'],
+  ] as [string, [string, WorktreeStatus][], string[], string][])('gives no subtask.shallow and no Unshallow to %s', async (_name, statuses, pulling, kind) => {
+    const row = row202(await withWorktrees({ statuses, pulling }));
+    expect(row).toMatchObject({ kind, unshallow: undefined });
+  });
+
+  it('gives no subtask.shallow and no Unshallow to a Sub-task with no worktree, whatever the statuses say', async () => {
+    const view = await withWorktrees({ statuses: [[`${ROOT}/z-tickets/ACME-100/ACME-102/web-app`, read({ shallow: true })]] });
+    expect(subtaskRows(view)[1]).toMatchObject({ kind: 'subtask.noWorktree', unshallow: undefined });
+  });
+
+  it('takes the Unshallow to no row but the shallow Sub-task: the Story, the branch, the Plan and the changed files have none', async () => {
+    const view = await withWorktrees({ statuses: [[sharedTypes, read({ shallow: true, localChanges: changedFiles(1) })]] });
+    const walk = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...walk(row.children)]);
+    expect(walk(view.rows).filter((row) => row.unshallow !== undefined).map((row) => row.label)).toEqual(['202 shared-types']);
+  });
+
+  describe('while the Unshallow of its repo runs or waits', () => {
+    it('gives every Sub-task with a worktree of the repo the kind subtask.running, the icon loading~spin and the description unshallowing…, with no Unshallow, and keeps its label, color, tooltip and children', async () => {
+      const status = read({ shallow: true, localChanges: changedFiles(1) });
+      const before = row202(await withWorktrees({ statuses: [[sharedTypes, status]] }));
+      const running = row202(await withWorktrees({ statuses: [[sharedTypes, status]], unshallowing: ['shared-types'] }));
+      expect(running).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'unshallowing…', unshallow: undefined, pull: undefined });
+      expect(running).toMatchObject({ label: before?.label, labelColor: before?.labelColor, iconColor: before?.iconColor, tooltip: before?.tooltip, jira: before?.jira, id: before?.id });
+      expect(running?.children).toEqual(before?.children);
+    });
+
+    it('keeps the row in unshallowing… when the reading already says the clone is complete, or was not read yet, until the repo leaves the set', async () => {
+      expect(row202(await withWorktrees({ statuses: [[sharedTypes, read()]], unshallowing: ['shared-types'] }))).toMatchObject({ kind: 'subtask.running', description: 'unshallowing…' });
+      expect(row202(await withWorktrees({ unshallowing: ['shared-types'] }))).toMatchObject({ kind: 'subtask.running', description: 'unshallowing…' });
+    });
+
+    it('changes no Sub-task of another repo, and takes a Sub-task of the repo with no worktree for what it is', async () => {
+      const view = await withWorktrees({ statuses: [[billing, read({ behindDefault: 3 })], [webApp, read({ shallow: true })]], unshallowing: ['web-app'] });
+      expect(subtaskRows(view)[0]).toMatchObject({ kind: 'subtask', icon: 'repo', description: '↓3' });
+      expect(subtaskRows(view)[1]).toMatchObject({ kind: 'subtask.noWorktree', icon: 'repo', description: 'no worktree' });
+      expect(subtaskRows(view, 1)[0]).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'unshallowing…' });
+      expect(row202(view)).toMatchObject({ kind: 'subtask', icon: 'repo' });
+    });
+
+    it('asks no git: loadStoriesView takes the repos with the Unshallow running like the Sub-tasks with the Pull running', async () => {
+      const { view } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map(), { unshallowing: new Set(['shared-types']) });
+      expect(row202(view)).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'unshallowing…' });
     });
   });
 });

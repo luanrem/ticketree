@@ -10,9 +10,9 @@ import type { UnshallowingStates } from './unshallowing.ts';
 import { showWarning } from './warning.ts';
 
 /**
- * Registers the command of the button `Unshallow`. It completes the clone of the repo of the row, in the folder where the Sync fetches it, which the core picks from the newest readings,
+ * Registers the command of the button `Unshallow` of the Reference and of the item `Unshallow` of the menu of a Sub-task. It completes the clone of the repo of the row, in the folder where the Sync fetches it, which the core picks from the newest readings,
  * and hands it to the one queue of the window: it waits for the fetch that runs and for what waits before it. It decides nothing, and it asks for no confirmation: completing the history
- * changes only what nobody edits. The repo is in `unshallowing` from the click to after the reading of the end, even while it waits, so its row says `unshallowing…` all that time. At the
+ * changes only what nobody edits. The repo is in `unshallowing` from the click to after the reading of the end, even while it waits, so its row and the rows of the Sub-tasks with a worktree of it say `unshallowing…` all that time. At the
  * end, the core says whether the repo has access, a failure has the error notice of the core, and the Reference and the worktrees of the repo are read again, whether it worked or not.
  * It shows no message when it works, and no bar of progress: the row already shows it. Everything it creates goes to `context.subscriptions`.
  */

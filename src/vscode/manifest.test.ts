@@ -182,9 +182,9 @@ describe('the manifest', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.openDiff')).toEqual([{ command: 'ticketree.openDiff', when: 'view == ticketree.stories && viewItem == changedFile', group: 'inline' }]);
   });
 
-  it('puts Sync this repo as the button of the two kinds of Sub-task with a worktree, subtask and subtask.behindRemote, and not of subtask.noWorktree, in the Stories view, and as the last of its buttons', () => {
+  it('puts Sync this repo as the button of the three kinds of Sub-task with a worktree and no action running, subtask, subtask.behindRemote and subtask.shallow, and not of subtask.noWorktree, in the Stories view, and as the last of its buttons', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.syncSubtask')).toEqual([
-      { command: 'ticketree.syncSubtask', when: 'view == ticketree.stories && (viewItem == subtask || viewItem == subtask.behindRemote)', group: 'inline@11' },
+      { command: 'ticketree.syncSubtask', when: 'view == ticketree.stories && (viewItem == subtask || viewItem == subtask.behindRemote || viewItem == subtask.shallow)', group: 'inline@11' },
     ]);
   });
 
@@ -210,8 +210,13 @@ describe('the manifest', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.diagnose')).toEqual([{ command: 'ticketree.diagnose', when: 'view == ticketree.reference && viewItem == referenceAlert.noAccess', group: 'inline' }]);
   });
 
-  it('puts Unshallow as the one button of a referenceRepo.shallow row, the kind of a Reference up to date and shallow, in the Reference view, and on no referenceRepo.running row', () => {
-    expect(buttons().filter((item) => item.command === 'ticketree.unshallow')).toEqual([{ command: 'ticketree.unshallow', when: 'view == ticketree.reference && viewItem == referenceRepo.shallow', group: 'inline' }]);
+  it('puts Unshallow as the one button of a referenceRepo.shallow row, the kind of a Reference up to date and shallow, in the Reference view, and in the menu of a subtask.shallow row, after Open in Jira, and on no row whose action runs', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.unshallow')).toEqual([
+      { command: 'ticketree.unshallow', when: 'view == ticketree.reference && viewItem == referenceRepo.shallow', group: 'inline' },
+      { command: 'ticketree.unshallow', when: 'view == ticketree.stories && viewItem == subtask.shallow', group: 'navigation@5' },
+    ]);
+    const order = (command: string): number => Number(buttons().find((item) => item.command === command && item.when?.includes('ticketree.stories'))?.group?.split('@')[1]);
+    expect(order('ticketree.openInJira')).toBeLessThan(order('ticketree.unshallow'));
   });
 
   it('puts Open in Jira in the menu of every kind of Sub-task row in the Stories view, out of the buttons of the row, only when the context key says the issue URL base is valid', () => {

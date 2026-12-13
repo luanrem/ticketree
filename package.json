@@ -164,7 +164,7 @@
         },
         {
           "command": "ticketree.syncSubtask",
-          "when": "view == ticketree.stories && (viewItem == subtask || viewItem == subtask.behindRemote)",
+          "when": "view == ticketree.stories && (viewItem == subtask || viewItem == subtask.behindRemote || viewItem == subtask.shallow)",
           "group": "inline@11"
         },
         {
@@ -186,6 +186,11 @@
           "command": "ticketree.openInJira",
           "when": "view == ticketree.stories && viewItem =~ /^subtask/ && ticketree.issueUrlBaseValid",
           "group": "navigation@2"
+        },
+        {
+          "command": "ticketree.unshallow",
+          "when": "view == ticketree.stories && viewItem == subtask.shallow",
+          "group": "navigation@5"
         },
         {
           "command": "ticketree.setDocLink",
