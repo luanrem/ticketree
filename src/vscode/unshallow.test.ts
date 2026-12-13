@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import manifest from '../../package.json';
 import { REFERENCE_REPOS, buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
-import { paletteCommands } from '../../sim/host/manifest.ts';
+import { paletteCommands, rowMenuActions } from '../../sim/host/manifest.ts';
 import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { EXAMPLE_WORKTREES, status, type ExampleWorktree } from '../../sim/ports/example-worktrees.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
@@ -324,11 +325,13 @@ describe('the button Unshallow, with the port imitated', () => {
     await settle(0);
     const { done } = await click('shared-types');
 
-    // The fetch the Unshallow waits for fails: the repo has no access, and the Reference, now in alert, and the Sub-task say so while the Unshallow waits.
+    // The fetch the Unshallow waits for fails: the repo has no access, and the Reference, now in alert, says so while the Unshallow waits. The Sub-task says unshallowing…, and its
+    // tooltip keeps the line of the no access.
     fetched({ kind: 'failed', detail: 'fatal: nope', output: 'fatal: nope' });
     await settle(0);
     expect(await snapshot('shared-types')).toMatchObject({ contextValue: 'referenceAlert.noAccess', description: 'no access' });
-    expect((await snapshot('202 shared-types', STORIES)).description).toContain('no access');
+    expect(await snapshot('202 shared-types', STORIES)).toMatchObject({ contextValue: 'subtask.running', description: 'unshallowing…' });
+    expect((await snapshot('202 shared-types', STORIES)).tooltip).toContain('fatal: nope');
 
     unshallow.finish();
     await done;
@@ -350,6 +353,141 @@ describe('the button Unshallow, with the port imitated', () => {
   it('keeps the button of the row out of the command palette, because the command needs the row', async () => {
     await opened(createExampleGit('/workspace'));
     expect(paletteCommands(manifest, host.contextKeyValues()).map(({ command }) => command)).not.toContain(UNSHALLOW.command);
+  });
+
+  describe('the item Unshallow of the menu of a Sub-task', () => {
+    const WEB_APP = '/workspace/web-app';
+    const ACME_102_WORKTREE = '/workspace/z-tickets/ACME-100/ACME-102/web-app';
+    /** A worktree of ACME-102 in web-app, as the scenario pr-status mounts it: web-app then has two worktrees, of ACME-102 and of ACME-201, and ACME-102 comes first in the order of the Stories. */
+    const ACME_102: ExampleWorktree = {
+      path: 'z-tickets/ACME-100/ACME-102/web-app',
+      branch: { kind: 'branch', name: 'ACME-102-late-fee-row' },
+      status: status('ACME-102-late-fee-row', { commit: '8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f3a5b7c9d91', defaultCommit: '8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f3a5b7c9d91' }, {}),
+      file: 'src/index.ts',
+      gitFolders: { gitDir: 'web-app/.git/worktrees/web-app1', commonDir: 'web-app/.git' },
+      committed: {},
+      preview: { kind: 'clean' },
+    };
+    /** The two worktrees of web-app read as in a shallow clone, until its Unshallow works. */
+    const WORKTREES = [...EXAMPLE_WORKTREES, ACME_102].map((worktree) =>
+      worktree.path.endsWith('/web-app') && worktree.status.kind === 'read' ? { ...worktree, status: { ...worktree.status, shallow: true } } : worktree,
+    );
+
+    /** The git of the example with the two worktrees of web-app shallow; `reference` changes what git reads of the Reference of web-app until its Unshallow works. */
+    function webAppShallow(reference: (reading: Extract<ReferenceReading, { kind: 'repo' }>) => ReferenceReading = (reading) => reading): GitPort {
+      const inner = createExampleGit('/workspace', WORKTREES);
+      let completed = false;
+      return {
+        ...inner,
+        async unshallow(folder) {
+          const result = await inner.unshallow(folder);
+          if (result.kind === 'unshallowed') completed = true;
+          return result;
+        },
+        async readReference(path): Promise<ReferenceReading> {
+          const reading = await inner.readReference(path);
+          return !completed && path === WEB_APP && reading.kind === 'repo' ? reference(reading) : reading;
+        },
+      };
+    }
+
+    /** Opens the window with everything read, the issue URL base set, the two worktrees of web-app and the Reference of the list, with the clock of the test. */
+    async function openedWithWebApp(git: GitPort, references: readonly string[] = REFERENCE_REPOS): Promise<void> {
+      host.setWorkspaceFolders(['/workspace']);
+      host.setConfiguration({ 'ticketree.referenceRepos': [...references], 'ticketree.issueUrlBase': 'https://tracker.example/browse/' });
+      const disk = createExampleDisk('/workspace', { [`${ACME_102_WORKTREE}/${ACME_102.file}`]: '' });
+      start(host.createContext(), { disk, git, gh: createExampleGh(), clock: createManualClock() });
+      await settle();
+    }
+
+    /** The click on the item Unshallow of the menu of the Sub-task, which is not waited for, as the click on the button. */
+    async function clickMenu(label = '201 web-app'): Promise<{ done: Promise<void> }> {
+      const row = await treeRow(STORIES, label);
+      const done = Promise.resolve(vscode.commands.executeCommand<void>(UNSHALLOW.command, row));
+      await settle(0);
+      return { done };
+    }
+
+    const menuOf = async (label: string): Promise<string[]> => rowMenuActions(manifest, STORIES, (await snapshot(label, STORIES)).contextValue, host.contextKeyValues()).map(({ title }) => title);
+    const subtaskButtonsOf = async (label: string): Promise<string[]> => (await snapshot(label, STORIES)).actions.map(({ title }) => title);
+
+    it('gives a Sub-task whose worktree is read in a shallow clone the kind subtask.shallow, with Unshallow after Open in Jira in its menu and Sync this repo as its button', async () => {
+      await openedWithWebApp(webAppShallow());
+      expect(await snapshot('201 web-app', STORIES)).toMatchObject({ contextValue: 'subtask.shallow', description: 'shallow' });
+      expect(await menuOf('201 web-app')).toEqual(['Open in Jira', 'Unshallow']);
+      expect(await subtaskButtonsOf('201 web-app')).toEqual(['Sync this repo']);
+      expect(await menuOf('101 billing-api')).toEqual(['Open in Jira']);
+    });
+
+    it('runs in the Reference of the repo, which git confirmed as a clone', async () => {
+      const unshallow = stalled(webAppShallow());
+      await openedWithWebApp(unshallow.git);
+      const { done } = await clickMenu();
+      expect(unshallow.unshallowed).toEqual([WEB_APP]);
+      unshallow.finish();
+      await done;
+    });
+
+    it('runs in the Reference of the repo even when it is in alert, with local changes', async () => {
+      const unshallow = stalled(webAppShallow((reading) => ({ ...reading, localChanges: true })));
+      await openedWithWebApp(unshallow.git);
+      expect(await snapshot('web-app')).toMatchObject({ contextValue: 'referenceAlert', description: 'local changes' });
+      const { done } = await clickMenu();
+      expect(unshallow.unshallowed).toEqual([WEB_APP]);
+      unshallow.finish();
+      await done;
+    });
+
+    it('with no Reference of the repo in the list, runs in its first worktree in the order of the Stories, and every Sub-task of the repo then loses shallow', async () => {
+      const unshallow = stalled(webAppShallow());
+      await openedWithWebApp(
+        unshallow.git,
+        REFERENCE_REPOS.filter((name) => name !== 'web-app'),
+      );
+      expect(await snapshot('102 web-app', STORIES)).toMatchObject({ contextValue: 'subtask.shallow', description: 'shallow' });
+      const { done } = await clickMenu('201 web-app');
+      expect(unshallow.unshallowed).toEqual([ACME_102_WORKTREE]);
+
+      unshallow.finish();
+      await done;
+      expect(host.messages).toEqual([]);
+      expect(await snapshot('102 web-app', STORIES)).toMatchObject({ contextValue: 'subtask', icon: 'repo', description: '' });
+      expect(await snapshot('201 web-app', STORIES)).toMatchObject({ contextValue: 'subtask', icon: 'repo', description: '↓5 · conflict in 2 files ↑2' });
+      expect(await menuOf('201 web-app')).toEqual(['Open in Jira']);
+    });
+
+    it.each([
+      ['the item of the menu of a Sub-task', () => clickMenu()],
+      ['the button of the Reference', () => click('web-app')],
+    ])('shows every Sub-task with a worktree of the repo as subtask.running, loading~spin and unshallowing…, with no button and Open in Jira in its menu, while the Unshallow asked by %s runs, and as the reading says after it', async (_by, ask) => {
+      const unshallow = stalled(webAppShallow((reading) => ({ ...reading, shallow: true })));
+      await openedWithWebApp(unshallow.git);
+      const { done } = await ask();
+      for (const label of ['102 web-app', '201 web-app']) {
+        expect(await snapshot(label, STORIES)).toMatchObject({ contextValue: 'subtask.running', icon: 'loading', iconSpin: true, description: 'unshallowing…' });
+        expect(await subtaskButtonsOf(label)).toEqual([]);
+        expect(await menuOf(label)).toEqual(['Open in Jira']);
+      }
+      expect(await snapshot('101 billing-api', STORIES)).toMatchObject({ contextValue: 'subtask', icon: 'repo' });
+
+      unshallow.finish();
+      await done;
+      expect(await snapshot('102 web-app', STORIES)).toMatchObject({ contextValue: 'subtask', icon: 'repo', iconSpin: false, description: '' });
+      expect(await snapshot('201 web-app', STORIES)).toMatchObject({ contextValue: 'subtask', icon: 'repo', iconSpin: false, description: '↓5 · conflict in 2 files ↑2' });
+      expect(await subtaskButtonsOf('201 web-app')).toEqual(['Sync this repo']);
+    });
+
+    it('does not call git again for the item of the menu while the Unshallow asked by the button of the Reference runs', async () => {
+      const unshallow = stalled(webAppShallow((reading) => ({ ...reading, shallow: true })));
+      await openedWithWebApp(unshallow.git);
+      const shallowRow = await treeRow(STORIES, '201 web-app');
+      const { done } = await click('web-app');
+      await vscode.commands.executeCommand(UNSHALLOW.command, shallowRow);
+      await settle(0);
+      expect(unshallow.unshallowed).toEqual([WEB_APP]);
+      unshallow.finish();
+      await done;
+    });
   });
 });
 

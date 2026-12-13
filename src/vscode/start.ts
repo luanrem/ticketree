@@ -83,11 +83,11 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const noAccess = createNoAccessStates(context);
   // The Sub-tasks whose Pull is running: the rows of the Stories say `pulling…` for them.
   const pulling = createPullingStates(context);
-  const reader = createIdentityReader(context, ports, output, workspaceSettings, gitOpenRequests, noAccess, pulling);
+  // The repos whose Unshallow runs or waits: the rows of the Reference and of their Sub-tasks say `unshallowing…` for them.
+  const unshallowing = createUnshallowingStates(context);
+  const reader = createIdentityReader(context, ports, output, workspaceSettings, gitOpenRequests, noAccess, pulling, unshallowing);
   registerFileDecorations(context, ports, output, reader);
   const api = registerStoriesView(context, reader);
-  // The repos whose Unshallow runs or waits: the rows of the Reference say `unshallowing…` for them.
-  const unshallowing = createUnshallowingStates(context);
   const references = registerReferenceView(context, ports, output, workspaceSettings, noAccess, unshallowing);
   registerFileStatusBar(context, output, reader, references.reader, noAccess, pulling);
   const queue = registerSync(context, ports, output, reader, references, noAccess);

@@ -18,6 +18,7 @@ import type { Row } from './row.ts';
 import type { StoriesSettings } from './settings.ts';
 import { readStoriesFolder, type OtherFolder, type StoriesModel, type Story, type Subtask } from './stories.ts';
 import { resolveStoryColors, storyColorId, type StoryColor } from './story-colors.ts';
+import { unshallowAppliesToSubtask } from './unshallow.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 export type { Warning };
@@ -205,11 +206,18 @@ export type NoAccessByRepo = ReadonlyMap<string, NoAccess>;
 /** The whole keys of the Sub-tasks whose Pull is running, such as `ACME-202`. */
 export type PullingKeys = ReadonlySet<string>;
 
-/** What is known of the worktrees, which the rows of the Sub-tasks show. A field that is not given is empty: nothing read, no repo without access, no Pull running, no answer of gh. */
+/** The repos whose Unshallow runs or waits in the queue, by name: the repo of a worktree is the name of its folder. */
+export type UnshallowingRepos = ReadonlySet<string>;
+
+/**
+ * What is known of the worktrees, which the rows of the Sub-tasks show. A field that is not given is empty: nothing read, no repo without access, no Pull running, no Unshallow
+ * running, no answer of gh.
+ */
 export interface StoriesWorktrees {
   statuses?: WorktreeStatuses;
   noAccess?: NoAccessByRepo;
   pulling?: PullingKeys;
+  unshallowing?: UnshallowingRepos;
   prs?: PrReadings;
 }
 
@@ -225,14 +233,19 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
   const indicators = state ? indicatorsOf(state.status, subtask.worktree && worktrees.noAccess?.get(subtask.worktree.name), state.preview) : undefined;
   const tooltip = tooltipOf(subtask.key.key, subtask.issue);
   // A Sub-task stays in `pulling…` until it leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the Pull asked for.
-  const running = withWorktree && worktrees.pulling?.has(subtask.key.key) === true;
+  // Every Sub-task with a worktree of a repo whose Unshallow runs or waits stays in `unshallowing…` the same way, until the repo leaves the set.
+  const pulling = withWorktree && worktrees.pulling?.has(subtask.key.key) === true;
+  const unshallowing = subtask.worktree !== undefined && worktrees.unshallowing?.has(subtask.worktree.name) === true;
+  const running = pulling || unshallowing;
   const pull = !running && subtask.worktree && pullApplies(status) ? { worktree: subtask.worktree.path, repo: subtask.repo, shortKey, key: subtask.key.key } : undefined;
+  // The Pull never applies to a shallow clone, so the two never apply together.
+  const unshallow = subtask.worktree && unshallowAppliesToSubtask(status, running) ? subtask.worktree.name : undefined;
   return {
     id: `subtask:${storyKey}/${subtask.key.key}`,
-    kind: !withWorktree ? 'subtask.noWorktree' : running ? 'subtask.running' : pull ? 'subtask.behindRemote' : 'subtask',
+    kind: !withWorktree ? 'subtask.noWorktree' : running ? 'subtask.running' : pull ? 'subtask.behindRemote' : unshallow ? 'subtask.shallow' : 'subtask',
     label: subtask.repo === '' ? shortKey : `${shortKey} ${subtask.repo}`,
     highlights: [[0, shortKey.length]],
-    description: running ? 'pulling…' : withWorktree ? (indicators?.description ?? '') : 'no worktree',
+    description: pulling ? 'pulling…' : unshallowing ? 'unshallowing…' : withWorktree ? (indicators?.description ?? '') : 'no worktree',
     icon: running ? 'loading~spin' : 'repo',
     iconColor: withWorktree ? storyColor : 'disabledForeground',
     labelColor: indicators?.severity && SEVERITY_COLORS[indicators.severity],
@@ -241,7 +254,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
     copy: undefined,
     sync: withWorktree ? { kind: 'subtask', subtask: subtask.key.key } : undefined,
     pull,
-    unshallow: undefined,
+    unshallow,
     link: undefined,
     // Opening the issue does not touch the worktree, so every kind of Sub-task has it, the one with no worktree and the one being pulled too.
     jira: issueUrlBase === undefined ? undefined : issueAddress(issueUrlBase, subtask.key.key),
