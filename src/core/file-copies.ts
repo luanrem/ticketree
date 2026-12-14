@@ -1,7 +1,7 @@
 import { ownerOfFile, type FileAddress } from './file-identity.ts';
 import type { BytesReading, DiskPort } from './ports.ts';
 import type { ReferenceClone } from './reference-view.ts';
-import type { StoriesModel, Story, Subtask } from './stories.ts';
+import { worktreesOf, type StoriesModel, type Story, type Subtask, type Worktree } from './stories.ts';
 
 /** What a copy of a Sub-task is against the copy of the Reference. */
 export type Comparison = 'same' | 'differs' | 'notInReference';
@@ -10,6 +10,8 @@ export type Comparison = 'same' | 'differs' | 'notInReference';
 export interface SubtaskCopy {
   story: Story;
   subtask: Subtask;
+  /** The worktree that holds the copy: the primary of the Sub-task or an extra. */
+  worktree: Worktree;
   /** The absolute path of the copy. */
   path: string;
   /** The copy is the file of the active tab. */
@@ -39,7 +41,7 @@ export interface FileCopies {
   path: string;
   /** The absolute path of the file of the active tab. */
   file: string;
-  /** The worktrees of the repo that have the file. */
+  /** The worktrees of the repo that have the file, primary or extra. */
   subtasks: SubtaskCopy[];
   /** Undefined when the repo has no Reference that git confirmed, or the Reference does not have the file. */
   reference: ReferenceCopy | undefined;
@@ -94,15 +96,17 @@ export async function readFileCopies(disk: DiskPort, model: StoriesModel, refere
   const subtasks: SubtaskCopy[] = [];
   for (const story of model.stories) {
     for (const subtask of story.subtasks) {
-      if (subtask.worktree?.name !== repo) continue;
-      const copyPath = `${subtask.worktree.path}/${path}`;
+      // A Sub-task has one worktree of a repo at most: its primary or one of its extras.
+      const worktree = worktreesOf(subtask).find(({ name }) => name === repo);
+      if (worktree === undefined) continue;
+      const copyPath = `${worktree.path}/${path}`;
       const reading = await disk.tryReadBytes(copyPath);
       if (reading.kind === 'missing') continue;
       if (reading.kind === 'failed') failures.push(`${copyPath}: ${reading.detail}`);
       let comparison: Comparison | undefined;
       if (referenceReading?.kind === 'missing') comparison = 'notInReference';
       else if (referenceReading?.kind === 'bytes' && reading.kind === 'bytes') comparison = sameBytes(reading.bytes, referenceReading.bytes) ? 'same' : 'differs';
-      subtasks.push({ story, subtask, path: copyPath, active: copyPath === address.path, comparison, lineCount: linesOf(reading) });
+      subtasks.push({ story, subtask, worktree, path: copyPath, active: copyPath === address.path, comparison, lineCount: linesOf(reading) });
     }
   }
 

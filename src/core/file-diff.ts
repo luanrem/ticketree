@@ -28,6 +28,14 @@ export interface FileDiff {
   shortKey: string;
 }
 
+/** The copy of a repo a changed file is in: the folder of its worktree, the short key of its Sub-task, its name on the screen (`copyNameOf`) and its repo. */
+export interface DiffCopy {
+  worktree: string;
+  shortKey: string;
+  name: string;
+  repo: string;
+}
+
 // Codes of `status` with a file that two sides changed, which a conflict leaves for the person to solve.
 const UNMERGED = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
 
@@ -35,9 +43,9 @@ const UNMERGED = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
  * What the diff of a changed file compares, from the code of `status` and nothing else: asking git whether the last commit has the file would
  * fail with exit 128, like any other failure. The last commit is on the left, by the old path for a renamed file, except for a file that is new,
  * staged or not, which has nothing on the left. The disk is on the right, except for a file that is deleted, which has nothing on the right.
- * A conflicted file and a copied file have no diff yet: the spec does not say which side a copy has.
+ * A conflicted file and a copied file have no diff yet: the spec does not say which side a copy has. The title has the name of the copy; the notice of a diff that does not open, its repo and short key.
  */
-export function fileDiffOf(worktree: string, shortKey: string, repo: string, file: ChangedFile): FileDiff | undefined {
+export function fileDiffOf({ worktree, shortKey, name: copyName, repo }: DiffCopy, file: ChangedFile): FileDiff | undefined {
   const { code, path, oldPath } = file;
   if (UNMERGED.has(code) || code.includes('C')) return undefined;
   const name = path.split('/').pop() ?? path;
@@ -47,7 +55,7 @@ export function fileDiffOf(worktree: string, shortKey: string, repo: string, fil
     left: isNew ? { kind: 'empty' } : { kind: 'lastCommit', path: code.includes('R') && oldPath !== undefined ? oldPath : path },
     path,
     right: code.includes('D') ? { kind: 'empty' } : { kind: 'disk', path: `${worktree}/${path}` },
-    title: `${name} · ${shortKey} (last commit ↔ disk)`,
+    title: `${name} · ${copyName} (last commit ↔ disk)`,
     repo,
     shortKey,
   };

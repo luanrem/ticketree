@@ -1,5 +1,6 @@
 import { branchPrOf, type BranchPr, type PrState } from './branch-pr.ts';
 import { docLinkDescription, readDocLinks, type DocLink, type DocLinks } from './doc-links.ts';
+import { copyNameOf } from './copy-name.ts';
 import { fileDiffOf } from './file-diff.ts';
 import { firstLineOfFailure } from './first-line.ts';
 import type { StoriesIdentity } from './file-identity.ts';
@@ -207,7 +208,7 @@ function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | 
       iconColor: undefined,
       labelColor: undefined,
       file: `${path}/${changed.path}`,
-      diff: fileDiffOf(path, subtask.key.shortKey, repo, changed),
+      diff: fileDiffOf({ worktree: path, shortKey: subtask.key.shortKey, name: copyNameOf(subtask, worktree), repo }, changed),
       copy: undefined,
       sync: undefined,
       pull: undefined,

@@ -37,7 +37,7 @@ export function targetLine(cursor: number | undefined, lineCount: number | undef
   return lineCount === undefined ? cursor : Math.min(cursor, lineCount - 1);
 }
 
-/** The title of the tab that compares the copy of a Sub-task with the Reference: the name of the file without its folders, and the short key (DESIGN.md C7). */
-export function compareTitle(file: string, shortKey: string): string {
-  return `${file.split('/').pop() ?? file} (REF ↔ ${shortKey})`;
+/** The title of the tab that compares the copy of a Sub-task with the Reference: the name of the file without its folders, and the name of the copy (`copyNameOf`, DESIGN.md C7). */
+export function compareTitle(file: string, copyName: string): string {
+  return `${file.split('/').pop() ?? file} (REF ↔ ${copyName})`;
 }

@@ -1,6 +1,7 @@
+import { copyNameOf } from './copy-name.ts';
 import { planEntries, type EntriesPlan } from './entries-plan.ts';
 import type { ReferenceFindings } from './reference-repos.ts';
-import type { StoriesModel } from './stories.ts';
+import { worktreesOf, type StoriesModel } from './stories.ts';
 
 /** The setting that holds the label entries; the notices name it in the output channel. */
 export const LABEL_PATTERNS_SETTING = 'workbench.editor.customLabels.patterns';
@@ -43,14 +44,15 @@ function isReferenceShape(pattern: string): boolean {
   return /^[^/]+\/[^/]+\/\*\*$/.test(pattern);
 }
 
-/** The entry each worktree and each Reference should have: the pattern for every file inside it, and the label that gives. */
+/** The entry each worktree, the extras too, and each Reference should have: the pattern for every file inside it, and the label that gives, with the name of the copy for a worktree. */
 function wantedEntries(input: TabLabelsInput): Map<string, string> {
   const wanted = new Map<string, string>();
   for (const story of input.model?.stories ?? []) {
     for (const subtask of story.subtasks) {
-      if (!subtask.worktree) continue;
-      const pattern = `${input.workspaceName}/${input.storiesFolder}/${story.key.key}/${subtask.key.key}/${subtask.worktree.name}/**`;
-      wanted.set(pattern, `\${filename}.\${extname} · ${subtask.key.shortKey}`);
+      for (const worktree of worktreesOf(subtask)) {
+        const pattern = `${input.workspaceName}/${input.storiesFolder}/${story.key.key}/${subtask.key.key}/${worktree.name}/**`;
+        wanted.set(pattern, `\${filename}.\${extname} · ${copyNameOf(subtask, worktree)}`);
+      }
     }
   }
   for (const repo of input.references?.repos ?? []) {

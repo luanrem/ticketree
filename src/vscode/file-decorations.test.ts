@@ -8,6 +8,7 @@ import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { collectWorkbench } from '../../sim/host/snapshot.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101 } from '../../sim/ports/example-worktrees.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
@@ -112,6 +113,15 @@ describe('the decoration of the files of a worktree', () => {
     expect(decoration?.color).toEqual(new vscode.ThemeColor('ticketree.storyBlue'));
     expect(decoration?.tooltip).toBe('ACME-101 [billing-api] Calculate late fees');
     expect(decoration?.propagate).toBeFalsy();
+  });
+
+  it('gives a file of the extra worktree of ACME-101 and a file of its primary the same badge 01, the same blue of the Story and the same tooltip', async () => {
+    const extra = `/workspace/${EXTRA_WORKTREE_101.path}`;
+    open(createExampleDisk('/workspace', { [`${extra}/${EXTRA_WORKTREE_101.file}`]: '' }), createExampleGit('/workspace', [...EXAMPLE_WORKTREES, EXTRA_WORKTREE_101]));
+    const decorations = [await decorationOf(`${extra}/src/invoice.tsx`), await decorationOf(`${ACME_101}/src/late-fee.ts`)];
+    for (const decoration of decorations) {
+      expect([decoration?.badge, decoration?.color, decoration?.tooltip]).toEqual(['01', new vscode.ThemeColor('ticketree.storyBlue'), 'ACME-101 [billing-api] Calculate late fees']);
+    }
   });
 
   it('gives a file of the worktree of ACME-201 the badge 01 in the purple of its Story', async () => {

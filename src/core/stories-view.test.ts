@@ -6,6 +6,7 @@ import { createFailingGit } from '../../sim/ports/failing-git.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101, type ExampleWorktree } from '../../sim/ports/example-worktrees.ts';
 import { changedFiles } from '../../sim/ports/changed-files.ts';
+import { unreadableDiff } from './file-diff.ts';
 import type { BranchReading, ChangedFile, ConflictPreview, DiskPort, GitPort, PullRequest, WorktreeStatus } from './ports.ts';
 import type { PrReading } from './pr-watch.ts';
 import type { Row } from './row.ts';
@@ -1980,6 +1981,31 @@ describe('loadStoriesView, a Sub-task with an extra worktree', () => {
     const [primary, row] = subtaskRows(await withExtras({}, { statuses, running: new Map([[billing, 'pull']]) }));
     expect(primary).toMatchObject({ kind: 'subtask.running', description: 'pulling…' });
     expect(row).toMatchObject({ kind: 'subtask.behindRemote', icon: 'repo', description: '⇣2 from remote', pull: { worktree: extra } });
+  });
+
+  /** The rows of 101 with src/late-fee.ts changed in the primary and src/invoice.tsx in the extra. */
+  async function withChangedFiles(): Promise<(Row | undefined)[]> {
+    const statuses = withoutPreviews([
+      [billing, EXAMPLE_WORKTREES[0]?.status ?? { kind: 'failed', detail: '' }],
+      [extra, { ...EXTRA_WORKTREE_101.status, localChanges: [{ path: 'src/invoice.tsx', oldPath: undefined, code: ' M' }] } as WorktreeStatus],
+    ]);
+    return subtaskRows(await withExtras({}, { statuses }));
+  }
+  const changedFile = (row: Row | undefined, label: string): Row | undefined => row?.children.find((child) => child.kind === 'changedFile' && child.label === label);
+
+  it('titles the diff of a changed file of the extra invoice.tsx · 101/web-app (last commit ↔ disk), and keeps late-fee.ts · 101 (last commit ↔ disk) for the primary', async () => {
+    const [primary, row] = await withChangedFiles();
+    expect(changedFile(row, 'src/invoice.tsx')?.diff?.title).toBe('invoice.tsx · 101/web-app (last commit ↔ disk)');
+    expect(changedFile(primary, 'src/late-fee.ts')?.diff?.title).toBe('late-fee.ts · 101 (last commit ↔ disk)');
+  });
+
+  it('names the repo of the copy, web-app, and not the one of the primary, in the notice of a diff of the extra that does not open', async () => {
+    const diff = changedFile((await withChangedFiles())[1], 'src/invoice.tsx')?.diff;
+    expect(diff && unreadableDiff(diff, 'fatal: bad object HEAD')).toEqual({
+      text: 'Could not open the diff of src/invoice.tsx in web-app (101).',
+      button: 'Show output',
+      outputLine: `${extra}: fatal: bad object HEAD`,
+    });
   });
 
   it('warns about a detached HEAD in the extra, naming its repo, as it does for the primary', async () => {

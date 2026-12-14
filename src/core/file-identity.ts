@@ -6,7 +6,7 @@ import type { NoAccess } from './no-access.ts';
 import type { DiskPort } from './ports.ts';
 import { currentPrReading, type PrReadings } from './pr-watch.ts';
 import type { ReferenceClone } from './reference-view.ts';
-import type { StoriesModel, Story, Subtask, Worktree } from './stories.ts';
+import { worktreesOf, type StoriesModel, type Story, type Subtask, type Worktree } from './stories.ts';
 import { storyColorId, type StoryColor } from './story-colors.ts';
 import type { WorktreeState } from './worktree-state.ts';
 
@@ -23,7 +23,10 @@ export interface FileAddress {
   path: string;
 }
 
-/** Whose a file is: of a Sub-task, through the worktree that holds it, of a Reference, through the clone that holds it, or of nobody. */
+/**
+ * Whose a file is: of a Sub-task, through the worktree that holds it, of a Reference, through the clone that holds it, or of nobody. The worktree is an extra
+ * when it is not the `worktree` of the Sub-task, which `copyNameOf` tells.
+ */
 export type FileOwner =
   | { kind: 'none' }
   | { kind: 'subtask'; story: Story; subtask: Subtask; worktree: Worktree }
@@ -32,7 +35,7 @@ export type FileOwner =
 const NOBODY: FileOwner = { kind: 'none' };
 
 /**
- * The Sub-task whose worktree holds the file, or else the Reference whose clone holds it. `references` are the clones git confirmed:
+ * The Sub-task whose worktree, the primary or an extra, holds the file, or else the Reference whose clone holds it. `references` are the clones git confirmed:
  * a name of the list that is no repo, or whose reading failed, is not one of them, and its files are nobody's. Everything else is
  * nobody's too: the notes and the plan, the issue files, the state folder and any file outside the Stories folder are not inside a
  * worktree, and an address that is not a file on the disk is not either.
@@ -42,7 +45,8 @@ export function ownerOfFile(model: StoriesModel, address: FileAddress, reference
   for (const story of model.stories) {
     for (const subtask of story.subtasks) {
       // The slash keeps `billing-api-old` out of the worktree `billing-api`.
-      if (subtask.worktree && address.path.startsWith(`${subtask.worktree.path}/`)) return { kind: 'subtask', story, subtask, worktree: subtask.worktree };
+      const worktree = worktreesOf(subtask).find(({ path }) => address.path.startsWith(`${path}/`));
+      if (worktree) return { kind: 'subtask', story, subtask, worktree };
     }
   }
   for (const reference of references) {
@@ -152,14 +156,15 @@ function prPiece(prs: PrReadings, worktree: Worktree): string[] {
   return pr === undefined ? [] : [`PR #${pr.number} ${pr.state}`];
 }
 
-/** A text that is the same for two readings exactly when every file of a worktree gets the same decoration from both. */
+/** A text that is the same for two readings exactly when every file of a worktree, the extras too, gets the same decoration from both. */
 export function decorationKey(identity: StoriesIdentity): string {
   const decorations = identity.model.stories.flatMap((story) =>
-    story.subtasks.flatMap((subtask) => {
-      if (!subtask.worktree) return [];
-      const { badge, colorId, tooltip } = decorationOf({ kind: 'subtask', story, subtask, worktree: subtask.worktree }, identity.colors);
-      return [[subtask.worktree.path, badge, colorId ?? '', tooltip]];
-    }),
+    story.subtasks.flatMap((subtask) =>
+      worktreesOf(subtask).map((worktree) => {
+        const { badge, colorId, tooltip } = decorationOf({ kind: 'subtask', story, subtask, worktree }, identity.colors);
+        return [worktree.path, badge, colorId ?? '', tooltip];
+      }),
+    ),
   );
   return JSON.stringify(decorations);
 }

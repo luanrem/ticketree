@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { createExampleDisk } from '../../sim/ports/example-disk.ts';
+import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101 } from '../../sim/ports/example-worktrees.ts';
 import { buildCopiesView, EMPTY_COPIES_MESSAGE, hasEditorCopies, nextStretch } from './copies-view.ts';
-import type { Comparison, FileCopies, SubtaskCopy } from './file-copies.ts';
+import { readFileCopies, type Comparison, type FileCopies, type SubtaskCopy } from './file-copies.ts';
 import { readIssueFile } from './issue-file.ts';
 import { parseIssueKey } from './issue-key.ts';
+import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
+import { readStoriesFolder } from './stories.ts';
 import type { StoryColor } from './story-colors.ts';
 
 const ROOT = '/workspace';
@@ -30,6 +35,7 @@ function copy(name: string, { story = 'ACME-100', active = false, comparison, su
   return {
     story: { key: key(story), issue: undefined, subtasks: [], folder: `${STORIES}/${story}`, notes: [] },
     subtask: { key: key(name), folder: `${STORIES}/${story}/${name}`, issue: summary === undefined ? undefined : readIssueFile(`Summary: ${summary}\n`), repo, prBranch: undefined, worktree, extras: [], plan: [], blockerFiles: new Map() },
+    worktree,
     path: `${worktree.path}/src/late-fee.ts`,
     active,
     comparison,
@@ -476,5 +482,33 @@ describe('the copies the buttons at the top of the editor act on', () => {
     expect(hasEditorCopies(view(copies([copy('ACME-101', { active: true, comparison: 'notInReference' })], 'none')))).toBe(false);
     expect(hasEditorCopies(view(copies([copy('ACME-101')], { active: true })))).toBe(false);
     expect(hasEditorCopies(view(undefined))).toBe(false);
+  });
+});
+
+describe('buildCopiesView, for invoice.tsx of the extra worktree of ACME-101 open', () => {
+  const EXTRA = `${ROOT}/${EXTRA_WORKTREE_101.path}`;
+  const OTHER = `${STORIES}/ACME-100/ACME-102/web-app`;
+  /** The example workspace with the worktree of web-app in ACME-101, an extra next to billing-api, and one of web-app in ACME-102, each with invoice.tsx, and the Reference of web-app with it too. */
+  async function invoiceCopies(): Promise<FileCopies | undefined> {
+    const disk = createExampleDisk(ROOT, { [`${EXTRA}/src/invoice.tsx`]: 'a', [`${OTHER}/src/invoice.tsx`]: 'a', [`${ROOT}/web-app/src/invoice.tsx`]: 'b' });
+    const git = createExampleGit(ROOT, [...EXAMPLE_WORKTREES, EXTRA_WORKTREE_101, { ...EXTRA_WORKTREE_101, path: 'z-tickets/ACME-100/ACME-102/web-app' }]);
+    const model = await readStoriesFolder(disk, git, ROOT, DEFAULT_STORIES_SETTINGS);
+    const reference = { name: 'web-app', path: `${ROOT}/web-app`, branch: 'main', defaultBranch: 'main', shallow: false, reasons: [] };
+    return readFileCopies(disk, model, [reference], { scheme: 'file', path: `${EXTRA}/src/invoice.tsx` });
+  }
+
+  it('says in web-app on the row of the file, and gives the copies 101/web-app, 102 and REF, in this order', async () => {
+    const [file] = view(await invoiceCopies()).rows;
+    expect(file?.description).toBe('in web-app');
+    expect(file?.children.map((row) => [row.label, row.description])).toEqual([
+      ['101/web-app', 'this tab · differs from REF'],
+      ['102', 'differs from REF'],
+      ['REF', 'main · up to date'],
+    ]);
+  });
+
+  it('names the tab that compares the copy of the extra with the Reference invoice.tsx (REF ↔ 101/web-app), and the one of the primary of ACME-102 invoice.tsx (REF ↔ 102)', async () => {
+    const rows = view(await invoiceCopies()).rows[0]?.children ?? [];
+    expect(rows.map((row) => row.copy?.compare?.title)).toEqual(['invoice.tsx (REF ↔ 101/web-app)', 'invoice.tsx (REF ↔ 102)', undefined]);
   });
 });
