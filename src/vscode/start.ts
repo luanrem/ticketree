@@ -15,6 +15,7 @@ import { registerOpenCopy } from './open-copy.ts';
 import { registerOpenDiff } from './open-diff.ts';
 import { registerPull } from './pull.ts';
 import { registerReferenceView } from './reference-view.ts';
+import { registerRestrictedModeNotices } from './restricted-mode.ts';
 import { createRunningStates } from './running.ts';
 import { registerStartSubtask } from './start-subtask.ts';
 import { registerStoriesView, type StoriesTestApi } from './stories-view.ts';
@@ -44,8 +45,9 @@ export interface Ports {
 
 /**
  * Turns the extension on. In Restricted Mode it does nothing but wait for the trust: no view gets a provider, so VS Code shows the
- * welcome content of the manifest, and nothing reads, runs or writes until `workspace.onDidGrantWorkspaceTrust` fires. Then it wires
- * everything, once, in the same window. It is a gate and not a rule: it decides nothing but waiting.
+ * welcome content of the manifest, and nothing reads, runs or writes until `workspace.onDidGrantWorkspaceTrust` fires. The only thing
+ * registered meanwhile is the list of commands of the core that VS Code still shows, and only to show the notice of Restricted Mode.
+ * Then it takes them away and wires everything, once, in the same window. It is a gate and not a rule: it decides nothing but waiting.
  *
  * It takes everything it needs as arguments, so the simulator can call it with example data
  * and the imitation of vscode. It returns what only the test inside VS Code uses, at once, even when it has to wait for the trust.
@@ -56,10 +58,14 @@ export function start(context: vscode.ExtensionContext, given: Ports): TestApi {
   context.subscriptions.push({ dispose: () => work.stop() });
   const ports: Ports = { disk: work.track(given.disk), git: work.track(given.git), gh: work.track(given.gh), clock: given.clock };
   if (vscode.workspace.isTrusted) return { ...wire(context, ports), workFinished: () => work.finished() };
+  const notices = registerRestrictedModeNotices();
+  context.subscriptions.push(notices);
   const wired = new Promise<Omit<TestApi, 'workFinished'>>((resolve) => {
     const waiting = vscode.workspace.onDidGrantWorkspaceTrust(() => {
       // The event can only fire once for a workspace; dropping the listener makes sure the wiring happens once.
       waiting.dispose();
+      // Before the wiring, so that the features register the real commands with the same ids.
+      notices.dispose();
       resolve(wire(context, ports));
     });
     context.subscriptions.push(waiting);

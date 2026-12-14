@@ -7,7 +7,7 @@ Validado pelo dono: não
 As partes 1 a 4 usam o jeito A ou o B de `docs/validation/README.md`, com o workspace de exemplo. A parte 5 usa o jeito B, numa pasta fora do repositório, como o roteiro da feature 07. A parte 6 também, num exemplo sem a pasta das Stories. A parte 7 precisa de algo de fora do exemplo: um Codespace com o pacote de teste instalado, uma Story de verdade e a skill (ou o prompt de `docs/prompts/fetch-issue.md`) que grava o issue file.
 
 - **Terminal:** os comandos partem da raiz do workspace de exemplo (`.sandbox/workspace`, ou a pasta `workspace` do exemplo fora do repositório). Abra por Terminal, New Terminal.
-- **O que o exemplo tem:** na pasta das Stories (`z-tickets`), as Stories `ACME-100`, `ACME-200` e `ACME-300`, com as cores azul, roxo e verde-azulado; `ACME-100` tem as Sub-tasks `ACME-101` e `ACME-102`, `ACME-200` tem `ACME-201` e `ACME-202`; em "Other folders", `OPS-7`, `_retro` e `scratch`.
+- **O que o exemplo tem:** na pasta das Stories (`z-tickets`), as Stories `ACME-100`, `ACME-200` e `ACME-300`, com as cores azul, roxo e verde-azulado; `ACME-100` tem as Sub-tasks `ACME-101` e `ACME-102`, `ACME-200` tem `ACME-201` e `ACME-202`, e `ACME-300` tem `ACME-301`, sem worktree; em "Other folders", `OPS-7`, `_retro` e `scratch`. A pasta das Stories tem também o arquivo `GLOSSARY.md`, que não aparece na view.
 - **Ordem:** faça as partes 1 a 4 nesta ordem, no mesmo exemplo. A parte 4 apaga a Story que a parte 2 criou.
 - **Temas:** a parte 3 pede o `Light Modern`. Troque em File, Preferences, Theme, Color Theme (ou `Ctrl+K Ctrl+T`). Comece em `Dark Modern`.
 - **O canal de saída:** View, Output, e escolha `Ticketree` na lista do canto.
@@ -43,7 +43,7 @@ As partes 1 a 4 usam o jeito A ou o B de `docs/validation/README.md`, com o work
 | 18 | Configure o endereço-base do Jira: nas configurações do workspace, `ticketree.issueUrlBase` igual a `https://tracker.example/browse/`. Olhe a linha `400` aberta. | Antes da `Doc`, a linha `Jira` com `ACME-400`. |
 | 19 | No terminal, grave o issue file como a skill faria: `printf 'Fetched from Jira on 2026-12-01\n\n**Key:** ACME-400\n**Type:** Story\n**Status:** To Do\n**Summary:** Refund flow\n' > z-tickets/ACME-400/ticket.md`. Não clique em nada. | Em alguns segundos, sem a janela perder o foco, a linha passa a `400 Refund flow`, no mesmo lugar e com o mesmo círculo rosa. **Anote** quanto tempo levou. |
 | 20 | Passe o mouse sobre `400 Refund flow`. | O tooltip em duas linhas: `ACME-400 Refund flow` e `To Do, as of 2026-12-01`. |
-| 21 | Feche a janela e abra de novo o mesmo exemplo (**Ticketree on the sandbox as it is**, no jeito A). | `400 Refund flow` com o mesmo círculo rosa. |
+| 21 | Feche a janela e abra de novo o mesmo exemplo: no jeito A, **Ticketree on the sandbox as it is**; no jeito B, File, Open Recent, e a mesma pasta `.sandbox/workspace`. Não rode `pnpm sandbox` de novo: ele refaz o exemplo e apaga a `ACME-400`. | `400 Refund flow` com o mesmo círculo rosa. |
 
 ### Parte 3: tema claro, a paleta e a view fechada
 
@@ -69,9 +69,9 @@ As partes 1 a 4 usam o jeito A ou o B de `docs/validation/README.md`, com o work
 | # | Faça | Deve aparecer |
 |---|---|---|
 | 31 | Na raiz do repositório: `node scripts/sandbox.ts ~/ticketree-restricted`. Abra `~/ticketree-restricted/workspace` numa janela nova e, na pergunta de confiança, escolha **não** confiar. | A janela abre em Restricted Mode: `Restricted Mode` na status bar. **Anote:** se a pergunta não saiu, a pasta está dentro de uma pasta confiável; refaça com outro caminho. |
-| 32 | Clique no ícone do Ticketree e olhe o título da view `Stories`. | Nenhum `+`. O `sync` ainda aparece: é o achado SOF-394, fora desta feature. |
-| 33 | Abra a paleta e digite `Add a Story`. | Nenhuma entrada `Ticketree: Add a Story…`. Feche com Esc. |
-| 34 | Clique em `Manage Workspace Trust`, confie na pasta (`Trust`) e não recarregue a janela. Olhe o título da view `Stories`. | O `+` aparece antes do `sync`, sem recarregar. Na paleta, `Ticketree: Add a Story…` também aparece. |
+| 32 | Clique no ícone do Ticketree e olhe o título da view `Stories`. Depois clique no `sync`. | No título, só o `sync`, sem o `+`. O clique mostra o aviso azul `Ticketree is off in Restricted Mode.`, com o botão `Manage Workspace Trust`, e nenhum erro de comando não encontrado. Feche o aviso pelo X, sem clicar no botão. |
+| 33 | Abra a paleta e digite `Ticketree`. Escolha `Ticketree: Sync all repos`. Desta vez, clique em `Manage Workspace Trust` no aviso. | Na paleta, nenhuma entrada `Ticketree: Add a Story…`, e `Ticketree: Sync all repos` aparece. Ao escolhê-la, o mesmo aviso azul. O botão do aviso abre a tela de confiança do VS Code (`Workspace Trust`). |
+| 34 | Confie na pasta (`Trust`) e não recarregue a janela. Olhe o título da view `Stories` e clique no `sync`. | O `+` aparece antes do `sync`, sem recarregar. O clique faz o Sync de sempre: a barra de progresso nas views e o `Syncing {i} of {n}` no item Busca, e nenhum aviso de Restricted Mode. Na paleta, `Ticketree: Add a Story…` também aparece. |
 
 ### Parte 6: um workspace sem a pasta das Stories (jeito B)
 
@@ -97,6 +97,7 @@ O que o simulador e os testes não provam. Tirado de "Decisões de teste" da spe
 - **A caixa de verdade** (passos 2 a 13): a mensagem embaixo da caixa enquanto se digita, o Enter recusado com ela, e o Enter na caixa vazia fechando. Os testes usam a imitação da `showInputBox`.
 - **O `+` antes do `sync`, e o comando na paleta** (passos 1 e 24): os testes conferem o manifesto, que o VS Code desenha.
 - **O `+` escondido no Restricted Mode e aparecendo depois do `Trust`** (passos 31 a 34): o `when` com `isWorkspaceTrusted` é avaliado pelo VS Code.
+- **O aviso no Restricted Mode** (passos 32 a 34): o desenho de verdade do aviso, pelo `sync` e pela paleta, e o botão `Manage Workspace Trust` abrindo a tela de confiança. Os testes usam a imitação da `showInformationMessage` e do comando `workbench.trust.manage`, que não abre tela nenhuma.
 - **A linha nova selecionada, com o foco** (passos 14 e 25), também pela paleta com a view fechada: os testes só conferem o pedido `TreeView.reveal` com `select` e `focus`.
 - **O título que chega depois** (passos 19, 26 e 39): os testes imitam o vigia de arquivos. Aqui é o vigia de verdade, e a skill de verdade no Codespace.
 - **A pasta das Stories que nasce pelo botão** (passos 35 a 37): o vigia segue a pasta da ativação, e só o VS Code de verdade diz se ele vê a pasta criada depois.
