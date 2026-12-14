@@ -19,6 +19,9 @@ function status(changes: Partial<Read> = {}): WorktreeStatus {
     localOnly: false,
     localChanges: [],
     shallow: false,
+    huskyCommitted: false,
+    huskyGenerated: false,
+    hooksPath: undefined,
     ...changes,
   };
 }
@@ -45,13 +48,13 @@ describe('when the Pull applies to a worktree', () => {
   it('applies exactly when the indicators of the worktree show the ⇣ piece', () => {
     for (const [name, reading] of CASES) {
       if (reading === undefined) continue;
-      expect(pullApplies(reading), name).toBe(indicatorsOf(reading).description.includes('⇣'));
+      expect(pullApplies(reading), name).toBe(indicatorsOf(reading, TARGET.worktree).description.includes('⇣'));
     }
   });
 
   it('does not depend on the repo being out of access, which the indicators add as a piece of their own', () => {
     const behind = status({ behindRemote: 4 });
-    expect(indicatorsOf(behind, { detail: 'fatal: nope' }).description).toBe('⇣4 from remote no access');
+    expect(indicatorsOf(behind, TARGET.worktree, { detail: 'fatal: nope' }).description).toBe('⇣4 from remote no access');
     expect(pullApplies(behind)).toBe(true);
   });
 });

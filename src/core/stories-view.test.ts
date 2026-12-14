@@ -520,6 +520,9 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
       localOnly: false,
       localChanges: [],
       shallow: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
       ...changes,
     };
   }
@@ -606,6 +609,9 @@ describe('buildStoriesView, the Sub-tasks of a repo with no access', () => {
       localOnly: false,
       localChanges: [],
       shallow: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
       ...changes,
     };
   }
@@ -663,6 +669,9 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
       localOnly: false,
       localChanges,
       shallow: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
     };
   }
 
@@ -807,6 +816,9 @@ describe('buildStoriesView, the preview of a conflict', () => {
     localOnly: false,
     localChanges: [],
     shallow: false,
+    huskyCommitted: false,
+    huskyGenerated: false,
+    hooksPath: undefined,
   });
   const conflict: ConflictPreview = { kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] };
 
@@ -856,6 +868,9 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
       localOnly: false,
       localChanges: [],
       shallow: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
       ...changes,
     };
   }
@@ -1050,6 +1065,9 @@ describe('buildStoriesView, the Unshallow on the row of a Sub-task', () => {
       localOnly: false,
       localChanges: [],
       shallow: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
       ...changes,
     };
   }
@@ -1426,6 +1444,9 @@ describe('buildStoriesView, the row Plan of a Sub-task', () => {
       localOnly: false,
       localChanges: [{ path: 'src/late-fee.ts', oldPath: undefined, code: ' M' }],
       shallow: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
     };
     const subtask = subtaskRows(buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { statuses: withoutPreviews([[billing, status]]) }))[0];
     expect(subtask?.children.map((row) => row.kind)).toEqual(['branch', 'plan', 'changedFile']);

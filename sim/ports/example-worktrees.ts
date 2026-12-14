@@ -4,12 +4,15 @@ import type { BranchReading, ConflictPreview, WorktreeStatus } from '../../src/c
 
 type Read = Extract<WorktreeStatus, { kind: 'read' }>;
 
+/** The hooks of Husky of billing-api and web-app, installed in the worktree as the sandbox installs them: the generated folder, and `core.hooksPath` in the clone. */
+const HOOKS_INSTALLED: Pick<Read, 'huskyCommitted' | 'huskyGenerated' | 'hooksPath'> = { huskyCommitted: true, huskyGenerated: true, hooksPath: '.husky/_' };
+
 /**
- * What git says about a worktree on a branch of the sandbox that the remote has, level with `main`, with the counts that differ. The commits are made up: the real ones change
+ * What git says about a worktree on a branch of the sandbox that the remote has, level with `main`, with no hooks of Husky, with the counts that differ. The commits are made up: the real ones change
  * with each build of the sandbox, and src/node/worktree-status.test.ts checks that the real ones are two whole commits, as these are, and that they differ as these do.
  */
 export function status(branch: string, commits: Pick<Read, 'commit' | 'defaultCommit'>, counts: Partial<Read>): WorktreeStatus {
-  return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', ...commits, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, ...counts };
+  return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', ...commits, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, ...counts };
 }
 
 export type ExampleWorktree = { path: string; branch: BranchReading; status: WorktreeStatus; file: string; gitFolders: { gitDir: string; commonDir: string }; committed: Record<string, string>; preview: ConflictPreview };
@@ -25,6 +28,7 @@ export const EXAMPLE_WORKTREES: ExampleWorktree[] = [
     path: 'z-tickets/ACME-100/ACME-101/billing-api',
     branch: { kind: 'branch', name: 'ACME-101-late-fee' },
     status: status('ACME-101-late-fee', { commit: '1a0e5b7c3d9f4a8e6b2c0d1f7a3e9b5c8d4f2a60', defaultCommit: '9c1d3e5f7a2b4c6d8e0f1a3b5c7d9e1f2a4b6c80' }, {
+      ...HOOKS_INSTALLED,
       behindDefault: 3,
       localChanges: [
         { path: 'src/late-fee.test.ts', oldPath: undefined, code: 'A ' },
@@ -39,7 +43,7 @@ export const EXAMPLE_WORKTREES: ExampleWorktree[] = [
   {
     path: 'z-tickets/ACME-200/ACME-201/web-app',
     branch: { kind: 'branch', name: 'ACME-201-invoice-filters' },
-    status: status('ACME-201-invoice-filters', { commit: '2b1f6c8d4e0a5b9f7c3d1e8a6b4f0c2d9e5a7b31', defaultCommit: '8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f3a5b7c9d91' }, { behindDefault: 5, unpushed: 2 }),
+    status: status('ACME-201-invoice-filters', { commit: '2b1f6c8d4e0a5b9f7c3d1e8a6b4f0c2d9e5a7b31', defaultCommit: '8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f3a5b7c9d91' }, { ...HOOKS_INSTALLED, behindDefault: 5, unpushed: 2 }),
     file: 'src/invoices/filters.tsx',
     gitFolders: { gitDir: 'web-app/.git/worktrees/web-app', commonDir: 'web-app/.git' },
     committed: {},

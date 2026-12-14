@@ -248,7 +248,7 @@ describe('the button Pull, with the example data', () => {
 });
 
 describe('the row of the Sub-task while its Pull runs', () => {
-  const LEVEL_READING: WorktreeStatus = { kind: 'read', branch: { kind: 'branch', name: 'ACME-202-filter-types' }, defaultBranch: 'main', commit: '3c2a7d9e5f1b6c0a8d4e2f9b7c5a1d3e0f6b8c42', defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false };
+  const LEVEL_READING: WorktreeStatus = { kind: 'read', branch: { kind: 'branch', name: 'ACME-202-filter-types' }, defaultBranch: 'main', commit: '3c2a7d9e5f1b6c0a8d4e2f9b7c5a1d3e0f6b8c42', defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined };
 
   beforeEach(() => {
     vi.useFakeTimers();

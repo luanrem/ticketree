@@ -32,7 +32,7 @@ function levelGit(): GitPort {
   return {
     ...example,
     readWorktreeStatus: () =>
-      Promise.resolve({ kind: 'read', branch: { kind: 'branch', name: 'work' }, defaultBranch: 'main', commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01', defaultCommit: '6f2b0d4c8e3a5b7d9f1c2e4a6b8d0f3c5e7a9b12', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false }),
+      Promise.resolve({ kind: 'read', branch: { kind: 'branch', name: 'work' }, defaultBranch: 'main', commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01', defaultCommit: '6f2b0d4c8e3a5b7d9f1c2e4a6b8d0f3c5e7a9b12', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined }),
   };
 }
 
@@ -500,6 +500,9 @@ describe('the file item of the status bar, with the indicators of the worktree',
     localOnly: false,
     localChanges: [],
     shallow: false,
+    huskyCommitted: false,
+    huskyGenerated: false,
+    hooksPath: undefined,
     ...changes,
   });
   /** The git of the example, with what it says about the worktree of ACME-101 given by the test, read again at each question. */
@@ -534,6 +537,13 @@ describe('the file item of the status bar, with the indicators of the worktree',
     host.openTab(text(`${ACME_201}/src/invoices/filters.tsx`));
     await settle();
     expect(shownText()).toEqual(['$(circle-filled) 201 · web-app · ↓5 · conflict in 2 files ↑2']);
+  });
+
+  it('shows ↓3 ●2 hooks missing for a file of ACME-101 when the hooks are not installed, in the same sequence as the row', async () => {
+    open(createExampleDisk(ROOT), gitSaying(() => Promise.resolve(read({ behindDefault: 3, localChanges: changedFiles(2), huskyCommitted: true, huskyGenerated: false, hooksPath: '.husky/_' }))));
+    host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+    await settle();
+    expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●2 hooks missing`]);
   });
 
   it('ends the text at the repo for a file of a worktree that is level with everything', async () => {

@@ -247,7 +247,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
   // A worktree that was not read yet, or whose reading failed, shows no indicators: the row is as it is without them.
   const state = subtask.worktree && worktrees.statuses?.get(subtask.worktree.path);
   const status = state?.status;
-  const indicators = state ? indicatorsOf(state.status, subtask.worktree && worktrees.noAccess?.get(subtask.worktree.name), state.preview) : undefined;
+  const indicators = state && subtask.worktree ? indicatorsOf(state.status, subtask.worktree.path, worktrees.noAccess?.get(subtask.worktree.name), state.preview) : undefined;
   const tooltip = tooltipOf(subtask.key.key, subtask.issue);
   // A Sub-task stays in `pulling…` or `starting…` until it leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the action asked for.
   // The Pull only runs on a worktree, and the Start runs on a Sub-task with none, which has one by the reading of its end.

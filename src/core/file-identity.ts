@@ -135,7 +135,7 @@ export function fileItemOf(
   const clicked = held.get(owner.subtask.key.key);
   const state = clicked ? clicked.state : statuses.get(owner.worktree.path);
   const noAccessNow = clicked ? clicked.noAccess : noAccess.get(owner.worktree.name);
-  const { description } = state ? indicatorsOf(state.status, noAccessNow, state.preview) : { description: '' };
+  const { description } = state ? indicatorsOf(state.status, owner.worktree.path, noAccessNow, state.preview) : { description: '' };
   const pieces = [`$(circle-filled) ${owner.subtask.key.shortKey}`, owner.worktree.name, ...(description === '' ? [] : [description]), ...prPiece(prs, owner.worktree)];
   return {
     text: pieces.join(' · '),

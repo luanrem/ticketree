@@ -25,7 +25,7 @@ describe('what the git adapter does to pull a worktree', () => {
   const remote = (repo: string): string => join(sandbox.remotes, `${repo}.git`);
 
   const refOf = (path: string, ref: string): Promise<string> => sandbox.git(path, 'rev-parse', ref).then((text) => text.trim());
-  const descriptionOf = async (path: string): Promise<string> => indicatorsOf(await git.readWorktreeStatus(path)).description;
+  const descriptionOf = async (path: string): Promise<string> => indicatorsOf(await git.readWorktreeStatus(path), path).description;
 
   /** Another person pushes a commit to a branch of the remote of the repo, from a clone of their own. Resolves with the new commit. */
   async function pushToRemote(repo: string, branch: string, file: string, text: string): Promise<string> {

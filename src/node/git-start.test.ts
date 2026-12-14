@@ -53,7 +53,7 @@ describe('what the git adapter does to start a Sub-task on a new branch', () => 
     expect(reading.kind === 'failed' && reading.output).toMatch(/^fatal: not a git repository/);
   });
 
-  it('creates, for ACME-102, a worktree of web-app in a folder web-app inside the folder of ACME-102, on the branch chosen, at the commit of main of the remote as the clone knows it, tracking nothing: local only', async () => {
+  it('creates, for ACME-102, a worktree of web-app in a folder web-app inside the folder of ACME-102, on the branch chosen, at the commit of main of the remote as the clone knows it, tracking nothing: local only, and hooks missing, as the new worktree has no generated folder of Husky', async () => {
     const result = await startSubtask(ports, { target: acme102(), repo: webApp(), branch: 'ACME-102-show-late-fee' });
     const worktree = join(acme102().folder, 'web-app');
     expect(result).toEqual({ kind: 'started', worktree });
@@ -65,7 +65,7 @@ describe('what the git adapter does to start a Sub-task on a new branch', () => 
     // The new branch tracks no remote branch, so that the row says local only.
     await expect(sandbox.git(worktree, 'rev-parse', '--abbrev-ref', '@{u}')).rejects.toThrow();
     const status = await git.readWorktreeStatus(worktree);
-    expect(indicatorsOf(status).description).toBe('local only');
+    expect(indicatorsOf(status, worktree).description).toBe('local only hooks missing');
   });
 
   it("refuses an invalid name with the line of git, and not the line Preparing worktree that git writes before it: fatal: 'bad..name' is not a valid branch name", async () => {

@@ -34,7 +34,7 @@ describe('what the git adapter says about the conflict that merging the default 
   /** What the row of the worktree shows, as the core makes it from one reading with the preview: the description and the color of the label. */
   async function rowOf(path: string, port: GitPort = git): Promise<{ description: string; color: string | undefined }> {
     const { state } = await readWorktreeState(port, path, createRememberedPreviews());
-    const { description, severity } = indicatorsOf(state.status, undefined, state.preview);
+    const { description, severity } = indicatorsOf(state.status, path, undefined, state.preview);
     return { description, color: severity && SEVERITY_COLORS[severity] };
   }
 
@@ -246,8 +246,8 @@ describe('what the git adapter says about the conflict that merging the default 
       }
     });
 
-    it('says ↓3 · no conflicts for a clean worktree on a detached HEAD at the commit of ACME-101', async () => {
-      expect(await rowOf(await detachedWorktree())).toEqual({ description: '↓3 · no conflicts', color: 'list.warningForeground' });
+    it('says ↓3 · no conflicts hooks missing for a clean new worktree on a detached HEAD at the commit of ACME-101, which has no generated folder of Husky', async () => {
+      expect(await rowOf(await detachedWorktree())).toEqual({ description: '↓3 · no conflicts hooks missing', color: 'list.warningForeground' });
     });
 
     it('says ↓4 · conflict in 1 file for ACME-101, clean, once main of the remote gets a commit on the same lines and the Sync fetches it', async () => {

@@ -63,7 +63,7 @@ describe('the reading of a worktree with the preview of its conflict', () => {
     const { git, previews } = gitWith({});
     const reading = await readWorktreeState(git, ACME_101, createRememberedPreviews());
     expect(reading.state.preview).toBeUndefined();
-    expect(indicatorsOf(reading.state.status).description).toBe('↓3 ●2');
+    expect(indicatorsOf(reading.state.status, ACME_101).description).toBe('↓3 ●2');
     expect(previews).toEqual([]);
   });
 
@@ -86,7 +86,7 @@ describe('the reading of a worktree with the preview of its conflict', () => {
     const { git, previews } = gitWith({ [ACME_101]: behind });
     const { state } = await readWorktreeState(git, ACME_101, createRememberedPreviews());
     expect(previews).toEqual([askedFor(ACME_101, behind)]);
-    expect(indicatorsOf(state.status, undefined, state.preview).description).toBe('↓3 · no conflicts');
+    expect(indicatorsOf(state.status, ACME_101, undefined, state.preview).description).toBe('↓3 · no conflicts');
   });
 
   it('asks git for the preview with the commit of the worktree and the one of the default branch that the reading gave, whichever the default branch is called', async () => {
@@ -107,7 +107,7 @@ describe('the reading of a worktree with the preview of its conflict', () => {
       const reading = await readWorktreeState(git, ACME_201, createRememberedPreviews());
       expect(reading.state.preview).toBeUndefined();
       expect(reading.previewFailure).toBe('fatal: refusing to merge unrelated histories');
-      expect(indicatorsOf(reading.state.status, undefined, reading.state.preview).description).toBe('↓5 ↑2');
+      expect(indicatorsOf(reading.state.status, ACME_201, undefined, reading.state.preview).description).toBe('↓5 ↑2');
       expect(reading.state.status).toEqual(await readStatus(ACME_201));
     });
 
@@ -202,7 +202,7 @@ describe('the reading of a worktree with the preview of its conflict', () => {
       const moved = await readWorktreeState(git, ACME_201, remembered);
       await readWorktreeState(git, ACME_201, remembered);
       expect(previews).toHaveLength(2);
-      expect(indicatorsOf(moved.state.status, undefined, moved.state.preview).description).toBe('↓6 · conflict in 2 files ↑2');
+      expect(indicatorsOf(moved.state.status, ACME_201, undefined, moved.state.preview).description).toBe('↓6 · conflict in 2 files ↑2');
     });
   });
 
