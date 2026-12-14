@@ -17,6 +17,7 @@ const VIEW = 'ticketree.stories';
 const STORIES = '/workspace/z-tickets';
 const STORY_100 = '100 Late fees on invoices';
 const STORY_300 = '300 Export invoices to CSV';
+const URL_58 = 'https://github.example/acme/web-app/pull/58';
 
 /** The failures a disk of the tests gives from the moment they are set: creating a folder, listing a folder. */
 interface Failures {
@@ -297,7 +298,6 @@ describe('the repo saved for a Sub-task, read from pr-branches.json', () => {
 describe('Add existing Sub-task…, by the address of a pull request', () => {
   const FILE = `${STORIES}/.ticketree/pr-branches.json`;
   const STORY_200 = '200 Invoice list filters';
-  const URL_58 = 'https://github.example/acme/web-app/pull/58';
   let files: Record<string, string>;
 
   /** The Story 200 without the Sub-task 201, with this gh. */
@@ -488,7 +488,7 @@ describe('Add existing Sub-task…, refusing the key of a pull request that is t
     open(liveDisk(files));
     await rows();
     const before = { ...files };
-    await addSubtask(story, 'https://github.example/acme/web-app/pull/58');
+    await addSubtask(story, URL_58);
     expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', text, []]]);
     expect(files).toEqual(before);
     expect(host.view(VIEW)?.revealed).toEqual([]);
