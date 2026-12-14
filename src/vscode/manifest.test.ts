@@ -129,8 +129,12 @@ describe('the manifest', () => {
     });
   });
 
-  it('declares the template of the name of a new branch: a text, {key}-{slug} by default, the default the core falls back to', () => {
-    expect(properties['ticketree.branchNameTemplate']).toMatchObject({ type: 'string', default: '{key}-{slug}' });
+  it('declares the template of the name of a new branch: a text, {key}-{slug} by default, with the description of docs/reference/settings.md, the default the core falls back to', () => {
+    expect(properties['ticketree.branchNameTemplate']).toEqual({
+      type: 'string',
+      default: '{key}-{slug}',
+      description: 'The name of a new branch: {key} is the whole key of the Sub-task, {slug} the start of its title.',
+    });
     expect(DEFAULT_BRANCH_NAME_TEMPLATE).toBe(properties['ticketree.branchNameTemplate']?.default);
   });
 
