@@ -16,6 +16,7 @@ import { PULL } from '../core/pull.ts';
 import { START } from '../core/start-subtask.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const VIEW = 'ticketree.stories';
 const ACME_202 = '/workspace/z-tickets/ACME-200/ACME-202/shared-types';
@@ -56,7 +57,7 @@ beforeEach(() => {
 async function open(git: GitPort = createExampleGit('/workspace')): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
   host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), clock: createManualClock() });
+  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
   await api.statusesRead();
   await api.referencesWritten();
 }
@@ -248,7 +249,7 @@ describe('the button Pull, with the example data', () => {
 });
 
 describe('the row of the Sub-task while its Pull runs', () => {
-  const LEVEL_READING: WorktreeStatus = { kind: 'read', branch: { kind: 'branch', name: 'ACME-202-filter-types' }, defaultBranch: 'main', commit: '3c2a7d9e5f1b6c0a8d4e2f9b7c5a1d3e0f6b8c42', defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined };
+  const LEVEL_READING: WorktreeStatus = { kind: 'read', branch: { kind: 'branch', name: 'ACME-202-filter-types' }, defaultBranch: 'main', commit: '3c2a7d9e5f1b6c0a8d4e2f9b7c5a1d3e0f6b8c42', defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [] };
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -293,7 +294,7 @@ describe('the row of the Sub-task while its Pull runs', () => {
   async function opened(git: GitPort): Promise<void> {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), clock: createManualClock() });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await settle();
   }
 

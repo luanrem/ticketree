@@ -10,6 +10,7 @@ import { EXAMPLE_WORKTREES, type ExampleWorktree, status } from '../ports/exampl
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
+import { createMemoryInstall } from '../ports/memory-install.ts';
 
 /** A worktree of ACME-102 in web-app, on a new branch from `main`, level with it and with nothing to commit: the branch the sandbox tests give it, which has no pull request. */
 const ACME_102: ExampleWorktree = {
@@ -34,7 +35,7 @@ export const prStatus: Scenario = {
     host.setWorkspaceFolders(['/workspace']);
     const disk = createExampleDisk('/workspace', { [`/workspace/${ACME_102.path}/${ACME_102.file}`]: '' });
     const git = createExampleGit('/workspace', [...EXAMPLE_WORKTREES, ACME_102]);
-    const api = start(host.createContext(), { disk, git, gh: createExampleGh({ 'shared-types': NO_ACCESS }), clock: createManualClock() });
+    const api = start(host.createContext(), { disk, git, gh: createExampleGh({ 'shared-types': NO_ACCESS }), install: createMemoryInstall(), clock: createManualClock() });
     await api.statusesRead();
     // The questions to gh go one at a time after the first reading of the Stories; the rows of PR appear when the last answer arrives.
     await api.workFinished();

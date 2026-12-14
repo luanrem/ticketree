@@ -19,6 +19,7 @@ import type { DiskPort, GitPort, ReferenceReading } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const REFERENCE_VIEW = 'ticketree.reference';
 const STORIES_VIEW = 'ticketree.stories';
@@ -49,7 +50,7 @@ const sandboxGit = (): GitPort => createNodeGit({ env: { ...process.env, GIT_CON
 async function open(list: unknown, disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace'], turnOn = start): Promise<void> {
   host.setWorkspaceFolders(folders);
   host.setConfiguration({ 'ticketree.referenceRepos': list });
-  const api = turnOn(host.createContext(), { disk, git: fetchedAt(git), gh: createExampleGh(), clock: createManualClock() });
+  const api = turnOn(host.createContext(), { disk, git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
   await api.storyKeys();
   await readView(REFERENCE_VIEW, manifest);
 }

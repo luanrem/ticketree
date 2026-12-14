@@ -12,6 +12,7 @@ import { createExampleGh } from '../ports/example-gh.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
+import { createMemoryInstall } from '../ports/memory-install.ts';
 
 export const referenceBasic: Scenario = {
   id: 'reference-basic',
@@ -21,7 +22,7 @@ export const referenceBasic: Scenario = {
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': EXAMPLE_REFERENCES.map(({ name }) => name) });
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/billing-api/src/late-fee.ts')));
     host.openTab(new vscode.TabInputText(vscode.Uri.file('/workspace/z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts')), { active: false });
     // The tab labels and the locks come from the entries the extension writes after its first readings, and the status bar item from the

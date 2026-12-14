@@ -8,6 +8,7 @@ import { createExampleGh } from '../ports/example-gh.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
+import { createMemoryInstall } from '../ports/memory-install.ts';
 
 export const restrictedMode: Scenario = {
   id: 'restricted-mode',
@@ -15,6 +16,6 @@ export const restrictedMode: Scenario = {
   setup() {
     host.setWorkspaceFolders(['/workspace']);
     host.setWorkspaceTrusted(false);
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
   },
 };

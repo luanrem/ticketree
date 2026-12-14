@@ -93,6 +93,12 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.install",
+        "title": "Install",
+        "icon": "$(desktop-download)",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.pull",
         "title": "Pull",
         "icon": "$(repo-pull)",
@@ -181,13 +187,18 @@
           "group": "inline@1"
         },
         {
+          "command": "ticketree.install",
+          "when": "view == ticketree.stories && viewItem =~ /\\.install$/",
+          "group": "inline@2"
+        },
+        {
           "command": "ticketree.pull",
-          "when": "view == ticketree.stories && viewItem == subtask.behindRemote",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask\\.behindRemote(\\.install)?$/",
           "group": "inline@6"
         },
         {
           "command": "ticketree.syncSubtask",
-          "when": "view == ticketree.stories && (viewItem == subtask || viewItem == subtask.behindRemote || viewItem == subtask.shallow)",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.install)?$/",
           "group": "inline@11"
         },
         {
@@ -217,7 +228,7 @@
         },
         {
           "command": "ticketree.unshallow",
-          "when": "view == ticketree.stories && viewItem == subtask.shallow",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask\\.shallow(\\.install)?$/",
           "group": "navigation@5"
         },
         {
@@ -258,6 +269,10 @@
         },
         {
           "command": "ticketree.startSubtask",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.install",
           "when": "false"
         },
         {

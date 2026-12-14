@@ -1,6 +1,7 @@
 import type { CopyTarget } from './copy-target.ts';
 import type { FileDiff } from './file-diff.ts';
 import type { FileClick } from './file-click.ts';
+import type { InstallTarget } from './install.ts';
 import type { PullTarget } from './pull.ts';
 import type { StartTarget } from './start-subtask.ts';
 import type { SyncScope } from './sync-repos.ts';
@@ -23,7 +24,7 @@ export type RowKind =
   | 'subtask.behindRemote'
   /** A Sub-task whose worktree is read in a shallow clone, with no action running (`unshallowAppliesToSubtask`): the item "Unshallow" of its menu can only be put on it by the `contextValue`, and it keeps "Sync this repo". */
   | 'subtask.shallow'
-  /** A Sub-task on which an action is running (`pulling…`, `unshallowing…`, and `starting…`, which runs on one with no worktree): it has no button at all, and only the `contextValue` can take them off. */
+  /** A Sub-task on which an action is running (`pulling…`, `installing…`, `unshallowing…`, and `starting…`, which runs on one with no worktree): it has no button at all, and only the `contextValue` can take them off. */
   | 'subtask.running'
   | 'branch'
   /** The row of the pull request of the branch of a Sub-task, which a click and its button `Open` open in the browser. */
@@ -80,6 +81,11 @@ export interface Row {
   pull: PullTarget | undefined;
   /** What the button `Start` of the row needs, in a `subtask.noWorktree` row; undefined for any other. The thin layer then hands the row to the command of the button. */
   start: StartTarget | undefined;
+  /**
+   * What the button `Install` of the row needs, in a `subtask` row with a worktree with `hooks missing` and an install command, and no action running; undefined for any other. The
+   * thin layer then hands the row to the command of the button, and the `contextValue` of the row gets `.install`.
+   */
+  install: InstallTarget | undefined;
   /** The name of the repo whose clone the button `Unshallow` of the row, or the item of its menu, completes, in a `referenceRepo.shallow` row and a `subtask.shallow` row; undefined for any other. The thin layer then hands the row to the command of the button. */
   unshallow: string | undefined;
   /** The address a click on the row opens outside VS Code, in an `issueLink` row, in a `docLink` row with a link and in a `pr` row; undefined for any other. The thin layer then gives the row the command `OPEN_LINK`. */
@@ -100,11 +106,13 @@ export interface Row {
 }
 
 /**
- * The `contextValue` of the row, which is all the menus of VS Code can tell the rows apart by (DESIGN.md C4): its kind, and for the copy of a Sub-task that has
- * no copy of the Reference to compare with, `copySubtask.noReference`, so that the button `Compare with Reference` can be left out of it.
+ * The `contextValue` of the row, which is all the menus of VS Code can tell the rows apart by (DESIGN.md C4): its kind; for the copy of a Sub-task that has
+ * no copy of the Reference to compare with, `copySubtask.noReference`, so that the button `Compare with Reference` can be left out of it; and for a row whose button `Install`
+ * applies, its kind with `.install` after it (`subtask.install`, `subtask.behindRemote.install`, `subtask.shallow.install`), so that the button can be put on it.
  */
 export function contextValueOf(row: Row): string {
-  return row.kind === 'copySubtask' && row.copy?.compare === undefined ? 'copySubtask.noReference' : row.kind;
+  if (row.kind === 'copySubtask' && row.copy?.compare === undefined) return 'copySubtask.noReference';
+  return row.install === undefined ? row.kind : `${row.kind}.install`;
 }
 
 /** The scheme of the addresses of the rows, which only the decoration of the label uses (docs/reference/settings.md). */

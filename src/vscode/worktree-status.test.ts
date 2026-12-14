@@ -12,6 +12,7 @@ import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort, WorktreeStatus } from '../core/ports.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const VIEW = 'ticketree.stories';
 const ACME_101 = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
@@ -35,6 +36,7 @@ function read(changes: Partial<Read> = {}): WorktreeStatus {
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
+    lockfiles: [],
     ...changes,
   };
 }
@@ -53,7 +55,7 @@ function gitWith(statuses: Record<string, WorktreeStatus | (() => Promise<Worktr
 
 function open(git: GitPort, disk: DiskPort = createExampleDisk('/workspace')): void {
   host.setWorkspaceFolders(['/workspace']);
-  start(host.createContext(), { disk, git, gh: createExampleGh(), clock: createManualClock() });
+  start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
 }
 
 /** Lets what is waiting on the timers and on the promises run, as the window does between two things the user does. Needs fake timers. */
@@ -314,7 +316,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     });
 
     it('shows ↓3 ●2 hooks missing on the row of ACME-101 without its hooks installed, with the label in the attention color and the hooks line last in the tooltip', async () => {
-      open(gitWith({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2), huskyCommitted: true, huskyGenerated: false, hooksPath: '.husky/_' }) }));
+      open(gitWith({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2), huskyCommitted: true, huskyGenerated: false, hooksPath: '.husky/_', lockfiles: ['yarn.lock'] }) }));
       await settle();
       const row = await subtask('101 billing-api');
       expect(row).toMatchObject({ description: '↓3 ●2 hooks missing', labelColor: 'list.warningForeground' });
@@ -854,7 +856,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     it('stops hearing everything when the extension is disposed', async () => {
       const context = host.createContext();
       host.setWorkspaceFolders(['/workspace']);
-      start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
+      start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
       await settle();
       expect(touch(`${ACME_101}/src/a.ts`)).toBeGreaterThan(0);
       for (const item of context.subscriptions) item.dispose();

@@ -19,6 +19,7 @@ import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import type { BranchReading, DiskPort, GitPort } from '../core/ports.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const STORIES = '/workspace/z-tickets';
 const ACME_101 = `${STORIES}/ACME-100/ACME-101/billing-api`;
@@ -38,7 +39,7 @@ async function decorationOf(path: string, uri: vscode.Uri = vscode.Uri.file(path
 function open(disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace'], turnOn = start): vscode.ExtensionContext {
   host.setWorkspaceFolders(folders);
   const context = host.createContext();
-  turnOn(context, { disk, git: fetchedAt(git), gh: createExampleGh(), clock: createManualClock() });
+  turnOn(context, { disk, git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
   return context;
 }
 

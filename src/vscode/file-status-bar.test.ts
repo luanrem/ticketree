@@ -14,6 +14,7 @@ import { changedFiles } from '../../sim/ports/changed-files.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const ROOT = '/workspace';
 const STORIES = `${ROOT}/z-tickets`;
@@ -32,7 +33,7 @@ function levelGit(): GitPort {
   return {
     ...example,
     readWorktreeStatus: () =>
-      Promise.resolve({ kind: 'read', branch: { kind: 'branch', name: 'work' }, defaultBranch: 'main', commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01', defaultCommit: '6f2b0d4c8e3a5b7d9f1c2e4a6b8d0f3c5e7a9b12', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined }),
+      Promise.resolve({ kind: 'read', branch: { kind: 'branch', name: 'work' }, defaultBranch: 'main', commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01', defaultCommit: '6f2b0d4c8e3a5b7d9f1c2e4a6b8d0f3c5e7a9b12', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [] }),
   };
 }
 
@@ -42,7 +43,7 @@ const noPrGh: GhPort = { ...createExampleGh(), listBranchPrs: () => Promise.reso
 function open(disk: DiskPort = createExampleDisk(ROOT), git: GitPort = levelGit(), gh: GhPort = noPrGh, clock: Clock = createManualClock()): vscode.ExtensionContext {
   host.setWorkspaceFolders([ROOT]);
   const context = host.createContext();
-  start(context, { disk, git, gh, clock });
+  start(context, { disk, git, gh, install: createMemoryInstall(), clock });
   return context;
 }
 
@@ -503,6 +504,7 @@ describe('the file item of the status bar, with the indicators of the worktree',
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
+    lockfiles: [],
     ...changes,
   });
   /** The git of the example, with what it says about the worktree of ACME-101 given by the test, read again at each question. */

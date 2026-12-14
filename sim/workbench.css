@@ -301,6 +301,7 @@ body {
 }
 
 .row-description {
+  flex-shrink: 1000000;
   margin-left: 0.5em;
   overflow: hidden;
   color: var(--vscode-descriptionForeground);

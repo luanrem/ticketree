@@ -12,6 +12,7 @@ import { createExampleGh } from '../ports/example-gh.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
+import { createMemoryInstall } from '../ports/memory-install.ts';
 
 export const syncNoAccess: Scenario = {
   id: 'sync-no-access',
@@ -22,7 +23,7 @@ export const syncNoAccess: Scenario = {
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': EXAMPLE_REFERENCES.map(({ name }) => name) });
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
     // The Sync of everything runs to its end: the queue is empty, the bars of progress are gone and the fetch item shows fetched just now.

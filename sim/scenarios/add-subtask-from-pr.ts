@@ -12,6 +12,7 @@ import { createExampleGh } from '../ports/example-gh.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
+import { createMemoryInstall } from '../ports/memory-install.ts';
 
 export const addSubtaskFromPr: Scenario = {
   id: 'add-subtask-from-pr',
@@ -19,7 +20,7 @@ export const addSubtaskFromPr: Scenario = {
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     const disk = createExampleDisk('/workspace', {}, ['z-tickets/ACME-200/ACME-201']);
-    const api = start(host.createContext(), { disk, git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk, git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await api.statusesRead();
     host.answerInputBoxes('https://github.example/acme/web-app/pull/58');
     await vscode.commands.executeCommand(ADD_EXISTING_SUBTASK.command, await treeRow('ticketree.stories', '200 Invoice list filters'));

@@ -16,6 +16,7 @@ import type { GitPort, WorktreeStatus } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const VIEW = 'ticketree.stories';
 const ACME_101 = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
@@ -41,7 +42,7 @@ describe('the preview of a conflict on the rows of the Sub-tasks, with the examp
 
   function open(git: GitPort): void {
     host.setWorkspaceFolders(['/workspace']);
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), clock: createManualClock() });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
   }
 
   const read = (changes: Partial<Extract<WorktreeStatus, { kind: 'read' }>>): WorktreeStatus => ({
@@ -59,6 +60,7 @@ describe('the preview of a conflict on the rows of the Sub-tasks, with the examp
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
+    lockfiles: [],
     ...changes,
   });
 
@@ -167,7 +169,7 @@ describe('the preview of a conflict on the tooltip of the rows of the Sub-tasks,
 
   it('lists the two files of ACME-201 in conflict below its line, in the order of git and with the whole path, and the line of what is not pushed after them', async () => {
     host.setWorkspaceFolders([sandbox.workspace]);
-    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git, gh: createExampleGh(), clock: createManualClock() });
+    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await api.statusesRead();
     const lines = await tooltipOf('201 web-app');
     expect(lines.slice(lines.indexOf('5 commits behind main, conflict in 2 files:'))).toEqual([
@@ -180,7 +182,7 @@ describe('the preview of a conflict on the tooltip of the rows of the Sub-tasks,
 
   it('says 3 commits behind main, no conflicts expected on the tooltip of ACME-101 after its two files are committed, and the line has no list of files', async () => {
     host.setWorkspaceFolders([sandbox.workspace]);
-    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git, gh: createExampleGh(), clock: createManualClock() });
+    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await api.statusesRead();
     expect(await tooltipOf('101 billing-api')).toContain('3 commits behind main');
     const tree = sandbox.worktree('ACME-100', 'ACME-101', 'billing-api');

@@ -21,6 +21,7 @@ import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import type { BranchReading, DiskPort, GitPort } from '../core/ports.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const VIEW = 'ticketree.stories';
 
@@ -63,7 +64,7 @@ function liveDisk(files: Record<string, string>): DiskPort {
 function open(disk: DiskPort = createExampleDisk('/workspace'), folders = ['/workspace'], git: GitPort = createExampleGit('/workspace'), turnOn = start): vscode.ExtensionContext {
   host.setWorkspaceFolders(folders);
   const context = host.createContext();
-  turnOn(context, { disk, git: fetchedAt(git), gh: createExampleGh(), clock: createManualClock() });
+  turnOn(context, { disk, git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
   return context;
 }
 

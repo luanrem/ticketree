@@ -11,6 +11,7 @@ import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort } from '../core/ports.ts';
 import { QUIET_TIME_MS } from './quiet.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const VIEW = 'ticketree.stories';
 const STORY = '/workspace/z-tickets/ACME-100';
@@ -18,7 +19,7 @@ const STORY = '/workspace/z-tickets/ACME-100';
 /** Turns the extension on over the example workspace, on this disk, and waits for the first reading of the worktrees. */
 async function open(disk: DiskPort = createExampleDisk('/workspace')): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
-  await start(host.createContext(), { disk, git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), clock: createManualClock() }).statusesRead();
+  await start(host.createContext(), { disk, git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() }).statusesRead();
 }
 
 async function subtask(label: string): Promise<RowSnapshot | undefined> {

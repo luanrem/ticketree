@@ -74,6 +74,7 @@ describe('the contextValue of a row', () => {
     pull: undefined,
     start: undefined,
     unshallow: undefined,
+    install: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -91,6 +92,11 @@ describe('the contextValue of a row', () => {
 
   it('tells the four kinds of Sub-task apart, so that the menus can put the button Pull only on the one that is behind its remote branch, and no button on the one with an action running', () => {
     expect(['subtask', 'subtask.behindRemote', 'subtask.running', 'subtask.noWorktree'].map((kind) => contextValueOf(row(kind as Row['kind'], undefined)))).toEqual(['subtask', 'subtask.behindRemote', 'subtask.running', 'subtask.noWorktree']);
+  });
+
+  it('adds the mark .install to the kind of a Sub-task whose button Install applies, so that the menus can put the button on it whatever else the row has', () => {
+    const install = { worktree: '/ws/z-tickets/ACME-100/ACME-101/billing-api', repo: 'billing-api', shortKey: '101', key: 'ACME-101', command: 'yarn install --frozen-lockfile' };
+    expect((['subtask', 'subtask.behindRemote', 'subtask.shallow'] as const).map((kind) => contextValueOf({ ...row(kind, undefined), install }))).toEqual(['subtask.install', 'subtask.behindRemote.install', 'subtask.shallow.install']);
   });
 
   it('is the kind of a copy of a Sub-task that has the copy of the Reference to compare with', () => {

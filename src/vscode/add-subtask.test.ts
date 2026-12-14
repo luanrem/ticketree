@@ -12,6 +12,7 @@ import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GhPort, PrOfAddress, PrViewReading } from '../core/ports.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const VIEW = 'ticketree.stories';
 const STORIES = '/workspace/z-tickets';
@@ -57,7 +58,7 @@ function liveDisk(files: Record<string, string>, failures: Failures = {}, diskOf
 
 function open(disk: DiskPort): void {
   host.setWorkspaceFolders(['/workspace']);
-  start(host.createContext(), { disk, git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), clock: createManualClock() });
+  start(host.createContext(), { disk, git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
 }
 
 /** Acts as the click on the button Add existing Sub-task… of the row of the Story with this label, with the answers typed in its box, and waits for the command to end. */
@@ -240,7 +241,7 @@ describe('the repo saved for a Sub-task, read from pr-branches.json', () => {
     host.setWorkspaceFolders(['/workspace']);
     const disk = (): DiskPort => createMemoryDisk(files);
     const live: DiskPort = { ...disk(), list: (path) => disk().list(path), readText: (path) => disk().readText(path), tryReadText: (path) => disk().tryReadText(path) };
-    start(host.createContext(), { disk: live, git: fetchedAt(createMemoryGit({})), gh: createExampleGh(), clock: createManualClock() });
+    start(host.createContext(), { disk: live, git: fetchedAt(createMemoryGit({})), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
   }
 
   beforeEach(() => {
@@ -303,7 +304,7 @@ describe('Add existing Sub-task…, by the address of a pull request', () => {
   /** The Story 200 without the Sub-task 201, with this gh. */
   function openStory200(gh: GhPort = createExampleGh()): void {
     host.setWorkspaceFolders(['/workspace']);
-    start(host.createContext(), { disk: liveDisk(files, {}, createMemoryDisk), git: fetchedAt(createMemoryGit({})), gh, clock: createManualClock() });
+    start(host.createContext(), { disk: liveDisk(files, {}, createMemoryDisk), git: fetchedAt(createMemoryGit({})), gh, install: createMemoryInstall(), clock: createManualClock() });
   }
 
   /** A gh that reads every address as this pull request, and records the addresses it was asked. */

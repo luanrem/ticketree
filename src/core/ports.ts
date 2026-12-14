@@ -132,6 +132,8 @@ export type WorktreeStatus =
       huskyGenerated: boolean;
       /** The `core.hooksPath` that git reads in the worktree, as it is written; undefined when it is not set. */
       hooksPath: string | undefined;
+      /** The lockfiles at the root of the worktree, of `pnpm-lock.yaml`, `yarn.lock` and `package-lock.json`, in that order: those that are there, whatever git says of them. */
+      lockfiles: string[];
     };
 
 /** The two commits a preview of a conflict is a preview of: the one the worktree is on and the one of `origin/<default>`, as one reading of the worktree gave them. */
@@ -413,4 +415,22 @@ export interface GhPort {
    * not count. A failure of `gh` is a reading, not an exception.
    */
   readPr(folder: string, url: string): Promise<PrViewReading>;
+}
+
+/** What running an install command in a folder gave. */
+export type InstallResult =
+  /** The command exited with 0. */
+  | { kind: 'installed' }
+  /** The command exited with another code. A command stopped by a signal has the code a shell gives it, 128 and the number of the signal. */
+  | { kind: 'failed'; code: number }
+  /** The shell did not start, or the folder is not there: `detail` is the first line of the error of the system. */
+  | { kind: 'notStarted'; detail: string };
+
+/** How the core runs the install command of a repo in a worktree. */
+export interface InstallPort {
+  /**
+   * Runs `command` with the shell of the system in `folder`, with no keyboard: a command that reads from it gets nothing and goes on. git never stops there to ask for a password.
+   * Each line the command writes, to its output or to its error, goes to `onLine` as it comes, with no end of line. A failure is a result, not an exception.
+   */
+  run(folder: string, command: string, onLine: (line: string) => void): Promise<InstallResult>;
 }
