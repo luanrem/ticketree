@@ -114,6 +114,7 @@ describe('what the git adapter says about a worktree', () => {
         huskyGenerated: true,
         hooksPath: '.husky/_',
         lockfiles: ['yarn.lock'],
+        dependenciesCommitted: false,
       });
     });
 
@@ -194,6 +195,37 @@ describe('what the git adapter says about a worktree', () => {
         'esac',
       ].join('\n');
       expect(await createNodeGit({ env: await fakeGit(folder, body, hermetic) }).readWorktreeStatus(acme101())).toEqual({ kind: 'failed', detail });
+    });
+  });
+
+  describe('the dependencies committed in the last commit', () => {
+    it('says a repo built by the test with node_modules/left-pad/index.js committed has its dependencies committed, and still its .husky', async () => {
+      const tree = await scratchWorktree();
+      await mkdir(join(tree, 'node_modules/left-pad'), { recursive: true });
+      await writeFile(join(tree, 'node_modules/left-pad/index.js'), 'module.exports = (text) => text;\n');
+      await sandbox.git(tree, 'add', '--force', 'node_modules');
+      await sandbox.git(tree, 'commit', '--quiet', '-m', 'Commit the dependencies');
+      expect(await git.readWorktreeStatus(tree)).toMatchObject({ kind: 'read', dependenciesCommitted: true, huskyCommitted: true });
+    });
+
+    it('says ACME-101 of billing-api has not', async () => {
+      expect(await git.readWorktreeStatus(acme101())).toMatchObject({ kind: 'read', dependenciesCommitted: false });
+    });
+
+    it('says a worktree with a node_modules folder that the .gitignore covers has not', async () => {
+      const tree = await scratchWorktree();
+      await writeFile(join(tree, '.gitignore'), 'node_modules/\n');
+      await mkdir(join(tree, 'node_modules/left-pad'), { recursive: true });
+      await writeFile(join(tree, 'node_modules/left-pad/index.js'), 'module.exports = (text) => text;\n');
+      expect(await git.readWorktreeStatus(tree)).toMatchObject({ kind: 'read', dependenciesCommitted: false });
+    });
+
+    it('says a worktree whose node_modules is added and not committed has not: only the last commit counts', async () => {
+      const tree = await scratchWorktree();
+      await mkdir(join(tree, 'node_modules/left-pad'), { recursive: true });
+      await writeFile(join(tree, 'node_modules/left-pad/index.js'), 'module.exports = (text) => text;\n');
+      await sandbox.git(tree, 'add', '--force', 'node_modules');
+      expect(await git.readWorktreeStatus(tree)).toMatchObject({ kind: 'read', dependenciesCommitted: false });
     });
   });
 

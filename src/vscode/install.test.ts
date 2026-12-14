@@ -46,6 +46,11 @@ async function until(condition: () => boolean): Promise<void> {
   expect(condition()).toBe(true);
 }
 
+/** Lets the promises and the timers that are due run, as the window does between two things the user does. */
+async function settled(): Promise<void> {
+  for (let tries = 0; tries < 50; tries++) await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 /** A git that tells which worktrees were read, and gives everything else to `inner`. */
 function spyOn(inner: MemoryGit, changes: Partial<GitPort> = {}): { git: GitPort; read: string[] } {
   const read: string[] = [];
@@ -116,6 +121,32 @@ describe('the button Install', () => {
     expect((await snapshot('101 billing-api')).contextValue).toBe('subtask');
     expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([SYNC_SUBTASK.command]);
     expect((await snapshot('101 billing-api')).tooltip.split('\n').slice(-2)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: no install command for billing-api']);
+  });
+
+  it('gives a row with hooks missing no button Install when ticketree.installCommands has the command of its repo empty, and says why in its tooltip', async () => {
+    host.setConfiguration({ 'ticketree.installCommands': { 'billing-api': '' } });
+    await openWith();
+    expect(await snapshot('101 billing-api')).toMatchObject({ description: '↓3 ●2 hooks missing', contextValue: 'subtask' });
+    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([SYNC_SUBTASK.command]);
+    expect((await snapshot('101 billing-api')).tooltip.split('\n').slice(-2)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: no install command for billing-api']);
+  });
+
+  it('gives a row with hooks missing in a repo whose dependencies are committed no button Install, even with a command in ticketree.installCommands, and says why in its tooltip', async () => {
+    host.setConfiguration({ 'ticketree.installCommands': { 'billing-api': 'make deps' } });
+    await openWith(changed('ACME-101/billing-api', { huskyGenerated: false, dependenciesCommitted: true }));
+    expect((await snapshot('101 billing-api')).contextValue).toBe('subtask');
+    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([SYNC_SUBTASK.command]);
+    expect((await snapshot('101 billing-api')).tooltip.split('\n').slice(-2)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: dependencies are committed']);
+  });
+
+  it('takes the button Install off at once when ticketree.installCommands turns the install of the repo off, and puts it back when it turns it on', async () => {
+    await openWith();
+    host.setConfiguration({ 'ticketree.installCommands': { 'billing-api': ' ' } });
+    await settled();
+    expect((await snapshot('101 billing-api')).contextValue).toBe('subtask');
+    host.setConfiguration({ 'ticketree.installCommands': {} });
+    await settled();
+    expect((await snapshot('101 billing-api')).contextValue).toBe('subtask.install');
   });
 
   it('keeps the button of the row out of the command palette, because the command needs the row', async () => {
@@ -192,6 +223,23 @@ describe('a click on the button Install', () => {
     await pressInstall('101 billing-api');
     expect(install.runs).toEqual([]);
     expect(spy.read).toEqual([ACME_101, ACME_101]);
+    expect(host.messages).toEqual([]);
+    expect(await snapshot('101 billing-api')).toMatchObject({ description: '↓3 ●2 hooks missing', contextValue: 'subtask' });
+  });
+
+  it('runs the command of ticketree.installCommands for the repo, as the setting is at the click', async () => {
+    const { install } = await openWith();
+    host.setConfiguration({ 'ticketree.installCommands': { 'billing-api': 'yarn install --frozen-lockfile && yarn build' } });
+    await pressInstall('101 billing-api');
+    expect(install.runs).toEqual([{ folder: ACME_101, command: 'yarn install --frozen-lockfile && yarn build' }]);
+  });
+
+  it('runs nothing when ticketree.installCommands has the command of the repo empty at the click, and only reads the worktree again', async () => {
+    const { install } = await openWith();
+    const row = await treeRow(VIEW, '101 billing-api');
+    host.setConfiguration({ 'ticketree.installCommands': { 'billing-api': '' } });
+    await vscode.commands.executeCommand(INSTALL.command, row);
+    expect(install.runs).toEqual([]);
     expect(host.messages).toEqual([]);
     expect(await snapshot('101 billing-api')).toMatchObject({ description: '↓3 ●2 hooks missing', contextValue: 'subtask' });
   });
@@ -337,6 +385,18 @@ describe('an install that fails', () => {
       'error An unexpected error occurred.',
       `${ACME_101}: install failed with exit code 1`,
     ]);
+  });
+
+  it('writes that the install timed out after 10 minutes when it passed the limit of time, once, and shows the error notice', async () => {
+    await openWith(HOOKS_MISSING, { lines: ['[2/4] Fetching packages...'], result: { kind: 'timedOut' } });
+    await pressInstall('101 billing-api');
+    const lines = host.outputLines('Ticketree');
+    expect(lines.slice(lines.indexOf(`Installing in ${ACME_101}: yarn install --frozen-lockfile`))).toEqual([
+      `Installing in ${ACME_101}: yarn install --frozen-lockfile`,
+      '[2/4] Fetching packages...',
+      `${ACME_101}: timed out after 10 minutes`,
+    ]);
+    expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Install failed in billing-api (101).', ['Show output']]]);
   });
 
   it('writes the first line of the error of the system when the command does not start', async () => {

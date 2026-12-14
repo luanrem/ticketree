@@ -257,6 +257,7 @@ describe('fileItemOf, with the status of the worktree', () => {
     huskyGenerated: false,
     hooksPath: undefined,
     lockfiles: [],
+    dependenciesCommitted: false,
     ...changes,
   });
   const of101 = async (statuses: ReadonlyMap<string, WorktreeStatus>) => fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], withoutPreviews(statuses));
@@ -308,6 +309,7 @@ describe('fileItemOf, with the preview of a conflict', () => {
     huskyGenerated: false,
     hooksPath: undefined,
     lockfiles: [],
+    dependenciesCommitted: false,
   });
   const of101 = async (preview: ConflictPreview | undefined) =>
     fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], new Map([[ACME_101, { status: behind(3, 1), preview }]]));
@@ -346,6 +348,7 @@ describe('fileItemOf, for a repo with no access', () => {
     huskyGenerated: false,
     hooksPath: undefined,
     lockfiles: [],
+    dependenciesCommitted: false,
     ...changes,
   });
   const lost = { folder: `${ROOT}/billing-api`, detail: 'fatal: nope', output: 'fatal: nope' };
@@ -479,6 +482,7 @@ describe('fileItemOf, for a Sub-task whose Pull is running', () => {
     huskyGenerated: false,
     hooksPath: undefined,
     lockfiles: [],
+    dependenciesCommitted: false,
   });
   const error: NoAccess = { folder: '/workspace/shared-types', detail: 'fatal: nope', output: 'fatal: nope' };
   const clicked = { state: { status: read('ACME-202', 4), preview: undefined }, noAccess: undefined };
@@ -542,6 +546,7 @@ describe('fileItemOf, with the pull request of the branch', () => {
     huskyGenerated: false,
     hooksPath: undefined,
     lockfiles: [],
+    dependenciesCommitted: false,
   };
   const of101 = async (prs: PrReadings, statuses: ReadonlyMap<string, WorktreeStatus> = new Map(), held: ReadonlyMap<string, HeldReading> = new Map()) =>
     fileItemOf(await exampleIdentity(), file(`${ACME_101}/src/late-fee.ts`), [], withoutPreviews(statuses), new Map(), held, prs);

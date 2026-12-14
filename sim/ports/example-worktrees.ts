@@ -12,7 +12,7 @@ const HOOKS_INSTALLED: Pick<Read, 'huskyCommitted' | 'huskyGenerated' | 'hooksPa
  * with each build of the sandbox, and src/node/worktree-status.test.ts checks that the real ones are two whole commits, as these are, and that they differ as these do.
  */
 export function status(branch: string, commits: Pick<Read, 'commit' | 'defaultCommit'>, counts: Partial<Read>): WorktreeStatus {
-  return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', ...commits, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [], ...counts };
+  return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', ...commits, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [], dependenciesCommitted: false, ...counts };
 }
 
 export type ExampleWorktree = { path: string; branch: BranchReading; status: WorktreeStatus; file: string; gitFolders: { gitDir: string; commonDir: string }; committed: Record<string, string>; preview: ConflictPreview };
@@ -30,6 +30,7 @@ export const EXAMPLE_WORKTREES: ExampleWorktree[] = [
     status: status('ACME-101-late-fee', { commit: '1a0e5b7c3d9f4a8e6b2c0d1f7a3e9b5c8d4f2a60', defaultCommit: '9c1d3e5f7a2b4c6d8e0f1a3b5c7d9e1f2a4b6c80' }, {
       ...HOOKS_INSTALLED,
       lockfiles: ['yarn.lock'],
+      dependenciesCommitted: false,
       behindDefault: 3,
       localChanges: [
         { path: 'src/late-fee.test.ts', oldPath: undefined, code: 'A ' },

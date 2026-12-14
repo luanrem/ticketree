@@ -67,6 +67,7 @@ describe('the in-memory git', () => {
       huskyGenerated: false,
       hooksPath: undefined,
       lockfiles: [],
+      dependenciesCommitted: false,
     };
 
     it('gives what it was given for a worktree', async () => {
@@ -182,6 +183,7 @@ describe('the in-memory git', () => {
       huskyGenerated: false,
       hooksPath: undefined,
       lockfiles: [],
+      dependenciesCommitted: false,
     };
     const refusal: FetchResult = { kind: 'failed', detail: "fatal: '/remotes/missing.git' does not appear to be a git repository", output: "fatal: '/remotes/missing.git' does not appear to be a git repository\nfatal: Could not read from remote repository." };
     const unshallowing = () =>
@@ -238,6 +240,7 @@ describe('the in-memory git', () => {
       huskyGenerated: false,
       hooksPath: undefined,
       lockfiles: [],
+      dependenciesCommitted: false,
     };
     const worktrees = { '/ws/a/shared-types': { kind: 'branch', name: 'ACME-2-work' }, '/ws/b/shared-types': { kind: 'detachedHead' } } as const;
 

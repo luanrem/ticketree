@@ -61,6 +61,7 @@ describe('the preview of a conflict on the rows of the Sub-tasks, with the examp
     huskyGenerated: false,
     hooksPath: undefined,
     lockfiles: [],
+    dependenciesCommitted: false,
     ...changes,
   });
 

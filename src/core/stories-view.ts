@@ -233,7 +233,7 @@ export type UnshallowingRepos = ReadonlySet<string>;
 
 /**
  * What is known of the worktrees, which the rows of the Sub-tasks show. A field that is not given is empty: nothing read, no repo without access, no action running, no Unshallow
- * running, no answer of gh.
+ * running, no answer of gh, no install command in the settings.
  */
 export interface StoriesWorktrees {
   statuses?: WorktreeStatuses;
@@ -241,6 +241,8 @@ export interface StoriesWorktrees {
   running?: RunningActions;
   unshallowing?: UnshallowingRepos;
   prs?: PrReadings;
+  /** The value of the setting `ticketree.installCommands`, as it was read, whatever its type: the install command of a repo with `hooks missing` comes from it first. */
+  installCommands?: unknown;
 }
 
 function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | undefined, worktrees: StoriesWorktrees, issueUrlBase: string | undefined): Row {
@@ -265,7 +267,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
   const start = !running && !withWorktree ? { key: subtask.key.key, shortKey, folder: subtask.folder, repo: subtask.repo, title: subtask.issue?.summary, prBranch: subtask.prBranch } : undefined;
   // The Pull never applies to a shallow clone, so the two never apply together.
   const unshallow = subtask.worktree && unshallowAppliesToSubtask(status, running) ? subtask.worktree.name : undefined;
-  const hooks = subtask.worktree && installOfHooks(status, subtask.worktree.path);
+  const hooks = subtask.worktree && installOfHooks(status, subtask.worktree.path, worktrees.installCommands, subtask.repo);
   const install = !running && subtask.worktree && hooks?.kind === 'command' ? { worktree: subtask.worktree.path, repo: subtask.repo, shortKey, key: subtask.key.key, command: hooks.command } : undefined;
   // With no install command, the line of why goes under the line of `hooks missing`, whatever else the tooltip says.
   const unavailable = hooks?.kind === 'unavailable' ? installUnavailableLine(hooks.reason, subtask.repo) : undefined;

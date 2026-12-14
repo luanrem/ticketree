@@ -524,6 +524,7 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
       huskyGenerated: false,
       hooksPath: undefined,
       lockfiles: [],
+      dependenciesCommitted: false,
       ...changes,
     };
   }
@@ -614,6 +615,7 @@ describe('buildStoriesView, the Sub-tasks of a repo with no access', () => {
       huskyGenerated: false,
       hooksPath: undefined,
       lockfiles: [],
+      dependenciesCommitted: false,
       ...changes,
     };
   }
@@ -675,6 +677,7 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
       huskyGenerated: false,
       hooksPath: undefined,
       lockfiles: [],
+      dependenciesCommitted: false,
     };
   }
 
@@ -823,6 +826,7 @@ describe('buildStoriesView, the preview of a conflict', () => {
     huskyGenerated: false,
     hooksPath: undefined,
     lockfiles: [],
+    dependenciesCommitted: false,
   });
   const conflict: ConflictPreview = { kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] };
 
@@ -876,6 +880,7 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
       huskyGenerated: false,
       hooksPath: undefined,
       lockfiles: [],
+      dependenciesCommitted: false,
       ...changes,
     };
   }
@@ -1009,13 +1014,15 @@ describe('buildStoriesView, the Install on the row of a Sub-task', () => {
       huskyGenerated: false,
       hooksPath: '.husky/_',
       lockfiles: ['yarn.lock'],
+      dependenciesCommitted: false,
       ...changes,
     };
   }
 
-  async function withWorktrees(given: { status?: WorktreeStatus; noAccess?: boolean; running?: 'pull' | 'install' }): Promise<StoriesView> {
+  async function withWorktrees(given: { status?: WorktreeStatus; noAccess?: boolean; running?: 'pull' | 'install'; installCommands?: unknown }): Promise<StoriesView> {
     const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
     return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
+      installCommands: given.installCommands,
       ...(given.status && { statuses: withoutPreviews([[billing, given.status]]) }),
       ...(given.noAccess && { noAccess: new Map([['billing-api', lost]]) }),
       ...(given.running && { running: new Map([['ACME-101', given.running]]) }),
@@ -1035,6 +1042,11 @@ describe('buildStoriesView, the Install on the row of a Sub-task', () => {
     ['shared-types, with pnpm-lock.yaml', ['pnpm-lock.yaml'], 'pnpm install --frozen-lockfile'],
   ])('takes the command of the lockfile of the reading, as in %s', async (_name, lockfiles, command) => {
     expect((await row101({ status: read({ lockfiles }) }))?.install?.command).toBe(command);
+  });
+
+  it('takes the command of ticketree.installCommands for the repo, over the one of the lockfile', async () => {
+    const row = await row101({ status: read(), installCommands: { 'billing-api': 'yarn install --frozen-lockfile && yarn build' } });
+    expect(row?.install?.command).toBe('yarn install --frozen-lockfile && yarn build');
   });
 
   it('keeps the Install together with the Pull, on a row behind its remote branch, and with the Unshallow, on a row of a shallow clone', async () => {
@@ -1074,6 +1086,18 @@ describe('buildStoriesView, the Install on the row of a Sub-task', () => {
         'Commit hooks are not installed in this worktree',
         'Install unavailable: no install command for billing-api',
       ]);
+    });
+
+    it('says the same when the command of ticketree.installCommands for the repo is empty, with a lockfile', async () => {
+      const row = await row101({ status: read(), installCommands: { 'billing-api': '  ' } });
+      expect(row).toMatchObject({ kind: 'subtask', description: 'hooks missing', install: undefined });
+      expect(row?.tooltip?.split('\n').slice(-2)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: no install command for billing-api']);
+    });
+
+    it('says the dependencies are committed, in a repo with node_modules in the last commit, even with a command in ticketree.installCommands', async () => {
+      const row = await row101({ status: read({ dependenciesCommitted: true }), installCommands: { 'billing-api': 'make deps' } });
+      expect(row).toMatchObject({ kind: 'subtask', description: 'hooks missing', install: undefined });
+      expect(row?.tooltip?.split('\n').slice(-2)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: dependencies are committed']);
     });
 
     it('puts the line of why between the line of the indicator and the line of no access', async () => {
@@ -1188,6 +1212,7 @@ describe('buildStoriesView, the Unshallow on the row of a Sub-task', () => {
       huskyGenerated: false,
       hooksPath: undefined,
       lockfiles: [],
+      dependenciesCommitted: false,
       ...changes,
     };
   }
@@ -1569,6 +1594,7 @@ describe('buildStoriesView, the row Plan of a Sub-task', () => {
       huskyGenerated: false,
       hooksPath: undefined,
       lockfiles: [],
+      dependenciesCommitted: false,
     };
     const subtask = subtaskRows(buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { statuses: withoutPreviews([[billing, status]]) }))[0];
     expect(subtask?.children.map((row) => row.kind)).toEqual(['branch', 'plan', 'changedFile']);
