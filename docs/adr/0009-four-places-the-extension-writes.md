@@ -54,6 +54,6 @@ Quando a criação falha, o Start tira o que aquele clique criou, e só isso. An
 
 ## Emenda (feature 21): a instalação
 
-A decisão acima não muda. O botão `Install` roda, a pedido do usuário, o comando de instalação do repo dentro do worktree (`yarn install --frozen-lockfile` em `billing-api`), no shell do sistema e com a pasta do worktree como pasta de trabalho. O que o comando grava, as dependências, a pasta gerada dos hooks (`.husky/_`) e o `core.hooksPath` que o Husky grava no clone, é do comando, como o que o git grava na emenda da feature 13, e não um quinto lugar de dados da extensão. A extensão não grava nada ali por conta própria, e uma instalação que falha não desfaz nada.
+A decisão acima não muda. A extensão roda, a pedido do usuário, o comando de instalação do repo dentro do worktree (`yarn install --frozen-lockfile` em `billing-api`): pelo botão `Install`, ou logo depois de um Start que dá certo, no worktree novo (`npm ci` no de `ACME-102`). Roda no shell do sistema e com a pasta do worktree como pasta de trabalho. O que o comando grava, as dependências, a pasta gerada dos hooks (`.husky/_`) e o `core.hooksPath` que o Husky grava no clone, é do comando, como o que o git grava na emenda da feature 13, e não um quinto lugar de dados da extensão. A extensão não grava nada ali por conta própria, e uma instalação que falha não desfaz nada.
 
 Como a decisão não muda, emendar não fere a regra do índice ("para mudar uma decisão, escreva uma nova").
