@@ -19,21 +19,60 @@ Logo depois do Start, a extensão instala as dependências do worktree novo, par
 
 ## Critérios de aceitação
 
-Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada critério é verificado por teste, do núcleo ou da camada fina, com os dados de exemplo. A captura do simulador serve de apoio a quem revisa.
+Tudo aqui, menos os cenários, é peça nativa do VS Code e não se verifica por captura. Cada critério é verificado pelo teste que diz, com os dados de exemplo; a captura do simulador serve de apoio a quem revisa. Nada roda num VS Code de verdade (decisão do dono). Os números são os da spec.
 
-- [ ] Um repo com hooks do Husky versionados e sem a parte gerada no worktree tem `hooks missing` nos indicadores; com a parte gerada, não tem. (teste do núcleo)
-- [ ] Um repo sem hooks versionados nunca tem `hooks missing`, com ou sem dependências instaladas. (teste do núcleo)
-- [ ] Na descrição da linha, `hooks missing` vem depois de `shallow` e antes de `no access`, e sozinho pinta o rótulo com `list.warningForeground`. (teste do núcleo)
-- [ ] Com `●2` e `hooks missing`, a descrição é exatamente `●2 hooks missing`. (teste do núcleo)
-- [ ] A linha com `hooks missing` tem o botão `Install`; sem o indicador, não tem. (teste da camada fina)
-- [ ] Depois de um Start bem-sucedido, o comando de instalação roda uma vez, com a pasta do worktree como pasta de trabalho. (teste da camada fina, com o port de instalação imitado)
-- [ ] Enquanto a instalação roda, a linha tem o ícone `loading~spin` e a descrição `installing…`; quando termina, os dois voltam ao normal. (teste da camada fina)
-- [ ] Num repo que versiona a pasta de dependências, o Start termina sem chamar a instalação e a linha nunca mostra `installing…`. (teste do núcleo)
-- [ ] Num repo sem nenhum arquivo de trava reconhecido, a instalação não roda e nenhum aviso aparece. (teste do núcleo)
-- [ ] Quando o comando de instalação termina com erro, aparece o aviso `Install failed in billing-api (101).` com o botão `Show output`, e a linha deixa o estado carregando. (teste da camada fina)
-- [ ] Com um comando de instalação configurado para o repo que só cria a parte gerada dos hooks, clicar em `Install` faz o indicador `hooks missing` sumir sem outro comando do usuário. (teste do adaptador, com o sandbox)
-- [ ] Nenhuma instalação começa sem um clique em `Start` ou em `Install`: abrir o workspace, ganhar foco e mudar arquivo não chamam o port de instalação. (teste da camada fina)
-- [ ] O simulador tem os cenários `subtask-installing` e `subtask-hooks-missing`. (captura do simulador)
+Os exemplos usam o sandbox: `billing-api` (com `yarn.lock` e `.husky/pre-commit`), `web-app` (com `package-lock.json` e `.husky/pre-commit`) e `shared-types` (com `pnpm-lock.yaml`, sem `.husky`); as Sub-tasks `ACME-101` (`billing-api`, `↓3 ●2`), `ACME-102` (`web-app`, sem worktree), `ACME-201` (`web-app`) e `ACME-202` (`shared-types`). Nenhum repo do sandbox guarda `node_modules` no git: o teste que precisa monta um.
+
+### O indicador `hooks missing`
+
+- [x] 1. Um worktree tem `hooks missing` quando o repo tem hooks do Husky (a pasta `.husky` tem arquivo no último commit do worktree) e os hooks não estão instalados nele. Estão instalados quando as duas coisas valem: a pasta gerada `.husky/_` existe no worktree, e o `core.hooksPath` que o git lê naquele worktree aponta para `.husky/_` ou para `.husky` daquele worktree (relativo, com ou sem `/` no fim, ou o caminho absoluto dessas pastas). Por tabela: pasta gerada e `core.hooksPath` = `.husky/_`, não tem; = `.husky`, não tem; sem a pasta gerada, tem; com a pasta gerada e sem `core.hooksPath`, tem; com `core.hooksPath` = `.git/hooks` ou `/dev/null`, tem. (teste do núcleo, por tabela)
+- [x] 2. Um repo sem `.husky` no último commit nunca tem `hooks missing`: com ou sem a pasta gerada, com ou sem `core.hooksPath`, com ou sem dependências instaladas. `ACME-202` (`shared-types`) não tem. (teste do núcleo, por tabela)
+- [x] 3. Na descrição, `hooks missing` vem depois de `shallow` e antes de `no access`; sozinho, pinta o rótulo com `list.warningForeground`. O tooltip ganha a linha `Commit hooks are not installed in this worktree`, na ordem dos pedaços. Por não ser uma contagem, ele aparece também em clone raso (`●1 shallow hooks missing no access`) e em HEAD solto; numa leitura que falhou, não aparece. (teste do núcleo)
+- [x] 4. Com `●2` e `hooks missing`, a descrição é exatamente `●2 hooks missing`. (teste do núcleo)
+- [x] 5. No sandbox, `ACME-101` e `ACME-201` não têm `hooks missing` e as descrições continuam `↓3 ●2` e as de hoje. Apagada a pasta `.husky/_` do worktree de `ACME-101`, a releitura dá `↓3 ●2 hooks missing`; com a pasta de volta e o `core.hooksPath` do clone tirado, também. Um worktree novo de `billing-api` saído de `origin/main` dá `local only hooks missing`. A pasta gerada do sandbox não conta no `●`. (teste do adaptador, com o sandbox)
+- [x] 6. O item Arquivo da status bar (C8) mostra `hooks missing` na mesma sequência da linha, porque os dois usam os mesmos pedaços. (teste da camada fina)
+
+### O comando de instalação
+
+- [x] 7. O comando de um repo, por tabela: com `node_modules` no último commit do worktree, nenhum (`dependencies are committed`), qualquer que seja a configuração ou o arquivo de trava; senão, com o repo em `ticketree.installCommands`, o comando dela, ou nenhum (`no install command`) quando ele é vazio ou só espaços; senão, pelo arquivo de trava na raiz do worktree, o primeiro nesta ordem: `pnpm-lock.yaml` dá `pnpm install --frozen-lockfile`, `yarn.lock` dá `yarn install --frozen-lockfile`, `package-lock.json` dá `npm ci`; sem nenhum, nenhum (`no install command`). `billing-api` dá `yarn install --frozen-lockfile`, `web-app` dá `npm ci`, `shared-types` dá `pnpm install --frozen-lockfile`; com `yarn.lock` e `package-lock.json` juntos, `yarn install --frozen-lockfile`. (teste do núcleo, por tabela)
+- [x] 8. A configuração `ticketree.installCommands` está declarada no manifesto, um objeto de nome de repo para texto, com o padrão `{}`. Um valor que não é texto vale como se o repo não estivesse lá. (teste do núcleo; e o teste do manifesto, que confere as configurações contra `docs/reference/settings.md`)
+- [x] 9. Num repo montado pelo teste com `node_modules/left-pad/index.js` comitado, a leitura diz que as dependências estão guardadas; em `billing-api`, não; numa pasta `node_modules` que existe e o `.gitignore` cobre, não. (teste do adaptador, com o sandbox)
+
+### O botão `Install`
+
+- [x] 10. A linha com `hooks missing` e um comando de instalação tem o botão de ícone `desktop-download` com o tooltip `Install`, depois do `Start` e antes do `Pull` na ordem da tabela C4; sem o indicador, não tem. O comando fica fora da paleta de comandos. (teste da camada fina; e o teste do manifesto)
+- [x] 11. Com `hooks missing` e sem comando, a linha não tem o botão, e o tooltip ganha, embaixo da linha do indicador, `Install unavailable: no install command for billing-api` (sem arquivo de trava, ou com o comando vazio na configuração) ou `Install unavailable: dependencies are committed`. (teste do núcleo; e da camada fina para o botão)
+- [x] 12. O tipo da linha (`contextValue`) ganha a marca `.install` quando o botão vale: `subtask.install`, `subtask.behindRemote.install`, `subtask.shallow.install`. `subtask.noWorktree` e `subtask.running` nunca a têm. Avaliado cada `when` do manifesto contra todos os tipos de `subtask`: o `Install` aceita só os com a marca; o `Pull` aceita `subtask.behindRemote`, com ou sem a marca; o `Sync this repo` aceita `subtask`, `subtask.behindRemote` e `subtask.shallow`, com ou sem a marca; o `Unshallow` do menu aceita `subtask.shallow`, com ou sem a marca; o `Open in Jira` continua em todos; nenhum botão aceita `subtask.running`. (teste do manifesto, com o avaliador de `when` do simulador)
+- [x] 13. Clicado o `Install` de `ACME-101`, a linha tem o tipo `subtask.running`, o ícone `loading~spin`, a descrição `installing…` e nenhum botão até a releitura do worktree que o fim da instalação pede; o port de instalação é chamado uma vez, com a pasta do worktree de `ACME-101` e `yarn install --frozen-lockfile`. Quando ele termina, a linha volta ao normal, sem `hooks missing`, e nenhum aviso aparece. (teste da camada fina, com o port de instalação imitado e segurado)
+- [x] 14. Com `ticketree.installCommands` dando a `billing-api` um comando inofensivo que só cria a pasta gerada dos hooks, e a pasta `.husky/_` apagada do worktree de `ACME-101`, rodar a instalação desse worktree pelo adaptador faz a releitura seguinte não ter mais `hooks missing`, sem outro comando do usuário. (teste do adaptador, com o sandbox)
+
+### A instalação
+
+- [x] 15. O adaptador roda o comando no shell do sistema, com a pasta do worktree como pasta de trabalho e sem entrada de teclado: um comando que lê do teclado termina em vez de esperar. O ambiente é o da extensão, com `GIT_TERMINAL_PROMPT=0`. O que o comando escreve, na saída e na de erro, chega linha a linha enquanto ele roda. Saída 0 é instalado; outra, falha com o código. (teste do adaptador, com comandos inofensivos numa pasta temporária)
+- [x] 16. A instalação que passa de 10 minutos é encerrada inteira, com o que o comando abriu (um `sleep` filho não sobrevive), e falha com `timed out after 10 minutes`, qualquer que seja o tempo que o teste dê. (teste do adaptador, com um tempo curto)
+- [x] 17. O shell que não começa, ou a pasta que não existe, dá a falha com a primeira linha do erro do sistema. (teste do adaptador)
+- [x] 18. O canal `Ticketree` recebe `Installing in {pasta}: {comando}` no começo, cada linha da saída enquanto chega, e no fim uma destas: `{pasta}: install finished`, `{pasta}: install failed with exit code {n}`, `{pasta}: timed out after 10 minutes` ou `{pasta}: {primeira linha do erro}`. Todo endereço com usuário ou senha perde a parte antes do `@`, como nas outras linhas. O canal nunca abre sozinho. (teste do núcleo para os textos; e da camada fina para o canal)
+- [x] 19. Quando a instalação falha, aparece o aviso de erro `Install failed in billing-api (101).` com o botão `Show output`, que abre o canal; a linha deixa o estado carregando, e o canal não repete a linha do fim. Sai um aviso por instalação que falhou. Em `ACME-101` com `hooks missing`, a linha volta com o indicador e o botão `Install`. (teste da camada fina)
+
+### Depois do Start
+
+- [x] 20. Depois de um Start bem-sucedido de `ACME-102`, o port de instalação é chamado uma vez, com a pasta do worktree novo (`{pasta de ACME-102}/web-app`) como pasta de trabalho e `npm ci`. (teste da camada fina, com o Start e o port de instalação imitados)
+- [x] 21. Do clique no Start até o fim da instalação, a linha nunca sai do estado carregando: `starting…`, depois `installing…`, sem passar pela linha normal; ela só sai depois da releitura que o fim da instalação pede. (teste da camada fina, com o port de instalação segurado)
+- [x] 22. Quando a instalação depois do Start falha, o worktree e a branch criados ficam, aparece `Install failed in web-app (102).`, e a linha fica `102 web-app` normal, com os indicadores que a releitura der. (teste da camada fina)
+- [x] 23. Num repo que guarda `node_modules` no git, o Start termina sem chamar a instalação, e a linha nunca mostra `installing…`. (teste do núcleo)
+- [x] 24. Num repo sem arquivo de trava reconhecido e sem configuração, ou com o comando vazio na configuração, o Start termina sem chamar a instalação e nenhum aviso aparece. (teste do núcleo)
+- [x] 25. Um Start que falha não chama a instalação. (teste do núcleo)
+
+### A fila
+
+- [x] 26. Uma instalação por vez na janela, na ordem dos pedidos: com a instalação de `ACME-102` rodando, o `Install` de `ACME-101` deixa as duas linhas em `installing…`, e o port só é chamado para `ACME-101` quando a de `ACME-102` termina, dando certo ou não. (teste do núcleo, com o port imitado; e da camada fina para as duas linhas)
+- [x] 27. Nenhuma instalação começa sem um clique em `Start` ou em `Install`: abrir o workspace, ganhar foco, mudar arquivo, o Sync e a busca automática não chamam o port de instalação. (teste da camada fina)
+
+### O simulador e os documentos
+
+- [x] 28. O simulador tem os cenários `subtask-hooks-missing` (`101 billing-api  ↓3 ●2 hooks missing`, rótulo na cor de Atenção, o mouse em cima e o botão `Install` à vista) e `subtask-installing` (`102 web-app` com `loading~spin` e `installing…`, logo depois de um Start, com a branch nova embaixo), e `pnpm shot` grava as duas imagens de cada um. Os cenários que já existem não mudam. (captura do simulador) Na captura de `subtask-hooks-missing`, a sidebar de 340 px com os dois botões da linha corta a descrição em `↓3 ●2 hooks miss…`: o dono escolheu aceitar o corte (decisão 18 do planejamento).
+- [x] 29. `DESIGN.md`, `GLOSSARY.md`, `docs/reference/git-commands.md`, `docs/reference/settings.md`, `docs/reference/manual-checks.md`, `fixtures/README.md`, a emenda do ADR 0009 e `docs/validation/` dizem o que o código faz. O roteiro do dono é `docs/validation/21-install-and-hooks.md`, com a linha na tabela de `docs/validation/README.md`. (conferido na revisão e no fechamento)
+- [x] 30. `pnpm typecheck`, `pnpm lint`, `pnpm test` e `pnpm build` passam. (verificação do GitHub)
 
 ## Decisões já tomadas
 
@@ -46,19 +85,71 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 ## Testing Decisions
 
-- **Detectar hooks ausentes (núcleo):** função pura sobre o que existe no worktree, testada por tabela.
-- **Escolher o comando de instalação (núcleo):** função pura sobre os arquivos da raiz do worktree e a configuração por repo, testada por tabela.
-- **Rodar a instalação (adaptador):** nenhum teste roda um gerenciador de pacotes de verdade, porque precisaria de rede. O teste do adaptador usa a configuração de comando por repo para rodar um comando inofensivo no sandbox e confere pasta de trabalho, saída e código de retorno.
-- **A linha e os botões (camada fina):** testados com a imitação do `vscode` e o port de instalação imitado, que o teste segura para observar o estado carregando.
-- **Dado de exemplo novo:** um repo do sandbox passa a ter a pasta de hooks versionada. Entra primeiro em `fixtures/README.md`.
+- **Detectar hooks ausentes e escolher o comando (núcleo):** funções puras, testadas por tabela: os hooks (critérios 1 e 2), a ordem e a cor dos indicadores (3 e 4), o comando (7 e 8), o motivo no tooltip (11), os textos do canal e do aviso (18 e 19), o que o fim do Start pede (23 a 25) e a fila (26), com o port imitado.
+- **Rodar a instalação e ler os fatos (adaptador):** nenhum teste roda um gerenciador de pacotes de verdade, porque precisaria de rede. A leitura dos fatos (5 e 9) e o `Install` que faz o indicador sumir (14) usam o sandbox e o comando inofensivo da configuração por repo. O adaptador de instalação usa comandos inofensivos numa pasta temporária: pasta de trabalho, saída ao vivo, código de saída, sem teclado, limite e falha ao começar (15 a 17).
+- **A linha e os botões (camada fina):** testados com a imitação do `vscode` e o port de instalação imitado, que o teste segura para observar o estado carregando: o item Arquivo (6), o botão (10 e 11), o clique (13), o canal e o aviso (18 e 19), depois do Start (20 a 22), as duas linhas na fila (26) e nenhuma instalação sem clique (27).
+- **Manifesto:** o botão fora da paleta, a configuração contra `docs/reference/settings.md` e os `when` avaliados contra os tipos (8, 10 e 12).
+- **Dado de exemplo novo:** os clones de `billing-api` e `web-app` já guardavam `.husky/pre-commit`, e os worktrees de `ACME-101` e `ACME-201` ganharam os hooks instalados. Entrou primeiro em `fixtures/README.md`.
+- **Captura:** os cenários `subtask-hooks-missing` e `subtask-installing` (28).
+- **Sem teste dentro de um VS Code de verdade** nesta feature: o dono escolheu ficar como o documento diz.
 - **Não se testa:** o conteúdo dos hooks, nem se a instalação de um repo real funciona.
-- **Só o dono testa à mão:** o Start num repo real com Husky, conferindo que os hooks rodam num commit feito no worktree, e o mesmo num repo que versiona as dependências.
+- **Só o dono testa à mão** (`docs/reference/manual-checks.md` e `docs/validation/21-install-and-hooks.md`, parte 8): o Start num repo real com Husky, conferindo que a instalação cria a pasta gerada dentro do worktree e que um commit feito ali roda os hooks; o Start num repo que guarda `node_modules` no git; o `yarn install --frozen-lockfile` com o yarn 2 ou mais novo; e que a instalação acha o yarn, o npm e o pnpm do Codespace.
 
-## Em aberto (para o grill)
+## Decisões do planejamento
 
-1. **Como descobrir o comando de instalação de cada repo?** A conversa só disse "o install do repo". Recomendação: pelo arquivo de trava na raiz do worktree (`yarn.lock`, `package-lock.json`, `pnpm-lock.yaml`), sempre na forma que não altera o arquivo de trava, com uma configuração por repo que troca o comando. Sem arquivo de trava e sem configuração, não instala.
-2. **Como saber que um repo versiona as dependências?** Recomendação: quando a pasta de dependências tem arquivos rastreados pelo git naquele worktree.
-3. **Fato a verificar: a parte gerada dos hooks nasce em todo worktree?** O teste em sandbox usou um repo de mentira. Se num repo real a instalação não criar os hooks no worktree, o botão `Install` não resolve: nesse caso o aviso passa a dizer o comando que falta, em vez de oferecer o botão.
+O planejamento (SOF-390) respondeu os itens que estavam em aberto e as escolhas que o documento não fazia. O dono decidiu em 2026-12-12, num cartão de 17 perguntas, todas com a opção recomendada, menos a dos hooks instalados (decisão 6).
+
+1. **De onde sai o comando:** do arquivo de trava na raiz do worktree, com uma configuração por repo que troca o comando. (Item 1 de "Em aberto".)
+2. **Os comandos:** `pnpm install --frozen-lockfile`, `yarn install --frozen-lockfile` e `npm ci`, que nunca reescrevem o arquivo de trava.
+3. **Mais de um arquivo de trava:** vale o primeiro na ordem pnpm, yarn, npm.
+4. **A configuração:** `ticketree.installCommands`, um comando por nome de repo; o comando vazio desliga a instalação daquele repo.
+5. **Dependências guardadas:** quando `node_modules` tem arquivo guardado no git, naquele worktree. (Item 2 de "Em aberto".)
+6. **Hooks instalados:** a pasta gerada `.husky/_` existe no worktree **e** o git aponta para ela (`core.hooksPath`); o repo tem hooks quando `.husky` tem arquivo guardado no git. A opção recomendada era só a pasta; o dono pediu também a configuração do git.
+7. **O fato a verificar:** planeja-se com o botão `Install` resolvendo os hooks, e o dono confere à mão, num repo real, se a instalação cria a pasta gerada dentro do worktree. Se não criar, vira uma feature de correções. (Item 3 de "Em aberto"; segue como pendência em `docs/reference/manual-checks.md`.)
+8. **Sem comando:** `hooks missing` sem o botão, com o motivo no tooltip.
+9. **Tempo limite:** 10 minutos, com o aviso de erro.
+10. **Uma por vez:** em fila, e a que espera já mostra `installing…`.
+11. **Depois do Start:** direto de `starting…` para `installing…`; a instalação que falha não desfaz o worktree.
+12. **Sucesso:** sem aviso.
+13. **Canal de saída:** a saída ao vivo, com uma linha de começo e uma de fim, sem abrir sozinho.
+14. **Workspace de exemplo:** os worktrees de `ACME-101` e `ACME-201` ganham os hooks instalados, e as telas de hoje não mudam.
+15. **Cenários:** `subtask-installing` com 102 em `web-app` instalando, e `subtask-hooks-missing` com 101 em `billing-api` e o botão `Install`.
+16. **Decisões técnicas:** a marca no tipo da linha e os `when` por pedaço; o shell do sistema, na pasta do worktree, sem teclado; os dois comandos de git novos, registrados; o port de instalação, imitado nos testes.
+17. **Onde testar:** como o documento diz, sem teste dentro de um VS Code de verdade.
+
+Do dono, durante a implementação:
+
+18. **A captura cortada** (SOF-424, critério 28): com a sidebar de 340 px (`DESIGN.md`) e os dois botões da linha, a captura de `subtask-hooks-missing` mostra `101 billing-api  ↓3 ●2 hooks miss…`. O dono, num cartão na SOF-376, em 2026-12-14, escolheu aceitar o corte, como o VS Code faz numa sidebar dessa largura. O texto inteiro continua no tooltip e no teste do cenário, e o `DESIGN.md` e o texto do indicador não mudam.
+
+Decisões técnicas da spec, decorrentes das respostas:
+
+- **Dependências guardadas vencem a configuração:** o documento diz, sem exceção, que um repo que versiona as dependências não instala, e a decisão 5 não abriu exceção. Um repo assim com hooks mostra `hooks missing` com `Install unavailable: dependencies are committed`.
+- **Comando só com espaços:** vale como vazio e desliga, como a configuração do nome da branch trata o só espaços como vazio.
+- **"Guardado no git" é o último commit do worktree:** num worktree recém-criado é o mesmo que o índice, e um comando só (`git ls-tree`) responde pelos dois, sem listar os milhares de arquivos de um `node_modules` guardado.
+- **`core.hooksPath` aceito:** `.husky/_` (Husky 9) e `.husky` (Husky 5 a 8), relativos ou com o caminho absoluto do próprio worktree, com ou sem `/` no fim. Qualquer outro valor, ou nenhum, conta como hooks ausentes, porque o git não rodaria os hooks do `.husky`.
+- **Em clone raso e em HEAD solto:** `hooks missing` aparece, como o `no access`, porque não é uma contagem que sairia errada.
+- **Os fatos entram na leitura do worktree:** o botão e o tooltip precisam deles a cada leitura; a falha de um deles é falha da leitura, como as outras.
+- **O comando é decidido de novo no clique:** a leitura pode ser velha; se no clique não há mais comando, nada roda e o worktree é relido.
+- **Aviso sem a linha do erro:** `Install failed in billing-api (101).`, como o C11 já escreve. O motivo está no canal, que recebe a saída inteira.
+- **`GIT_TERMINAL_PROMPT=0` no ambiente:** uma dependência buscada por git nunca para pedindo senha, como todo comando da extensão.
+- **Fila própria:** a instalação não é git e pode levar minutos; na fila do Sync, ela atrasaria as buscas.
+- **O canal não repete a linha do fim:** ela já é a linha da pasta que todo aviso de erro escreve.
+- **O sandbox continua sem `ticketree.installCommands`:** ele traz só as configurações que um usuário teria. O roteiro de validação diz como pôr o comando inofensivo para ver a instalação dar certo, e como mostrar a falha.
+- **ADR 0009:** a emenda ganha a instalação: a extensão roda o comando do repo no worktree, pelo botão `Install` ou logo depois de um Start que dá certo, e o que ele grava (as dependências, a pasta gerada, o `core.hooksPath` que o Husky grava no clone) é do comando, não um quinto lugar de dados da extensão.
+
+Decisões da implementação, conferidas e registradas nos documentos de referência:
+
+- **Os dois comandos de git novos** estão em `docs/reference/git-commands.md` com a marca **refeito**: `git ls-tree --name-only HEAD -- .husky node_modules` e `git config --get core.hooksPath`, conferidos no sandbox com git 2.47.3 por `src/node/worktree-status.test.ts`. A pasta gerada do Husky e os arquivos de trava são lidos do disco, e uma falha de disco além de "não existe" (`ELOOP`, por exemplo) é falha da leitura inteira. O comando de instalação tem a própria seção. A linha "A instalação de dependências de um repo real" de "O que não foi testado" continua lá.
+- **Comando parado por um sinal:** falha com 128 mais o número do sinal, como o shell daria (`DESIGN.md`, C11).
+- **A configuração refaz as linhas:** mudar `ticketree.installCommands` refaz as linhas na hora, sem reler o git, para o botão e o tooltip do critério 11 não ficarem velhos (`DESIGN.md`, C4).
+- **A instalação do `Install` e a do fim do Start usam a mesma fila** (`createInstallQueue`): a próxima começa mesmo quando a anterior falha.
+
+## Notas
+
+- **O arquivo de trava de mentira do sandbox:** a spec dizia que o `npm ci` de `ACME-102` falharia sem usar a rede. Conferido com o npm 11.19, ele dá certo: com um arquivo de trava `{}` e um manifesto sem dependência, sai com código 0; o `yarn install --frozen-lockfile` 1.22 com o `yarn.lock` vazio também. O roteiro de validação mostra a falha com um comando que falha de propósito, posto em `ticketree.installCommands`, e não com o arquivo de trava de mentira. Depois do Start de `ACME-102`, a linha vira `local only hooks missing`: o `web-app` de mentira não tem o Husky e não cria os hooks.
+- **Os worktrees novos do sandbox mostram `hooks missing`:** um worktree novo de `billing-api` ou `web-app` nasce sem `.husky/_`. Os testes e os roteiros que conferem a descrição deles (por exemplo `docs/validation/20-start-subtask.md`) foram atualizados. No simulador, o worktree novo de um Start nunca tem `.husky`, ao contrário do sandbox (SOF-501).
+- **Achados da entrega, no backlog:** SOF-501 (o simulador e o sandbox divergem no `.husky` de um worktree novo), SOF-502 (o Pull e o Install de uma linha antiga rodam durante o Unshallow do repo), SOF-503 (a instalação que passou do limite ainda espera o `close`), SOF-504 (os 10 minutos ficam em duas camadas sem nada que os amarre), SOF-505 (os testes do manifesto não leem `docs/reference/settings.md`) e SOF-506 (o teste do Unshallow com o remoto apagado falhou uma vez no GitHub).
+- **O que o dono confere:** `docs/validation/21-install-and-hooks.md`, partes 1 a 7 no sandbox e parte 8 num repo real com Husky, no Codespace. A feature só passa a "validada" na tabela de `docs/validation/README.md` quando o dono rodar o roteiro.
 
 ## Fora do escopo
 
@@ -66,7 +157,9 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - Atualizar dependências quando o arquivo de trava muda depois de um Update ou Pull.
 - Conferir os hooks antes do commit: é de `commit.md`.
 - Instalar na Reference.
+- Instalar depois do `Add extra repo…` (feature 22): a spec dela não pede. O worktree extra mostra `hooks missing` e o botão `Install` como qualquer outro.
 - Mostrar o progresso da instalação em porcentagem.
+- Cancelar uma instalação que está rodando.
 
 ## Depende de
 
