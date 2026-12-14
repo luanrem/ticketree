@@ -385,7 +385,8 @@ export function createNodeGit(
 
     async listLocalBranches(clone): Promise<LocalBranchesReading> {
       // It reads the refs of the clone, which its worktrees share, and asks the remote nothing; the guards are there so that no command of the Start goes without them.
-      const answer = await guarded(clone, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/']);
+      // `lstrip=2` and not `short`, which gives `heads/<name>` for a branch that a tag shares its name with (docs/reference/git-commands.md).
+      const answer = await guarded(clone, ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/']);
       if (answer.kind === 'failed') return { kind: 'failed', output: describeFailureInFull(answer.error) };
       return { kind: 'branches', names: answer.stdout.split('\n').filter((name) => name !== '') };
     },

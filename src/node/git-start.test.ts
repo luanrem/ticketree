@@ -36,6 +36,18 @@ describe('what the git adapter does to start a Sub-task on a new branch', () => 
     expect(reading.kind === 'branches' && [...reading.names].sort()).toEqual(['ACME-101-late-fee', 'main']);
   });
 
+  it('lists a branch of the clone of web-app by its name, and not heads/ and its name, when a tag has the same name', async () => {
+    const clone = sandbox.reference('web-app');
+    await sandbox.git(clone, 'tag', 'ACME-201-invoice-filters', 'ACME-201-invoice-filters');
+    try {
+      const reading = await git.listLocalBranches(clone);
+      expect(reading.kind === 'branches' && reading.names).toContain('ACME-201-invoice-filters');
+      expect(reading.kind === 'branches' && reading.names).not.toContain('heads/ACME-201-invoice-filters');
+    } finally {
+      await sandbox.git(clone, 'tag', '-d', 'ACME-201-invoice-filters');
+    }
+  });
+
   it('fails the listing of a folder that is no clone, with the error of git', async () => {
     const reading = await git.listLocalBranches(folder);
     expect(reading.kind === 'failed' && reading.output).toMatch(/^fatal: not a git repository/);
@@ -91,7 +103,7 @@ describe('what the git adapter does to start a Sub-task on a new branch', () => 
     await faked.deleteBranch(clone, 'ACME-301-x');
     const bin = (env.PATH ?? '').split(':')[0] ?? '';
     expect((await readFile(join(bin, 'calls'), 'utf8')).trim().split('\n')).toEqual([
-      `${clone} 0 for-each-ref --format=%(refname:short) refs/heads/`,
+      `${clone} 0 for-each-ref --format=%(refname:lstrip=2) refs/heads/`,
       `${clone} 0 worktree add --quiet --no-track -b ACME-301-x /elsewhere/billing-api origin/main`,
       `${clone} 0 worktree remove --force /elsewhere/billing-api`,
       `${clone} 0 branch -D ACME-301-x`,
@@ -145,7 +157,7 @@ describe('what the git adapter does to undo a Start that failed', () => {
   }
 
   const worktreeList = (clone: string) => sandbox.git(clone, 'worktree', 'list', '--porcelain');
-  const branchesOf = async (clone: string) => (await sandbox.git(clone, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/')).split('\n').sort();
+  const branchesOf = async (clone: string) => (await sandbox.git(clone, 'for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/')).split('\n').sort();
 
   describe('criterion 28: the folder of the Sub-task as it was, no new worktree, no branch of the click', () => {
     it('with an invalid name, which git refuses before it makes anything', async () => {
@@ -168,6 +180,18 @@ describe('what the git adapter does to undo a Start that failed', () => {
       // The next Start with the same name starts clean: the box refuses no name the click left behind.
       const listed = await git.listLocalBranches(repo.clone);
       expect(listed.kind === 'branches' && listed.names).not.toContain('ACME-102-show-late-fee');
+    });
+
+    it('with a checkout of the files that fails after git made a branch with the name of a tag, which the Start deletes and leaves the tag', async () => {
+      const repo = await cloneWithFailingCheckout('web-app');
+      await sandbox.git(repo.clone, 'tag', 'ACME-102-show-late-fee', 'origin/main');
+      const target = await subtaskFolder('ACME-102');
+      const result = await startSubtask(ports, { target, repo, branch: 'ACME-102-show-late-fee' });
+      expect(result.kind === 'failed' && result.warning.text).toMatch(/^Start failed in web-app \(102\)\. /);
+      expect(await branchesOf(repo.clone)).toEqual(['main']);
+      expect(await sandbox.git(repo.clone, 'tag', '--list')).toBe('ACME-102-show-late-fee');
+      const listed = await git.listLocalBranches(repo.clone);
+      expect(listed).toEqual({ kind: 'branches', names: ['main'] });
     });
   });
 
