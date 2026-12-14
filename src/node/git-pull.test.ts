@@ -151,7 +151,7 @@ describe('what the git adapter does to pull a worktree', () => {
       if (result.kind !== 'failed') throw new Error('the Pull was expected to fail');
       return result;
     };
-    const targetOf = (worktree: string): PullTarget => ({ worktree, repo: 'shared-types', shortKey: '202', key: 'ACME-202' });
+    const targetOf = (worktree: string): PullTarget => ({ worktree, repo: 'shared-types', shortKey: '202' });
     const staged = async (path: string): Promise<string> => (await sandbox.git(path, 'diff', '--cached', '--name-only')).trim();
 
     it('refuses with docs/filters.md created in ACME-202 and not added: the branch stays at its commit, the file stays as it is, and the error names the file', async () => {

@@ -124,7 +124,6 @@ const TARGET: InstallTarget = {
   worktree: '/workspace/z-tickets/ACME-100/ACME-101/billing-api',
   repo: 'billing-api',
   shortKey: '101',
-  key: 'ACME-101',
   command: 'yarn install --frozen-lockfile',
 };
 

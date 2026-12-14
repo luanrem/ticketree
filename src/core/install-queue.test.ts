@@ -4,9 +4,9 @@ import type { InstallTarget } from './install.ts';
 import { createInstallQueue } from './install-queue.ts';
 import type { InstallPort, InstallResult } from './ports.ts';
 
-const ACME_102: InstallTarget = { worktree: '/workspace/z-tickets/ACME-100/ACME-102/web-app', repo: 'web-app', shortKey: '102', key: 'ACME-102', command: 'npm ci' };
-const ACME_101: InstallTarget = { worktree: '/workspace/z-tickets/ACME-100/ACME-101/billing-api', repo: 'billing-api', shortKey: '101', key: 'ACME-101', command: 'yarn install --frozen-lockfile' };
-const ACME_202: InstallTarget = { worktree: '/workspace/z-tickets/ACME-200/ACME-202/shared-types', repo: 'shared-types', shortKey: '202', key: 'ACME-202', command: 'pnpm install --frozen-lockfile' };
+const ACME_102: InstallTarget = { worktree: '/workspace/z-tickets/ACME-100/ACME-102/web-app', repo: 'web-app', shortKey: '102', command: 'npm ci' };
+const ACME_101: InstallTarget = { worktree: '/workspace/z-tickets/ACME-100/ACME-101/billing-api', repo: 'billing-api', shortKey: '101', command: 'yarn install --frozen-lockfile' };
+const ACME_202: InstallTarget = { worktree: '/workspace/z-tickets/ACME-200/ACME-202/shared-types', repo: 'shared-types', shortKey: '202', command: 'pnpm install --frozen-lockfile' };
 
 /** An install port whose runs each wait until the test ends them, with the result it gives, and that tells which folders it was asked to run in. */
 function heldPort(): { port: InstallPort; folders: string[]; end: (result?: InstallResult) => void } {

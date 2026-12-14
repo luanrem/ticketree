@@ -231,8 +231,21 @@ export type NoAccessByRepo = ReadonlyMap<string, NoAccess>;
 /** An action of a button of the row of a Sub-task, which the row shows while it runs. */
 export type RunningAction = 'pull' | 'start' | 'install';
 
-/** The Sub-tasks on which an action is running, by whole key such as `ACME-202`, with the action. */
+/**
+ * The worktrees on which an action is running, by the path of their folder, with the action. The Start runs on the worktree it creates, by the path it will have, in the folder of
+ * the Sub-task, before git has made it.
+ */
 export type RunningActions = ReadonlyMap<string, RunningAction>;
+
+/**
+ * The action running on the row of a worktree, or on the row of a Sub-task with no worktree, with `worktree` undefined: the Start of a worktree in the folder of the Sub-task. A Pull or
+ * an Install of a worktree that is gone is not on the row of the Sub-task with none.
+ */
+export function runningActionOf(running: RunningActions | undefined, folder: string, worktree: Worktree | undefined): RunningAction | undefined {
+  if (worktree !== undefined) return running?.get(worktree.path);
+  // The slash keeps `ACME-1020/web-app` out of the folder `ACME-102`.
+  return [...(running ?? [])].some(([path, action]) => action === 'start' && path.startsWith(`${folder}/`)) ? 'start' : undefined;
+}
 
 /** What the row of a Sub-task says while each action runs (DESIGN.md C3). */
 const RUNNING_DESCRIPTIONS: Record<RunningAction, string> = { pull: 'pulling…', start: 'starting…', install: 'installing…' };
@@ -272,19 +285,18 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
   const status = state?.status;
   const indicators = state && worktree ? indicatorsOf(state.status, worktree.path, worktrees.noAccess?.get(worktree.name), state.preview) : undefined;
   const tooltip = tooltipOf(subtask.key.key, subtask.issue);
-  // A Sub-task stays in `pulling…`, `installing…` or `starting…` until it leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the action asked for.
-  // The Pull and the Install only run on a worktree, and the Start runs on a Sub-task with none, which has one by the reading of its end.
+  // A row stays in `pulling…`, `installing…` or `starting…` until its worktree leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the action asked for.
+  // Only the row of that worktree is in it: the other rows of the Sub-task keep their buttons. The Start runs on a Sub-task with none, which has one by the reading of its end.
   // Every Sub-task with a worktree of a repo whose Unshallow runs or waits stays in `unshallowing…` the same way, until the repo leaves the set.
-  const action = worktrees.running?.get(subtask.key.key);
-  const acting = action === 'start' || ((action === 'pull' || action === 'install') && withWorktree) ? action : undefined;
+  const acting = runningActionOf(worktrees.running, subtask.folder, worktree);
   const unshallowing = worktree !== undefined && worktrees.unshallowing?.has(worktree.name) === true;
   const running = acting !== undefined || unshallowing;
-  const pull = !running && worktree && pullApplies(status) ? { worktree: worktree.path, repo, shortKey, key: subtask.key.key } : undefined;
+  const pull = !running && worktree && pullApplies(status) ? { worktree: worktree.path, repo, shortKey } : undefined;
   const start = !running && !withWorktree ? { key: subtask.key.key, shortKey, folder: subtask.folder, repo: subtask.repo, title: subtask.issue?.summary, prBranch: subtask.prBranch } : undefined;
   // The Pull never applies to a shallow clone, so the two never apply together.
   const unshallow = worktree && unshallowAppliesToSubtask(status, running) ? worktree.name : undefined;
   const hooks = worktree && installOfHooks(status, worktree.path, worktrees.installCommands, repo);
-  const install = !running && worktree && hooks?.kind === 'command' ? { worktree: worktree.path, repo, shortKey, key: subtask.key.key, command: hooks.command } : undefined;
+  const install = !running && worktree && hooks?.kind === 'command' ? { worktree: worktree.path, repo, shortKey, command: hooks.command } : undefined;
   // With no install command, the line of why goes under the line of `hooks missing`, whatever else the tooltip says.
   const unavailable = hooks?.kind === 'unavailable' ? installUnavailableLine(hooks.reason, repo) : undefined;
   const indicatorLines = (indicators?.tooltip ?? []).flatMap((line) => (line === HOOKS_MISSING_TOOLTIP && unavailable !== undefined ? [line, unavailable] : [line]));

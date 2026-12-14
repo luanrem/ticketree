@@ -606,7 +606,7 @@ describe('startSubtask, the install it asks for at its end', () => {
     expect(await startIn(ports)).toEqual({
       kind: 'started',
       worktree: NEW_WORKTREE,
-      install: { worktree: NEW_WORKTREE, repo: 'web-app', shortKey: '102', key: 'ACME-102', command: 'npm ci' },
+      install: { worktree: NEW_WORKTREE, repo: 'web-app', shortKey: '102', command: 'npm ci' },
     });
     expect(read).toEqual([NEW_WORKTREE]);
   });
