@@ -94,6 +94,8 @@ export const commands = {
       state.documentRequests.push(command);
       return undefined as T;
     }
+    // Likewise: the command that opens the trust screen of VS Code is only recorded; the trust changes only when the host grants it.
+    if (command === 'workbench.trust.manage') return undefined as T;
     const handler = state.commands.get(command);
     if (!handler) throw new Error(`command '${command}' not found`);
     return (await handler(...args)) as T;

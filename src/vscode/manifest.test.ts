@@ -9,6 +9,7 @@ import { OPEN_DIFF } from '../core/file-diff.ts';
 import { OPEN_IN_JIRA, OPEN_LINK } from '../core/issue-link.ts';
 import { DIAGNOSE } from '../core/no-access.ts';
 import { PULL } from '../core/pull.ts';
+import { RESTRICTED_MODE_NOTICE } from '../core/restricted-mode.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
 import { DEFAULT_BRANCH_NAME_TEMPLATE } from '../core/branch-name.ts';
 import { START } from '../core/start-subtask.ts';
@@ -73,6 +74,13 @@ describe('the manifest', () => {
       expect(welcomeOf(view, '!isWorkspaceTrusted'), view).toEqual([
         { view, contents: 'Ticketree is off in Restricted Mode.\n[Manage Workspace Trust](command:workbench.trust.manage)', when: '!isWorkspaceTrusted' },
       ]);
+    }
+  });
+
+  it('says in the notice of Restricted Mode the same sentence and the same button as the welcome content of the three views', () => {
+    for (const view of ['ticketree.whereAmI', 'ticketree.stories', 'ticketree.reference']) {
+      const [entry] = welcomeOf(view, '!isWorkspaceTrusted');
+      expect(entry?.contents, view).toBe(`${RESTRICTED_MODE_NOTICE.text}\n[${RESTRICTED_MODE_NOTICE.button}](command:${RESTRICTED_MODE_NOTICE.buttonCommand})`);
     }
   });
 
@@ -277,9 +285,11 @@ describe('the manifest', () => {
     ]);
   });
 
-  it('hides the button Add a Story… and its command in the palette in Restricted Mode, with the workspace not trusted', () => {
-    expect(titleActions(manifest, 'ticketree.stories', { isWorkspaceTrusted: false }).map((action) => action.command)).not.toContain('ticketree.addStory');
-    expect(paletteCommands(manifest, { isWorkspaceTrusted: false }).map((action) => action.command)).not.toContain('ticketree.addStory');
+  it('hides the button Add a Story… and its command in the palette in Restricted Mode, with the workspace not trusted, and keeps the button sync, Sync all repos, and its command in the palette', () => {
+    expect(titleActions(manifest, 'ticketree.stories', { isWorkspaceTrusted: false })).toEqual([{ command: 'ticketree.syncAll', title: 'Sync all repos', icon: 'sync' }]);
+    const palette = paletteCommands(manifest, { isWorkspaceTrusted: false }).map((action) => action.title);
+    expect(palette).toContain('Ticketree: Sync all repos');
+    expect(palette).not.toContain('Ticketree: Add a Story…');
   });
 
   it('puts Open and then Compare with Reference as the buttons of the copies in the Where am I view: Open in both kinds of copy, and Compare only in the copy that has a Reference to compare with', () => {

@@ -59,6 +59,13 @@ describe('workspace trust', () => {
     expect(drawn).toBeGreaterThan(0);
   });
 
+  it('takes the command workbench.trust.manage as a command of VS Code itself: it is only recorded, the trust screen does not open and the trust does not change', async () => {
+    host.setWorkspaceTrusted(false);
+    await expect(vscode.commands.executeCommand('workbench.trust.manage')).resolves.toBeUndefined();
+    expect(host.executedCommands).toEqual([{ command: 'workbench.trust.manage', args: [] }]);
+    expect(vscode.workspace.isTrusted).toBe(false);
+  });
+
   it('trusts the workspace again after a reset', () => {
     host.setWorkspaceTrusted(false);
     host.reset();
