@@ -1,6 +1,7 @@
 import { firstLineOfFailure, firstLineOfRefusal } from './first-line.ts';
 import { compareNames } from './issue-key.ts';
 import { withoutSecret } from './no-access.ts';
+import { syncProgressFailureLine } from './output-lines.ts';
 import type { AdvanceResult, FetchResult, GitPort, UnshallowResult } from './ports.ts';
 import { referenceStatus } from './reference-status.ts';
 import type { SyncRepo } from './sync-repos.ts';
@@ -49,9 +50,9 @@ export interface SyncQueueOptions {
    * A failure of it goes to the log, with the folder of the fetch.
    */
   clickedDone?(repo: SyncRepo): Promise<void>;
-  /** Tells where the round is each time that changes; undefined when the round is over. */
+  /** Tells where the round is each time that changes; undefined when the round is over. A failure of it goes to the log, and the round goes on. */
   progress?(progress: SyncProgress | undefined): void;
-  /** Tells that a request of a click entered the round, once in each round: the first one, which may be the one that started it. */
+  /** Tells that a request of a click entered the round, once in each round: the first one, which may be the one that started it. A failure of it goes to the log, and the round goes on. */
   clicked?(): void;
   /** A line for the output channel. */
   log(line: string): void;
@@ -156,12 +157,24 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
     return { kind: 'failed', detail: withoutSecret(result.detail), output: withoutSecret(result.output) };
   };
 
-  /** Tells where the round is, when that changed since it was told last. */
+  /**
+   * Tells the screen something about the round. One that throws goes to the log, one line each time, and the queue goes on as if it had been told: the round never stops for
+   * the screen.
+   */
+  const tellScreen = (tell: () => void): void => {
+    try {
+      tell();
+    } catch (error) {
+      options.log(syncProgressFailureLine(firstLineOfFailure(error)));
+    }
+  };
+
+  /** Tells where the round is, when that changed since it was told last. A position whose telling failed counts as told. */
   const tellProgress = (): void => {
     const now = { position: finished + 1, total };
     if (told?.position === now.position && told.total === now.total) return;
     told = now;
-    options.progress?.(now);
+    tellScreen(() => options.progress?.(now));
   };
 
   const endRound = (): void => {
@@ -174,11 +187,8 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
     finished = 0;
     total = 0;
     told = undefined;
-    try {
-      options.progress?.(undefined);
-    } finally {
-      over();
-    }
+    tellScreen(() => options.progress?.(undefined));
+    over();
   };
 
   const take = async (step: Step): Promise<void> => {
@@ -246,7 +256,7 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
       const tellClick = (): void => {
         if (origin !== 'click' || repos.length === 0 || !active || clicked) return;
         clicked = true;
-        options.clicked?.();
+        tellScreen(() => options.clicked?.());
       };
       if (fresh.size === 0) {
         tellClick();

@@ -10,6 +10,7 @@ import {
   progressFailureLine,
   referenceReposReadingFailureLine,
   storiesFolderReadingFailureLine,
+  syncProgressFailureLine,
   workspaceSettingsFailureLine,
   worktreeFailureLine,
   worktreeReadingFailureLine,
@@ -95,6 +96,10 @@ describe('the lines of failure of the output channel', () => {
 
   it('says which view could not open its bar of progress, as in ticketree.stories', () => {
     expect(progressFailureLine('ticketree.stories', 'view not found')).toBe('ticketree.stories: view not found');
+  });
+
+  it('says the Sync could not show its progress', () => {
+    expect(syncProgressFailureLine('the item is gone')).toBe('Could not show the progress of the Sync: the item is gone');
   });
 
   it('keeps the line with nothing after the colon for an error with no text', () => {

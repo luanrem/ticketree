@@ -1,7 +1,7 @@
 import { LAST_FETCH_KEY } from './last-fetch.ts';
 
 /*
- * The lines of failure of the output channel `Ticketree` that the thin layer writes for a step of its own that failed (DESIGN.md C11,
+ * The lines of failure of the output channel `Ticketree` that the thin layer, or the Sync queue, writes for a step of its own that failed (DESIGN.md C11,
  * "Linhas de falha do canal de saída"). Each one takes what changes, and the first line of the error as `firstLineOfFailure` gives it,
  * with no user and no password in an address.
  */
@@ -79,4 +79,9 @@ export function lastFetchStoringFailureLine(firstLine: string): string {
 /** When the bar of progress of a view does not open: `ticketree.stories: …`. */
 export function progressFailureLine(viewId: string, firstLine: string): string {
   return `${viewId}: ${firstLine}`;
+}
+
+/** When the Sync queue cannot show where the round is (C8), its end, or the bar of progress of the views (C2): the round goes on to its end. */
+export function syncProgressFailureLine(firstLine: string): string {
+  return `Could not show the progress of the Sync: ${firstLine}`;
 }

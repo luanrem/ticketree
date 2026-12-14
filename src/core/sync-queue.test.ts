@@ -74,6 +74,10 @@ interface Behavior {
   holdUnshallowDone?: Record<string, Promise<void>>;
   /** What the function of end of every Unshallow throws. */
   failUnshallowDone?: Error;
+  /** What the telling of the progress throws, given what it tells, after it is written down; nothing when it gives nothing. */
+  failProgress?: (progress: SyncProgress | undefined) => Error | undefined;
+  /** What the telling of the click throws, after it is written down. */
+  failClicked?: Error;
 }
 
 function harness(behavior: Behavior = {}): Harness {
@@ -134,8 +138,16 @@ function harness(behavior: Behavior = {}): Harness {
       await behavior.holdReread?.[done.name];
       events.push(`reread:${done.name}`);
     },
-    progress: (value) => progress.push(value),
-    clicked: () => (clicks.push(progress.length), clickEvents.push(events.length)),
+    progress(value) {
+      progress.push(value);
+      const error = behavior.failProgress?.(value);
+      if (error) throw error;
+    },
+    clicked() {
+      clicks.push(progress.length);
+      clickEvents.push(events.length);
+      if (behavior.failClicked) throw behavior.failClicked;
+    },
     clickedDone: (done) => (clickedDone.push(done.name), Promise.resolve()),
     log: (line) => log.push(line),
     wait(milliseconds) {
@@ -894,6 +906,74 @@ describe('whether the queue is busy', () => {
     const { queue } = harness();
     void queue.request([]);
     expect(queue.busy).toBe(false);
+  });
+});
+
+// A queue that stops here hangs: the limit of time makes it a failure.
+describe('a telling to the screen that throws', { timeout: 2000 }, () => {
+  const LINE = 'Could not show the progress of the Sync: the item is gone';
+  const failing = new Error('the item is gone');
+
+  it('does not stop the round when the position fails at the start of the second fetch of six', async () => {
+    const { queue, events, progress, log } = harness({ failProgress: (value) => (value?.position === 2 ? failing : undefined) });
+    await queue.request(SIX.map((name) => repo(name)));
+    expect(fetched(events)).toEqual(SIX);
+    expect(events.filter((event) => event.startsWith('reread:'))).toEqual(SIX.map((name) => `reread:${name}`));
+    expect(progress.at(-1)).toBeUndefined();
+    expect(queue.busy).toBe(false);
+    expect(log).toEqual([LINE]);
+  });
+
+  it('puts the repos in and fetches them when the position fails at the request, and the request resolves', async () => {
+    const { queue, events, log } = harness({ failProgress: (value) => (value?.position === 1 ? failing : undefined) });
+    await queue.request([repo('admin-tools'), repo('billing-api')]);
+    expect(fetched(events)).toEqual(['admin-tools', 'billing-api']);
+    expect(log).toEqual([LINE]);
+  });
+
+  it('ends the round, runs the Unshallow that waited after it, and starts the next round at 1, when the end of the round fails', async () => {
+    const hold = gate();
+    let ends = 0;
+    const { queue, events, progress, log, unshallow } = harness({ holdFetch: { 'admin-tools': hold.promise }, failProgress: (value) => (value === undefined && ++ends === 1 ? failing : undefined) });
+    const round = queue.request([repo('admin-tools'), repo('billing-api')]);
+    await settle();
+    const unshallowed = unshallow('docs-site');
+    hold.open();
+    await round;
+    expect(queue.busy).toBe(false);
+    await unshallowed;
+    expect(events).toContain('unshallow reread:docs-site');
+    await queue.request([repo('web-app')]);
+    expect(progress.slice(-2)).toEqual([{ position: 1, total: 1 }, undefined]);
+    expect(log).toEqual([LINE]);
+  });
+
+  it('goes on with the round when the click fails, which has its click and does not tell it again', async () => {
+    const hold = gate();
+    const { queue, events, clicks, log } = harness({ holdFetch: { 'admin-tools': hold.promise }, failClicked: failing });
+    const round = queue.request([repo('admin-tools'), repo('billing-api')]);
+    await settle();
+    expect(queue.clicked).toBe(true);
+    const again = queue.request([repo('web-app')]);
+    hold.open();
+    await Promise.all([round, again]);
+    expect(clicks).toHaveLength(1);
+    expect(fetched(events)).toEqual(['admin-tools', 'billing-api', 'web-app']);
+    expect(log).toEqual([LINE]);
+  });
+
+  it('writes one line for each telling that fails, and the round ends', async () => {
+    const { queue, events, progress, log } = harness({ failProgress: () => failing });
+    await queue.request([repo('admin-tools'), repo('billing-api')]);
+    expect(fetched(events)).toEqual(['admin-tools', 'billing-api']);
+    expect(progress).toEqual([{ position: 1, total: 2 }, { position: 2, total: 2 }, undefined]);
+    expect(log).toEqual([LINE, LINE, LINE]);
+  });
+
+  it('writes only the first line of the error, with no user and no password in an address', async () => {
+    const { queue, log } = harness({ failProgress: (value) => (value === undefined ? new Error(TWO_LINE_ERROR) : undefined) });
+    await queue.request([repo('admin-tools')]);
+    expect(log).toEqual([`Could not show the progress of the Sync: ${TWO_LINE_LOG}`]);
   });
 });
 
