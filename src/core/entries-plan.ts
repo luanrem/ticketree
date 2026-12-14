@@ -1,3 +1,5 @@
+import { isObject } from './is-object.ts';
+
 /** What the plan of the entries of one setting starts from. */
 export interface EntriesInput<V extends string | boolean> {
   /** The value of the setting at the level of the workspace, as it is; undefined when the workspace does not set it. */
@@ -20,10 +22,6 @@ export interface EntriesPlan<V extends string | boolean> {
   registryChanged: boolean;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function sameEntries(a: ReadonlyMap<string, unknown>, b: ReadonlyMap<string, unknown>): boolean {
   return a.size === b.size && [...a].every(([key, value]) => b.has(key) && Object.is(b.get(key), value));
 }
@@ -35,7 +33,7 @@ function sameEntries(a: ReadonlyMap<string, unknown>, b: ReadonlyMap<string, unk
  */
 export function planEntries<V extends string | boolean>(input: EntriesInput<V>): EntriesPlan<V> {
   // A value that is not an object is not something the extension can add to without losing it.
-  if (input.current !== undefined && !isPlainObject(input.current)) {
+  if (input.current !== undefined && !isObject(input.current)) {
     return { entries: undefined, registry: new Map(input.registered), settingsChanged: false, registryChanged: false };
   }
   const base = input.current ?? {};
