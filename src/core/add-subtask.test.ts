@@ -444,6 +444,14 @@ describe('addExistingSubtask by the address of a pull request', () => {
     expect(result.kind === 'warning' && result.warning.outputLine).toBe(`${URL_58}: HTTP 404: Not Found`);
   });
 
+  it('criterion 24: writes to the output channel the address pasted in capitals with its scheme in small letters and nothing after the number', async () => {
+    const gh: GhPort = { ...createExampleGh(), readPr: () => Promise.resolve({ kind: 'failed', detail: 'HTTP 404: Not Found\nmore' }) };
+    const pr = readSubtaskEntry('HTTPS://github.example/acme/web-app/pull/58/files');
+    if (pr.kind !== 'pr') throw new Error('not read as a pull request');
+    const result = await addExistingSubtask(portsOf(story200().disk, gh), STORIES, 'ACME-200', pr, WITHOUT_201);
+    expect(result.kind === 'warning' && result.warning.outputLine).toBe(`${URL_58}: HTTP 404: Not Found`);
+  });
+
   it('criterion 25: gives the read notice of the saved file when it cannot be read, asks gh nothing, creates nothing and leaves the file as it was', async () => {
     const { files, disk } = story200({ [FILE]: '{ nope' });
     const before = { ...files };

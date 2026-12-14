@@ -188,7 +188,7 @@ O repo e a branch do PR pelo qual uma Sub-task foi registrada ("PR branch" no `G
 - O repo da linha vale nesta ordem: a pasta do worktree, o repo guardado, o do primeiro plan ticket.
 - Uma entrada nova da mesma chave troca a que existe; as outras ficam como estão no arquivo, relido antes de gravar. A entrada de uma Sub-task cuja pasta sumiu fica no arquivo e volta a valer quando a pasta volta.
 - Quando a entrada se grava e o que vinha depois falha, a extensão a tira de novo: relê o arquivo e põe de volta a entrada da mesma chave que havia, ou tira a chave. Se a gravação criou o arquivo, ele fica com `"subtasks": {}`.
-- Arquivo ausente vale como sem entradas, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `subtasks` que não é objeto, entrada que não é objeto, `repo` ou `branch` que não é texto) dá o aviso `Could not read the saved repos and branches.`, a cada leitura da árvore enquanto a falha durar, e as linhas mostram o repo como se o arquivo não existisse. A extensão nunca o apaga nem o reescreve.
+- Arquivo ausente vale como sem entradas, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `subtasks` que não é objeto, entrada que não é objeto, `repo` ou `branch` que não é texto, `repo` ou `branch` em branco, vazio ou só com espaços) dá o aviso `Could not read the saved repos and branches.`, a cada leitura da árvore enquanto a falha durar, e as linhas mostram o repo como se o arquivo não existisse. A extensão nunca o apaga nem o reescreve.
 - Gravação que falha dá o aviso `Could not save the repo and branch of {chave}.`
 
 #### `vscode-settings.json`

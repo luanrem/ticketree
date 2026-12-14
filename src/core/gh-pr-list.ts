@@ -1,3 +1,4 @@
+import { isObject } from './is-object.ts';
 import type { CheckResult, PrListReading, PullRequest } from './ports.ts';
 
 /** What a failure says when gh answered and the answer is not a list of pull requests the extension understands (DESIGN.md C11). */
@@ -10,8 +11,6 @@ const PASSING_CONCLUSIONS = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
 
 /** The states of a commit status that is not finished yet; `SUCCESS` passes and any other, known or not, is a failure. */
 const RUNNING_STATUS_STATES = ['PENDING', 'EXPECTED'];
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * The result of one item of `statusCheckRollup`, which holds two kinds of check: a check run (`CheckRun`) and a commit status (`StatusContext`). A value GitHub may add later

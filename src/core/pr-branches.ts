@@ -1,4 +1,5 @@
 import { firstLineOf } from './first-line.ts';
+import { isObject } from './is-object.ts';
 import type { DiskPort } from './ports.ts';
 import { stateDir } from './stories.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
@@ -17,10 +18,6 @@ export type PrBranches = ReadonlyMap<string, PrBranch>;
 /** The file of the PR branches, inside the state folder. */
 const BRANCHES_FILE = 'pr-branches.json';
 const BRANCHES_FILE_VERSION = 1;
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** What the text of the file of the PR branches says: its entries, or why it cannot be read (one line). */
 export type PrBranchesReading = { kind: 'readable'; branches: Map<string, PrBranch> } | { kind: 'unreadable'; detail: string };
@@ -42,7 +39,9 @@ export function parsePrBranches(text: string): PrBranchesReading {
     if (!isObject(entry)) return { kind: 'unreadable', detail: `the entry of ${key} is not an object` };
     const { repo, branch } = entry;
     if (typeof repo !== 'string') return { kind: 'unreadable', detail: `the repo of ${key} is not text` };
+    if (repo.trim() === '') return { kind: 'unreadable', detail: `the repo of ${key} is empty` };
     if (typeof branch !== 'string') return { kind: 'unreadable', detail: `the branch of ${key} is not text` };
+    if (branch.trim() === '') return { kind: 'unreadable', detail: `the branch of ${key} is empty` };
     read.set(key, { repo, branch });
   }
   return { kind: 'readable', branches: read };

@@ -1,7 +1,6 @@
 import { UNEXPECTED_GH_ANSWER } from './gh-pr-list.ts';
+import { isObject } from './is-object.ts';
 import type { PrViewReading } from './ports.ts';
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * The pull request in what `gh pr view {url} --json number,title,headRefName` wrote, or the failure `unexpected answer from gh` when it is not one: a text that is not JSON,
