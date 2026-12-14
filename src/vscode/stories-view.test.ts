@@ -1,14 +1,14 @@
 import * as vscode from 'vscode';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../package.json';
-import { findRow, readView, collectWorkbench, type RowSnapshot } from '../../sim/host/snapshot.ts';
+import { findRow, readView, collectWorkbench, treeRow, type RowSnapshot } from '../../sim/host/snapshot.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
-import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
+import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101 } from '../../sim/ports/example-worktrees.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createFailingGit } from '../../sim/ports/failing-git.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
@@ -298,6 +298,99 @@ describe('the Stories view, Sub-tasks and branches', () => {
     open(createMemoryDisk({ '/workspace/z-tickets/ACME-1/ACME-2/tickets/01-first.md': '**Repo:** `web-app`\n**Sub-task:** `ACME-2` (Story `ACME-1`)\n' }));
     const view = await readView(VIEW, manifest);
     expect(view.rows[0]?.children.map((row) => row.label)).toEqual(['Doc', '2 ACME-2']);
+  });
+});
+
+describe('the Stories view, a Sub-task with an extra worktree', () => {
+  useFakeTimers();
+  const EXTRA_FILE = `/workspace/${EXTRA_WORKTREE_101.path}/${EXTRA_WORKTREE_101.file}`;
+  const PRIMARY_FILE = '/workspace/z-tickets/.ticketree/primary-repos.json';
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  /** The example workspace with the worktree of web-app mounted in ACME-101, next to the one of billing-api, and the files given. */
+  function openWithExtra(files: Record<string, string> = {}): void {
+    open(createExampleDisk('/workspace', { [EXTRA_FILE]: '', ...files }), ['/workspace'], createExampleGit('/workspace', [...EXAMPLE_WORKTREES, EXTRA_WORKTREE_101]));
+  }
+
+  it('delivers three rows of Sub-tasks in the Story 100, 101 billing-api, 101 web-app and 102 web-app, the two of 101 alike and open at first', async () => {
+    openWithExtra();
+    const rows = (await collectWorkbench(manifest)).containers[0]?.views[1]?.rows ?? [];
+    const story100 = rows[0]?.children ?? [];
+    expect(story100.map((row) => [row.label, row.contextValue, row.collapsible])).toEqual([
+      ['Doc', 'docLink', 'none'],
+      ['Notes', 'notes', 'collapsed'],
+      ['101 billing-api', 'subtask', 'expanded'],
+      ['101 web-app', 'subtask', 'expanded'],
+      ['102 web-app', 'subtask.noWorktree', 'collapsed'],
+    ]);
+    for (const label of ['101 billing-api', '101 web-app']) {
+      expect(findRow(story100, label)).toMatchObject({ highlights: [[0, 3]], icon: 'repo', iconColor: 'ticketree.storyBlue' });
+    }
+    // No mark on the extra but the repo in the label.
+    expect(findRow(story100, '101 web-app')).toMatchObject({ description: '', badge: '' });
+  });
+
+  it('gives the row of the extra its own branch and no row Plan, which stays under the primary', async () => {
+    openWithExtra();
+    const rows = (await readView(VIEW, manifest)).rows;
+    expect(findRow(rows, '101 billing-api')?.children.map((row) => [row.contextValue, row.label])).toEqual([
+      ['branch', 'ACME-101-late-fee'],
+      ['plan', 'Plan'],
+    ]);
+    expect(findRow(rows, '101 web-app')?.children.map((row) => [row.contextValue, row.label])).toEqual([['branch', 'ACME-101-invoice-late-fee']]);
+  });
+
+  it('closes the row of the extra alone, and keeps the row of the primary open as it was', async () => {
+    openWithExtra();
+    // In the Story 100: Doc, Notes, 101 billing-api, 101 web-app.
+    const rows = (await collectWorkbench(manifest, { toggled: new Set(['ticketree.stories:0/3']) })).containers[0]?.views[1]?.rows ?? [];
+    expect(rows[0]?.children.slice(2).map((row) => [row.label, row.collapsible])).toEqual([
+      ['101 billing-api', 'expanded'],
+      ['101 web-app', 'collapsed'],
+      ['102 web-app', 'collapsed'],
+    ]);
+  });
+
+  it('keeps the id of the row of the primary that it had with one worktree, so that VS Code keeps it open or closed as before, and gives the extra its own', async () => {
+    open();
+    const before = await treeRow(VIEW, '101 billing-api');
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    openWithExtra();
+    const [primary, extra] = [await treeRow(VIEW, '101 billing-api'), await treeRow(VIEW, '101 web-app')];
+    expect(primary?.id).toBe(before?.id);
+    expect(extra?.id).not.toBe(primary?.id);
+  });
+
+  it('gives no warning with no file of the primary repos', async () => {
+    openWithExtra();
+    await readView(VIEW, manifest);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('warns with a Show output button when the file of the primary repos cannot be read, writes its path and the first line of the error to the output channel, and shows the rows as with no file', async () => {
+    openWithExtra({ [PRIMARY_FILE]: '{"version": 2, "subtasks": {"ACME-101": "web-app"}}' });
+    const view = await readView(VIEW, manifest);
+    expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons, message.modal])).toEqual([
+      ['error', 'Could not read the primary repos.', ['Show output'], false],
+    ]);
+    expect(host.outputLines('Ticketree')).toEqual([`${PRIMARY_FILE}: unknown version 2`]);
+    expect(view.rows[0]?.children.slice(2).map((row) => row.label)).toEqual(['101 billing-api', '101 web-app', '102 web-app']);
+  });
+
+  it('warns again at every reading while the file cannot be read, and never writes it', async () => {
+    const disk = createExampleDisk('/workspace', { [EXTRA_FILE]: '', [PRIMARY_FILE]: 'nope' });
+    const written: string[] = [];
+    open({ ...disk, writeText: (path, text) => (written.push(path), disk.writeText(path, text)) }, ['/workspace'], createExampleGit('/workspace', [...EXAMPLE_WORKTREES, EXTRA_WORKTREE_101]));
+    await readView(VIEW, manifest);
+    await readAgain();
+    await readView(VIEW, manifest);
+    expect(host.messages.map((message) => message.text)).toEqual(['Could not read the primary repos.', 'Could not read the primary repos.']);
+    expect(written).not.toContain(PRIMARY_FILE);
+    expect(await disk.readText(PRIMARY_FILE)).toBe('nope');
   });
 });
 

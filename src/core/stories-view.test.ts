@@ -4,7 +4,7 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createFailingGit } from '../../sim/ports/failing-git.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
-import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
+import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101, type ExampleWorktree } from '../../sim/ports/example-worktrees.ts';
 import { changedFiles } from '../../sim/ports/changed-files.ts';
 import type { BranchReading, ChangedFile, ConflictPreview, DiskPort, GitPort, PullRequest, WorktreeStatus } from './ports.ts';
 import type { PrReading } from './pr-watch.ts';
@@ -313,7 +313,7 @@ describe('buildStoriesView, Sub-tasks, with the example data', () => {
   it('gives the Sub-task with a worktree what its button Sync this repo syncs, and the one without a worktree nothing, because it has no such button', async () => {
     const rows = subtaskRows(await exampleView());
     expect(rows.map((row) => [row.label, row.sync])).toEqual([
-      ['101 billing-api', { kind: 'subtask', subtask: 'ACME-101' }],
+      ['101 billing-api', { kind: 'subtask', subtask: 'ACME-101', repo: 'billing-api' }],
       ['102 web-app', undefined],
     ]);
     expect((await exampleView()).rows.slice(3).map((row) => row.sync)).toEqual([undefined]);
@@ -1837,5 +1837,154 @@ describe('subtaskRowOf', () => {
     expect(subtaskRowOf(view.rows, 'ACME-200', 'ACME-201')?.label).toBe('201 web-app');
     expect(subtaskRowOf(view.rows, 'ACME-100', 'ACME-201')).toBeUndefined();
     expect(subtaskRowOf(view.rows, 'ACME-400', 'ACME-401')).toBeUndefined();
+  });
+});
+
+describe('loadStoriesView, a Sub-task with an extra worktree', () => {
+  const billing = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const extra = `${ROOT}/${EXTRA_WORKTREE_101.path}`;
+  const PRIMARY_FILE = `${ROOT}/z-tickets/.ticketree/primary-repos.json`;
+  const ADMIN_TOOLS: ExampleWorktree = { ...EXTRA_WORKTREE_101, path: 'z-tickets/ACME-100/ACME-101/admin-tools', branch: { kind: 'branch', name: 'ACME-101-admin' }, file: 'src/admin.ts' };
+
+  /** The example Stories folder with the extra worktrees mounted in ACME-101, the files given, and what is known of the worktrees. */
+  async function withExtras(files: Record<string, string> = {}, worktrees: StoriesWorktrees = {}, extras: ExampleWorktree[] = [EXTRA_WORKTREE_101]): Promise<StoriesView> {
+    const disk = createExampleDisk(ROOT, { ...Object.fromEntries(extras.map(({ path, file }) => [`${ROOT}/${path}/${file}`, ''])), ...files });
+    return (await loadStoriesView(disk, createExampleGit(ROOT, [...EXAMPLE_WORKTREES, ...extras]), ROOT, DEFAULT_STORIES_SETTINGS, new Map(), worktrees)).view;
+  }
+
+  const labelsAndIds = (view: StoriesView): [string, string][] => subtaskRows(view).map((row) => [row.label, row.id]);
+
+  it('shows one row for each worktree, the primary first with the id it had, the extra with its repo in the id, then the next Sub-task', async () => {
+    expect(labelsAndIds(await withExtras())).toEqual([
+      ['101 billing-api', 'subtask:ACME-100/ACME-101'],
+      ['101 web-app', 'subtask:ACME-100/ACME-101:web-app'],
+      ['102 web-app', 'subtask:ACME-100/ACME-102'],
+    ]);
+  });
+
+  it('gives the row of the extra the same look as the one of the primary: the icon repo in the color of the Story, the short key highlighted and open at first', async () => {
+    const [primary, row] = subtaskRows(await withExtras());
+    for (const each of [primary, row]) {
+      expect(each).toMatchObject({ kind: 'subtask', icon: 'repo', iconColor: 'ticketree.storyBlue', highlights: [[0, 3]], initialState: 'expanded' });
+    }
+  });
+
+  it('puts the extras after the primary in alphabetical order', async () => {
+    const view = await withExtras({ [PRIMARY_FILE]: '{"version": 1, "subtasks": {"ACME-101": "billing-api"}}' }, {}, [EXTRA_WORKTREE_101, ADMIN_TOOLS]);
+    expect(subtaskRows(view).map((row) => row.label)).toEqual(['101 billing-api', '101 admin-tools', '101 web-app', '102 web-app']);
+  });
+
+  it('puts first the primary repo the state folder saves, even when it is not the first in alphabetical order', async () => {
+    const view = await withExtras({ [PRIMARY_FILE]: '{"version": 1, "subtasks": {"ACME-101": "web-app"}}' });
+    expect(labelsAndIds(view)).toEqual([
+      ['101 web-app', 'subtask:ACME-100/ACME-101'],
+      ['101 billing-api', 'subtask:ACME-100/ACME-101:billing-api'],
+      ['102 web-app', 'subtask:ACME-100/ACME-102'],
+    ]);
+  });
+
+  it('gives each row its own branch, and the row Plan only to the primary', async () => {
+    const [primary, row] = subtaskRows(await withExtras());
+    expect(primary?.children.map((child) => [child.id, child.kind, child.label])).toEqual([
+      ['branch:ACME-100/ACME-101', 'branch', 'ACME-101-late-fee'],
+      ['plan:ACME-100/ACME-101', 'plan', 'Plan'],
+    ]);
+    expect(row?.children.map((child) => [child.id, child.kind, child.label])).toEqual([['branch:ACME-100/ACME-101:web-app', 'branch', 'ACME-101-invoice-late-fee']]);
+  });
+
+  it('gives each row the pull request of its own branch and its own changed files, in the order branch, PR, Plan, changed files', async () => {
+    const listed = (branch: string, number: number): PrReading => ({
+      branch,
+      reading: { kind: 'list', prs: [{ number, title: `PR ${number}`, state: 'OPEN', isDraft: false, url: `https://github.example/acme/pull/${number}`, isCrossRepository: false, checks: [] }] },
+    });
+    const statuses = withoutPreviews([
+      [billing, EXAMPLE_WORKTREES[0]?.status ?? { kind: 'failed', detail: '' }],
+      [extra, { ...EXTRA_WORKTREE_101.status, localChanges: [{ path: 'src/invoice.tsx', oldPath: undefined, code: ' M' }] } as WorktreeStatus],
+    ]);
+    const prs = new Map([
+      [billing, listed('ACME-101-late-fee', 220)],
+      [extra, listed('ACME-101-invoice-late-fee', 230)],
+    ]);
+    const [primary, row] = subtaskRows(await withExtras({}, { statuses, prs }));
+    expect(primary?.children.map((child) => [child.kind, child.label])).toEqual([
+      ['branch', 'ACME-101-late-fee'],
+      ['pr', 'PR #220'],
+      ['plan', 'Plan'],
+      ['changedFile', 'src/late-fee.test.ts'],
+      ['changedFile', 'src/late-fee.ts'],
+    ]);
+    expect(row?.children.map((child) => [child.id, child.kind, child.label, child.file])).toEqual([
+      ['branch:ACME-100/ACME-101:web-app', 'branch', 'ACME-101-invoice-late-fee', undefined],
+      ['pr:ACME-100/ACME-101:web-app', 'pr', 'PR #230', undefined],
+      ['changedFile:ACME-100/ACME-101:web-app/src/invoice.tsx', 'changedFile', 'src/invoice.tsx', `${extra}/src/invoice.tsx`],
+    ]);
+  });
+
+  it('gives only the row of the primary the description and the color of attention when only the primary has ↓3 ●2, and each row the lines of its own copy in the tooltip', async () => {
+    const statuses = withoutPreviews([
+      [billing, EXAMPLE_WORKTREES[0]?.status ?? { kind: 'failed', detail: '' }],
+      [extra, EXTRA_WORKTREE_101.status],
+    ]);
+    const [primary, row] = subtaskRows(await withExtras({}, { statuses }));
+    expect(primary).toMatchObject({ description: '↓3 ●2', labelColor: 'list.warningForeground' });
+    expect(primary?.tooltip?.split('\n')).toEqual(['ACME-101 [billing-api] Calculate late fees', 'In Progress, as of 2026-11-20', '3 commits behind main', '2 files with local changes']);
+    expect(row).toMatchObject({ description: '', labelColor: undefined });
+    expect(row?.tooltip?.split('\n')).toEqual(['ACME-101 [billing-api] Calculate late fees', 'In Progress, as of 2026-11-20']);
+  });
+
+  it('gives the row of the extra a tooltip with the indicators of the extra only', async () => {
+    const statuses = withoutPreviews([[extra, { ...EXTRA_WORKTREE_101.status, behindDefault: 2 } as WorktreeStatus]]);
+    const [primary, row] = subtaskRows(await withExtras({}, { statuses }));
+    expect(primary).toMatchObject({ description: '' });
+    expect(row).toMatchObject({ description: '↓2', labelColor: 'list.warningForeground' });
+    expect(row?.tooltip?.split('\n').slice(2)).toEqual(['2 commits behind main']);
+  });
+
+  it('gives each row what its button Sync this repo syncs: the Sub-task and the repo of the row', async () => {
+    expect(subtaskRows(await withExtras()).map((row) => [row.label, row.sync])).toEqual([
+      ['101 billing-api', { kind: 'subtask', subtask: 'ACME-101', repo: 'billing-api' }],
+      ['101 web-app', { kind: 'subtask', subtask: 'ACME-101', repo: 'web-app' }],
+      ['102 web-app', undefined],
+    ]);
+  });
+
+  it('warns about a detached HEAD in the extra, naming its repo, as it does for the primary', async () => {
+    const git = createExampleGit(ROOT, [...EXAMPLE_WORKTREES, { ...EXTRA_WORKTREE_101, branch: { kind: 'detachedHead' } }]);
+    const disk = createExampleDisk(ROOT, { [`${extra}/${EXTRA_WORKTREE_101.file}`]: '' });
+    const { view } = await loadStoriesView(disk, git, ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(view.warnings).toEqual([{ text: 'Detached HEAD in web-app (101).', button: 'Show output', outputLine: `${extra}: detached HEAD` }]);
+  });
+
+  it('warns that reading the branch failed in the extra, naming its repo', async () => {
+    const git = createExampleGit(ROOT, [...EXAMPLE_WORKTREES, { ...EXTRA_WORKTREE_101, branch: { kind: 'failed', detail: 'fatal: bad HEAD' } }]);
+    const disk = createExampleDisk(ROOT, { [`${extra}/${EXTRA_WORKTREE_101.file}`]: '' });
+    const { view } = await loadStoriesView(disk, git, ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(view.warnings).toEqual([{ text: 'Reading the branch failed in web-app (101).', button: 'Show output', outputLine: `${extra}: fatal: bad HEAD` }]);
+  });
+
+  it('gives no notice with no file of the primary repos', async () => {
+    expect((await withExtras()).warnings).toEqual([]);
+  });
+
+  it.each([
+    ['invalid JSON', '{ "version": 1, ', `${PRIMARY_FILE}: not valid JSON: `],
+    ['an unknown version', '{"version": 2, "subtasks": {"ACME-101": "web-app"}}', `${PRIMARY_FILE}: unknown version 2`],
+    ['a field of the wrong type', '{"version": 1, "subtasks": {"ACME-101": 3}}', `${PRIMARY_FILE}: the repo of ACME-101 is not text`],
+  ])('warns once with the file with %s, shows the rows as if there were no file and leaves the file as it was', async (_what, text, line) => {
+    const disk = createExampleDisk(ROOT, { [`${extra}/${EXTRA_WORKTREE_101.file}`]: '', [PRIMARY_FILE]: text });
+    const { view } = await loadStoriesView(disk, createExampleGit(ROOT, [...EXAMPLE_WORKTREES, EXTRA_WORKTREE_101]), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(view.warnings.map((warning) => [warning.text, warning.button])).toEqual([['Could not read the primary repos.', 'Show output']]);
+    expect(view.warnings[0]?.outputLine.startsWith(line)).toBe(true);
+    expect(subtaskRows(view).map((row) => row.label)).toEqual(['101 billing-api', '101 web-app', '102 web-app']);
+    expect(await disk.readText(PRIMARY_FILE)).toBe(text);
+  });
+
+  it('shows the one worktree left as the primary when the saved one is gone, and the saved one first again when it comes back', async () => {
+    const saved = { [PRIMARY_FILE]: '{"version": 1, "subtasks": {"ACME-101": "billing-api"}}' };
+    const rest = EXAMPLE_WORKTREES.filter(({ path }) => !path.endsWith('ACME-101/billing-api'));
+    const disk = createExampleDisk(ROOT, { ...saved, [`${extra}/${EXTRA_WORKTREE_101.file}`]: '' }, ['z-tickets/ACME-100/ACME-101/billing-api']);
+    const { view } = await loadStoriesView(disk, createExampleGit(ROOT, [...rest, EXTRA_WORKTREE_101]), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(labelsAndIds(view).slice(0, 1)).toEqual([['101 web-app', 'subtask:ACME-100/ACME-101']]);
+    expect(subtaskRows(await withExtras(saved)).map((row) => row.label)).toEqual(['101 billing-api', '101 web-app', '102 web-app']);
   });
 });

@@ -11,6 +11,7 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
+import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101 } from '../../sim/ports/example-worktrees.ts';
 import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
@@ -69,6 +70,43 @@ afterEach(() => {
 beforeEach(() => {
   host.reset();
   host.loadConfigurationDefaults(manifest);
+});
+
+describe('Sync this repo, on the rows of a Sub-task with an extra worktree', () => {
+  /** The example workspace with the worktree of web-app mounted in ACME-101, next to the one of billing-api. */
+  async function openWithExtra(git: GitPort): Promise<void> {
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+    const disk = createExampleDisk('/workspace', { [`/workspace/${EXTRA_WORKTREE_101.path}/${EXTRA_WORKTREE_101.file}`]: '' });
+    const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    await api.statusesRead();
+    await api.referencesWritten();
+  }
+
+  const withExtra = (): ReturnType<typeof spyOn> => spyOn(createExampleGit('/workspace', [...EXAMPLE_WORKTREES, EXTRA_WORKTREE_101]));
+
+  it('gives each of the two rows of ACME-101 the button Sync this repo', async () => {
+    await openWithExtra(withExtra().git);
+    for (const label of ['101 billing-api', '101 web-app']) {
+      expect((await snapshot(label)).actions.map(({ command }) => command)).toContain(SYNC_SUBTASK.command);
+    }
+  });
+
+  it('fetches only web-app for Sync this repo on the row 101 web-app, and reads again its worktrees, the extra of ACME-101 too', async () => {
+    const spy = withExtra();
+    await openWithExtra(spy.git);
+    spy.read.length = 0;
+    await press('101 web-app');
+    expect(spy.fetched).toEqual(['/workspace/web-app']);
+    expect([...spy.read].sort()).toEqual([`/workspace/${EXTRA_WORKTREE_101.path}`, '/workspace/z-tickets/ACME-200/ACME-201/web-app']);
+  });
+
+  it('fetches only billing-api for Sync this repo on the row 101 billing-api', async () => {
+    const spy = withExtra();
+    await openWithExtra(spy.git);
+    await press('101 billing-api');
+    expect(spy.fetched).toEqual(['/workspace/billing-api']);
+  });
 });
 
 describe('Sync this repo, with the example data', () => {

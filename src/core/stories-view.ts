@@ -13,12 +13,13 @@ import { planProgressOf } from './plan-progress.ts';
 import type { NoAccess } from './no-access.ts';
 import type { DiskPort, GitPort, PrListReading, WorktreeStatus } from './ports.ts';
 import { readPrBranches } from './pr-branches.ts';
+import { readPrimaryRepos } from './primary-repos.ts';
 import { currentPrReading, type PrReadings } from './pr-watch.ts';
 import { pullApplies } from './pull.ts';
 import type { WorktreeState } from './worktree-state.ts';
 import type { Row } from './row.ts';
 import type { StoriesSettings } from './settings.ts';
-import { readStoriesFolder, type OtherFolder, type StoriesModel, type Story, type Subtask } from './stories.ts';
+import { readStoriesFolder, worktreesOf, type OtherFolder, type StoriesModel, type Story, type Subtask, type Worktree } from './stories.ts';
 import { resolveStoryColors, storyColorId, type StoryColor } from './story-colors.ts';
 import { unshallowAppliesToSubtask } from './unshallow.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
@@ -50,11 +51,19 @@ function colorIdOf(story: Story, colors: ReadonlyMap<string, StoryColor>): strin
   return color === undefined ? undefined : storyColorId(color);
 }
 
-function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
-  const branch = subtask.worktree?.branch;
+/**
+ * What the ids of the row of a worktree and of its children hold after their kind: `{Story}/{Sub-task}` for the primary worktree, and for a Sub-task with no worktree, as before
+ * there were extras, so that VS Code keeps open what the user opened; `{Sub-task}:{repo}` for an extra, which no path of a changed file of the primary can give.
+ */
+function rowKeyOf(storyKey: string, subtask: Subtask, worktree: Worktree | undefined): string {
+  return worktree === undefined || worktree === subtask.worktree ? `${storyKey}/${subtask.key.key}` : `${storyKey}/${subtask.key.key}:${worktree.name}`;
+}
+
+function branchRow(rowKey: string, worktree: Worktree | undefined): Row | undefined {
+  const branch = worktree?.branch;
   if (branch?.kind !== 'branch') return undefined;
   return {
-    id: `branch:${storyKey}/${subtask.key.key}`,
+    id: `branch:${rowKey}`,
     kind: 'branch',
     label: branch.name,
     highlights: [],
@@ -110,13 +119,13 @@ function prLook(reading: PrListReading): Pick<Row, 'kind' | 'label' | 'descripti
  * The row of the pull request of the branch of a Sub-task: the one that counts (`branchPrOf`), whose address a click opens, `no PR`, or `no access` when the last question
  * failed. Undefined with no branch, and before gh answered for the branch the worktree is on now: an answer for another branch is never shown, and nothing says loading.
  */
-function prRow(storyKey: string, subtask: Subtask, prs: PrReadings | undefined): Row | undefined {
-  const reading = subtask.worktree && prs && currentPrReading(prs, subtask.worktree);
+function prRow(rowKey: string, worktree: Worktree | undefined, prs: PrReadings | undefined): Row | undefined {
+  const reading = worktree && prs && currentPrReading(prs, worktree);
   if (reading === undefined) return undefined;
   const look = prLook(reading);
   return {
     // The same id whatever the row says, so that VS Code keeps the place of the row when the pull request changes.
-    id: `pr:${storyKey}/${subtask.key.key}`,
+    id: `pr:${rowKey}`,
     kind: look.kind,
     label: look.label,
     highlights: [],
@@ -183,13 +192,13 @@ export type WorktreeStatuses = ReadonlyMap<string, WorktreeState>;
  * One row for each file that the `●{n}` counts, in the order of the Explorer on the whole path. They come from the same reading as the `●`,
  * so a worktree with no status read, or whose reading failed, has none.
  */
-function changedFileRows(storyKey: string, subtask: Subtask, status: WorktreeStatus | undefined): Row[] {
-  if (status?.kind !== 'read' || subtask.worktree === undefined) return [];
-  const { path: worktree } = subtask.worktree;
+function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | undefined, status: WorktreeStatus | undefined): Row[] {
+  if (status?.kind !== 'read' || worktree === undefined) return [];
+  const { path, name: repo } = worktree;
   return [...status.localChanges]
     .sort((a, b) => compareNames(a.path, b.path))
     .map((changed) => ({
-      id: `changedFile:${storyKey}/${subtask.key.key}/${changed.path}`,
+      id: `changedFile:${rowKey}/${changed.path}`,
       kind: 'changedFile',
       label: changed.path,
       highlights: [],
@@ -197,8 +206,8 @@ function changedFileRows(storyKey: string, subtask: Subtask, status: WorktreeSta
       icon: 'file',
       iconColor: undefined,
       labelColor: undefined,
-      file: `${worktree}/${changed.path}`,
-      diff: fileDiffOf(worktree, subtask.key.shortKey, subtask.repo, changed),
+      file: `${path}/${changed.path}`,
+      diff: fileDiffOf(path, subtask.key.shortKey, repo, changed),
       copy: undefined,
       sync: undefined,
       pull: undefined,
@@ -245,37 +254,44 @@ export interface StoriesWorktrees {
   installCommands?: unknown;
 }
 
-function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | undefined, worktrees: StoriesWorktrees, issueUrlBase: string | undefined): Row {
+/**
+ * The row of one worktree of a Sub-task, made with that worktree: its branch, pull request, changed files, indicators, kind and buttons. `worktree` is the primary or an
+ * extra, and undefined for a Sub-task with no worktree. The row Plan is only under the primary, or under the row of a Sub-task with no worktree.
+ */
+function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | undefined, storyColor: string | undefined, worktrees: StoriesWorktrees, issueUrlBase: string | undefined): Row {
   const { shortKey } = subtask.key;
-  const withWorktree = subtask.worktree !== undefined;
-  const branch = branchRow(storyKey, subtask);
-  const pr = prRow(storyKey, subtask, worktrees.prs);
-  const plan = planRow(storyKey, subtask);
+  const withWorktree = worktree !== undefined;
+  const rowKey = rowKeyOf(storyKey, subtask, worktree);
+  // The repo of the row is the one of its worktree, which for the primary is the repo of the Sub-task.
+  const repo = worktree?.name ?? subtask.repo;
+  const branch = branchRow(rowKey, worktree);
+  const pr = prRow(rowKey, worktree, worktrees.prs);
+  const plan = worktree === subtask.worktree ? planRow(storyKey, subtask) : undefined;
   // A worktree that was not read yet, or whose reading failed, shows no indicators: the row is as it is without them.
-  const state = subtask.worktree && worktrees.statuses?.get(subtask.worktree.path);
+  const state = worktree && worktrees.statuses?.get(worktree.path);
   const status = state?.status;
-  const indicators = state && subtask.worktree ? indicatorsOf(state.status, subtask.worktree.path, worktrees.noAccess?.get(subtask.worktree.name), state.preview) : undefined;
+  const indicators = state && worktree ? indicatorsOf(state.status, worktree.path, worktrees.noAccess?.get(worktree.name), state.preview) : undefined;
   const tooltip = tooltipOf(subtask.key.key, subtask.issue);
   // A Sub-task stays in `pulling…`, `installing…` or `starting…` until it leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the action asked for.
   // The Pull and the Install only run on a worktree, and the Start runs on a Sub-task with none, which has one by the reading of its end.
   // Every Sub-task with a worktree of a repo whose Unshallow runs or waits stays in `unshallowing…` the same way, until the repo leaves the set.
   const action = worktrees.running?.get(subtask.key.key);
   const acting = action === 'start' || ((action === 'pull' || action === 'install') && withWorktree) ? action : undefined;
-  const unshallowing = subtask.worktree !== undefined && worktrees.unshallowing?.has(subtask.worktree.name) === true;
+  const unshallowing = worktree !== undefined && worktrees.unshallowing?.has(worktree.name) === true;
   const running = acting !== undefined || unshallowing;
-  const pull = !running && subtask.worktree && pullApplies(status) ? { worktree: subtask.worktree.path, repo: subtask.repo, shortKey, key: subtask.key.key } : undefined;
+  const pull = !running && worktree && pullApplies(status) ? { worktree: worktree.path, repo, shortKey, key: subtask.key.key } : undefined;
   const start = !running && !withWorktree ? { key: subtask.key.key, shortKey, folder: subtask.folder, repo: subtask.repo, title: subtask.issue?.summary, prBranch: subtask.prBranch } : undefined;
   // The Pull never applies to a shallow clone, so the two never apply together.
-  const unshallow = subtask.worktree && unshallowAppliesToSubtask(status, running) ? subtask.worktree.name : undefined;
-  const hooks = subtask.worktree && installOfHooks(status, subtask.worktree.path, worktrees.installCommands, subtask.repo);
-  const install = !running && subtask.worktree && hooks?.kind === 'command' ? { worktree: subtask.worktree.path, repo: subtask.repo, shortKey, key: subtask.key.key, command: hooks.command } : undefined;
+  const unshallow = worktree && unshallowAppliesToSubtask(status, running) ? worktree.name : undefined;
+  const hooks = worktree && installOfHooks(status, worktree.path, worktrees.installCommands, repo);
+  const install = !running && worktree && hooks?.kind === 'command' ? { worktree: worktree.path, repo, shortKey, key: subtask.key.key, command: hooks.command } : undefined;
   // With no install command, the line of why goes under the line of `hooks missing`, whatever else the tooltip says.
-  const unavailable = hooks?.kind === 'unavailable' ? installUnavailableLine(hooks.reason, subtask.repo) : undefined;
+  const unavailable = hooks?.kind === 'unavailable' ? installUnavailableLine(hooks.reason, repo) : undefined;
   const indicatorLines = (indicators?.tooltip ?? []).flatMap((line) => (line === HOOKS_MISSING_TOOLTIP && unavailable !== undefined ? [line, unavailable] : [line]));
   return {
-    id: subtaskRowId(storyKey, subtask.key.key),
+    id: `subtask:${rowKey}`,
     kind: running ? 'subtask.running' : !withWorktree ? 'subtask.noWorktree' : pull ? 'subtask.behindRemote' : unshallow ? 'subtask.shallow' : 'subtask',
-    label: subtask.repo === '' ? shortKey : `${shortKey} ${subtask.repo}`,
+    label: repo === '' ? shortKey : `${shortKey} ${repo}`,
     highlights: [[0, shortKey.length]],
     description: acting ? RUNNING_DESCRIPTIONS[acting] : unshallowing ? 'unshallowing…' : withWorktree ? (indicators?.description ?? '') : 'no worktree',
     icon: running ? 'loading~spin' : 'repo',
@@ -284,7 +300,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
     file: undefined,
     diff: undefined,
     copy: undefined,
-    sync: withWorktree ? { kind: 'subtask', subtask: subtask.key.key } : undefined,
+    sync: withWorktree ? { kind: 'subtask', subtask: subtask.key.key, repo } : undefined,
     pull,
     start,
     unshallow,
@@ -298,7 +314,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
     tooltip: [tooltip, ...indicatorLines].join('\n'),
     // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same. One with no worktree only has the row Plan, closed.
     initialState: withWorktree ? 'expanded' : plan ? 'collapsed' : 'none',
-    children: [...(branch ? [branch] : []), ...(pr ? [pr] : []), ...(plan ? [plan] : []), ...changedFileRows(storyKey, subtask, status)],
+    children: [...(branch ? [branch] : []), ...(pr ? [pr] : []), ...(plan ? [plan] : []), ...changedFileRows(rowKey, subtask, worktree, status)],
   };
 }
 
@@ -434,7 +450,10 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     ...(issueUrlBase === undefined ? [] : [issueLinkRow(story, issueUrlBase)]),
     docLinkRow(story, docLinks),
     ...(notes === undefined ? [] : [notesRow(story, notes)]),
-    ...story.subtasks.map((subtask) => subtaskRow(story.key.key, subtask, color, worktrees, issueUrlBase)),
+    // One row for each worktree of a Sub-task, the primary first; one row for a Sub-task with none.
+    ...story.subtasks.flatMap((subtask) =>
+      (subtask.worktree ? worktreesOf(subtask) : [undefined]).map((worktree) => subtaskRow(story.key.key, subtask, worktree, color, worktrees, issueUrlBase)),
+    ),
   ];
   return {
     id: storyRowId(story.key.key),
@@ -468,13 +487,13 @@ function warningsOf(model: StoriesModel): Warning[] {
   const warnings: Warning[] = [];
   for (const story of model.stories) {
     for (const subtask of story.subtasks) {
-      const { worktree } = subtask;
-      if (!worktree) continue;
-      const where = `${worktree.name} (${subtask.key.shortKey})`;
-      if (worktree.branch.kind === 'detachedHead') {
-        warnings.push({ text: `Detached HEAD in ${where}.`, button: SHOW_OUTPUT, outputLine: `${worktree.path}: detached HEAD` });
-      } else if (worktree.branch.kind === 'failed') {
-        warnings.push({ text: `Reading the branch failed in ${where}.`, button: SHOW_OUTPUT, outputLine: `${worktree.path}: ${worktree.branch.detail}` });
+      for (const worktree of worktreesOf(subtask)) {
+        const where = `${worktree.name} (${subtask.key.shortKey})`;
+        if (worktree.branch.kind === 'detachedHead') {
+          warnings.push({ text: `Detached HEAD in ${where}.`, button: SHOW_OUTPUT, outputLine: `${worktree.path}: detached HEAD` });
+        } else if (worktree.branch.kind === 'failed') {
+          warnings.push({ text: `Reading the branch failed in ${where}.`, button: SHOW_OUTPUT, outputLine: `${worktree.path}: ${worktree.branch.detail}` });
+        }
       }
     }
   }
@@ -568,7 +587,7 @@ export function storyRowOf(rows: Row[], storyKey: string): Row | undefined {
   return rows.find((row) => row.id === storyRowId(storyKey));
 }
 
-/** The first row of the Sub-task with this whole key inside the row of the Story with this whole key; undefined when there is none. */
+/** The row of the primary worktree of the Sub-task with this whole key, or its only row, inside the row of the Story with this whole key; undefined when there is none. */
 export function subtaskRowOf(rows: Row[], storyKey: string, key: string): Row | undefined {
   return storyRowOf(rows, storyKey)?.children.find((row) => row.id === subtaskRowId(storyKey, key));
 }
@@ -603,7 +622,7 @@ export interface LoadedStoriesView {
 }
 
 /**
- * Reads the PR branches and the Stories folder, gives the Stories their colors, reads their doc links and builds the view. With no workspace folder open it is the same as a
+ * Reads the PR branches, the primary repos and the Stories folder, gives the Stories their colors, reads their doc links and builds the view. With no workspace folder open it is the same as a
  * Stories folder that is not there. `remembered` is what the last reading gave back, and `worktrees` what is known of the worktrees: what was last read of each, the repos whose last fetch failed, and the Sub-tasks on which an action is running. `issueUrlBase` is the issue URL base when it is valid.
  */
 export async function loadStoriesView(
@@ -621,13 +640,21 @@ export async function loadStoriesView(
   }
   const storiesRoot = `${workspaceRoot}/${settings.storiesFolder}`;
   const branches = await readPrBranches(disk, storiesRoot);
-  // An unreadable file shows every Sub-task with the repo it would have with no file, until a reading finds it readable again.
-  const model = await readStoriesFolder(disk, git, workspaceRoot, settings, branches.kind === 'readable' ? branches.branches : new Map());
+  const primaries = await readPrimaryRepos(disk, storiesRoot);
+  // An unreadable file shows every Sub-task with the repo it would have with no file, and every Sub-task with two worktrees with the primary of no entry, until a reading finds it readable again.
+  const model = await readStoriesFolder(
+    disk,
+    git,
+    workspaceRoot,
+    settings,
+    branches.kind === 'readable' ? branches.branches : new Map(),
+    primaries.kind === 'readable' ? primaries.repos : new Map(),
+  );
   const resolved = await resolveStoryColors(disk, storiesRoot, model.stories.map((story) => story.key.key), remembered);
   const links = await readDocLinks(disk, storiesRoot);
   // An unreadable file shows every Story with no link, until a reading finds it readable again.
   const docLinks = links.kind === 'readable' ? links.links : new Map<string, DocLink>();
-  const warnings = [...resolved.warnings, ...(links.kind === 'readable' ? [] : [links.warning]), ...(branches.kind === 'readable' ? [] : [branches.warning])];
+  const warnings = [...resolved.warnings, ...(links.kind === 'readable' ? [] : [links.warning]), ...(branches.kind === 'readable' ? [] : [branches.warning]), ...(primaries.kind === 'readable' ? [] : [primaries.warning])];
   return {
     view: buildStoriesView(model, settings, resolved.colors, warnings, worktrees, issueUrlBase, docLinks),
     identity: { model, colors: resolved.colors },

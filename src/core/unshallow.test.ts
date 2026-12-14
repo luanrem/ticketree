@@ -66,7 +66,7 @@ function twoWorktrees(): StoriesModel {
   const subtask = (key: string, path: string): Subtask => {
     const parsed = parseIssueKey(key);
     if (!parsed) throw new Error(`not an issue key: ${key}`);
-    return { key: parsed, folder: path.replace(/\/docs-site$/, ''), issue: undefined, repo: 'docs-site', prBranch: undefined, worktree: { name: 'docs-site', path, branch: { kind: 'branch', name: `${key}-work` } }, plan: [], blockerFiles: new Map() };
+    return { key: parsed, folder: path.replace(/\/docs-site$/, ''), issue: undefined, repo: 'docs-site', prBranch: undefined, worktree: { name: 'docs-site', path, branch: { kind: 'branch', name: `${key}-work` } }, extras: [], plan: [], blockerFiles: new Map() };
   };
   const story = (key: string, ...subtasks: Subtask[]) => {
     const parsed = parseIssueKey(key);

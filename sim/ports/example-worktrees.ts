@@ -62,6 +62,20 @@ export const EXAMPLE_WORKTREES: ExampleWorktree[] = [
   },
 ];
 
+/**
+ * An extra worktree of web-app in ACME-101, next to the one of billing-api, on a new branch from `main`, level with it and with nothing to commit. It is not in the sandbox:
+ * the tests and the scenarios of the extra repo mount it, with `invoice.tsx` as its file.
+ */
+export const EXTRA_WORKTREE_101: ExampleWorktree = {
+  path: 'z-tickets/ACME-100/ACME-101/web-app',
+  branch: { kind: 'branch', name: 'ACME-101-invoice-late-fee' },
+  status: status('ACME-101-invoice-late-fee', { commit: '8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f3a5b7c9d91', defaultCommit: '8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f3a5b7c9d91' }, {}),
+  file: 'src/invoice.tsx',
+  gitFolders: { gitDir: 'web-app/.git/worktrees/web-app1', commonDir: 'web-app/.git' },
+  committed: {},
+  preview: { kind: 'clean' },
+};
+
 /** What git says about a worktree once its local changes are committed: nothing local, one more commit that no remote branch has, and the new commit that holds it. */
 export function afterCommit(status: Read): Read {
   // The new commit is made up from the old one by changing its first digit, which is what makes it another commit and nothing else.
