@@ -197,6 +197,89 @@ describe('the button Unshallow, with the port imitated', () => {
     for (const row of await Promise.all(seen)) expect(row?.description, JSON.stringify(row)).not.toBe('main · shallow');
   });
 
+  describe('with a worktree of docs-site', () => {
+    const ACME_501_WORKTREE = '/workspace/z-tickets/ACME-500/ACME-501/docs-site';
+    /** A worktree of the Sub-task ACME-501 in docs-site, read in the shallow clone until its Unshallow works. */
+    const ACME_501: ExampleWorktree = {
+      path: 'z-tickets/ACME-500/ACME-501/docs-site',
+      branch: { kind: 'branch', name: 'ACME-501-new-page' },
+      status: status('ACME-501-new-page', { commit: '4d3b8e0f6a2c7d1b9e5f3a0c8b6d2e4f1a7c9d53', defaultCommit: '4d3b8e0f6a2c7d1b9e5f3a0c8b6d2e4f1a7c9d53' }, { shallow: true }),
+      file: 'index.md',
+      gitFolders: { gitDir: 'docs-site/.git/worktrees/docs-site', commonDir: 'docs-site/.git' },
+      committed: {},
+      preview: { kind: 'clean' },
+    };
+
+    /** Opens the window with the Sub-task ACME-501 and its worktree of docs-site, with the clock of the test. */
+    async function openedWithDocsSite(git: GitPort): Promise<void> {
+      host.setWorkspaceFolders(['/workspace']);
+      host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+      const disk = createExampleDisk('/workspace', { '/workspace/z-tickets/ACME-500/ACME-501/ACME-501.md': '# [docs-site] New page\n', [`${ACME_501_WORKTREE}/${ACME_501.file}`]: '' });
+      start(host.createContext(), { disk, git, gh: createExampleGh(), clock: createManualClock() });
+      await settle();
+    }
+
+    const subtask = (): Promise<RowSnapshot> => snapshot('501 docs-site', STORIES);
+
+    it('leaves unshallowing… only after the worktree of the repo is read again: the click is not over, and the Reference and the Sub-task stay in the state, while that reading waits', async () => {
+      const unshallow = stalled(createExampleGit('/workspace', [...EXAMPLE_WORKTREES, ACME_501]));
+      const held: (() => void)[] = [];
+      let hold = false;
+      await openedWithDocsSite({
+        ...unshallow.git,
+        async readWorktreeStatus(path) {
+          if (hold && path === ACME_501_WORKTREE) await new Promise<void>((resume) => held.push(resume));
+          return unshallow.git.readWorktreeStatus(path);
+        },
+      });
+      expect(await subtask()).toMatchObject({ contextValue: 'subtask.shallow', description: 'shallow' });
+      const { done } = await click();
+      let over = false;
+      void done.then(() => (over = true));
+
+      // The Unshallow is over for git, and the reading of the worktree that follows it has not come.
+      hold = true;
+      unshallow.finish();
+      await settle(0);
+      expect(held).toHaveLength(1);
+      expect(over).toBe(false);
+      expect(await snapshot('docs-site')).toMatchObject({ contextValue: 'referenceRepo.running', description: 'unshallowing…' });
+      expect(await subtask()).toMatchObject({ contextValue: 'subtask.running', description: 'unshallowing…' });
+
+      hold = false;
+      held.splice(0).forEach((resume) => resume());
+      await settle(0);
+      await done;
+      expect(await snapshot('docs-site')).toMatchObject({ contextValue: 'referenceRepo', description: 'main' });
+      expect(await subtask()).toMatchObject({ contextValue: 'subtask', icon: 'repo', description: '' });
+    });
+
+    it('does not call git again for a second click on the button, or for the item of the menu, while the Unshallow waits in the queue behind the fetch of a Sync', async () => {
+      const unshallow = stalled(createExampleGit('/workspace', [...EXAMPLE_WORKTREES, ACME_501]));
+      let fetched: (result: FetchResult) => void = () => undefined;
+      await openedWithDocsSite({ ...unshallow.git, fetch: () => new Promise((resolve) => (fetched = resolve)) });
+      const button = await treeRow(VIEW, 'docs-site');
+      const menu = await treeRow(STORIES, '501 docs-site');
+      void vscode.commands.executeCommand(SYNC_SUBTASK.command, await treeRow(STORIES, '202 shared-types'));
+      await settle(0);
+
+      const { done } = await click();
+      // Not waited for: a request that went past the guard would wait in the queue too.
+      void vscode.commands.executeCommand(UNSHALLOW.command, button);
+      void vscode.commands.executeCommand(UNSHALLOW.command, menu);
+      await settle(0);
+      expect(unshallow.unshallowed).toEqual([]);
+
+      fetched({ kind: 'fetched' });
+      await settle(0);
+      expect(unshallow.unshallowed).toEqual([DOCS_SITE]);
+      unshallow.finish();
+      await done;
+      await settle(0);
+      expect(unshallow.unshallowed).toEqual([DOCS_SITE]);
+    });
+  });
+
   it('reads again the Reference and the worktrees of the repo at the end, and no other worktree', async () => {
     const read: string[] = [];
     const inner = withSharedTypesShallow(createExampleGit('/workspace'));
