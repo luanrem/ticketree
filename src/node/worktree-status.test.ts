@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -165,6 +165,15 @@ describe('what the git adapter says about a worktree', () => {
       const tree = await scratchWorktree();
       expect(await git.readWorktreeStatus(tree)).toMatchObject({ huskyCommitted: true, huskyGenerated: false, hooksPath: '.husky/_' });
       expect(await descriptionOf(tree)).toBe('local only hooks missing');
+    });
+
+    it('fails the whole reading when the disk fails at the generated folder in another way than a folder that is not there', async () => {
+      const tree = await scratchWorktree();
+      // A link to itself: `stat` fails with ELOOP, which is neither ENOENT nor ENOTDIR.
+      await symlink('_', join(tree, '.husky/_'));
+      const reading = await git.readWorktreeStatus(tree);
+      expect(reading.kind).toBe('failed');
+      expect(reading.kind === 'failed' && reading.detail).toMatch(/^ELOOP/);
     });
 
     it.each([
