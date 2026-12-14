@@ -6,6 +6,7 @@ import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/sna
 import { paletteCommands } from '../../sim/host/manifest.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
+import type { MemoryGit } from '../../sim/ports/memory-git.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
@@ -38,7 +39,7 @@ async function pressStart(label: string): Promise<void> {
 function workspace(
   added?: (clone: string, folder: string, branch: string, defaultBranch: string) => Promise<AddWorktreeResult>,
   pushed: Record<string, string[]> = {},
-): { disk: DiskPort; git: GitPort; created: string[][] } {
+): { disk: DiskPort; git: GitPort; memory: MemoryGit; created: string[][] } {
   const disk = createExampleDisk('/workspace');
   const inner = createExampleGit('/workspace', undefined, pushed);
   const created: string[][] = [];
@@ -57,13 +58,14 @@ function workspace(
       return result;
     },
   };
-  return { disk, git, created };
+  return { disk, git, memory: inner, created };
 }
 
-async function open({ disk, git }: { disk: DiskPort; git: GitPort } = workspace(), referenceRepos: string[] = REFERENCE_REPOS): Promise<void> {
+/** Opens the window with the workspace; the install in memory works on `memory`, the git in memory of the workspace, as an install with Husky does, when it is given. */
+async function open({ disk, git, memory }: { disk: DiskPort; git: GitPort; memory?: MemoryGit } = workspace(), referenceRepos: string[] = REFERENCE_REPOS): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
   host.setConfiguration({ 'ticketree.referenceRepos': referenceRepos });
-  const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+  const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(memory), clock: createManualClock() });
   await api.statusesRead();
   await api.referencesWritten();
 }

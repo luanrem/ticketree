@@ -72,7 +72,8 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `previews` maps the folder of a worktree to the preview of a conflict that git gives for it; a worktree that is not there merges clean, as one that has nothing in conflict with the default branch.
  * `listLocalBranches` gives, for a clone, the branch it is on, its default and the branch of each worktree that shares its folder of git (`<clone>/.git`), with the ones the port created.
  * `addWorktreeOnNewBranch` changes what the port says afterwards too: the folder is a worktree of the clone on the new branch, level with the default and `local only`, and the clone has
- * the branch. Its repo has no hooks of Husky: the port holds no files. A clone that is not there, a branch the clone already has and a folder that is already a worktree are refused, with the first line git gives, and nothing changes. It
+ * the branch. What it reads of the files of its repo, the hooks of Husky, `core.hooksPath`, the lockfiles and `node_modules`, is what a worktree of the clone the port reads says,
+ * with the hooks not installed; with none, its repo has no hooks of Husky and no lockfile. A clone that is not there, a branch the clone already has and a folder that is already a worktree are refused, with the first line git gives, and nothing changes. It
  * holds data and not a disk: a test that reads the Stories again creates the folder on its disk.
  * `removeWorktree` forgets a worktree of the clone, with its branch, as the branches of the port are those of its worktrees; a folder that is no worktree is taken away as the adapter
  * takes away one git did not register, which here is nothing to do. `deleteBranch` refuses the branch of a worktree or of the clone, as git does, and one the clone does not have,
@@ -80,7 +81,7 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `remotes` maps the folder of a clone to the branches of its remote; a clone that is not there has only its default on the remote. `listRemoteBranches` gives them, and fails as the
  * fetch of the folder fails (`fetches`). `prepareExistingBranch` refuses a branch the remote has not, and fails as the fetch does; the port keeps no line of fetch, so it says it
  * added none, and `removeFetchLine` has nothing to take away in a clone it has. `addWorktreeOnExistingBranch` makes the folder a
- * worktree of the clone on the branch, level with its remote branch and with the default, tracking it; it refuses, with the first line git gives, a branch a worktree or the clone is
+ * worktree of the clone on the branch, level with its remote branch and with the default, tracking it, with the files of its repo read as for a new branch; it refuses, with the first line git gives, a branch a worktree or the clone is
  * on, a branch neither the clone nor the remote has, and a folder that is already a worktree.
  */
 export function createMemoryGit(
@@ -122,6 +123,15 @@ export function createMemoryGit(
     const reading = clones.get(clone);
     if (reading?.kind === 'repo' && reading.branch.kind === 'branch' && reading.branch.name === branch) return clone;
     return [...known].find(([path, given]) => given.kind === 'branch' && given.name === branch && !clones.has(path) && commonDirOf(path) === `${clone}/.git`)?.[0];
+  };
+  /**
+   * What a new worktree of the clone reads of the files of its repo, which an install is chosen by: those of the first worktree of the clone it reads, whose hooks of Husky are
+   * then not installed in the new one, as the generated folder is not in git; with none, a repo with no hooks of Husky and no lockfile.
+   */
+  const repoFilesOf = (clone: string): Pick<Extract<WorktreeStatus, { kind: 'read' }>, 'huskyCommitted' | 'huskyGenerated' | 'hooksPath' | 'lockfiles' | 'dependenciesCommitted'> => {
+    const sibling = [...told].find(([path, status]) => status.kind === 'read' && !clones.has(path) && commonDirOf(path) === `${clone}/.git`)?.[1];
+    if (sibling?.kind !== 'read') return { huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [], dependenciesCommitted: false };
+    return { huskyCommitted: sibling.huskyCommitted, huskyGenerated: false, hooksPath: sibling.hooksPath, lockfiles: sibling.lockfiles, dependenciesCommitted: sibling.dependenciesCommitted };
   };
   /** Makes the folder a worktree of the clone on the branch, with the folders of git of a worktree of the clone and what reading it says. */
   const addWorktree = (clone: string, path: string, branch: string, status: Extract<WorktreeStatus, { kind: 'read' }>): void => {
@@ -215,11 +225,7 @@ export function createMemoryGit(
         localOnly: true,
         localChanges: [],
         shallow: reading.shallow,
-        huskyCommitted: false,
-        huskyGenerated: false,
-        hooksPath: undefined,
-        lockfiles: [],
-        dependenciesCommitted: false,
+        ...repoFilesOf(root),
       });
       return Promise.resolve({ kind: 'added' });
     },
@@ -259,11 +265,7 @@ export function createMemoryGit(
         localOnly: false,
         localChanges: [],
         shallow: reading.shallow,
-        huskyCommitted: false,
-        huskyGenerated: false,
-        hooksPath: undefined,
-        lockfiles: [],
-        dependenciesCommitted: false,
+        ...repoFilesOf(root),
       });
       return Promise.resolve({ kind: 'added' });
     },

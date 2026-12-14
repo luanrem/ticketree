@@ -8,14 +8,15 @@ import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { EXAMPLE_WORKTREES, type ExampleWorktree } from '../../sim/ports/example-worktrees.ts';
-import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import type { MemoryGit } from '../../sim/ports/memory-git.ts';
 import { createMemoryInstall, type MemoryInstall } from '../../sim/ports/memory-install.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { INSTALL } from '../core/install.ts';
 import type { GitPort, WorktreeStatus } from '../core/ports.ts';
 import { PULL } from '../core/pull.ts';
-import { SYNC_SUBTASK } from '../core/sync-repos.ts';
+import { START } from '../core/start-subtask.ts';
+import { SYNC_ALL, SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
@@ -422,5 +423,157 @@ describe('an install that fails', () => {
     await pressInstall('101 billing-api');
     await pressInstall('101 billing-api');
     expect(host.messages.map((message) => message.text)).toEqual(Array(2).fill('Install failed in billing-api (101).'));
+  });
+});
+
+const ACME_102 = '/workspace/z-tickets/ACME-100/ACME-102/web-app';
+
+/**
+ * Opens the window with the example data whose worktrees are these, a git that, when it creates a worktree, makes its folder on the disk, as git does, and an install in memory on
+ * that git, and gives the git, the install and the clock.
+ */
+async function openForStart(worktrees: readonly ExampleWorktree[] = EXAMPLE_WORKTREES, given: Parameters<typeof createMemoryInstall>[1] = {}): Promise<{ git: MemoryGit; install: MemoryInstall; clock: ManualClock }> {
+  const disk = createExampleDisk('/workspace');
+  const inner = createExampleGit('/workspace', worktrees);
+  const git: MemoryGit = {
+    ...inner,
+    async addWorktreeOnNewBranch(clone, folder, branch, defaultBranch) {
+      const result = await inner.addWorktreeOnNewBranch(clone, folder, branch, defaultBranch);
+      if (result.kind === 'added') await disk.writeText(`${folder}/src/index.ts`, '');
+      return result;
+    },
+  };
+  const install = createMemoryInstall(inner, given);
+  const clock = createManualClock();
+  host.setWorkspaceFolders(['/workspace']);
+  host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+  const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install, clock });
+  await api.statusesRead();
+  await api.referencesWritten();
+  return { git: inner, install, clock };
+}
+
+/** Acts as the user pressing the button Start of 102 web-app, picking web-app and confirming ACME-102-show-late-fee; the click is not waited for. */
+async function pressStartOf102(): Promise<{ done: Promise<void> }> {
+  host.answerQuickPicks('web-app');
+  host.answerInputBoxes('ACME-102-show-late-fee');
+  const done = Promise.resolve(vscode.commands.executeCommand<void>(START.command, await treeRow(VIEW, '102 web-app')));
+  // Boxed, because a promise returned from an async function would be waited for.
+  return { done };
+}
+
+describe('the install after a Start', () => {
+  it('runs npm ci once, in the new worktree of web-app of ACME-102, after the Start of 102 web-app', async () => {
+    const { install } = await openForStart();
+    await (await pressStartOf102()).done;
+    expect(install.runs).toEqual([{ folder: ACME_102, command: 'npm ci' }]);
+  });
+
+  it('runs the command of ticketree.installCommands for web-app after the Start', async () => {
+    host.setConfiguration({ 'ticketree.installCommands': { 'web-app': 'npm ci && npm run build' } });
+    const { install } = await openForStart();
+    await (await pressStartOf102()).done;
+    expect(install.runs).toEqual([{ folder: ACME_102, command: 'npm ci && npm run build' }]);
+  });
+
+  it('turns the row from starting… straight to installing…, with the branch below it, and it never shows the row of the worktree until the reading the end of the install asks for', async () => {
+    const { install } = await openForStart();
+    install.hold();
+    const seen: Promise<RowSnapshot | undefined>[] = [];
+    host.view(VIEW)?.provider.onDidChangeTreeData?.(() => seen.push(readView(VIEW, manifest).then(({ rows }) => findRow(rows, '102 web-app'))));
+    const { done } = await pressStartOf102();
+    await until(() => install.runs.length === 1);
+    await settled();
+    const row = await snapshot('102 web-app');
+    expect(row).toMatchObject({ icon: 'loading', iconSpin: true, description: 'installing…', contextValue: 'subtask.running', actions: [] });
+    expect(row.children.map((child) => [child.contextValue, child.label])).toContainEqual(['branch', 'ACME-102-show-late-fee']);
+    // Every change of the tree from the click until here, read before the install is let go: the row only spun, first starting… and then installing….
+    const before = await Promise.all(seen);
+    expect(before.every((seenRow) => seenRow?.iconSpin === true)).toBe(true);
+    expect([...new Set(before.map((seenRow) => seenRow?.description))]).toEqual(['starting…', 'installing…']);
+    install.release();
+    await done;
+    expect(await snapshot('102 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only', contextValue: 'subtask' });
+    expect(host.messages).toEqual([]);
+  });
+
+  it('keeps the worktree and the branch when the install fails, shows Install failed in web-app (102)., and the row is 102 web-app as the reading gives it', async () => {
+    const { git } = await openForStart(EXAMPLE_WORKTREES, { result: { kind: 'failed', code: 1 } });
+    await (await pressStartOf102()).done;
+    expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Install failed in web-app (102).', ['Show output']]]);
+    expect(await git.isWorktreeRoot(ACME_102)).toEqual({ root: true });
+    expect(await git.listLocalBranches('/workspace/web-app')).toMatchObject({ names: expect.arrayContaining(['ACME-102-show-late-fee']) as unknown });
+    const row = await snapshot('102 web-app');
+    expect(row).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only hooks missing', contextValue: 'subtask.install' });
+    expect(row.children.map((child) => [child.contextValue, child.label])).toContainEqual(['branch', 'ACME-102-show-late-fee']);
+  });
+
+  it('runs no install after a Start in a repo with no install command, and shows no notice', async () => {
+    host.setConfiguration({ 'ticketree.installCommands': { 'web-app': '' } });
+    const { install } = await openForStart();
+    await (await pressStartOf102()).done;
+    expect(install.runs).toEqual([]);
+    expect(host.messages).toEqual([]);
+    expect(await snapshot('102 web-app')).toMatchObject({ icon: 'repo', description: 'local only hooks missing', contextValue: 'subtask' });
+  });
+
+  it('does nothing on a click on Install of the row while the install after its Start runs', async () => {
+    const { install } = await openForStart();
+    install.hold();
+    const { done } = await pressStartOf102();
+    await until(() => install.runs.length === 1);
+    await vscode.commands.executeCommand(INSTALL.command, await treeRow(VIEW, '102 web-app'));
+    install.release();
+    await done;
+    expect(install.runs).toHaveLength(1);
+  });
+});
+
+describe('the queue of the installs of the window', () => {
+  it('shows both rows in installing… while the Install of ACME-101 waits for the install of ACME-102, and runs it when that one is over', async () => {
+    const { install } = await openForStart(HOOKS_MISSING);
+    install.hold();
+    const { done: started } = await pressStartOf102();
+    await until(() => install.runs.length === 1);
+    const installed = Promise.resolve(vscode.commands.executeCommand<void>(INSTALL.command, await treeRow(VIEW, '101 billing-api')));
+    await settled();
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'installing…', contextValue: 'subtask.running' });
+    expect(await snapshot('102 web-app')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'installing…', contextValue: 'subtask.running' });
+    expect(install.runs).toEqual([{ folder: ACME_102, command: 'npm ci' }]);
+    install.release();
+    await Promise.all([started, installed]);
+    expect(install.runs).toEqual([
+      { folder: ACME_102, command: 'npm ci' },
+      { folder: ACME_101, command: 'yarn install --frozen-lockfile' },
+    ]);
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', description: '↓3 ●2' });
+  });
+
+  it('runs the waiting Install of ACME-101 when the install of ACME-102 fails, and shows the notice of each', async () => {
+    const { install } = await openForStart(HOOKS_MISSING, { result: { kind: 'failed', code: 1 } });
+    install.hold();
+    const { done: started } = await pressStartOf102();
+    await until(() => install.runs.length === 1);
+    const installed = Promise.resolve(vscode.commands.executeCommand<void>(INSTALL.command, await treeRow(VIEW, '101 billing-api')));
+    await settled();
+    install.release();
+    await Promise.all([started, installed]);
+    expect(install.runs.map(({ folder }) => folder)).toEqual([ACME_102, ACME_101]);
+    expect(host.messages.map((message) => message.text)).toEqual(['Install failed in web-app (102).', 'Install failed in billing-api (101).']);
+  });
+});
+
+describe('no install without a click', () => {
+  it('runs no install when the window opens, gets the focus, a file changes, a Sync runs or the automatic fetch runs, with a row in hooks missing', async () => {
+    const { install, clock } = await openForStart(HOOKS_MISSING);
+    host.setWindowFocused(false);
+    host.setWindowFocused(true);
+    host.fireWatchers('changed', `${ACME_101}/src/late-fee.ts`);
+    await settled();
+    await vscode.commands.executeCommand(SYNC_ALL.command);
+    await clock.advance(15 * 60 * 1000);
+    await settled();
+    expect(await snapshot('101 billing-api')).toMatchObject({ description: '↓3 ●2 hooks missing' });
+    expect(install.runs).toEqual([]);
   });
 });

@@ -13,6 +13,8 @@ export interface RunningStates {
   held(): ReadonlyMap<string, HeldReading>;
   /** Puts the Sub-task in the set with the action and says so, keeping `before`, the reading of its worktree and the `no access` of its repo; false, and no change, when it is already there, with any action. */
   start(key: string, action: RunningAction, before?: HeldReading): boolean;
+  /** Gives the Sub-task in the set another action and says so, keeping what `start` kept: the Start that goes on with the install of the new worktree; nothing when it is not there. */
+  change(key: string, action: RunningAction): void;
   /** Takes the Sub-task out of the set and says so, and lets go of what `start` kept, both together; nothing when it is not there. */
   finish(key: string): void;
   /** Fires when a Sub-task entered the set or left it. */
@@ -34,6 +36,11 @@ export function createRunningStates(context: vscode.ExtensionContext): RunningSt
       if (before !== undefined) held = new Map([...held, [key, before]]);
       changed.fire();
       return true;
+    },
+    change(key, action) {
+      if (!current.has(key)) return;
+      current = new Map([...current, [key, action]]);
+      changed.fire();
     },
     finish(key) {
       if (!current.has(key)) return;
