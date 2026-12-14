@@ -32,7 +32,7 @@ export interface StoriesView {
   warnings: Warning[];
   /** Lines for the output channel that are not worth a notice. */
   diagnostics: string[];
-  /** The whole key of each Story of the first level, in the order of the rows. The test inside VS Code reads it. */
+  /** The whole key of each Story of the first level, in the order of the rows. The box of `Add a Story…` reads it to refuse a Story that already exists, and the test inside VS Code reads it too. */
   storyKeys: string[];
   /** The whole keys of the Sub-tasks of each Story of the first level, by the whole key of the Story, in the order of the rows. The box of `Add a Story…` refuses them. */
   subtaskKeys: Map<string, string[]>;
