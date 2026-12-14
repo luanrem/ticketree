@@ -159,7 +159,7 @@ Do dono, em 2026-12-14:
 
 1. **Repo em branco em `pr-branches.json` torna o arquivo inteiro ilegível** (SOF-441), com o aviso `Could not read the saved repos and branches.` e as linhas com o repo do plano, como qualquer outro campo de tipo errado. Um repo só com espaços conta como em branco, e a branch em branco segue a mesma regra. O detalhe no canal é `{caminho do arquivo}: the repo of ACME-102 is empty` (ou `the branch of ACME-102 is empty`). Ignorar só a entrada em branco e ler as outras ficou fora.
 2. **O `{endereço do PR}` no canal continua com o começo em minúsculas** (SOF-443), como o código já fazia: `HTTPS://github.example/acme/web-app/pull/58/files` vira `https://github.example/acme/web-app/pull/58`. Os documentos passaram a dizer isso (a regra da caixa e o critério da leitura do PR que falha), e um teste do núcleo prende a linha do canal. Mostrar o endereço como foi colado ficou fora.
-3. **As quatro cópias da checagem de objeto viram uma** (SOF-442), em `src/core/is-object.ts`.
+3. **As quatro cópias da checagem de objeto viram uma** (SOF-442), em `src/core/is-object.ts`. O `entries-plan.ts` ficou com uma quinta cópia, `isPlainObject`, que a segunda rodada trocou pelo `isObject` (SOF-487).
 4. **Os testes novos ficam só no núcleo, por tabela.**
 
 Do planejamento:
@@ -183,6 +183,19 @@ Um achado da entrega do Start, SOF-456, mexeu no que esta feature lê e guarda. 
 4. **O `gh` de verdade** vai para a lista do que só o dono confere (decisão do dono): `manual-checks.md` e o passo 32 deste roteiro dizem para olhar `isCrossRepository`, `false` num PR do próprio repo e `true` num de fork, se houver um à mão. O comando segue como "não conferido".
 
 Mudou: o critério do PR de fork e os dois do comando do `gh` deste documento, o C12 do `DESIGN.md` (a caixa do "Add existing Sub-task…") e o C11 ("Erro do repo e da branch guardados"), `GLOSSARY.md` ("PR branch" e "Gh port"), `docs/reference/file-formats.md` (`pr-branches.json`, campo `fork`), `docs/reference/git-commands.md` ("O PR de um endereço"), `docs/reference/manual-checks.md`, `fixtures/gh/` (`pr-view-58.json` com `"isCrossRepository": false`) e o passo 32 do roteiro `docs/validation/19-add-existing-subtask.md`. Sem texto novo na tela, sem cenário novo e sem `pnpm shot`.
+
+## Correções da feature 19, segunda rodada (SOF-492)
+
+Dois achados da primeira rodada, SOF-487 e SOF-489, viraram a feature de correções SOF-492. Spec e ticket estão nas issues SOF-492, SOF-493 (planejamento) e SOF-496 (PR #209). Sem cartão: os achados já diziam como corrigir, e nada muda para quem usa.
+
+Do planejamento:
+
+1. **A checagem de objeto do `entries-plan.ts` usa `isObject`** (SOF-487). A função local `isPlainObject` saiu, e `planEntries` chama o `isObject` de `src/core/is-object.ts`. A checagem é a mesma e nenhum comportamento mudou. Com isso, a checagem de objeto, que a correção 3 da primeira rodada juntou das quatro leituras, fica por inteiro num lugar só do núcleo.
+2. **O `URL_58` sobe para o topo de `src/vscode/add-subtask.test.ts`** (SOF-489), com o mesmo nome, e os dois blocos que escreviam o endereço do PR #58 o usam. Os outros arquivos que o escrevem (o simulador, o cenário `add-subtask-from-pr`, os testes do `gh` e da lista de PRs) ficam como estão: cada um o escreve uma vez.
+3. **Sem teste novo:** a tabela de `is-object.test.ts` já cobre a regra, e os testes do `entries-plan` e da camada fina passam com o mesmo número de casos.
+4. **Um ticket só**, SOF-496, bloqueado pelas correções da feature 20 (SOF-461).
+
+Mudou só o código e os testes. Sem tela nova, sem cenário e sem `pnpm shot`. `DESIGN.md`, `GLOSSARY.md`, `docs/reference/` e o roteiro `docs/validation/19-add-existing-subtask.md` não mudam.
 
 ## Fora do escopo
 
