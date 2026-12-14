@@ -1,4 +1,5 @@
 import { firstLineOf } from './first-line.ts';
+import { isObject } from './is-object.ts';
 import { isHttpAddress } from './issue-link.ts';
 import { parseIssueKey } from './issue-key.ts';
 import type { DiskPort } from './ports.ts';
@@ -20,10 +21,6 @@ export const SET_DOC_LINK = { command: 'ticketree.setDocLink', title: 'Set doc l
 /** The file of the doc links, inside the state folder. */
 const LINKS_FILE = 'doc-links.json';
 const LINKS_FILE_VERSION = 1;
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** What the text of the file of the doc links says: its links, or why it cannot be read (one line). */
 export type DocLinksReading = { kind: 'readable'; links: Map<string, DocLink> } | { kind: 'unreadable'; detail: string };
