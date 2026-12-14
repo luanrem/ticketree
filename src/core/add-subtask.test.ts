@@ -21,13 +21,15 @@ import { readPrBranches } from './pr-branches.ts';
 
 const ROOT = '/workspace';
 const STORIES = `${ROOT}/z-tickets`;
+const URL_58 = 'https://github.example/acme/web-app/pull/58';
+const PR_58 = { kind: 'pr', url: URL_58, repo: 'web-app', number: 58 } as const;
 
-/** What the example data has taken: the last reading of the tree, and the folders inside the Story the box was opened for, none hidden. */
 /** The ports of the registration over this disk and this gh, with no bar of progress. */
 function portsOf(disk: DiskPort, gh: GhPort = createExampleGh()): AddSubtaskPorts {
   return { disk, gh, whileReading: (read) => read() };
 }
 
+/** What the example data has taken: the last reading of the tree, and the folders inside the Story the box was opened for, none hidden. */
 const EXAMPLE: SubtaskTaken = {
   storyKeys: ['ACME-100', 'ACME-200', 'ACME-300'],
   subtaskKeys: new Map([
@@ -81,8 +83,6 @@ describe('readSubtaskEntry, the text of the box of Add existing Sub-task…', ()
 });
 
 describe('readSubtaskEntry, the address of a pull request typed in the box', () => {
-  const PR_58 = { kind: 'pr', url: 'https://github.example/acme/web-app/pull/58', repo: 'web-app', number: 58 };
-
   it.each([
     ['https://github.example/acme/web-app/pull/58'],
     ['https://github.example/acme/web-app/pull/58/files'],
@@ -267,14 +267,12 @@ describe('the second box, the key of a pull request with none', () => {
 });
 
 describe('addExistingSubtask by the address of a pull request', () => {
-  const URL_58 = 'https://github.example/acme/web-app/pull/58';
-  const PR_58 = { kind: 'pr', url: URL_58, repo: 'web-app', number: 58 } as const;
   const FILE = `${STORIES}/.ticketree/pr-branches.json`;
   const STORY_200 = '**Type:** Story\n**Summary:** Invoice list filters\n';
   /** What is taken with the Story 200 and no Sub-task 201: the example data less ACME-201. */
   const WITHOUT_201: SubtaskTaken = { ...EXAMPLE, subtaskKeys: new Map([...EXAMPLE.subtaskKeys, ['ACME-200', ['ACME-202']]]) };
 
-  /** A gh that answers this pull request for every address, and records every call made to it, by the name of the method and its arguments. */
+  /** A gh that passes every call on to the gh it wraps, and records the name of the method and the arguments of each. */
   function recordingGh(base: GhPort): { gh: GhPort; calls: unknown[][] } {
     const calls: unknown[][] = [];
     const gh = new Proxy(base, {
