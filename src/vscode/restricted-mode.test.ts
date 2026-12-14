@@ -13,6 +13,7 @@ import type { DiskPort, GhPort, GitPort } from '../core/ports.ts';
 import { RESTRICTED_MODE_COMMANDS, RESTRICTED_MODE_NOTICE } from '../core/restricted-mode.ts';
 import { SYNC_ALL } from '../core/sync-repos.ts';
 import { start, type TestApi } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const VIEWS = ['ticketree.whereAmI', 'ticketree.stories', 'ticketree.reference'];
 
@@ -37,7 +38,7 @@ function open(trusted: boolean): { api: TestApi; context: vscode.ExtensionContex
   host.setWorkspaceTrusted(trusted);
   const calls: string[] = [];
   const context = host.createContext();
-  const api = start(context, { disk: recorded<DiskPort>(createExampleDisk('/workspace'), calls), git: recorded<GitPort>(createExampleGit('/workspace'), calls), gh: recorded<GhPort>(createExampleGh(), calls), clock: createManualClock() });
+  const api = start(context, { disk: recorded<DiskPort>(createExampleDisk('/workspace'), calls), git: recorded<GitPort>(createExampleGit('/workspace'), calls), gh: recorded<GhPort>(createExampleGh(), calls), install: createMemoryInstall(), clock: createManualClock() });
   return { api, context, calls };
 }
 
@@ -95,7 +96,7 @@ describe('the extension in Restricted Mode', () => {
     host.setConfiguration({ 'ticketree.referenceRepos': [] });
     host.setWorkspaceFolders(['/workspace']);
     host.setWorkspaceTrusted(false);
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     expect((await readView('ticketree.reference', manifest)).welcome.map((line) => line.text)).toEqual(['Ticketree is off in Restricted Mode.', 'Manage Workspace Trust']);
   });
 

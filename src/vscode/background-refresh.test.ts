@@ -18,6 +18,7 @@ import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { SYNC_ALL } from '../core/sync-repos.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const MINUTE = 60_000;
 const VIEW = 'ticketree.stories';
@@ -52,7 +53,7 @@ function watching(inner: GitPort): { git: GitPort; fetched: string[]; seen: { te
 async function openWith(git: GitPort, clock: ManualClock, workspace = '/workspace', disk = createExampleDisk('/workspace'), context = host.createContext(), turnOn = start, referenceRepos: readonly string[] = REFERENCE_REPOS): Promise<void> {
   host.setWorkspaceFolders([workspace]);
   host.setConfiguration({ 'ticketree.referenceRepos': referenceRepos });
-  const api = turnOn(context, { disk, git, gh: createExampleGh(), clock });
+  const api = turnOn(context, { disk, git, gh: createExampleGh(), install: createMemoryInstall(), clock });
   await api.statusesRead();
   await api.referencesWritten();
   // The first reading of the last fetch of the repos, and the cycle that it decides.
@@ -260,7 +261,7 @@ describe('the fetch item at the start and at the end of a round, with the exampl
     slow.hold();
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: watch.git, gh: createExampleGh(), clock });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: watch.git, gh: createExampleGh(), install: createMemoryInstall(), clock });
     await api.statusesRead();
     await api.referencesWritten();
     expect(host.statusBarItems.find(({ alignment }) => Number(alignment) === Number(vscode.StatusBarAlignment.Right))?.visible).not.toBe(true);

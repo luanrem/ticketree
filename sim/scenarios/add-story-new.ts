@@ -8,6 +8,7 @@ import { createExampleGh } from '../ports/example-gh.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
+import { createMemoryInstall } from '../ports/memory-install.ts';
 
 export const addStoryNew: Scenario = {
   id: 'add-story-new',
@@ -16,7 +17,7 @@ export const addStoryNew: Scenario = {
     host.setWorkspaceFolders(['/workspace']);
     // A path that ends with `/` is an empty folder.
     const disk = createExampleDisk('/workspace', { '/workspace/z-tickets/ACME-400/': '' });
-    const api = start(host.createContext(), { disk, git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk, git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await api.statusesRead();
     await new Promise((resolve) => setTimeout(resolve, 0));
   },

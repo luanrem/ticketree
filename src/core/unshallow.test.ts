@@ -26,6 +26,7 @@ function worktree(changes: Partial<Read> = {}): WorktreeStatus {
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
+    lockfiles: [],
     ...changes,
   };
 }

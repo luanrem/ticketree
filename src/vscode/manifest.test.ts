@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
 import { paletteCommands, titleActions } from '../../sim/host/manifest.ts';
+import { evaluateWhen } from '../../sim/host/when.ts';
 import { ADD_STORY } from '../core/add-story.ts';
 import { ADD_EXISTING_SUBTASK } from '../core/add-subtask.ts';
 import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY } from '../core/copy-target.ts';
 import { SET_DOC_LINK } from '../core/doc-links.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
+import { INSTALL } from '../core/install.ts';
 import { OPEN_IN_JIRA, OPEN_LINK } from '../core/issue-link.ts';
 import { DIAGNOSE } from '../core/no-access.ts';
 import { PULL } from '../core/pull.ts';
@@ -170,7 +172,7 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Start with play, Pull with repo-pull, Unshallow with cloud-download, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, Open with link-external, Add a Story… with add, and Add existing Sub-task… with add, all with the category Ticketree, and no other command', () => {
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Start with play, Install with desktop-download, Pull with repo-pull, Unshallow with cloud-download, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, Open with link-external, Add a Story… with add, and Add existing Sub-task… with add, all with the category Ticketree, and no other command', () => {
     expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
       { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)', category: 'Ticketree' },
       { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)', category: 'Ticketree' },
@@ -178,6 +180,7 @@ describe('the manifest', () => {
       { command: 'ticketree.openInReference', title: 'Open in Reference', icon: '$(go-to-file)', category: 'Ticketree' },
       { command: 'ticketree.compareWithReference', title: 'Compare with Reference', icon: '$(diff)', category: 'Ticketree' },
       { command: 'ticketree.startSubtask', title: 'Start', icon: '$(play)', category: 'Ticketree' },
+      { command: 'ticketree.install', title: 'Install', icon: '$(desktop-download)', category: 'Ticketree' },
       { command: 'ticketree.pull', title: 'Pull', icon: '$(repo-pull)', category: 'Ticketree' },
       { command: 'ticketree.unshallow', title: 'Unshallow', icon: '$(cloud-download)', category: 'Ticketree' },
       { command: 'ticketree.syncSubtask', title: 'Sync this repo', icon: '$(sync)', category: 'Ticketree' },
@@ -200,16 +203,16 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, PULL, UNSHALLOW, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, PULL, UNSHALLOW, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.openDiff')).toEqual([{ command: 'ticketree.openDiff', when: 'view == ticketree.stories && viewItem == changedFile', group: 'inline' }]);
   });
 
-  it('puts Sync this repo as the button of the three kinds of Sub-task with a worktree and no action running, subtask, subtask.behindRemote and subtask.shallow, and not of subtask.noWorktree, in the Stories view, and as the last of its buttons', () => {
+  it('puts Sync this repo as the button of the kinds of Sub-task with a worktree and no action running, with or without the mark .install, in the Stories view, and as the last of its buttons', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.syncSubtask')).toEqual([
-      { command: 'ticketree.syncSubtask', when: 'view == ticketree.stories && (viewItem == subtask || viewItem == subtask.behindRemote || viewItem == subtask.shallow)', group: 'inline@11' },
+      { command: 'ticketree.syncSubtask', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.install)?$/', group: 'inline@11' },
     ]);
   });
 
@@ -217,18 +220,40 @@ describe('the manifest', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.startSubtask')).toEqual([{ command: 'ticketree.startSubtask', when: 'view == ticketree.stories && viewItem == subtask.noWorktree', group: 'inline@1' }]);
   });
 
-  it('puts Pull as the button of a subtask.behindRemote row, the kind of a Sub-task behind its remote branch, in the Stories view, before Sync this repo', () => {
-    expect(buttons().filter((item) => item.command === 'ticketree.pull')).toEqual([{ command: 'ticketree.pull', when: 'view == ticketree.stories && viewItem == subtask.behindRemote', group: 'inline@6' }]);
+  it('puts Install as the button of a row with the mark .install, in the Stories view, after Start and before Pull', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.install')).toEqual([{ command: 'ticketree.install', when: 'view == ticketree.stories && viewItem =~ /\\.install$/', group: 'inline@2' }]);
+    const group = (command: string): number => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]);
+    expect(group('ticketree.startSubtask')).toBeLessThan(group('ticketree.install'));
+    expect(group('ticketree.install')).toBeLessThan(group('ticketree.pull'));
+  });
+
+  it('puts Pull as the button of a subtask.behindRemote row, the kind of a Sub-task behind its remote branch, with or without the mark .install, in the Stories view, before Sync this repo', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.pull')).toEqual([{ command: 'ticketree.pull', when: 'view == ticketree.stories && viewItem =~ /^subtask\\.behindRemote(\\.install)?$/', group: 'inline@6' }]);
     const group = (command: string): number => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]);
     expect(group('ticketree.pull')).toBeLessThan(group('ticketree.syncSubtask'));
   });
 
-  it('leaves Sync this repo and Pull out of the subtask.running row, the Sub-task whose action is running, whose row has no button', () => {
-    const whens = buttons()
-      .filter((item) => item.command === 'ticketree.syncSubtask' || item.command === 'ticketree.pull')
-      .map((item) => item.when ?? '');
-    expect(whens).toHaveLength(2);
-    for (const when of whens) expect(when).not.toMatch(/subtask\.running|viewItem =~|viewItem != /);
+  describe('the kinds of Sub-task row each entry of a Sub-task takes, by its when', () => {
+    const KINDS = ['subtask', 'subtask.install', 'subtask.behindRemote', 'subtask.behindRemote.install', 'subtask.shallow', 'subtask.shallow.install', 'subtask.noWorktree', 'subtask.running'];
+    /** The kinds whose row in the Stories view gets the entry of the command, as VS Code reads its `when`, with a valid issue URL base. */
+    const kindsOf = (command: string): string[] =>
+      KINDS.filter((viewItem) => buttons().some((item) => item.command === command && evaluateWhen(item.when, { view: 'ticketree.stories', viewItem, 'ticketree.issueUrlBaseValid': true })));
+
+    it.each([
+      [INSTALL.command, ['subtask.install', 'subtask.behindRemote.install', 'subtask.shallow.install']],
+      [PULL.command, ['subtask.behindRemote', 'subtask.behindRemote.install']],
+      [SYNC_SUBTASK.command, ['subtask', 'subtask.install', 'subtask.behindRemote', 'subtask.behindRemote.install', 'subtask.shallow', 'subtask.shallow.install']],
+      [UNSHALLOW.command, ['subtask.shallow', 'subtask.shallow.install']],
+      [START.command, ['subtask.noWorktree']],
+      [OPEN_IN_JIRA.command, KINDS],
+    ])('gives %s to %j', (command, kinds) => {
+      expect(kindsOf(command)).toEqual(kinds);
+    });
+
+    it('gives no button of a row to subtask.running, the Sub-task whose action is running', () => {
+      const inline = buttons().filter((item) => item.group?.startsWith('inline') && evaluateWhen(item.when, { view: 'ticketree.stories', viewItem: 'subtask.running' }));
+      expect(inline).toEqual([]);
+    });
   });
 
   it('puts Sync this Story as the first button of a story row in the Stories view', () => {
@@ -248,7 +273,7 @@ describe('the manifest', () => {
   it('puts Unshallow as the one button of a referenceRepo.shallow row, the kind of a Reference up to date and shallow, in the Reference view, and in the menu of a subtask.shallow row, after Open in Jira, and on no row whose action runs', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.unshallow')).toEqual([
       { command: 'ticketree.unshallow', when: 'view == ticketree.reference && viewItem == referenceRepo.shallow', group: 'inline' },
-      { command: 'ticketree.unshallow', when: 'view == ticketree.stories && viewItem == subtask.shallow', group: 'navigation@5' },
+      { command: 'ticketree.unshallow', when: 'view == ticketree.stories && viewItem =~ /^subtask\\.shallow(\\.install)?$/', group: 'navigation@5' },
     ]);
     const order = (command: string): number => Number(buttons().find((item) => item.command === command && item.when?.includes('ticketree.stories'))?.group?.split('@')[1]);
     expect(order('ticketree.openInJira')).toBeLessThan(order('ticketree.unshallow'));
@@ -310,6 +335,7 @@ describe('the manifest', () => {
       { command: 'ticketree.openCopy', when: 'false' },
       { command: 'ticketree.compareCopy', when: 'false' },
       { command: 'ticketree.startSubtask', when: 'false' },
+      { command: 'ticketree.install', when: 'false' },
       { command: 'ticketree.pull', when: 'false' },
       { command: 'ticketree.syncSubtask', when: 'false' },
       { command: 'ticketree.syncStory', when: 'false' },

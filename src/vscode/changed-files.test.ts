@@ -15,6 +15,7 @@ import { createNodeGit } from '../node/git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const VIEW = 'ticketree.stories';
 
@@ -43,7 +44,7 @@ beforeEach(() => {
 describe('the changed files under a Sub-task, read from the sandbox', () => {
   async function subtask(label: string): Promise<RowSnapshot | undefined> {
     host.setWorkspaceFolders([sandbox.workspace]);
-    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), gh: createExampleGh(), clock: createManualClock() });
+    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await api.statusesRead();
     return findRow((await readView(VIEW, manifest)).rows, label);
   }
@@ -94,7 +95,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
 
   async function started(withGit: GitPort = git): Promise<void> {
     host.setWorkspaceFolders([sandbox.workspace]);
-    await turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(withGit), gh: createExampleGh(), clock: createManualClock() }).statusesRead();
+    await turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(withGit), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() }).statusesRead();
   }
 
   async function snapshot(label: string): Promise<RowSnapshot> {
@@ -157,6 +158,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
       'ticketree.compareCopy',
       'ticketree.compareWithReference',
       'ticketree.diagnose',
+      'ticketree.install',
       'ticketree.openCopy',
       'ticketree.openDiff',
       'ticketree.openInJira',

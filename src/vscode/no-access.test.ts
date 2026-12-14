@@ -20,6 +20,7 @@ import { SYNC_ALL } from '../core/sync-repos.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const ROOT = '/workspace';
 const ACME_101 = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
@@ -66,7 +67,7 @@ describe('a repo whose fetch failed, with the example data', () => {
   async function open(git: GitPort, list: string[] = REFERENCE_REPOS): Promise<void> {
     host.setWorkspaceFolders([ROOT]);
     host.setConfiguration({ 'ticketree.referenceRepos': list });
-    const api = start(host.createContext(), { disk: createExampleDisk(ROOT), git, gh: createExampleGh(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk(ROOT), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
   }
@@ -354,7 +355,7 @@ describe('the repo legacy-reports, with the real adapters and the sandbox', () =
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
     // The machine's git configuration never counts (CODING_STANDARDS.md 15).
     const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' } });
-    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), gh: createExampleGh(), clock: createManualClock() });
+    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
   }

@@ -24,6 +24,7 @@ function status(changes: Partial<Read> = {}): WorktreeStatus {
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
+    lockfiles: [],
     ...changes,
   };
 }
@@ -266,7 +267,7 @@ describe('the indicators of a worktree', () => {
     });
 
     it('writes nothing of it for a repo without hooks of Husky', () => {
-      expect(indicatorsOf(status({ huskyCommitted: false, huskyGenerated: false, hooksPath: undefined }), WORKTREE)).toEqual({ description: '', severity: undefined, tooltip: [] });
+      expect(indicatorsOf(status({ huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [] }), WORKTREE)).toEqual({ description: '', severity: undefined, tooltip: [] });
     });
 
     it('compares an absolute core.hooksPath with the folder of the worktree it is given', () => {

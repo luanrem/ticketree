@@ -113,6 +113,7 @@ describe('what the git adapter says about a worktree', () => {
         huskyCommitted: true,
         huskyGenerated: true,
         hooksPath: '.husky/_',
+        lockfiles: ['yarn.lock'],
       });
     });
 
@@ -193,6 +194,39 @@ describe('what the git adapter says about a worktree', () => {
         'esac',
       ].join('\n');
       expect(await createNodeGit({ env: await fakeGit(folder, body, hermetic) }).readWorktreeStatus(acme101())).toEqual({ kind: 'failed', detail });
+    });
+  });
+
+  describe('the lockfiles at the root of the worktree', () => {
+    it.each([
+      ['ACME-101 of billing-api', acme101, ['yarn.lock']],
+      ['ACME-201 of web-app', acme201, ['package-lock.json']],
+      ['ACME-202 of shared-types', acme202, ['pnpm-lock.yaml']],
+    ])('says %s has %j', async (_name, worktree, lockfiles) => {
+      expect(await git.readWorktreeStatus(worktree())).toMatchObject({ kind: 'read', lockfiles });
+    });
+
+    it('says yarn.lock and package-lock.json, in that order, for a worktree with both, whether or not git follows the new one', async () => {
+      const tree = await scratchWorktree();
+      await writeFile(join(tree, 'package-lock.json'), '{}\n');
+      expect(await git.readWorktreeStatus(tree)).toMatchObject({ lockfiles: ['yarn.lock', 'package-lock.json'] });
+    });
+
+    it('says none for a worktree with no lockfile at its root, and does not count one in a folder below it', async () => {
+      const tree = await scratchWorktree();
+      await rm(join(tree, 'yarn.lock'));
+      await mkdir(join(tree, 'packages'));
+      await writeFile(join(tree, 'packages/yarn.lock'), '');
+      expect(await git.readWorktreeStatus(tree)).toMatchObject({ kind: 'read', lockfiles: [] });
+    });
+
+    it('fails the whole reading when the disk fails at a lockfile in another way than a file that is not there', async () => {
+      const tree = await scratchWorktree();
+      await rm(join(tree, 'yarn.lock'));
+      // A link to itself: `stat` fails with ELOOP, which is neither ENOENT nor ENOTDIR.
+      await symlink('yarn.lock', join(tree, 'yarn.lock'));
+      const reading = await git.readWorktreeStatus(tree);
+      expect(reading.kind === 'failed' && reading.detail).toMatch(/^ELOOP/);
     });
   });
 

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { Clock } from '../core/clock.ts';
-import type { DiskPort, GhPort, GitPort } from '../core/ports.ts';
+import type { DiskPort, GhPort, GitPort, InstallPort } from '../core/ports.ts';
 import { createWork } from '../core/work.ts';
 import { registerAddStory } from './add-story.ts';
 import { registerAddSubtask } from './add-subtask.ts';
@@ -9,6 +9,7 @@ import { registerFileDecorations } from './file-decorations.ts';
 import { registerFileStatusBar } from './file-status-bar.ts';
 import { createGitOpenRequests } from './git-open-requests.ts';
 import { createIdentityReader } from './identity.ts';
+import { registerInstall } from './install.ts';
 import { registerIssueLink } from './issue-link.ts';
 import { createNoAccessStates, registerDiagnose } from './no-access.ts';
 import { registerOpenCopy } from './open-copy.ts';
@@ -40,6 +41,7 @@ export interface Ports {
   disk: DiskPort;
   git: GitPort;
   gh: GhPort;
+  install: InstallPort;
   clock: Clock;
 }
 
@@ -53,10 +55,10 @@ export interface Ports {
  * and the imitation of vscode. It returns what only the test inside VS Code uses, at once, even when it has to wait for the trust.
  */
 export function start(context: vscode.ExtensionContext, given: Ports): TestApi {
-  // Turning the extension off stops what it would still ask of the disk, of `git` and of `gh`, so that nothing writes in the workspace after.
+  // Turning the extension off stops what it would still ask of the disk, of `git`, of `gh` and of the install, so that nothing writes in the workspace after.
   const work = createWork();
   context.subscriptions.push({ dispose: () => work.stop() });
-  const ports: Ports = { disk: work.track(given.disk), git: work.track(given.git), gh: work.track(given.gh), clock: given.clock };
+  const ports: Ports = { disk: work.track(given.disk), git: work.track(given.git), gh: work.track(given.gh), install: work.track(given.install), clock: given.clock };
   if (vscode.workspace.isTrusted) return { ...wire(context, ports), workFinished: () => work.finished() };
   const notices = registerRestrictedModeNotices();
   context.subscriptions.push(notices);
@@ -90,7 +92,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const gitOpenRequests = createGitOpenRequests(context, output);
   // The repos whose last fetch failed: the Stories, the Reference and the status bar all say it, so they share it.
   const noAccess = createNoAccessStates(context);
-  // The Sub-tasks on which an action of their row is running: the rows of the Stories say `pulling…` or `starting…` for them.
+  // The Sub-tasks on which an action of their row is running: the rows of the Stories say `pulling…`, `starting…` or `installing…` for them.
   const running = createRunningStates(context);
   // The repos whose Unshallow runs or waits: the rows of the Reference and of their Sub-tasks say `unshallowing…` for them.
   const unshallowing = createUnshallowingStates(context);
@@ -102,6 +104,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const queue = registerSync(context, ports, output, reader, references, noAccess);
   registerUnshallow(context, output, reader, references, queue, unshallowing, noAccess);
   registerPull(context, ports, output, reader, running, noAccess);
+  registerInstall(context, ports, output, reader, running);
   registerStartSubtask(context, ports, output, reader, references.reader, running);
   registerDiagnose(context, output, noAccess);
   const whereAmI = registerWhereAmIView(context, ports, output, reader, references.reader);

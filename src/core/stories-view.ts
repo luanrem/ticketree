@@ -3,7 +3,8 @@ import { docLinkDescription, readDocLinks, type DocLink, type DocLinks } from '.
 import { fileDiffOf } from './file-diff.ts';
 import { firstLineOfFailure } from './first-line.ts';
 import type { StoriesIdentity } from './file-identity.ts';
-import { indicatorsOf, SEVERITY_COLORS } from './indicators.ts';
+import { HOOKS_MISSING_TOOLTIP, indicatorsOf, SEVERITY_COLORS } from './indicators.ts';
+import { installOfHooks, installUnavailableLine } from './install.ts';
 import { keyAndSummary } from './issue-file.ts';
 import { issueAddress } from './issue-link.ts';
 import { compareNames } from './issue-key.ts';
@@ -68,6 +69,7 @@ function branchRow(storyKey: string, subtask: Subtask): Row | undefined {
     pull: undefined,
     start: undefined,
     unshallow: undefined,
+    install: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -129,6 +131,7 @@ function prRow(storyKey: string, subtask: Subtask, prs: PrReadings | undefined):
     pull: undefined,
     start: undefined,
     unshallow: undefined,
+    install: undefined,
     link: look.link,
     jira: undefined,
     docLinkStory: undefined,
@@ -160,6 +163,7 @@ function planRow(storyKey: string, subtask: Subtask): Row | undefined {
     pull: undefined,
     start: undefined,
     unshallow: undefined,
+    install: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -200,6 +204,7 @@ function changedFileRows(storyKey: string, subtask: Subtask, status: WorktreeSta
       pull: undefined,
       start: undefined,
       unshallow: undefined,
+      install: undefined,
       link: undefined,
       jira: undefined,
       docLinkStory: undefined,
@@ -215,13 +220,13 @@ function changedFileRows(storyKey: string, subtask: Subtask, status: WorktreeSta
 export type NoAccessByRepo = ReadonlyMap<string, NoAccess>;
 
 /** An action of a button of the row of a Sub-task, which the row shows while it runs. */
-export type RunningAction = 'pull' | 'start';
+export type RunningAction = 'pull' | 'start' | 'install';
 
 /** The Sub-tasks on which an action is running, by whole key such as `ACME-202`, with the action. */
 export type RunningActions = ReadonlyMap<string, RunningAction>;
 
 /** What the row of a Sub-task says while each action runs (DESIGN.md C3). */
-const RUNNING_DESCRIPTIONS: Record<RunningAction, string> = { pull: 'pulling…', start: 'starting…' };
+const RUNNING_DESCRIPTIONS: Record<RunningAction, string> = { pull: 'pulling…', start: 'starting…', install: 'installing…' };
 
 /** The repos whose Unshallow runs or waits in the queue, by name: the repo of a worktree is the name of its folder. */
 export type UnshallowingRepos = ReadonlySet<string>;
@@ -250,16 +255,21 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
   const indicators = state && subtask.worktree ? indicatorsOf(state.status, subtask.worktree.path, worktrees.noAccess?.get(subtask.worktree.name), state.preview) : undefined;
   const tooltip = tooltipOf(subtask.key.key, subtask.issue);
   // A Sub-task stays in `pulling…` or `starting…` until it leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the action asked for.
-  // The Pull only runs on a worktree, and the Start runs on a Sub-task with none, which has one by the reading of its end.
+  // The Pull and the Install only run on a worktree, and the Start runs on a Sub-task with none, which has one by the reading of its end.
   // Every Sub-task with a worktree of a repo whose Unshallow runs or waits stays in `unshallowing…` the same way, until the repo leaves the set.
   const action = worktrees.running?.get(subtask.key.key);
-  const acting = action === 'start' || (action === 'pull' && withWorktree) ? action : undefined;
+  const acting = action === 'start' || ((action === 'pull' || action === 'install') && withWorktree) ? action : undefined;
   const unshallowing = subtask.worktree !== undefined && worktrees.unshallowing?.has(subtask.worktree.name) === true;
   const running = acting !== undefined || unshallowing;
   const pull = !running && subtask.worktree && pullApplies(status) ? { worktree: subtask.worktree.path, repo: subtask.repo, shortKey, key: subtask.key.key } : undefined;
   const start = !running && !withWorktree ? { key: subtask.key.key, shortKey, folder: subtask.folder, repo: subtask.repo, title: subtask.issue?.summary, prBranch: subtask.prBranch } : undefined;
   // The Pull never applies to a shallow clone, so the two never apply together.
   const unshallow = subtask.worktree && unshallowAppliesToSubtask(status, running) ? subtask.worktree.name : undefined;
+  const hooks = subtask.worktree && installOfHooks(status, subtask.worktree.path);
+  const install = !running && subtask.worktree && hooks?.kind === 'command' ? { worktree: subtask.worktree.path, repo: subtask.repo, shortKey, key: subtask.key.key, command: hooks.command } : undefined;
+  // With no install command, the line of why goes under the line of `hooks missing`, whatever else the tooltip says.
+  const unavailable = hooks?.kind === 'unavailable' ? installUnavailableLine(hooks.reason, subtask.repo) : undefined;
+  const indicatorLines = (indicators?.tooltip ?? []).flatMap((line) => (line === HOOKS_MISSING_TOOLTIP && unavailable !== undefined ? [line, unavailable] : [line]));
   return {
     id: subtaskRowId(storyKey, subtask.key.key),
     kind: running ? 'subtask.running' : !withWorktree ? 'subtask.noWorktree' : pull ? 'subtask.behindRemote' : unshallow ? 'subtask.shallow' : 'subtask',
@@ -276,13 +286,14 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
     pull,
     start,
     unshallow,
+    install,
     link: undefined,
     // Opening the issue does not touch the worktree, so every kind of Sub-task has it, the one with no worktree and the one being pulled too.
     jira: issueUrlBase === undefined ? undefined : issueAddress(issueUrlBase, subtask.key.key),
     docLinkStory: undefined,
     addSubtaskStory: undefined,
     fileClick: undefined,
-    tooltip: [tooltip, ...(indicators?.tooltip ?? [])].join('\n'),
+    tooltip: [tooltip, ...indicatorLines].join('\n'),
     // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same. One with no worktree only has the row Plan, closed.
     initialState: withWorktree ? 'expanded' : plan ? 'collapsed' : 'none',
     children: [...(branch ? [branch] : []), ...(pr ? [pr] : []), ...(plan ? [plan] : []), ...changedFileRows(storyKey, subtask, status)],
@@ -308,6 +319,7 @@ function issueLinkRow(story: Story, issueUrlBase: string): Row {
     pull: undefined,
     start: undefined,
     unshallow: undefined,
+    install: undefined,
     link: address,
     jira: undefined,
     docLinkStory: undefined,
@@ -338,6 +350,7 @@ function docLinkRow(story: Story, docLinks: DocLinks): Row {
     pull: undefined,
     start: undefined,
     unshallow: undefined,
+    install: undefined,
     link: link?.url,
     jira: undefined,
     docLinkStory: story.key.key,
@@ -367,6 +380,7 @@ function noteFileRow(story: Story, path: string): Row {
     pull: undefined,
     start: undefined,
     unshallow: undefined,
+    install: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -396,6 +410,7 @@ function notesRow(story: Story, notes: Notes): Row {
     pull: undefined,
     start: undefined,
     unshallow: undefined,
+    install: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -435,6 +450,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     pull: undefined,
     start: undefined,
     unshallow: undefined,
+    install: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -480,6 +496,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     pull: undefined,
     start: undefined,
     unshallow: undefined,
+    install: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -508,6 +525,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     pull: undefined,
     start: undefined,
     unshallow: undefined,
+    install: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,

@@ -44,6 +44,15 @@ const NOT_FAST_FORWARD = [
 
 const NOT_A_REPO = 'fatal: not a git repository (or any of the parent directories): .git';
 
+/** A git in memory: the port, and what an install in memory does to it, which is not a part of the port. */
+export interface MemoryGit extends GitPort {
+  /**
+   * What an install with Husky does to the worktree in this folder: in a repo with hooks of Husky, the worktree then has the generated folder and `core.hooksPath` = `.husky/_`, as
+   * Husky 9 writes it. A worktree of a repo with no hooks, or one the port does not know, does not change.
+   */
+  installHooks(folder: string): void;
+}
+
 /** The two folders of git of a worktree, as `GitPort.worktreeGitFolders` gives them. */
 export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>;
 
@@ -84,7 +93,7 @@ export function createMemoryGit(
   lastFetches: Record<string, LastFetchReading> = {},
   previews: Record<string, ConflictPreviewResult> = {},
   remotes: Record<string, string[]> = {},
-): GitPort {
+): MemoryGit {
   const known = new Map(Object.entries(worktrees).map(([path, branch]) => [normalize(path), branch]));
   const clones = new Map(Object.entries(references).map(([path, reading]) => [normalize(path), reading]));
   const told = new Map(Object.entries(statuses).map(([path, status]) => [normalize(path), status]));
@@ -209,6 +218,7 @@ export function createMemoryGit(
         huskyCommitted: false,
         huskyGenerated: false,
         hooksPath: undefined,
+        lockfiles: [],
       });
       return Promise.resolve({ kind: 'added' });
     },
@@ -251,6 +261,7 @@ export function createMemoryGit(
         huskyCommitted: false,
         huskyGenerated: false,
         hooksPath: undefined,
+        lockfiles: [],
       });
       return Promise.resolve({ kind: 'added' });
     },
@@ -272,6 +283,11 @@ export function createMemoryGit(
       if (on !== undefined) return Promise.resolve({ kind: 'failed', output: `error: cannot delete branch '${branch}' used by worktree at '${on}'` });
       return Promise.resolve({ kind: 'failed', output: `error: branch '${branch}' not found` });
     },
+    installHooks(folder) {
+      const root = normalize(folder);
+      const status = told.get(root);
+      if (status?.kind === 'read' && status.huskyCommitted) told.set(root, { ...status, huskyGenerated: true, hooksPath: '.husky/_' });
+    },
     readWorktreeStatus(path) {
       const given = told.get(normalize(path));
       if (given) return Promise.resolve(given);
@@ -279,7 +295,7 @@ export function createMemoryGit(
       if (branch === undefined) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO });
       // A worktree whose branch git cannot read is one that git cannot read at all.
       if (branch.kind === 'failed') return Promise.resolve({ kind: 'failed', detail: branch.detail });
-      return Promise.resolve({ kind: 'read', branch, defaultBranch: 'main', commit: ONE_COMMIT, defaultCommit: ONE_COMMIT, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined });
+      return Promise.resolve({ kind: 'read', branch, defaultBranch: 'main', commit: ONE_COMMIT, defaultCommit: ONE_COMMIT, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [] });
     },
   };
 }

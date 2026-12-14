@@ -3,7 +3,7 @@ import type { HeldReading } from '../core/file-identity.ts';
 import type { RunningAction, RunningActions } from '../core/stories-view.ts';
 
 /**
- * The Sub-tasks on which an action of a button of their row is running in this window (the Pull, the Start), by whole key such as `ACME-202`, with the action, and the telling of
+ * The Sub-tasks on which an action of a button of their row is running in this window (the Pull, the Start, the Install), by whole key such as `ACME-202`, with the action, and the telling of
  * it when that changes. Nothing is saved: a reload forgets them all.
  */
 export interface RunningStates {

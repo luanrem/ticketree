@@ -22,6 +22,7 @@ import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { QUIET_TIME_MS } from './quiet.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const VIEW = 'ticketree.stories';
 
@@ -74,7 +75,7 @@ describe('Sync this repo, with the example data', () => {
   async function open(git: GitPort = createExampleGit('/workspace')): Promise<void> {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
   }
@@ -259,7 +260,7 @@ describe('the progress of the Sync, with the example data', () => {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
     const clock = createManualClock();
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), clock });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock });
     await api.statusesRead();
     await api.referencesWritten();
     // The first reading of the last fetch of the repos.
@@ -441,7 +442,7 @@ describe('the progress of the Sync, with the example data', () => {
       host.setWorkspaceFolders(['/workspace']);
       host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
       const clock = createManualClock();
-      const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: keepingTheTime(git, clock), gh: createExampleGh(), clock });
+      const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: keepingTheTime(git, clock), gh: createExampleGh(), install: createMemoryInstall(), clock });
       await api.statusesRead();
       await api.referencesWritten();
       await clock.advance(0);
@@ -584,7 +585,7 @@ describe('the pull requests asked again at the Sync, with the example data', () 
   async function open(git: GitPort, gh: GhPort, clock = createManualClock()): Promise<ManualClock> {
     host.setWorkspaceFolders([ROOT]);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    const api = start(host.createContext(), { disk: createExampleDisk(ROOT), git: keepingTheTime(git, clock), gh, clock });
+    const api = start(host.createContext(), { disk: createExampleDisk(ROOT), git: keepingTheTime(git, clock), gh, install: createMemoryInstall(), clock });
     await api.statusesRead();
     await api.referencesWritten();
     await clock.advance(0);
@@ -730,7 +731,7 @@ describe('the fetch item at rest, with the example data', () => {
   async function open(git: GitPort = createExampleGit('/workspace'), clock = createManualClock(), disk: DiskPort = createExampleDisk('/workspace')): Promise<ManualClock> {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    const api = start(host.createContext(), { disk, git: keepingTheTime(git, clock), gh: createExampleGh(), clock });
+    const api = start(host.createContext(), { disk, git: keepingTheTime(git, clock), gh: createExampleGh(), install: createMemoryInstall(), clock });
     await api.statusesRead();
     await api.referencesWritten();
     await clock.advance(0);
@@ -749,7 +750,7 @@ describe('the fetch item at rest, with the example data', () => {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
     const git: GitPort = { ...createExampleGit('/workspace'), readLastFetch: () => Promise.resolve({ kind: 'failed', time: clock.now() }) };
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), clock });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock });
     await api.statusesRead();
     await api.referencesWritten();
     await clock.advance(0);
@@ -783,7 +784,7 @@ describe('the fetch item at rest, with the example data', () => {
     const git: GitPort = { ...createExampleGit('/workspace'), readLastFetch: () => Promise.resolve(outside) };
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), clock });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock });
     await api.statusesRead();
     await api.referencesWritten();
     await clock.advance(0);
@@ -818,7 +819,7 @@ describe('the fetch item at rest, with the example data', () => {
     const git = createMemoryGit({}, { '/workspace/billing-api': { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false } });
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': [] });
-    const api = start(host.createContext(), { disk: createMemoryDisk({}), git, gh: createExampleGh(), clock });
+    const api = start(host.createContext(), { disk: createMemoryDisk({}), git, gh: createExampleGh(), install: createMemoryInstall(), clock });
     await api.statusesRead();
     await clock.advance(0);
     expect(fetchItem().visible).toBe(false);
@@ -832,7 +833,7 @@ describe('the fetch item at rest, with the example data', () => {
     const clock = createManualClock();
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': [] });
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock });
     await api.statusesRead();
     await clock.advance(0);
     expect(fetchItem().visible).toBe(true);
@@ -843,7 +844,7 @@ describe('the fetch item at rest, with the example data', () => {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
     const context = host.createContext();
-    const api = start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock });
+    const api = start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock });
     await api.statusesRead();
     await clock.advance(0);
     for (const subscription of context.subscriptions) subscription.dispose();
@@ -886,7 +887,7 @@ describe('Sync this repo, with the real adapters and the sandbox', () => {
     host.setWorkspaceFolders([sandbox.workspace]);
     host.setConfiguration({ 'ticketree.referenceRepos': list });
     const clock = createManualClock();
-    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(inner), gh: createExampleGh(), clock });
+    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(inner), gh: createExampleGh(), install: createMemoryInstall(), clock });
     await api.statusesRead();
     await api.referencesWritten();
   }

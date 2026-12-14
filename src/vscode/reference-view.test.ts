@@ -20,6 +20,7 @@ import type { DiskPort, GitPort, ReferenceReading } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 const VIEW = 'ticketree.reference';
 const SIX = EXAMPLE_REFERENCES.map(({ name }) => name);
@@ -28,7 +29,7 @@ function open(list: unknown, git: GitPort = createExampleGit('/workspace'), disk
   host.setWorkspaceFolders(folders);
   host.setConfiguration({ 'ticketree.referenceRepos': list });
   const context = host.createContext();
-  turnOn(context, { disk, git: fetchedAt(git), gh: createExampleGh(), clock: createManualClock() });
+  turnOn(context, { disk, git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
   return context;
 }
 
@@ -150,7 +151,7 @@ describe('the Reference view', () => {
 
   it('delivers no rows when the setting has the default of the manifest, which is the empty list', async () => {
     host.setWorkspaceFolders(['/workspace']);
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     expect((await referenceView()).rows).toEqual([]);
   });
 
@@ -181,7 +182,7 @@ describe('the Reference view', () => {
   it('delivers no rows when no folder is open', async () => {
     host.setWorkspaceFolders([]);
     host.setConfiguration({ 'ticketree.referenceRepos': SIX });
-    start(host.createContext(), { disk: createMemoryDisk({}), git: createExampleGit('/workspace'), gh: createExampleGh(), clock: createManualClock() });
+    start(host.createContext(), { disk: createMemoryDisk({}), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     expect((await referenceView()).rows).toEqual([]);
   });
 

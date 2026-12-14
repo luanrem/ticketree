@@ -16,6 +16,7 @@ import type { GitPort } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { start } from './start.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
 /** The example `git`, whose first reading of a branch waits until the test lets it go; every call to it is written down. */
 function holdingFirstBranch(): { git: GitPort; calls: string[]; held: () => boolean; letGo: () => void } {
@@ -62,7 +63,7 @@ describe('turning the extension off, with the example data', () => {
   it('asks nothing more of git after it is turned off, even to go on with a reading that was running', async () => {
     const holding = holdingFirstBranch();
     const context = host.createContext();
-    start(context, { disk: createExampleDisk('/workspace'), git: holding.git, gh: createExampleGh(), clock: createManualClock() });
+    start(context, { disk: createExampleDisk('/workspace'), git: holding.git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await vi.waitFor(() => expect(holding.held()).toBe(true));
     for (const subscription of context.subscriptions) subscription.dispose();
     const before = holding.calls.length;
@@ -74,7 +75,7 @@ describe('turning the extension off, with the example data', () => {
   it('waits for the work it left running when it was turned off, and no longer once that work answered', async () => {
     const holding = holdingFirstBranch();
     const context = host.createContext();
-    const api = start(context, { disk: createExampleDisk('/workspace'), git: holding.git, gh: createExampleGh(), clock: createManualClock() });
+    const api = start(context, { disk: createExampleDisk('/workspace'), git: holding.git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await vi.waitFor(() => expect(holding.held()).toBe(true));
     for (const subscription of context.subscriptions) subscription.dispose();
     const finished = api.workFinished();
@@ -106,7 +107,7 @@ describe('deleting the sandbox after the test, with the real adapters', () => {
     // The machine's git configuration never counts (CODING_STANDARDS.md 15).
     const slow = await installSlowMergeTree(folder, { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' }, 3_000);
     host.setWorkspaceFolders([sandbox.workspace]);
-    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(createNodeGit({ env: slow.env })), gh: createExampleGh(), clock: createManualClock() });
+    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(createNodeGit({ env: slow.env })), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await vi.waitFor(() => expect(rm(slow.started)).resolves.toBeUndefined(), { timeout: 30_000, interval: 20 });
     await turnedOn.turnOff();
     await expect(rm(folder, { recursive: true, force: true })).resolves.toBeUndefined();

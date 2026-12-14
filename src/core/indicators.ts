@@ -16,6 +16,9 @@ export interface Indicators {
   tooltip: string[];
 }
 
+/** The line of the tooltip of the piece `hooks missing`, under which the row says why it has no button `Install`. */
+export const HOOKS_MISSING_TOOLTIP = 'Commit hooks are not installed in this worktree';
+
 /** The id of the theme color that each severity gives the label of the row (DESIGN.md, "Do tema"). */
 export const SEVERITY_COLORS: Record<Severity, string> = { attention: 'list.warningForeground', error: 'list.errorForeground' };
 
@@ -80,7 +83,7 @@ export function indicatorsOf(status: WorktreeStatus, worktree: string, noAccess?
   if (changed > 0) pieces.push({ text: `●${changed}`, tooltip: `${plural(changed, 'file', 'files')} with local changes` });
   if (status.shallow) pieces.push({ text: 'shallow', tooltip: 'Shallow clone: behind counts unavailable', severity: 'attention' });
   // Like no access, it is no count, so a shallow clone and a detached HEAD show it too.
-  if (hooksMissing(status, worktree)) pieces.push({ text: 'hooks missing', tooltip: 'Commit hooks are not installed in this worktree', severity: 'attention' });
+  if (hooksMissing(status, worktree)) pieces.push({ text: 'hooks missing', tooltip: HOOKS_MISSING_TOOLTIP, severity: 'attention' });
   if (noAccess) pieces.push({ text: 'no access', tooltip: noAccess.detail, severity: 'error' });
   return {
     description: pieces.flatMap((piece) => (piece.text === undefined ? [] : [piece.text])).join(' '),

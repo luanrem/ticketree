@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { readdir, realpath, rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { GIT_FAILED } from '../core/first-line.ts';
+import { LOCKFILE_COMMANDS } from '../core/install.ts';
 import type { AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, LocalBranchesReading, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
@@ -92,6 +93,11 @@ async function isFolder(path: string): Promise<boolean> {
     if (code === 'ENOENT' || code === 'ENOTDIR') return false;
     throw error;
   }
+}
+
+/** Whether the path is a file. A path that is missing, or below a file, is no file; any other failure is thrown. */
+async function isFile(path: string): Promise<boolean> {
+  return stat(path).then((found) => found.isFile(), ignoreMissing(false));
 }
 
 /** For `.catch`: a file or folder that is not there gives `fallback`; any other failure goes up. */
@@ -239,7 +245,7 @@ export function createNodeGit(
     async readWorktreeStatus(path): Promise<WorktreeStatus> {
       // Everything here reads what is on the disk, and nothing writes in the git folder: the only command that could, `status`, is told not to.
       try {
-        const [branchText, defaultBranch, shallow, status, unpushed, husky, huskyGenerated, hooksPath] = await Promise.all([
+        const [branchText, defaultBranch, shallow, status, unpushed, husky, huskyGenerated, hooksPath, lockfiles] = await Promise.all([
           git(path, 'branch', '--show-current'),
           readDefaultBranch(path),
           git(path, 'rev-parse', '--is-shallow-repository'),
@@ -252,6 +258,8 @@ export function createNodeGit(
           isFolder(`${path}/.husky/_`),
           // A worktree reads the configuration of its clone. It exits 1, with nothing, when the key is not set.
           gitOrExit1(path, 'config', '--get', 'core.hooksPath'),
+          // The lockfiles are read from the disk, whether or not git follows them: the install command runs on what is there.
+          Promise.all(LOCKFILE_COMMANDS.map(([lockfile]) => isFile(`${path}/${lockfile}`))).then((found) => LOCKFILE_COMMANDS.filter((_entry, index) => found[index]).map(([lockfile]) => lockfile)),
         ]);
         const name = branchText.trim();
         // The remote is asked in no way: a branch is on it when the last fetch left it among the refs of the clone.
@@ -279,6 +287,7 @@ export function createNodeGit(
           huskyCommitted: husky.trim() !== '',
           huskyGenerated,
           hooksPath: hooksPath?.replace(/\n$/, ''),
+          lockfiles,
         };
       } catch (error) {
         return { kind: 'failed', detail: describeFailure(error) };

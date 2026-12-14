@@ -13,6 +13,7 @@ import { createExampleGh } from '../ports/example-gh.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
+import { createMemoryInstall } from '../ports/memory-install.ts';
 
 export const unshallowRunning: Scenario = {
   id: 'unshallow-running',
@@ -33,7 +34,7 @@ export const unshallowRunning: Scenario = {
         return new Promise(() => undefined);
       },
     };
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
     void vscode.commands.executeCommand(UNSHALLOW.command, await treeRow('ticketree.reference', 'docs-site'));

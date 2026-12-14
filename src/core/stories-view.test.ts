@@ -523,6 +523,7 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
       huskyCommitted: false,
       huskyGenerated: false,
       hooksPath: undefined,
+      lockfiles: [],
       ...changes,
     };
   }
@@ -612,6 +613,7 @@ describe('buildStoriesView, the Sub-tasks of a repo with no access', () => {
       huskyCommitted: false,
       huskyGenerated: false,
       hooksPath: undefined,
+      lockfiles: [],
       ...changes,
     };
   }
@@ -672,6 +674,7 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
       huskyCommitted: false,
       huskyGenerated: false,
       hooksPath: undefined,
+      lockfiles: [],
     };
   }
 
@@ -819,6 +822,7 @@ describe('buildStoriesView, the preview of a conflict', () => {
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
+    lockfiles: [],
   });
   const conflict: ConflictPreview = { kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] };
 
@@ -871,6 +875,7 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
       huskyCommitted: false,
       huskyGenerated: false,
       hooksPath: undefined,
+      lockfiles: [],
       ...changes,
     };
   }
@@ -982,6 +987,120 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
   });
 });
 
+describe('buildStoriesView, the Install on the row of a Sub-task', () => {
+  const billing = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const lost = { folder: `${ROOT}/billing-api`, detail: "fatal: 'x' does not appear to be a git repository", output: "fatal: 'x' does not appear to be a git repository" };
+
+  /** A worktree of billing-api level with everything, whose hooks of Husky are missing: the repo has them, and the worktree has no generated folder. */
+  function read(changes: Partial<Extract<WorktreeStatus, { kind: 'read' }>> = {}): WorktreeStatus {
+    return {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-101-late-fee' },
+      defaultBranch: 'main',
+      commit: '1a0e5b7c3d9f4a8e6b2c0d1f7a3e9b5c8d4f2a60',
+      defaultCommit: '9c1d3e5f7a2b4c6d8e0f1a3b5c7d9e1f2a4b6c80',
+      behindDefault: 0,
+      behindRemote: 0,
+      unpushed: 0,
+      localOnly: false,
+      localChanges: [],
+      shallow: false,
+      huskyCommitted: true,
+      huskyGenerated: false,
+      hooksPath: '.husky/_',
+      lockfiles: ['yarn.lock'],
+      ...changes,
+    };
+  }
+
+  async function withWorktrees(given: { status?: WorktreeStatus; noAccess?: boolean; running?: 'pull' | 'install' }): Promise<StoriesView> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
+      ...(given.status && { statuses: withoutPreviews([[billing, given.status]]) }),
+      ...(given.noAccess && { noAccess: new Map([['billing-api', lost]]) }),
+      ...(given.running && { running: new Map([['ACME-101', given.running]]) }),
+    });
+  }
+
+  const row101 = async (given: Parameters<typeof withWorktrees>[0]): Promise<Row | undefined> => subtaskRows(await withWorktrees(given))[0];
+
+  it('gives the row of ACME-101 with hooks missing what the Install takes: the folder of the worktree, the repo, the short key, the whole key and the command of yarn.lock', async () => {
+    const row = await row101({ status: read() });
+    expect(row).toMatchObject({ kind: 'subtask', description: 'hooks missing', labelColor: 'list.warningForeground' });
+    expect(row?.install).toEqual({ worktree: billing, repo: 'billing-api', shortKey: '101', key: 'ACME-101', command: 'yarn install --frozen-lockfile' });
+  });
+
+  it.each<[string, string[], string]>([
+    ['web-app, with package-lock.json', ['package-lock.json'], 'npm ci'],
+    ['shared-types, with pnpm-lock.yaml', ['pnpm-lock.yaml'], 'pnpm install --frozen-lockfile'],
+  ])('takes the command of the lockfile of the reading, as in %s', async (_name, lockfiles, command) => {
+    expect((await row101({ status: read({ lockfiles }) }))?.install?.command).toBe(command);
+  });
+
+  it('keeps the Install together with the Pull, on a row behind its remote branch, and with the Unshallow, on a row of a shallow clone', async () => {
+    const behind = await row101({ status: read({ behindRemote: 4 }) });
+    expect([behind?.kind, behind?.description, behind?.pull?.worktree, behind?.install?.worktree]).toEqual(['subtask.behindRemote', '⇣4 from remote hooks missing', billing, billing]);
+    const shallow = await row101({ status: read({ shallow: true }) });
+    expect([shallow?.kind, shallow?.description, shallow?.unshallow, shallow?.install?.worktree]).toEqual(['subtask.shallow', 'shallow hooks missing', 'billing-api', billing]);
+  });
+
+  it('keeps the Install on a row with no access to its repo', async () => {
+    expect((await row101({ status: read(), noAccess: true }))?.install?.worktree).toBe(billing);
+  });
+
+  it.each<[string, WorktreeStatus]>([
+    ['whose hooks are installed', read({ huskyGenerated: true })],
+    ['of a repo with no hooks of Husky', read({ huskyCommitted: false })],
+    ['whose reading failed', { kind: 'failed', detail: 'fatal: broken' }],
+  ])('gives the Install nothing to take on the row of a worktree %s, and adds no line to its tooltip', async (_name, status) => {
+    const row = await row101({ status });
+    expect(row?.install).toBeUndefined();
+    expect(row?.tooltip).not.toContain('Install unavailable');
+  });
+
+  it('gives the Install nothing to take on a worktree that was not read yet, nor on a Sub-task with no worktree', async () => {
+    const view = await withWorktrees({});
+    expect(subtaskRows(view)[0]?.install).toBeUndefined();
+    expect(subtaskRows(view)[1]).toMatchObject({ kind: 'subtask.noWorktree', install: undefined });
+  });
+
+  describe('in a repo with hooks and no install command', () => {
+    it('gives the Install nothing to take, and the tooltip says why, under the line of the indicator', async () => {
+      const row = await row101({ status: read({ lockfiles: [] }) });
+      expect(row).toMatchObject({ kind: 'subtask', description: 'hooks missing', install: undefined });
+      expect(row?.tooltip?.split('\n')).toEqual([
+        'ACME-101 [billing-api] Calculate late fees',
+        'In Progress, as of 2026-11-20',
+        'Commit hooks are not installed in this worktree',
+        'Install unavailable: no install command for billing-api',
+      ]);
+    });
+
+    it('puts the line of why between the line of the indicator and the line of no access', async () => {
+      const row = await row101({ status: read({ lockfiles: [] }), noAccess: true });
+      expect(row?.tooltip?.split('\n').slice(-3)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: no install command for billing-api', lost.detail]);
+    });
+  });
+
+  describe('while its install runs', () => {
+    it('gives the row of ACME-101 the icon loading~spin, the description installing…, the kind with no buttons and nothing for the Install to take, and keeps its label, color, tooltip and children', async () => {
+      const before = await row101({ status: read() });
+      const running = await row101({ status: read(), running: 'install' });
+      expect(running).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'installing…', install: undefined, pull: undefined });
+      expect(running).toMatchObject({ label: before?.label, labelColor: before?.labelColor, tooltip: before?.tooltip, id: before?.id });
+      expect(running?.children).toEqual(before?.children);
+    });
+
+    it('keeps the row in installing… when the reading no longer has hooks missing', async () => {
+      expect(await row101({ status: read({ huskyGenerated: true }), running: 'install' })).toMatchObject({ kind: 'subtask.running', description: 'installing…' });
+    });
+
+    it('gives the Install nothing to take while the Pull runs either', async () => {
+      expect(await row101({ status: read({ behindRemote: 4 }), running: 'pull' })).toMatchObject({ kind: 'subtask.running', description: 'pulling…', install: undefined });
+    });
+  });
+});
+
 describe('buildStoriesView, the Start on the row of a Sub-task with no worktree', () => {
   const webApp = `${ROOT}/z-tickets/ACME-100/ACME-102/web-app`;
   const walk = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...walk(row.children)]);
@@ -1068,6 +1187,7 @@ describe('buildStoriesView, the Unshallow on the row of a Sub-task', () => {
       huskyCommitted: false,
       huskyGenerated: false,
       hooksPath: undefined,
+      lockfiles: [],
       ...changes,
     };
   }
@@ -1367,6 +1487,7 @@ describe('buildStoriesView, the row Notes of a Story', () => {
       pull: undefined,
       start: undefined,
       unshallow: undefined,
+      install: undefined,
       link: undefined,
       jira: undefined,
       docLinkStory: undefined,
@@ -1447,6 +1568,7 @@ describe('buildStoriesView, the row Plan of a Sub-task', () => {
       huskyCommitted: false,
       huskyGenerated: false,
       hooksPath: undefined,
+      lockfiles: [],
     };
     const subtask = subtaskRows(buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { statuses: withoutPreviews([[billing, status]]) }))[0];
     expect(subtask?.children.map((row) => row.kind)).toEqual(['branch', 'plan', 'changedFile']);
@@ -1466,6 +1588,7 @@ describe('buildStoriesView, the row Plan of a Sub-task', () => {
       pull: undefined,
       start: undefined,
       unshallow: undefined,
+      install: undefined,
       link: undefined,
       jira: undefined,
       docLinkStory: undefined,
@@ -1548,6 +1671,7 @@ describe('buildStoriesView, the row of the pull request of a Sub-task', () => {
       pull: undefined,
       start: undefined,
       unshallow: undefined,
+      install: undefined,
       link: 'https://github.example/acme/billing-api/pull/220',
       jira: undefined,
       docLinkStory: undefined,

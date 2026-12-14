@@ -1,5 +1,5 @@
 /**
- * The work the extension leaves running on its ports: every read and write of the disk and every `git`. Turning the extension off stops
+ * The work the extension leaves running on its ports: every read and write of the disk, every `git`, every `gh` and every install. Turning the extension off stops
  * it from starting more, and `finished` waits for what was already running, so that the folder it works in can be deleted after.
  */
 export interface Work {
