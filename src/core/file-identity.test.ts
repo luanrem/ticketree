@@ -75,6 +75,22 @@ describe('ownerOfFile', () => {
   });
 });
 
+describe('ownerOfFile, in a Sub-task with an extra worktree', () => {
+  const EXTRA = `${ROOT}/${EXTRA_WORKTREE_101.path}`;
+  const withExtra = (): Promise<StoriesIdentity> =>
+    identityOf(createExampleDisk(ROOT, { [`${EXTRA}/${EXTRA_WORKTREE_101.file}`]: '' }), createExampleGit(ROOT, [...EXAMPLE_WORKTREES, EXTRA_WORKTREE_101]));
+
+  it('gives a file inside the extra worktree of ACME-101 to the Sub-task ACME-101, through the worktree of web-app', async () => {
+    const owner = ownerOfFile((await withExtra()).model, file(`${EXTRA}/src/invoice.tsx`));
+    expect(subtaskOwner(owner)).toEqual(['ACME-101', 'ACME-100', 'web-app']);
+    expect(owner.kind === 'subtask' && owner.worktree.path).toBe(EXTRA);
+  });
+
+  it('keeps a file of the primary worktree of ACME-101 in the worktree of billing-api', async () => {
+    expect(subtaskOwner(ownerOfFile((await withExtra()).model, file(`${ACME_101}/src/late-fee.ts`)))).toEqual(['ACME-101', 'ACME-100', 'billing-api']);
+  });
+});
+
 describe('ownerOfFile, for the Reference', () => {
   it('gives a file inside the clone of a Reference of the list to that Reference', async () => {
     const { model } = await exampleIdentity();
@@ -446,6 +462,13 @@ describe('decorationKey', () => {
     expect(decorationKey(await identityOf(disk, git(A)))).not.toBe(decorationKey(await identityOf(disk, git(A, B))));
   });
 
+  it('changes when an extra worktree shows up in a Sub-task', async () => {
+    // After web-app in alphabetical order, so that web-app stays the primary.
+    const extra = `${STORIES}/ACME-1/ACME-2/worker`;
+    const disk = createMemoryDisk({ [`${A}/a.ts`]: '', [`${extra}/b.ts`]: '' });
+    expect(decorationKey(await identityOf(disk, git(A)))).not.toBe(decorationKey(await identityOf(disk, git(A, extra))));
+  });
+
   it('changes when a worktree goes away', async () => {
     const disk = createMemoryDisk({ [`${A}/a.ts`]: '', [`${B}/b.ts`]: '' });
     expect(decorationKey(await identityOf(disk, git(A, B)))).not.toBe(decorationKey(await identityOf(disk, git(B))));
@@ -528,6 +551,13 @@ describe('fileItemOf, for a worktree whose Pull is running', () => {
     it('follows the readings of the worktree of billing-api for a file of it, holding nothing, while 101 web-app is pulled', async () => {
       const shown = await of101(new Map([[EXTRA, { state: { status: read('ACME-101', 2), preview: undefined }, noAccess: undefined }]]));
       expect(shown?.text).toBe('$(circle-filled) 101 · billing-api · no access');
+    });
+
+    it('keeps what the worktree of web-app had at the click for a file of it while 101 web-app is pulled', async () => {
+      const identity = await identityOf(createExampleDisk(ROOT, { [`${EXTRA}/${EXTRA_WORKTREE_101.file}`]: '' }), createExampleGit(ROOT, [...EXAMPLE_WORKTREES, EXTRA_WORKTREE_101]));
+      const statuses = withoutPreviews(new Map([[EXTRA, read('ACME-101', 0)]]));
+      const held = new Map([[EXTRA, { state: { status: read('ACME-101', 2), preview: undefined }, noAccess: undefined }]]);
+      expect(fileItemOf(identity, file(`${EXTRA}/src/invoice.tsx`), [], statuses, new Map([['web-app', error]]), held)?.text).toBe('$(circle-filled) 101 · web-app · ⇣2 from remote');
     });
 
     it('keeps what the worktree of billing-api had at the click for a file of it while 101 billing-api is pulled', async () => {

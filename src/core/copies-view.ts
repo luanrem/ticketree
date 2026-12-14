@@ -1,3 +1,4 @@
+import { copyNameOf } from './copy-name.ts';
 import { compareTitle } from './copy-target.ts';
 import type { Comparison, FileCopies, SubtaskCopy } from './file-copies.ts';
 import { keyAndSummary } from './issue-file.ts';
@@ -52,11 +53,12 @@ const COMPARISON_TEXT: Record<Comparison, string> = {
 
 function copySubtaskRow(copy: SubtaskCopy, colors: ReadonlyMap<string, StoryColor>, reference: string | undefined): Row {
   const color = colors.get(copy.story.key.key);
+  const name = copyNameOf(copy.subtask, copy.worktree);
   const pieces = [copy.active ? 'this tab' : undefined, copy.comparison === undefined ? undefined : COMPARISON_TEXT[copy.comparison]];
   return {
     id: `copySubtask:${copy.subtask.key.key}`,
     kind: 'copySubtask',
-    label: copy.subtask.key.shortKey,
+    label: name,
     highlights: [],
     description: pieces.filter((piece) => piece !== undefined).join(SEPARATOR),
     icon: 'circle-filled',
@@ -64,7 +66,7 @@ function copySubtaskRow(copy: SubtaskCopy, colors: ReadonlyMap<string, StoryColo
     labelColor: undefined,
     file: undefined,
     diff: undefined,
-    copy: { file: copy.path, lineCount: copy.lineCount, compare: reference === undefined ? undefined : { reference, title: compareTitle(copy.path, copy.subtask.key.shortKey) } },
+    copy: { file: copy.path, lineCount: copy.lineCount, compare: reference === undefined ? undefined : { reference, title: compareTitle(copy.path, name) } },
     sync: undefined,
     pull: undefined,
     start: undefined,

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../package.json';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101 } from '../../sim/ports/example-worktrees.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { host } from '../../sim/vscode/host.ts';
@@ -677,5 +678,38 @@ describe('the file item of the status bar, with the pull request of the branch',
     await clock.advance(PR_REREAD_INTERVAL_MS);
     await settle();
     expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●2`]);
+  });
+});
+
+describe('the file item of the status bar, with a file of the extra worktree of ACME-101 active', () => {
+  const EXTRA = `${ROOT}/${EXTRA_WORKTREE_101.path}`;
+  const extraPr: PrListReading = {
+    kind: 'list',
+    prs: [{ number: 230, title: 'ACME-101: show the late fee on the invoice', state: 'OPEN', isDraft: false, url: 'https://github.example/acme/web-app/pull/230', isCrossRepository: false, checks: [] }],
+  };
+  /** The gh of the example, which says the branch of the extra has the pull request #230. */
+  const gh: GhPort = { ...createExampleGh(), listBranchPrs: (worktree, branch) => (worktree === EXTRA ? Promise.resolve(extraPr) : createExampleGh().listBranchPrs(worktree, branch)) };
+
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('starts with 101 · web-app, in the blue of its Story, and shows the indicators and the pull request of the worktree of web-app, not of billing-api', async () => {
+    const extra = { ...EXTRA_WORKTREE_101, status: { ...EXTRA_WORKTREE_101.status, behindDefault: 2 } as WorktreeStatus };
+    open(createExampleDisk(ROOT, { [`${EXTRA}/${EXTRA_WORKTREE_101.file}`]: '' }), createExampleGit(ROOT, [...EXAMPLE_WORKTREES, extra]), gh);
+    host.openTab(text(`${EXTRA}/src/invoice.tsx`));
+    await vi.advanceTimersByTimeAsync(10_000);
+    const [item] = shownOnTheLeft();
+    expect(item && { text: item.text, color: item.color, tooltip: item.tooltip }).toEqual({
+      text: '$(circle-filled) 101 · web-app · ↓2 · no conflicts · PR #230 open',
+      color: new vscode.ThemeColor('ticketree.storyBlue'),
+      tooltip: 'ACME-101 [billing-api] Calculate late fees',
+    });
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101 } from '../../sim/ports/example-worktrees.ts';
 import { customTabLabel } from '../../sim/vscode/tab-label.ts';
 import type { ReferenceFindings } from './reference-repos.ts';
 import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
@@ -271,5 +272,39 @@ describe('planTabLabels, for the Reference', () => {
   it('gives a Reference to a workspace with no Story, and leaves the user entries alone', async () => {
     const plan = planTabLabels(await inputOf({ model: { stories: [], otherFolders: [], diagnostics: [] }, references: BOTH, current: { 'workspace/notes/**': 'notes' } }));
     expect(plan.patterns).toEqual({ 'workspace/notes/**': 'notes', ...REFS });
+  });
+});
+
+describe('planTabLabels, for a Sub-task with an extra worktree', () => {
+  const folder = { name: 'workspace', path: ROOT };
+  const EXTRA = `${ROOT}/${EXTRA_WORKTREE_101.path}`;
+  const INVOICE = `${EXTRA}/${EXTRA_WORKTREE_101.file}`;
+  const LATE_FEE = `${STORIES}/ACME-100/ACME-101/billing-api/src/late-fee.ts`;
+  /** The example workspace with the worktree of web-app in ACME-101, the primary saved as billing-api; `without` takes the worktree of billing-api away, as when its folder was deleted by hand. */
+  const modelWithExtra = (without: boolean): Promise<StoriesModel> =>
+    readStoriesFolder(
+      createExampleDisk(ROOT, { [INVOICE]: '' }, without ? ['z-tickets/ACME-100/ACME-101/billing-api'] : []),
+      createExampleGit(ROOT, [...EXAMPLE_WORKTREES.filter(({ path }) => !without || !path.endsWith('ACME-101/billing-api')), EXTRA_WORKTREE_101]),
+      ROOT,
+      DEFAULT_STORIES_SETTINGS,
+      new Map(),
+      new Map([['ACME-101', 'billing-api']]),
+    );
+
+  it('gives a file invoice.tsx of the extra worktree the tab invoice.tsx · 101/web-app', async () => {
+    const plan = planTabLabels(await inputOf({ model: await modelWithExtra(false) }));
+    expect(plan.patterns?.['workspace/z-tickets/ACME-100/ACME-101/web-app/**']).toBe('${filename}.${extname} · 101/web-app');
+    expect(customTabLabel(plan.patterns, { path: INVOICE, folder })).toBe('invoice.tsx · 101/web-app');
+  });
+
+  it('keeps the tab late-fee.ts · 101 for a file of the primary worktree', async () => {
+    const plan = planTabLabels(await inputOf({ model: await modelWithExtra(false) }));
+    expect(customTabLabel(plan.patterns, { path: LATE_FEE, folder })).toBe('late-fee.ts · 101');
+  });
+
+  it('gives the copy left alone, when the folder of the saved primary was deleted by hand, the tab invoice.tsx · 101', async () => {
+    const plan = planTabLabels(await inputOf({ model: await modelWithExtra(true) }));
+    expect(customTabLabel(plan.patterns, { path: INVOICE, folder })).toBe('invoice.tsx · 101');
+    expect(customTabLabel(plan.patterns, { path: LATE_FEE, folder })).toBeUndefined();
   });
 });
