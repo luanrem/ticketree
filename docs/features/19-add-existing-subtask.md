@@ -151,6 +151,28 @@ Decisões técnicas da spec, decorrentes das respostas:
 - **A entrada que fica:** um registro pela chave de uma Sub-task que já teve entrada guardada (registrada antes por PR, pasta apagada depois) volta a mostrar o repo guardado. A entrada fica de propósito (decisão 18).
 - **O Start:** esta feature só guarda e mostra o repo e a branch. Propor os dois no Start é da feature 20 (`20-start-subtask`), que lê o repo e a branch do modelo da Sub-task.
 
+## Correções da feature 19 (SOF-454)
+
+Seis achados da entrega viraram a feature de correções SOF-454: SOF-441, SOF-443, SOF-440, SOF-442, SOF-445 e SOF-444. Spec e tickets estão nas issues SOF-454, SOF-455 (planejamento), SOF-462 (PR #199) e SOF-463 (PR #201). Sem cartão novo além das respostas do dono em SOF-455.
+
+Do dono, em 2026-12-14:
+
+1. **Repo em branco em `pr-branches.json` torna o arquivo inteiro ilegível** (SOF-441), com o aviso `Could not read the saved repos and branches.` e as linhas com o repo do plano, como qualquer outro campo de tipo errado. Um repo só com espaços conta como em branco, e a branch em branco segue a mesma regra. O detalhe no canal é `{caminho do arquivo}: the repo of ACME-102 is empty` (ou `the branch of ACME-102 is empty`). Ignorar só a entrada em branco e ler as outras ficou fora.
+2. **O `{endereço do PR}` no canal continua com o começo em minúsculas** (SOF-443), como o código já fazia: `HTTPS://github.example/acme/web-app/pull/58/files` vira `https://github.example/acme/web-app/pull/58`. Os documentos passaram a dizer isso (a regra da caixa e o critério da leitura do PR que falha), e um teste do núcleo prende a linha do canal. Mostrar o endereço como foi colado ficou fora.
+3. **As quatro cópias da checagem de objeto viram uma** (SOF-442), em `src/core/is-object.ts`.
+4. **Os testes novos ficam só no núcleo, por tabela.**
+
+Do planejamento:
+
+5. **"Em branco" é o vazio depois de tirar os espaços das pontas** (espaço, tab, quebra de linha). Um repo com espaços em volta de um nome (`" web-app "`) não está em branco e continua lido como está.
+6. **A ordem das checagens de uma entrada:** repo que não é texto, repo em branco, branch que não é texto, branch em branco. A primeira que vale dá o detalhe.
+7. **A checagem de objeto tem módulo próprio**, e não mora numa das quatro leituras, para a leitura de um arquivo do disco não importar a leitura do `gh`. Nenhum comportamento mudou.
+8. **A linha "Caixa de texto" de `docs/reference/vscode-api.md` cita todas as caixas** (SOF-440): as duas do "Add existing Sub-task…" e a do nome da branch do Start, que faltava na mesma frase sem estar no achado.
+9. **Disco vivo e constante do PR #58 nos testes** (SOF-445): a camada fina tem um disco vivo só, com a fábrica do disco como parâmetro, e o núcleo declara o PR #58 uma vez. Os dois comentários fora do lugar (SOF-444) voltaram para cima do que descrevem.
+10. **Dois tickets:** SOF-462 (correções 1 a 4, mais os documentos) e SOF-463 (correções 5 e 6, só testes).
+
+Mudou: o critério do arquivo guardado ilegível e a regra da caixa deste documento, o C11 do `DESIGN.md` ("Erro do repo e da branch guardados" e "Erro da leitura do PR do Add existing Sub-task"), `docs/reference/file-formats.md` (`pr-branches.json`) e `docs/reference/vscode-api.md`. Na tela muda só o caso raro do arquivo editado à mão com repo ou branch em branco: antes, a linha sem repo e nenhum aviso; agora, o aviso de leitura e a linha com o repo do plano. Sem cenário novo e sem `pnpm shot`: o simulador não desenha o arquivo editado à mão. O roteiro `docs/validation/19-add-existing-subtask.md` não muda: o passo 17 já cobre o arquivo ilegível, e o caso em branco é o mesmo aviso. Nenhum termo novo no glossário e nada novo em `docs/reference/manual-checks.md`.
+
 ## Fora do escopo
 
 - Criar a Sub-task no rastreador, ou ler dele.
