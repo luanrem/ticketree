@@ -284,9 +284,9 @@ describe('addExistingSubtask by the address of a pull request', () => {
     return { gh, calls };
   }
 
-  /** A gh that reads every address as this pull request. */
-  function ghOf(pr: PrOfAddress): GhPort {
-    return { ...createExampleGh(), readPr: (): Promise<PrViewReading> => Promise.resolve({ kind: 'pr', pr }) };
+  /** A gh that reads every address as this pull request, of the repo itself unless it says it comes from a fork. */
+  function ghOf(pr: Omit<PrOfAddress, 'fork'> & Partial<Pick<PrOfAddress, 'fork'>>): GhPort {
+    return { ...createExampleGh(), readPr: (): Promise<PrViewReading> => Promise.resolve({ kind: 'pr', pr: { fork: false, ...pr } }) };
   }
 
   /** The Story 200 without the Sub-task 201, and these files more. */
@@ -301,6 +301,7 @@ describe('addExistingSubtask by the address of a pull request', () => {
     expect(await disk.isDirectory(`${STORIES}/ACME-200/ACME-201`)).toBe(true);
     expect(await disk.list(`${STORIES}/ACME-200/ACME-201`)).toEqual([]);
     expect(await readPrBranches(disk, STORIES)).toEqual({ kind: 'readable', branches: new Map([['ACME-201', { repo: 'web-app', branch: 'ACME-201-invoice-filters' }]]) });
+    expect(JSON.parse((await disk.readText(FILE)) ?? '')).toEqual({ version: 1, subtasks: { 'ACME-201': { repo: 'web-app', branch: 'ACME-201-invoice-filters' } } });
   });
 
   it('criterion 17: keeps the repo and the branch when the state folder is read again from nothing', async () => {
@@ -398,11 +399,31 @@ describe('addExistingSubtask by the address of a pull request', () => {
     expect(await readPrBranches(disk, STORIES)).toEqual({ kind: 'readable', branches: new Map([['ACME-201', { repo: 'payments-api', branch: 'ACME-201-pay' }]]) });
   });
 
-  it('criterion 23: registers a pull request of a fork with the repo of its address and the branch as the pull request names it', async () => {
+  it('criterion 23: registers a pull request of a fork with the repo of its address, the branch as the pull request names it and "fork": true', async () => {
     const { disk } = story200();
-    const ports = portsOf(disk, ghOf({ number: 58, title: 'Filters', branch: 'ACME-201-invoice-filters-from-fork' }));
+    const ports = portsOf(disk, ghOf({ number: 58, title: 'Filters', branch: 'ACME-201-invoice-filters-from-fork', fork: true }));
     await addExistingSubtask(ports, STORIES, 'ACME-200', PR_58, WITHOUT_201);
-    expect(await readPrBranches(disk, STORIES)).toEqual({ kind: 'readable', branches: new Map([['ACME-201', { repo: 'web-app', branch: 'ACME-201-invoice-filters-from-fork' }]]) });
+    expect(JSON.parse((await disk.readText(FILE)) ?? '')).toEqual({
+      version: 1,
+      subtasks: { 'ACME-201': { repo: 'web-app', branch: 'ACME-201-invoice-filters-from-fork', fork: true } },
+    });
+  });
+
+  it('saves "fork": true for the key typed in the second box, for a pull request of a fork with no key', async () => {
+    const { disk } = story200();
+    const asked = await addExistingSubtask(portsOf(disk, ghOf({ number: 58, title: 'Fix the filters', branch: 'fix-invoice-filters', fork: true })), STORIES, 'ACME-200', PR_58, WITHOUT_201);
+    expect(asked).toEqual({ kind: 'askKey', number: 58, saved: { repo: 'web-app', branch: 'fix-invoice-filters', fork: true } });
+    if (asked.kind !== 'askKey') throw new Error('the key should be asked');
+    const choice = prKeyToAdd('ACME-201', asked.saved);
+    if (choice === undefined) throw new Error('ACME-201 should be added');
+    expect(await addExistingSubtask(portsOf(disk), STORIES, 'ACME-200', choice, WITHOUT_201)).toEqual({ kind: 'created', key: 'ACME-201' });
+    expect(JSON.parse((await disk.readText(FILE)) ?? '')).toEqual({ version: 1, subtasks: { 'ACME-201': { repo: 'web-app', branch: 'fix-invoice-filters', fork: true } } });
+  });
+
+  it('saves the entry of a pull request of the repo itself with no fork', async () => {
+    const { disk } = story200();
+    await addExistingSubtask(portsOf(disk, ghOf({ number: 58, title: 'Filters', branch: 'ACME-201-invoice-filters' })), STORIES, 'ACME-200', PR_58, WITHOUT_201);
+    expect(await disk.readText(FILE)).not.toContain('fork');
   });
 
   it('replaces the entry of the same key and keeps the others', async () => {

@@ -18,7 +18,7 @@ const GH_FAILED = 'gh failed';
 const FIELDS = 'number,title,state,isDraft,url,isCrossRepository,statusCheckRollup';
 
 /** The fields the core reads of the pull request of an address (`readPrView`). */
-const VIEW_FIELDS = 'number,title,headRefName';
+const VIEW_FIELDS = 'number,title,headRefName,isCrossRepository';
 
 interface GhFailure {
   /** The exit code of gh; a text like `ENOENT` when gh could not be started. */

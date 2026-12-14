@@ -84,7 +84,7 @@ Esta parte precisa do que o "Preparar" diz: o `gh` logado e dois endereços de P
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 32 | No terminal: `gh pr view {PR} --json number,title,headRefName`. | Um objeto JSON com `number`, `title` e `headRefName`, como `fixtures/gh/pr-view-58.json` no repositório do Ticketree. **Anote** se faltar um campo ou se o formato for outro. |
+| 32 | No terminal: `gh pr view {PR} --json number,title,headRefName,isCrossRepository`. | Um objeto JSON com `number`, `title`, `headRefName` e `isCrossRepository`, como `fixtures/gh/pr-view-58.json` no repositório do Ticketree, com `isCrossRepository` `false` num PR do próprio repo. Se houver um PR de fork à mão, o mesmo comando com ele dá `true`. **Anote** se faltar um campo ou se o formato for outro. |
 | 33 | Clique no `+` da linha da Story, cole `{PR}` e aperte Enter. | A caixa fecha, a barra de progresso corre no topo da view `Stories` e some. A linha `{short key} {repo}`, com `no worktree`, aparece na Story aberta, selecionada. Nenhum aviso. |
 | 34 | No terminal: `ls -A {STORY}/{CHAVE}` e `cat {pasta das Stories}/.ticketree/pr-branches.json`. | O `ls` não mostra nada: a pasta está vazia. O arquivo tem, para `{CHAVE}`, o `repo` igual ao do endereço e a `branch` igual à `headRefName` do passo 32. |
 | 35 | Recarregue a janela. | A linha continua `{short key} {repo}`. |
@@ -101,7 +101,7 @@ O que o simulador e os testes não provam. Tirado de "Decisões de teste" da spe
 - **O `+` depois do `sync` na linha da Story, e fora da paleta** (passos 1 e 2): os testes conferem o manifesto, que o VS Code desenha.
 - **A Story fechada que se abre, e a linha nova selecionada, com o foco** (passos 12, 14, 20 e 33): os testes só conferem o pedido `TreeView.reveal` com `select` e `focus`, e a captura desenha a seleção que a imitação guarda.
 - **A barra de progresso da view enquanto o `gh` lê** (passos 23, 33 e 36): o simulador a congela.
-- **O `gh` de verdade** (passos 23, 24 e 32 a 38): os testes usam a saída gravada `fixtures/gh/pr-view-58.json` e nunca a rede. Os campos `number`, `title` e `headRefName` do `gh pr view`, e a mensagem de erro de um repo que o token não alcança, só se conferem aqui. O comando está como não conferido em `docs/reference/git-commands.md`.
+- **O `gh` de verdade** (passos 23, 24 e 32 a 38): os testes usam a saída gravada `fixtures/gh/pr-view-58.json` e nunca a rede. Os campos `number`, `title`, `headRefName` e `isCrossRepository` do `gh pr view` (`false` num PR do próprio repo, `true` num de fork), e a mensagem de erro de um repo que o token não alcança, só se conferem aqui. O comando está como não conferido em `docs/reference/git-commands.md`.
 
 ## Se algo estiver errado
 

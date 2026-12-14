@@ -163,7 +163,7 @@ export async function addExistingSubtask(ports: AddSubtaskPorts, storiesRoot: st
     const outputLine = `${withoutSecret(choice.url)}: ${firstLineOfFailure(reading.detail)}`;
     return { kind: 'warning', warning: { text: 'Cannot read that pull request: no access.', button: SHOW_OUTPUT, outputLine } };
   }
-  const saved: PrBranch = { repo: choice.repo, branch: reading.pr.branch };
+  const saved: PrBranch = reading.pr.fork ? { repo: choice.repo, branch: reading.pr.branch, fork: true } : { repo: choice.repo, branch: reading.pr.branch };
   const key = prSubtaskKey(reading.pr.branch, reading.pr.title);
   if (key === undefined) return { kind: 'askKey', number: reading.pr.number, saved };
   const refusal = subtaskKeyError(key, storyKey, taken);

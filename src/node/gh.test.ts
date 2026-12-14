@@ -152,14 +152,14 @@ describe('what the gh adapter says about the pull request of an address', () => 
     const gh = await ghRunning(`cat '${join(FIXTURES, 'pr-view-58.json')}'`);
     const reading = await gh.readPr(stories, URL);
     expect(reading).toEqual(readPrView(await readFile(join(FIXTURES, 'pr-view-58.json'), 'utf8')));
-    expect(reading).toEqual({ kind: 'pr', pr: { number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters' } });
+    expect(reading).toEqual({ kind: 'pr', pr: { number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters', fork: false } });
   });
 
   it('criterion 30: runs only gh pr view, with the address and the fields of the command, in the Stories folder', async () => {
     const asked = join(folder, 'asked.txt');
     const gh = await ghRunning(`pwd > '${asked}'; printf '%s\\n' "$@" >> '${asked}'; cat '${join(FIXTURES, 'pr-view-58.json')}'`);
     await gh.readPr(stories, URL);
-    expect((await readFile(asked, 'utf8')).split('\n')).toEqual([stories, 'pr', 'view', URL, '--json', 'number,title,headRefName', '']);
+    expect((await readFile(asked, 'utf8')).split('\n')).toEqual([stories, 'pr', 'view', URL, '--json', 'number,title,headRefName,isCrossRepository', '']);
   });
 
   it('criterion 30: runs gh with GH_PROMPT_DISABLED=1, whatever the environment it was given', async () => {

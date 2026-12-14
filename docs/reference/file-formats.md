@@ -167,7 +167,7 @@ O link do doc de cada Story, que a linha `Doc` da Story mostra e abre (C4 do `DE
 
 #### `pr-branches.json`
 
-O repo e a branch do PR pelo qual uma Sub-task foi registrada ("PR branch" no `GLOSSARY.md`), por chave inteira da Sub-task. A linha da Sub-task sem worktree mostra o repo guardado (C4 do `DESIGN.md`, "Repo da `subtask`"), e o Start propõe os dois: o repo guardado vem marcado no passo do repo e, com ele escolhido, a branch vem em primeiro no passo da branch, se o remoto ainda a tem (C12 do `DESIGN.md`). O arquivo também se edita à mão; uma edição aparece na leitura seguinte da árvore. A pasta `.ticketree` e o arquivo só são criados quando há uma entrada para gravar.
+O repo e a branch do PR pelo qual uma Sub-task foi registrada ("PR branch" no `GLOSSARY.md`), por chave inteira da Sub-task. A linha da Sub-task sem worktree mostra o repo guardado (C4 do `DESIGN.md`, "Repo da `subtask`"), e o Start propõe os dois: o repo guardado vem marcado no passo do repo e, com ele escolhido, a branch vem em primeiro no passo da branch, se o PR não vem de fork e o remoto ainda a tem (C12 do `DESIGN.md`). O arquivo também se edita à mão; uma edição aparece na leitura seguinte da árvore. A pasta `.ticketree` e o arquivo só são criados quando há uma entrada para gravar.
 
 ```json
 {
@@ -184,11 +184,12 @@ O repo e a branch do PR pelo qual uma Sub-task foi registrada ("PR branch" no `G
 | `subtasks` | objeto da issue key inteira da Sub-task para a entrada |
 | `repo` | o nome do repo no endereço do PR (`/{dono}/{repo}/pull/…`), sem conferir com a lista de Reference. Texto |
 | `branch` | a branch do PR, como o `gh` a nomeia (`headRefName`). Texto |
+| `fork` | opcional: `true` quando o PR vem de fork (`isCrossRepository` do `gh`), e então a branch não vem em primeiro no Start, porque a de mesmo nome no remoto é outra. A gravação escreve `"fork": true` só na entrada de fork; a do próprio repo sai sem o campo. Na leitura, sem o campo ou com `false`, não é fork, e um `false` lido sai sem o campo na próxima gravação |
 
 - O repo da linha vale nesta ordem: a pasta do worktree, o repo guardado, o do primeiro plan ticket.
 - Uma entrada nova da mesma chave troca a que existe; as outras ficam como estão no arquivo, relido antes de gravar. A entrada de uma Sub-task cuja pasta sumiu fica no arquivo e volta a valer quando a pasta volta.
 - Quando a entrada se grava e o que vinha depois falha, a extensão a tira de novo: relê o arquivo e põe de volta a entrada da mesma chave que havia, ou tira a chave. Se a gravação criou o arquivo, ele fica com `"subtasks": {}`.
-- Arquivo ausente vale como sem entradas, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `subtasks` que não é objeto, entrada que não é objeto, `repo` ou `branch` que não é texto, `repo` ou `branch` em branco, vazio ou só com espaços) dá o aviso `Could not read the saved repos and branches.`, a cada leitura da árvore enquanto a falha durar, e as linhas mostram o repo como se o arquivo não existisse. A extensão nunca o apaga nem o reescreve.
+- Arquivo ausente vale como sem entradas, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `subtasks` que não é objeto, entrada que não é objeto, `repo` ou `branch` que não é texto, `repo` ou `branch` em branco, vazio ou só com espaços, `fork` que não é `true` nem `false`, checado depois do repo e da branch) dá o aviso `Could not read the saved repos and branches.`, a cada leitura da árvore enquanto a falha durar, e as linhas mostram o repo como se o arquivo não existisse. A extensão nunca o apaga nem o reescreve.
 - Gravação que falha dá o aviso `Could not save the repo and branch of {chave}.`
 
 #### `vscode-settings.json`

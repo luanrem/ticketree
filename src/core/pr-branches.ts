@@ -10,6 +10,8 @@ export interface PrBranch {
   repo: string;
   /** The branch of the pull request, as gh names it. */
   branch: string;
+  /** Only for a pull request from a fork, whose branch the Start does not offer first: the file says `"fork": true`, and an entry of the repo itself has no field. */
+  fork?: true;
 }
 
 /** The PR branches read, by the whole key of the Sub-task. */
@@ -37,12 +39,13 @@ export function parsePrBranches(text: string): PrBranchesReading {
   const read = new Map<string, PrBranch>();
   for (const [key, entry] of Object.entries(subtasks)) {
     if (!isObject(entry)) return { kind: 'unreadable', detail: `the entry of ${key} is not an object` };
-    const { repo, branch } = entry;
+    const { repo, branch, fork } = entry;
     if (typeof repo !== 'string') return { kind: 'unreadable', detail: `the repo of ${key} is not text` };
     if (repo.trim() === '') return { kind: 'unreadable', detail: `the repo of ${key} is empty` };
     if (typeof branch !== 'string') return { kind: 'unreadable', detail: `the branch of ${key} is not text` };
     if (branch.trim() === '') return { kind: 'unreadable', detail: `the branch of ${key} is empty` };
-    read.set(key, { repo, branch });
+    if (fork !== undefined && typeof fork !== 'boolean') return { kind: 'unreadable', detail: `the fork of ${key} is not true or false` };
+    read.set(key, fork === true ? { repo, branch, fork } : { repo, branch });
   }
   return { kind: 'readable', branches: read };
 }
