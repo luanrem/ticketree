@@ -28,7 +28,7 @@ describe('what the git adapter says about a worktree', () => {
 
   /** The indicators the screen would show for the worktree, as the core makes them from what the adapter read. */
   async function descriptionOf(path: string): Promise<string> {
-    return indicatorsOf(await git.readWorktreeStatus(path)).description;
+    return indicatorsOf(await git.readWorktreeStatus(path), path).description;
   }
 
   /** A worktree of billing-api of its own, on a new branch at origin/main that was never pushed, so that a test may change it as it likes. */
@@ -110,6 +110,9 @@ describe('what the git adapter says about a worktree', () => {
           { path: 'src/late-fee.ts', oldPath: undefined, code: 'M ' },
         ],
         shallow: false,
+        huskyCommitted: true,
+        huskyGenerated: true,
+        hooksPath: '.husky/_',
       });
     });
 
@@ -119,6 +122,68 @@ describe('what the git adapter says about a worktree', () => {
 
     it('says local only for a branch that the remote has not got, with no new commit, and no commit not pushed', async () => {
       expect(await git.readWorktreeStatus(await scratchWorktree())).toMatchObject({ localOnly: true, unpushed: 0, behindRemote: 0 });
+    });
+  });
+
+  describe('the commit hooks of the repo', () => {
+    it('says ACME-201 of web-app has .husky in its last commit, the generated folder and core.hooksPath .husky/_, read from the clone', async () => {
+      expect(await git.readWorktreeStatus(acme201())).toMatchObject({ huskyCommitted: true, huskyGenerated: true, hooksPath: '.husky/_' });
+    });
+
+    it('says ACME-202 of shared-types has no .husky, no generated folder and no core.hooksPath, and that is not a failure', async () => {
+      expect(await git.readWorktreeStatus(acme202())).toMatchObject({ kind: 'read', huskyCommitted: false, huskyGenerated: false, hooksPath: undefined });
+    });
+
+    it('does not count the generated folder in the ●: ACME-101 keeps its two changed files', async () => {
+      expect(await git.readWorktreeStatus(acme101())).toMatchObject({ huskyGenerated: true, localChanges: [{ path: 'src/late-fee.test.ts' }, { path: 'src/late-fee.ts' }] });
+    });
+
+    it('says ↓3 ●2 hooks missing for ACME-101 with the generated folder deleted, and ↓3 ●2 with it back', async () => {
+      const generated = join(acme101(), '.husky/_');
+      await rm(generated, { recursive: true });
+      try {
+        expect(await descriptionOf(acme101())).toBe('↓3 ●2 hooks missing');
+      } finally {
+        await mkdir(generated);
+        await writeFile(join(generated, '.gitignore'), '*\n');
+      }
+      expect(await descriptionOf(acme101())).toBe('↓3 ●2');
+    });
+
+    it('says ↓3 ●2 hooks missing for ACME-101 with core.hooksPath taken out of the clone of billing-api', async () => {
+      const reference = sandbox.reference('billing-api');
+      await sandbox.git(reference, 'config', '--unset', 'core.hooksPath');
+      try {
+        expect(await git.readWorktreeStatus(acme101())).toMatchObject({ huskyGenerated: true, hooksPath: undefined });
+        expect(await descriptionOf(acme101())).toBe('↓3 ●2 hooks missing');
+      } finally {
+        await sandbox.git(reference, 'config', 'core.hooksPath', '.husky/_');
+      }
+    });
+
+    it('says local only hooks missing for a new worktree of billing-api at origin/main, which has no generated folder', async () => {
+      const tree = await scratchWorktree();
+      expect(await git.readWorktreeStatus(tree)).toMatchObject({ huskyCommitted: true, huskyGenerated: false, hooksPath: '.husky/_' });
+      expect(await descriptionOf(tree)).toBe('local only hooks missing');
+    });
+
+    it.each([
+      ['the listing of .husky in the last commit', "ls-tree) echo 'fatal: not a tree object' >&2; exit 128 ;;", 'fatal: not a tree object'],
+      ['the reading of core.hooksPath, with an exit other than 1', "config) echo 'fatal: bad config line 1 in file .git/config' >&2; exit 3 ;;", 'fatal: bad config line 1 in file .git/config'],
+    ])('fails the whole reading when %s fails', async (_name, line, detail) => {
+      // A git of a worktree that is up to date with `main`, which fails only at the one command.
+      const commit = 'a'.repeat(40);
+      const body = [
+        'case "$1" in',
+        line,
+        '  branch) echo main ;;',
+        '  symbolic-ref) echo origin/main ;;',
+        '  show-ref) exit 0 ;;',
+        `  rev-parse) case "$2" in --is-shallow-repository) echo false ;; *) echo ${commit}; echo ${commit} ;; esac ;;`,
+        "  rev-list) case \"$2\" in --left-right) printf '0\\t0\\n' ;; *) echo 0 ;; esac ;;",
+        'esac',
+      ].join('\n');
+      expect(await createNodeGit({ env: await fakeGit(folder, body, hermetic) }).readWorktreeStatus(acme101())).toEqual({ kind: 'failed', detail });
     });
   });
 
@@ -189,7 +254,7 @@ describe('what the git adapter says about a worktree', () => {
     it('says local only for a branch made in the sandbox and never pushed, with no ↑', async () => {
       const tree = await scratchWorktree();
       const description = await descriptionOf(tree);
-      expect(description).toBe('local only');
+      expect(description).toBe('local only hooks missing');
       expect(description).not.toContain('↑');
     });
 
@@ -199,7 +264,7 @@ describe('what the git adapter says about a worktree', () => {
       await sandbox.git(tree, 'add', 'notes.txt');
       await sandbox.git(tree, 'commit', '--quiet', '-m', 'Add the notes');
       expect(await git.readWorktreeStatus(tree)).toMatchObject({ localOnly: true, unpushed: 1 });
-      expect(await descriptionOf(tree)).toBe('local only');
+      expect(await descriptionOf(tree)).toBe('local only hooks missing');
     });
   });
 
@@ -214,7 +279,7 @@ describe('what the git adapter says about a worktree', () => {
     it('says shallow, and no ↓, no ⇣ and no local only, with the label in attention', async () => {
       const tree = await shallowWorktree();
       expect(await git.readWorktreeStatus(tree)).toMatchObject({ kind: 'read', shallow: true });
-      expect(indicatorsOf(await git.readWorktreeStatus(tree))).toEqual({
+      expect(indicatorsOf(await git.readWorktreeStatus(tree), tree)).toEqual({
         description: 'shallow',
         severity: 'attention',
         tooltip: ['Shallow clone: behind counts unavailable'],
@@ -249,7 +314,7 @@ describe('what the git adapter says about a worktree', () => {
 
     it('ends the tooltip of the ↓ in behind master, with the name of the default read from the repo', async () => {
       const tree = await behindWorktree();
-      const indicators = indicatorsOf(await git.readWorktreeStatus(tree));
+      const indicators = indicatorsOf(await git.readWorktreeStatus(tree), tree);
       expect(indicators.description).toBe('↓1 local only');
       expect(indicators.tooltip[0]).toMatch(/behind master$/);
     });
@@ -262,7 +327,7 @@ describe('what the git adapter says about a worktree', () => {
       await sandbox.git(target, 'update-ref', 'refs/remotes/origin/feature-x', 'refs/remotes/origin/main');
       expect(await git.readWorktreeStatus(target)).toMatchObject({ defaultBranch: 'trunk', behindDefault: 0 });
       await sandbox.git(target, 'reset', '--quiet', '--hard', 'HEAD~2');
-      expect(indicatorsOf(await git.readWorktreeStatus(target)).tooltip[0]).toMatch(/commits? behind trunk$/);
+      expect(indicatorsOf(await git.readWorktreeStatus(target), target).tooltip[0]).toMatch(/commits? behind trunk$/);
     });
   });
 
@@ -272,13 +337,17 @@ describe('what the git adapter says about a worktree', () => {
       await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, 'web-app.git'), target);
       await sandbox.git(target, 'remote', 'set-head', 'origin', '--delete');
       await sandbox.git(target, 'update-ref', '-d', 'refs/remotes/origin/main');
+      // The hooks of web-app installed, as in the sandbox, so that only the default branch tells on the row.
+      await sandbox.git(target, 'config', 'core.hooksPath', '.husky/_');
+      await mkdir(join(target, '.husky/_'));
+      await writeFile(join(target, '.husky/_/.gitignore'), '*\n');
       return target;
     }
 
     it('has no ↓, no color for it, and the tooltip line in the place of the ↓, and that is not a failure', async () => {
       const target = await unknownDefault('unknown-default');
       expect(await git.readWorktreeStatus(target)).toMatchObject({ kind: 'read', defaultBranch: undefined, behindDefault: 0 });
-      expect(indicatorsOf(await git.readWorktreeStatus(target))).toEqual({
+      expect(indicatorsOf(await git.readWorktreeStatus(target), target)).toEqual({
         description: 'local only',
         severity: undefined,
         tooltip: ['Default branch unknown: behind count unavailable', 'Branch not on the remote yet'],
@@ -305,7 +374,7 @@ describe('what the git adapter says about a worktree', () => {
       await sandbox.git(tree, 'add', 'notes.txt');
       await sandbox.git(tree, 'commit', '--quiet', '-m', 'Add the notes');
       await writeFile(join(tree, 'README.md'), '# edited\n');
-      expect(await descriptionOf(tree)).toBe('↓3 ↑1 ●1');
+      expect(await descriptionOf(tree)).toBe('↓3 ↑1 ●1 hooks missing');
     });
   });
 

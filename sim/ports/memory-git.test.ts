@@ -63,6 +63,9 @@ describe('the in-memory git', () => {
       localOnly: false,
       localChanges: changedFiles(2),
       shallow: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
     };
 
     it('gives what it was given for a worktree', async () => {
@@ -174,6 +177,9 @@ describe('the in-memory git', () => {
       localOnly: false,
       localChanges: changedFiles(1),
       shallow: true,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
     };
     const refusal: FetchResult = { kind: 'failed', detail: "fatal: '/remotes/missing.git' does not appear to be a git repository", output: "fatal: '/remotes/missing.git' does not appear to be a git repository\nfatal: Could not read from remote repository." };
     const unshallowing = () =>
@@ -226,6 +232,9 @@ describe('the in-memory git', () => {
       localOnly: false,
       localChanges: changedFiles(1),
       shallow: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
     };
     const worktrees = { '/ws/a/shared-types': { kind: 'branch', name: 'ACME-2-work' }, '/ws/b/shared-types': { kind: 'detachedHead' } } as const;
 

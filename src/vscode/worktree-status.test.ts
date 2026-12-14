@@ -32,6 +32,9 @@ function read(changes: Partial<Read> = {}): WorktreeStatus {
     localOnly: false,
     localChanges: [],
     shallow: false,
+    huskyCommitted: false,
+    huskyGenerated: false,
+    hooksPath: undefined,
     ...changes,
   };
 }
@@ -308,6 +311,14 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       const row = await subtask('101 billing-api');
       expect(row).toMatchObject({ description: '●1 shallow', labelColor: 'list.warningForeground' });
       expect(row?.tooltip.split('\n').slice(2)).toEqual(['1 file with local changes', 'Shallow clone: behind counts unavailable']);
+    });
+
+    it('shows ↓3 ●2 hooks missing on the row of ACME-101 without its hooks installed, with the label in the attention color and the hooks line last in the tooltip', async () => {
+      open(gitWith({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2), huskyCommitted: true, huskyGenerated: false, hooksPath: '.husky/_' }) }));
+      await settle();
+      const row = await subtask('101 billing-api');
+      expect(row).toMatchObject({ description: '↓3 ●2 hooks missing', labelColor: 'list.warningForeground' });
+      expect(row?.tooltip.split('\n').slice(2)).toEqual(['3 commits behind main', '2 files with local changes', 'Commit hooks are not installed in this worktree']);
     });
 
     it('shows local only with no ↑ and no color on the row of a branch that was never pushed', async () => {

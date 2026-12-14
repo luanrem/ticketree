@@ -109,6 +109,15 @@ export async function buildSandbox(target: string): Promise<Sandbox> {
   const reference = (repo: string): string => join(workspace, repo);
   const worktree = (story: string, subtask: string, repo: string): string => join(storiesRoot, story, subtask, repo);
 
+  /**
+   * Installs the hooks of Husky in a worktree as Husky 9 does, but with no hook in them: `core.hooksPath` in the clone, and the generated folder `.husky/_` with only a
+   * `.gitignore` that ignores it whole. So the worktree has no `hooks missing`, its `●` does not change, and the commits of the tests run no hook.
+   */
+  const installHooks = async (clone: string, tree: string): Promise<void> => {
+    await git(clone, 'config', 'core.hooksPath', '.husky/_');
+    await write(tree, { '.husky/_/.gitignore': '*\n' });
+  };
+
   // billing-api: ACME-101 is 3 commits behind main, without conflict, with 2 staged files.
   {
     const other = await createRepo('billing-api', 'main', {
@@ -133,6 +142,7 @@ export async function buildSandbox(target: string): Promise<Sandbox> {
     await git(ref, 'merge', '--quiet', '--ff-only', 'origin/main');
     const tree = worktree('ACME-100', 'ACME-101', 'billing-api');
     await git(ref, 'worktree', 'add', '--quiet', tree, 'ACME-101-late-fee');
+    await installHooks(ref, tree);
     await write(tree, {
       'src/late-fee.ts': "import { DAILY_RATE } from './fees/rate';\n\nexport function lateFee(total: number, daysOverdue: number): number {\n  return total * DAILY_RATE * daysOverdue;\n}\n",
       'src/late-fee.test.ts': "import { lateFee } from './late-fee';\n\nconsole.assert(lateFee(1000, 0) === 0);\n",
@@ -170,6 +180,7 @@ export async function buildSandbox(target: string): Promise<Sandbox> {
     await git(ref, 'merge', '--quiet', '--ff-only', 'origin/main');
     const tree = worktree('ACME-200', 'ACME-201', 'web-app');
     await git(ref, 'worktree', 'add', '--quiet', tree, 'ACME-201-invoice-filters');
+    await installHooks(ref, tree);
     await commit(tree, 'ACME-201: keep the filter in the URL', { 'src/invoices/url.ts': "export const param = 'status';\n" });
     await commit(tree, 'ACME-201: name the page', { 'src/invoices/page.tsx': "export const title = 'Invoices by status';\n" });
   }

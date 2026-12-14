@@ -50,7 +50,7 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
 /**
  * `worktrees` maps the folder of each worktree to what git says about its branch. No other folder is a worktree.
  * `references` maps the folder of each clone to what git says about it. No other folder is a clone.
- * `statuses` maps the folder of a worktree to what git says about it as a whole; a worktree that is not there is level with everything.
+ * `statuses` maps the folder of a worktree to what git says about it as a whole; a worktree that is not there is level with everything, in a repo with no hooks of Husky.
  * `folders` maps the folder of a worktree to its folders of git; a worktree that is not there has them in a made-up place outside
  * the workspace, as if its clone lived there, and no other worktree shares the clone.
  * `committed` maps the folder of a worktree to the files of its last commit, by path relative to the repo; a text is given as its UTF-8 bytes.
@@ -63,7 +63,7 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `previews` maps the folder of a worktree to the preview of a conflict that git gives for it; a worktree that is not there merges clean, as one that has nothing in conflict with the default branch.
  * `listLocalBranches` gives, for a clone, the branch it is on, its default and the branch of each worktree that shares its folder of git (`<clone>/.git`), with the ones the port created.
  * `addWorktreeOnNewBranch` changes what the port says afterwards too: the folder is a worktree of the clone on the new branch, level with the default and `local only`, and the clone has
- * the branch. A clone that is not there, a branch the clone already has and a folder that is already a worktree are refused, with the first line git gives, and nothing changes. It
+ * the branch. Its repo has no hooks of Husky: the port holds no files. A clone that is not there, a branch the clone already has and a folder that is already a worktree are refused, with the first line git gives, and nothing changes. It
  * holds data and not a disk: a test that reads the Stories again creates the folder on its disk.
  * `removeWorktree` forgets a worktree of the clone, with its branch, as the branches of the port are those of its worktrees; a folder that is no worktree is taken away as the adapter
  * takes away one git did not register, which here is nothing to do. `deleteBranch` refuses the branch of a worktree or of the clone, as git does, and one the clone does not have,
@@ -206,6 +206,9 @@ export function createMemoryGit(
         localOnly: true,
         localChanges: [],
         shallow: reading.shallow,
+        huskyCommitted: false,
+        huskyGenerated: false,
+        hooksPath: undefined,
       });
       return Promise.resolve({ kind: 'added' });
     },
@@ -245,6 +248,9 @@ export function createMemoryGit(
         localOnly: false,
         localChanges: [],
         shallow: reading.shallow,
+        huskyCommitted: false,
+        huskyGenerated: false,
+        hooksPath: undefined,
       });
       return Promise.resolve({ kind: 'added' });
     },
@@ -273,7 +279,7 @@ export function createMemoryGit(
       if (branch === undefined) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO });
       // A worktree whose branch git cannot read is one that git cannot read at all.
       if (branch.kind === 'failed') return Promise.resolve({ kind: 'failed', detail: branch.detail });
-      return Promise.resolve({ kind: 'read', branch, defaultBranch: 'main', commit: ONE_COMMIT, defaultCommit: ONE_COMMIT, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false });
+      return Promise.resolve({ kind: 'read', branch, defaultBranch: 'main', commit: ONE_COMMIT, defaultCommit: ONE_COMMIT, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined });
     },
   };
 }

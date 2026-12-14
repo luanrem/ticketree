@@ -126,6 +126,12 @@ export type WorktreeStatus =
       /** The files with a change that is not committed, staged or not, with each new file that git does not follow and not those it ignores. The `●{n}` counts them. */
       localChanges: ChangedFile[];
       shallow: boolean;
+      /** The last commit of the worktree has the folder `.husky`, with a file in it: the repo has hooks of Husky. */
+      huskyCommitted: boolean;
+      /** The folder that Husky generates, `.husky/_`, is in the worktree. */
+      huskyGenerated: boolean;
+      /** The `core.hooksPath` that git reads in the worktree, as it is written; undefined when it is not set. */
+      hooksPath: string | undefined;
     };
 
 /** The two commits a preview of a conflict is a preview of: the one the worktree is on and the one of `origin/<default>`, as one reading of the worktree gave them. */

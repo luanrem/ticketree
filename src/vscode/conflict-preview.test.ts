@@ -56,6 +56,9 @@ describe('the preview of a conflict on the rows of the Sub-tasks, with the examp
     localOnly: false,
     localChanges: [],
     shallow: false,
+    huskyCommitted: false,
+    huskyGenerated: false,
+    hooksPath: undefined,
     ...changes,
   });
 

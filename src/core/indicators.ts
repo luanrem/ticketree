@@ -1,3 +1,4 @@
+import { hooksMissing } from './hooks.ts';
 import type { NoAccess } from './no-access.ts';
 import type { ConflictPreview, WorktreeStatus } from './ports.ts';
 import { pullApplies } from './pull.ts';
@@ -47,11 +48,11 @@ function behindPiece(behind: number, defaultBranch: string, preview: ConflictPre
 }
 
 /**
- * The indicators of a worktree, from what `git` said about it. A reading that failed shows none. `noAccess` is what the last fetch of the repo of the worktree
+ * The indicators of the worktree in the folder `worktree`, from what `git` said about it. A reading that failed shows none. `noAccess` is what the last fetch of the repo of the worktree
  * said, when it failed: it is the last piece, whatever else the worktree shows, shallow or not. `preview` is what merging the default branch would do, when it was
  * worked out: it goes into the ↓ piece, which stays the first one.
  */
-export function indicatorsOf(status: WorktreeStatus, noAccess?: Pick<NoAccess, 'detail'>, preview?: ConflictPreview): Indicators {
+export function indicatorsOf(status: WorktreeStatus, worktree: string, noAccess?: Pick<NoAccess, 'detail'>, preview?: ConflictPreview): Indicators {
   if (status.kind === 'failed') return { description: '', severity: undefined, tooltip: [] };
   const pieces: Piece[] = [];
   const onBranch = status.branch.kind === 'branch';
@@ -78,6 +79,8 @@ export function indicatorsOf(status: WorktreeStatus, noAccess?: Pick<NoAccess, '
   const changed = status.localChanges.length;
   if (changed > 0) pieces.push({ text: `●${changed}`, tooltip: `${plural(changed, 'file', 'files')} with local changes` });
   if (status.shallow) pieces.push({ text: 'shallow', tooltip: 'Shallow clone: behind counts unavailable', severity: 'attention' });
+  // Like no access, it is no count, so a shallow clone and a detached HEAD show it too.
+  if (hooksMissing(status, worktree)) pieces.push({ text: 'hooks missing', tooltip: 'Commit hooks are not installed in this worktree', severity: 'attention' });
   if (noAccess) pieces.push({ text: 'no access', tooltip: noAccess.detail, severity: 'error' });
   return {
     description: pieces.flatMap((piece) => (piece.text === undefined ? [] : [piece.text])).join(' '),

@@ -239,7 +239,7 @@ export function createNodeGit(
     async readWorktreeStatus(path): Promise<WorktreeStatus> {
       // Everything here reads what is on the disk, and nothing writes in the git folder: the only command that could, `status`, is told not to.
       try {
-        const [branchText, defaultBranch, shallow, status, unpushed] = await Promise.all([
+        const [branchText, defaultBranch, shallow, status, unpushed, husky, huskyGenerated, hooksPath] = await Promise.all([
           git(path, 'branch', '--show-current'),
           readDefaultBranch(path),
           git(path, 'rev-parse', '--is-shallow-repository'),
@@ -247,6 +247,11 @@ export function createNodeGit(
           // `status.showUntrackedFiles` of the configuration.
           git(path, '--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all'),
           git(path, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'),
+          // One line, `.husky`, when the last commit has the folder with a file in it. The path is relative to the folder git runs in, which is the root of the worktree.
+          git(path, 'ls-tree', '--name-only', 'HEAD', '--', '.husky'),
+          isFolder(`${path}/.husky/_`),
+          // A worktree reads the configuration of its clone. It exits 1, with nothing, when the key is not set.
+          gitOrExit1(path, 'config', '--get', 'core.hooksPath'),
         ]);
         const name = branchText.trim();
         // The remote is asked in no way: a branch is on it when the last fetch left it among the refs of the clone.
@@ -271,6 +276,9 @@ export function createNodeGit(
           localOnly: name !== '' && !onRemote,
           localChanges: parseChangedFiles(status),
           shallow: shallow.trim() === 'true',
+          huskyCommitted: husky.trim() !== '',
+          huskyGenerated,
+          hooksPath: hooksPath?.replace(/\n$/, ''),
         };
       } catch (error) {
         return { kind: 'failed', detail: describeFailure(error) };
