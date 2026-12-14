@@ -7,7 +7,7 @@ import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import type { BranchReading, DiskPort, GitPort } from './ports.ts';
 import type { PrBranch } from './pr-branches.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
-import { readStoriesFolder, worktreePaths, type StoriesModel } from './stories.ts';
+import { branchWorktrees, readStoriesFolder, worktreePaths, worktreesOf, type StoriesModel } from './stories.ts';
 
 const ROOT = '/workspace';
 
@@ -303,6 +303,79 @@ describe('readStoriesFolder, the worktree of a Sub-task', () => {
     const model = await read({ [`${STORY}/ACME-101/billing-api/package.json`]: '{}' }, {}, git);
     expect(model.stories[0]?.subtasks[0]?.worktree).toBeUndefined();
     expect(model.diagnostics).toEqual([`${STORY}/ACME-101/billing-api: spawn git ENOENT`]);
+  });
+});
+
+describe('readStoriesFolder, the extra worktrees of a Sub-task', () => {
+  const subtaskFolder = `${STORY}/ACME-101`;
+  const files = {
+    [`${subtaskFolder}/billing-api/package.json`]: '{}',
+    [`${subtaskFolder}/web-app/package.json`]: '{}',
+    [`${subtaskFolder}/admin-tools/package.json`]: '{}',
+    [`${subtaskFolder}/tickets/01-first.md`]: '**Repo:** `billing-api`\n',
+  };
+  const ON_WEB_APP: BranchReading = { kind: 'branch', name: 'ACME-101-invoice-view' };
+  const ON_ADMIN_TOOLS: BranchReading = { kind: 'branch', name: 'ACME-101-admin' };
+  const git = createMemoryGit({
+    [`${subtaskFolder}/billing-api`]: ON_A_BRANCH,
+    [`${subtaskFolder}/web-app`]: ON_WEB_APP,
+    [`${subtaskFolder}/admin-tools`]: ON_ADMIN_TOOLS,
+  });
+  const readWith = (primary: ReadonlyMap<string, string>, git2: GitPort = git, files2: Record<string, string> = files): Promise<StoriesModel> =>
+    readStoriesFolder(createMemoryDisk(files2), git2, ROOT, DEFAULT_STORIES_SETTINGS, new Map(), primary);
+
+  it('keeps the saved primary repo as the worktree and the repo of the Sub-task, and the others as extras in alphabetical order, each with its branch', async () => {
+    const subtask = (await readWith(new Map([['ACME-101', 'billing-api']]))).stories[0]?.subtasks[0];
+    expect(subtask).toMatchObject({ repo: 'billing-api', worktree: { name: 'billing-api', path: `${subtaskFolder}/billing-api`, branch: ON_A_BRANCH } });
+    expect(subtask?.extras).toEqual([
+      { name: 'admin-tools', path: `${subtaskFolder}/admin-tools`, branch: ON_ADMIN_TOOLS },
+      { name: 'web-app', path: `${subtaskFolder}/web-app`, branch: ON_WEB_APP },
+    ]);
+  });
+
+  it('takes the first in alphabetical order for the primary with no saved entry', async () => {
+    const subtask = (await readWith(new Map())).stories[0]?.subtasks[0];
+    expect(subtask?.worktree?.name).toBe('admin-tools');
+    expect(subtask?.extras.map((extra) => extra.name)).toEqual(['billing-api', 'web-app']);
+  });
+
+  it('takes the saved primary repo even when it is not the first in alphabetical order', async () => {
+    const twoFiles = { [`${subtaskFolder}/billing-api/package.json`]: '{}', [`${subtaskFolder}/web-app/package.json`]: '{}' };
+    const subtask = (await readWith(new Map([['ACME-101', 'web-app']]), git, twoFiles)).stories[0]?.subtasks[0];
+    expect(subtask).toMatchObject({ repo: 'web-app', worktree: { name: 'web-app' } });
+    expect(subtask?.extras.map((extra) => extra.name)).toEqual(['billing-api']);
+  });
+
+  it('gives a Sub-task with one worktree no extra', async () => {
+    const one = { [`${subtaskFolder}/web-app/package.json`]: '{}' };
+    const subtask = (await readWith(new Map([['ACME-101', 'billing-api']]), git, one)).stories[0]?.subtasks[0];
+    expect(subtask).toMatchObject({ repo: 'web-app', worktree: { name: 'web-app' }, extras: [] });
+  });
+
+  it('gives a Sub-task with no worktree no extra', async () => {
+    const subtask = (await readWith(new Map(), createMemoryGit({}))).stories[0]?.subtasks[0];
+    expect(subtask).toMatchObject({ repo: 'billing-api', worktree: undefined, extras: [] });
+  });
+
+  it('gives every worktree of a Sub-task, the primary first, then the extras in alphabetical order', async () => {
+    const subtask = (await readWith(new Map([['ACME-101', 'billing-api']]))).stories[0]?.subtasks[0];
+    expect(subtask && worktreesOf(subtask).map((worktree) => worktree.name)).toEqual(['billing-api', 'admin-tools', 'web-app']);
+  });
+
+  it('gives the folder of every worktree of the Stories, the extras after the primary of their Sub-task', async () => {
+    expect(worktreePaths(await readWith(new Map([['ACME-101', 'billing-api']])))).toEqual([
+      `${subtaskFolder}/billing-api`,
+      `${subtaskFolder}/admin-tools`,
+      `${subtaskFolder}/web-app`,
+    ]);
+  });
+
+  it('gives every worktree on a branch, the extras too, for gh to be asked about', async () => {
+    expect(branchWorktrees(await readWith(new Map([['ACME-101', 'billing-api']])))).toEqual([
+      { path: `${subtaskFolder}/billing-api`, branch: 'ACME-101-late-fee' },
+      { path: `${subtaskFolder}/admin-tools`, branch: 'ACME-101-admin' },
+      { path: `${subtaskFolder}/web-app`, branch: 'ACME-101-invoice-view' },
+    ]);
   });
 });
 

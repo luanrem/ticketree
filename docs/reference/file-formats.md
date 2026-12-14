@@ -14,6 +14,7 @@ Os exemplos estão em `fixtures/workspace/z-tickets/`, no formato que as skills 
       story-colors.json         a cor de cada Story
       doc-links.json            o link do doc de cada Story
       pr-branches.json          o repo e a branch guardados de cada Sub-task registrada por PR
+      primary-repos.json        o repo principal de cada Sub-task com um extra repo
       vscode-settings.json      o que a extensão gravou nas configurações do VS Code
     ACME-100/                   Story
       ticket.md                 issue file
@@ -22,6 +23,7 @@ Os exemplos estão em `fixtures/workspace/z-tickets/`, no formato que as skills 
         ticket.md               issue file
         tickets/01-….md         plan tickets
         billing-api/            worktree, na branch da Sub-task
+        web-app/                worktree extra, quando há (o principal vem de primary-repos.json)
     OPS-7/                      não é Story: vai para "Other folders"
 ```
 
@@ -116,7 +118,7 @@ Quatro lugares, e mais nenhum (ADR 0009).
 
 ### A state folder (`.ticketree/`, dentro da Stories folder)
 
-Guarda o que não existe em outro arquivo: a cor de cada Story, o link do doc de cada Story, o repo e a branch guardados de cada Sub-task registrada por PR, as entradas de configuração do VS Code que são da extensão, e o estado de cada sessão.
+Guarda o que não existe em outro arquivo: a cor de cada Story, o link do doc de cada Story, o repo e a branch guardados de cada Sub-task registrada por PR, o repo principal de cada Sub-task com um extra repo, as entradas de configuração do VS Code que são da extensão, e o estado de cada sessão.
 
 Regras do formato, para a feature que criar cada arquivo:
 
@@ -191,6 +193,28 @@ O repo e a branch do PR pelo qual uma Sub-task foi registrada ("PR branch" no `G
 - Quando a entrada se grava e o que vinha depois falha, a extensão a tira de novo: relê o arquivo e põe de volta a entrada da mesma chave que havia, ou tira a chave. Se a gravação criou o arquivo, ele fica com `"subtasks": {}`.
 - Arquivo ausente vale como sem entradas, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `subtasks` que não é objeto, entrada que não é objeto, `repo` ou `branch` que não é texto, `repo` ou `branch` em branco, vazio ou só com espaços, `fork` que não é `true` nem `false`, checado depois do repo e da branch) dá o aviso `Could not read the saved repos and branches.`, a cada leitura da árvore enquanto a falha durar, e as linhas mostram o repo como se o arquivo não existisse. A extensão nunca o apaga nem o reescreve.
 - Gravação que falha dá o aviso `Could not save the repo and branch of {chave}.`
+
+#### `primary-repos.json`
+
+O repo principal de cada Sub-task ("Primary repo" no `GLOSSARY.md`), por chave inteira da Sub-task: o da primeira linha dela na árvore, quando a pasta da Sub-task tem mais de um worktree (C4 do `DESIGN.md`, "Sub-task com dois worktrees"). O arquivo também se edita à mão; uma edição aparece na leitura seguinte da árvore. A pasta `.ticketree` e o arquivo só são criados quando há uma entrada para gravar, e uma entrada só é gravada pelo Add extra repo, quando a Sub-task ainda não tem uma: o Start não grava nada aqui.
+
+```json
+{
+  "version": 1,
+  "subtasks": {
+    "ACME-101": "billing-api"
+  }
+}
+```
+
+| Campo | O que é |
+|---|---|
+| `version` | `1`. Outra versão torna o arquivo ilegível |
+| `subtasks` | objeto da issue key inteira da Sub-task para o nome do repo principal, que é o nome da pasta do worktree. Texto, não em branco |
+
+- A leitura percorre a pasta da Sub-task inteira: toda pasta que o git confirma como worktree, fora a pasta de plano, é um worktree da Sub-task. O principal é o repo da entrada, quando o worktree dele existe; sem entrada, ou com o worktree da entrada sumido, o primeiro em ordem alfabética; com um worktree só, ele. Os outros são os extras, em ordem alfabética.
+- A entrada fica quando o worktree principal ou a pasta da Sub-task somem, e volta a valer quando a pasta volta.
+- Arquivo ausente vale como sem entradas, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `subtasks` que não é objeto, repo que não é texto, repo em branco, vazio ou só com espaços) dá o aviso `Could not read the primary repos.`, a cada leitura da árvore enquanto a falha durar, e as linhas seguem a regra de quem não tem entrada. Ele nunca é lido pela metade: uma entrada que não se entende torna o arquivo todo ilegível. A extensão nunca o apaga nem o reescreve.
 
 #### `vscode-settings.json`
 

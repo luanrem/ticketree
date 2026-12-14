@@ -19,7 +19,7 @@ function exampleModel(): Promise<StoriesModel> {
 function subtask(key: string, repo: string, worktree?: string): Subtask {
   const parsed = parseIssueKey(key);
   if (!parsed) throw new Error(`not an issue key: ${key}`);
-  return { key: parsed, folder: `${ROOT}/z-tickets/${key}`, issue: undefined, repo, prBranch: undefined, worktree: worktree === undefined ? undefined : { name: repo, path: worktree, branch: { kind: 'branch', name: `${key}-work` } }, plan: [], blockerFiles: new Map() };
+  return { key: parsed, folder: `${ROOT}/z-tickets/${key}`, issue: undefined, repo, prBranch: undefined, worktree: worktree === undefined ? undefined : { name: repo, path: worktree, branch: { kind: 'branch', name: `${key}-work` } }, extras: [], plan: [], blockerFiles: new Map() };
 }
 
 function story(key: string, ...subtasks: Subtask[]): Story {
@@ -32,16 +32,16 @@ const modelOf = (...stories: Story[]): StoriesModel => ({ stories, otherFolders:
 
 describe('which repos a Sync of a Sub-task fetches', () => {
   it('fetches only web-app, in its Reference, for the Sub-task ACME-201', async () => {
-    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-201' }, await exampleModel(), CLONES)).toEqual([{ name: 'web-app', folder: '/workspace/web-app', advance: true }]);
+    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-201', repo: 'web-app' }, await exampleModel(), CLONES)).toEqual([{ name: 'web-app', folder: '/workspace/web-app', advance: true }]);
   });
 
   it('fetches the repo of a Sub-task without a worktree through the Reference too, when the repo is known', async () => {
-    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-102' }, await exampleModel(), CLONES)).toEqual([{ name: 'web-app', folder: '/workspace/web-app', advance: true }]);
+    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-102', repo: 'web-app' }, await exampleModel(), CLONES)).toEqual([{ name: 'web-app', folder: '/workspace/web-app', advance: true }]);
   });
 
   it('fetches a repo that is not on the Reference list through its first worktree, with no Reference to advance', () => {
     const model = modelOf(story('ACME-100', subtask('ACME-101', 'extra-lib', '/workspace/z-tickets/ACME-100/ACME-101/extra-lib')));
-    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-101' }, model, CLONES)).toEqual([
+    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-101', repo: 'extra-lib' }, model, CLONES)).toEqual([
       { name: 'extra-lib', folder: '/workspace/z-tickets/ACME-100/ACME-101/extra-lib', advance: false },
     ]);
   });
@@ -50,33 +50,77 @@ describe('which repos a Sync of a Sub-task fetches', () => {
     const first = '/workspace/z-tickets/ACME-100/ACME-101/extra-lib';
     const second = '/workspace/z-tickets/ACME-200/ACME-201/extra-lib';
     const model = modelOf(story('ACME-100', subtask('ACME-101', 'extra-lib', first)), story('ACME-200', subtask('ACME-201', 'extra-lib', second)));
-    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-201' }, model, CLONES)).toEqual([{ name: 'extra-lib', folder: first, advance: false }]);
+    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-201', repo: 'extra-lib' }, model, CLONES)).toEqual([{ name: 'extra-lib', folder: first, advance: false }]);
   });
 
   it('fetches a name of the list that is no clone, but has a worktree, through the worktree', async () => {
     const withoutWebApp = CLONES.filter(({ name }) => name !== 'web-app');
-    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-201' }, await exampleModel(), withoutWebApp)).toEqual([
+    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-201', repo: 'web-app' }, await exampleModel(), withoutWebApp)).toEqual([
       { name: 'web-app', folder: '/workspace/z-tickets/ACME-200/ACME-201/web-app', advance: false },
     ]);
   });
 
   it('fetches nothing for a name of the list that is no clone and has no worktree', () => {
     const model = modelOf(story('ACME-100', subtask('ACME-101', 'ghost')));
-    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-101' }, model, CLONES)).toEqual([]);
+    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-101', repo: 'ghost' }, model, CLONES)).toEqual([]);
   });
 
   it('puts nothing in the queue for a Sub-task of an unknown repo', () => {
     const model = modelOf(story('ACME-100', subtask('ACME-101', '')));
-    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-101' }, model, CLONES)).toEqual([]);
+    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-101', repo: '' }, model, CLONES)).toEqual([]);
   });
 
   it('puts nothing in the queue for a Sub-task that no Story has', async () => {
-    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-999' }, await exampleModel(), CLONES)).toEqual([]);
+    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-999', repo: 'web-app' }, await exampleModel(), CLONES)).toEqual([]);
   });
 });
 
 const SIX = ['admin-tools', 'billing-api', 'docs-site', 'legacy-reports', 'shared-types', 'web-app'];
 const names = (repos: SyncRepo[]): string[] => repos.map(({ name }) => name).sort();
+
+describe('which repos a Sync fetches, with an extra worktree', () => {
+  const STORY = `${ROOT}/z-tickets/ACME-100`;
+  const billing = `${STORY}/ACME-101/billing-api`;
+  const webApp = `${STORY}/ACME-101/web-app`;
+  const extraLib = `${STORY}/ACME-101/extra-lib`;
+
+  /** ACME-101 with a primary worktree of billing-api and an extra of each repo given, and ACME-102 with no worktree, of web-app. */
+  function withExtras(...extras: [string, string][]): StoriesModel {
+    const acme101 = subtask('ACME-101', 'billing-api', billing);
+    const withThem: Subtask = { ...acme101, extras: extras.map(([name, path]) => ({ name, path, branch: { kind: 'branch', name: `ACME-101-${name}` } })) };
+    return modelOf(story('ACME-100', withThem, subtask('ACME-102', 'web-app')), story('ACME-200', subtask('ACME-201', 'shared-types', `${ROOT}/z-tickets/ACME-200/ACME-201/shared-types`)));
+  }
+
+  it('fetches only the repo of the row for Sync this repo: web-app on the row of the extra, billing-api on the row of the primary', () => {
+    const model = withExtras(['web-app', webApp]);
+    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-101', repo: 'web-app' }, model, CLONES)).toEqual([{ name: 'web-app', folder: '/workspace/web-app', advance: true }]);
+    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-101', repo: 'billing-api' }, model, CLONES)).toEqual([{ name: 'billing-api', folder: '/workspace/billing-api', advance: true }]);
+  });
+
+  it('fetches the repo of the primary and of the extra for Sync this Story, each once, with the repo of a Sub-task with no worktree', () => {
+    const repos = reposToSync({ kind: 'story', story: 'ACME-100' }, withExtras(['extra-lib', extraLib], ['web-app', webApp]), CLONES);
+    expect(repos).toEqual([
+      { name: 'billing-api', folder: '/workspace/billing-api', advance: true },
+      { name: 'extra-lib', folder: extraLib, advance: false },
+      { name: 'web-app', folder: '/workspace/web-app', advance: true },
+    ]);
+  });
+
+  it('fetches the repo of every extra for Sync all repos, one that is not on the Reference list in the folder of the extra', () => {
+    const repos = reposToSync({ kind: 'all' }, withExtras(['extra-lib', extraLib]), CLONES);
+    expect(names(repos)).toEqual([...SIX, 'extra-lib'].sort());
+    expect(repos.find(({ name }) => name === 'extra-lib')).toEqual({ name: 'extra-lib', folder: extraLib, advance: false });
+  });
+
+  it('lists the extras among the worktrees of their repo, in the order of the Stories, of the Sub-tasks and, inside a Sub-task, the primary first', () => {
+    const other = `${ROOT}/z-tickets/ACME-200/ACME-201/web-app`;
+    const acme201 = subtask('ACME-201', 'web-app', other);
+    const model = withExtras(['web-app', webApp]);
+    const both: StoriesModel = { ...model, stories: [...model.stories.slice(0, 1), story('ACME-200', acme201)] };
+    expect(worktreesOfRepo(both, 'web-app')).toEqual([webApp, other]);
+    expect(worktreesOfRepo(both, 'billing-api')).toEqual([billing]);
+  });
+});
 
 describe('which repos a Sync of all repos fetches', () => {
   it('fetches the six repos of the example workspace, each in its Reference, which then advances', async () => {
