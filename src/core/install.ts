@@ -67,8 +67,9 @@ export function installOfHooks(status: WorktreeStatus | undefined, worktree: str
 }
 
 /**
- * The install command to run at a click on the button `Install` of a worktree of `repo`, from the reading of the worktree and the value of `ticketree.installCommands`, both taken at
- * the click: the one the core chooses now, which may differ from the one of the row, read earlier; undefined when there is none any more, or the reading failed, and then nothing runs.
+ * The install command to run at a click on the button `Install` of a worktree of `repo`, or at the end of a Start that created it, from the reading of the worktree and the value of
+ * `ticketree.installCommands`, both taken then: the one the core chooses now, which may differ from the one of the row, read earlier; undefined when there is none any more, or the
+ * reading failed, and then nothing runs.
  */
 export function installCommandAtClick(status: WorktreeStatus, installCommands: unknown, repo: string): string | undefined {
   if (status.kind !== 'read') return undefined;

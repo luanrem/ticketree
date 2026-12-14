@@ -15,10 +15,13 @@ import {
   type StartRepo,
   type StartTarget,
 } from '../core/start-subtask.ts';
+import type { InstallQueue } from '../core/install-queue.ts';
 import type { IdentityReader } from './identity.ts';
+import { install } from './install.ts';
 import type { ReferenceReader } from './reference-view.ts';
 import type { RunningStates } from './running.ts';
 import type { Ports } from './start.ts';
+import { currentInstallCommands } from './stories-settings.ts';
 import { showWarning } from './warning.ts';
 
 /** An item of a step, as the core gives it: one that is not available is shown, and picking it does nothing. */
@@ -102,10 +105,21 @@ async function pickBranch(ports: Ports, output: vscode.OutputChannel, target: St
 /**
  * Registers the command of the button `Start` (DESIGN.md C4 and C12): the step of the repo, the step of the branch and, for a new branch, the box of its name, and the creation of the
  * worktree by the core. Esc in any of them creates nothing. The Sub-task is in `running`, with the Start, only once the branch is chosen, until the Stories folder and the worktrees
- * are read again, so its row says `starting…` all that time and turns into the row of the worktree with no step in between. It shows no message when it works; a refusal has the
- * error notice of the core. Everything it creates goes to `context.subscriptions`.
+ * are read again, so its row says `starting…` all that time and turns into the row of the worktree with no step in between. When the core asks for the install of the new
+ * worktree, the Sub-task goes on in `running` with the Install, so its row turns from `starting…` straight to `installing…`, with the branch below it once the Stories folder is read
+ * again; the install waits its turn in the queue of the window, and the row leaves `installing…` after the reading of the worktree that its end asks for. A failure of the install
+ * undoes nothing. It shows no message when it works; a refusal of the Start, or a failure of the install, has the error notice of the core. Everything it creates goes to
+ * `context.subscriptions`.
  */
-export function registerStartSubtask(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, references: ReferenceReader, running: RunningStates): void {
+export function registerStartSubtask(
+  context: vscode.ExtensionContext,
+  ports: Ports,
+  output: vscode.OutputChannel,
+  reader: IdentityReader,
+  references: ReferenceReader,
+  running: RunningStates,
+  installs: InstallQueue,
+): void {
   context.subscriptions.push(
     // A row that has nothing to start, or no row, does nothing; neither does a row of a Sub-task on which an action is already running, which a row from before the click may still be.
     vscode.commands.registerCommand(START.command, async (row?: Row) => {
@@ -131,11 +145,19 @@ export function registerStartSubtask(context: vscode.ExtensionContext, ports: Po
       }
       if (branch === undefined || !running.start(target.key, 'start')) return;
       try {
-        const outcome = await startSubtask(ports, { target, repo, branch, existing: branchChoice.kind === 'existing' });
+        const outcome = await startSubtask(ports, { target, repo, branch, existing: branchChoice.kind === 'existing', installCommands: currentInstallCommands() });
         if (outcome.kind === 'failed') showWarning(outcome.warning, output);
-        // The new worktree is found by a reading of the Stories folder, and its row shows what git says of it once it is read: only then does the row leave `starting…`.
+        // Before the reading, so that the row turns from `starting…` straight to `installing…`.
+        const installAsked = outcome.kind === 'started' ? outcome.install : undefined;
+        if (installAsked !== undefined) running.change(target.key, 'install');
+        // The new worktree is found by a reading of the Stories folder, and its row shows what git says of it once it is read: only then does the row leave `starting…`, with no install.
         await reader.readAgain();
         await reader.statusesRead();
+        if (installAsked !== undefined) {
+          await install(installs, installAsked, output);
+          // The row leaves `installing…` only after this reading, so it never shows the `hooks missing` of before.
+          await reader.readWorktrees([installAsked.worktree]);
+        }
       } finally {
         running.finish(target.key);
       }

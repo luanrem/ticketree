@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
-import type { AddWorktreeResult, DiskPort, GitPort, PrepareBranchResult, RemoteBranchesReading, RemovalResult } from './ports.ts';
+import type { AddWorktreeResult, DiskPort, GitPort, PrepareBranchResult, RemoteBranchesReading, RemovalResult, WorktreeStatus } from './ports.ts';
 import type { ReferenceClone, ReferenceItem } from './reference-view.ts';
 import {
   branchNameBox,
@@ -567,6 +567,83 @@ const WEB_APP = '/workspace/web-app';
 const WORKTREE = `${ACME_102.folder}/web-app`;
 const INVALID = "fatal: 'bad..name' is not a valid branch name";
 const SMUDGE = 'error: external filter false failed 1\nfatal: src/index.ts: smudge filter bad failed';
+
+describe('startSubtask, the install it asks for at its end', () => {
+  const NEW_WORKTREE = `${ACME_102.folder}/web-app`;
+  /** What git reads of the new worktree of web-app in the sandbox: on the new branch, `local only`, with the hooks of Husky in its last commit and `package-lock.json` at its root. */
+  const NEW_READING: Extract<WorktreeStatus, { kind: 'read' }> = {
+    kind: 'read',
+    branch: { kind: 'branch', name: 'ACME-102-show-late-fee' },
+    defaultBranch: 'main',
+    commit: '0123456789abcdef0123456789abcdef01234567',
+    defaultCommit: '0123456789abcdef0123456789abcdef01234567',
+    behindDefault: 0,
+    behindRemote: 0,
+    unpushed: 0,
+    localOnly: true,
+    localChanges: [],
+    shallow: false,
+    huskyCommitted: true,
+    huskyGenerated: false,
+    hooksPath: '.husky/_',
+    lockfiles: ['package-lock.json'],
+    dependenciesCommitted: false,
+  };
+
+  /** The ports of a Start of ACME-102 in web-app, whose git creates the worktree with `added` and then reads it as `reading`, and records each folder it reads. */
+  function startedWith(reading: WorktreeStatus, added: AddWorktreeResult = { kind: 'added' }): { ports: ReturnType<typeof startPorts>; read: string[] } {
+    const ports = startPorts(added);
+    const read: string[] = [];
+    ports.git = { ...ports.git, readWorktreeStatus: (path) => (read.push(path), Promise.resolve(reading)) };
+    return { ports, read };
+  }
+
+  const startIn = (ports: ReturnType<typeof startPorts>, installCommands?: unknown) =>
+    startSubtask(ports, { target: ACME_102, repo: repo('web-app'), branch: 'ACME-102-show-late-fee', installCommands });
+
+  it('asks for npm ci in the new worktree of web-app, with the repo and the keys of ACME-102, read from the worktree once it is created', async () => {
+    const { ports, read } = startedWith(NEW_READING);
+    expect(await startIn(ports)).toEqual({
+      kind: 'started',
+      worktree: NEW_WORKTREE,
+      install: { worktree: NEW_WORKTREE, repo: 'web-app', shortKey: '102', key: 'ACME-102', command: 'npm ci' },
+    });
+    expect(read).toEqual([NEW_WORKTREE]);
+  });
+
+  it('asks for the command of ticketree.installCommands for web-app over the one of the lockfile', async () => {
+    const { ports } = startedWith(NEW_READING);
+    expect(await startIn(ports, { 'web-app': 'npm ci && npm run build' })).toMatchObject({ install: { command: 'npm ci && npm run build' } });
+  });
+
+  it('asks for no install in a repo that keeps node_modules in git, whatever the setting says', async () => {
+    const { ports } = startedWith({ ...NEW_READING, dependenciesCommitted: true });
+    const outcome = await startIn(ports, { 'web-app': 'npm ci' });
+    expect(outcome).toEqual({ kind: 'started', worktree: NEW_WORKTREE, install: undefined });
+  });
+
+  it.each([
+    ['no lockfile it knows and no setting', [], undefined],
+    ['the command empty in the setting', ['package-lock.json'], { 'web-app': '' }],
+    ['the command of only spaces in the setting', ['package-lock.json'], { 'web-app': '   ' }],
+  ] as [string, string[], unknown][])('asks for no install in a repo with %s', async (_name, lockfiles, installCommands) => {
+    const { ports } = startedWith({ ...NEW_READING, lockfiles });
+    expect(await startIn(ports, installCommands)).toEqual({ kind: 'started', worktree: NEW_WORKTREE, install: undefined });
+  });
+
+  it('asks for no install when the new worktree cannot be read', async () => {
+    const { ports } = startedWith({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
+    expect(await startIn(ports)).toEqual({ kind: 'started', worktree: NEW_WORKTREE, install: undefined });
+  });
+
+  it('asks for no install, and reads no worktree, when the Start fails', async () => {
+    const { ports, read } = startedWith(NEW_READING, { kind: 'failed', output: "fatal: 'bad..name' is not a valid branch name" });
+    const outcome = await startIn(ports);
+    expect(outcome.kind).toBe('failed');
+    expect(outcome).not.toHaveProperty('install');
+    expect(read).toEqual([]);
+  });
+});
 
 describe('startSubtask, what it undoes when the creation fails', () => {
   const startIn = (ports: ReturnType<typeof clone>, branch = 'ACME-102-show-late-fee') => startSubtask(ports, { target: ACME_102, repo: repo('web-app'), branch });

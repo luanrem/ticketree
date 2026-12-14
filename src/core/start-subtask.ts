@@ -1,6 +1,7 @@
 import { branchNameRefusal, proposedBranchName } from './branch-name.ts';
 import type { Clock } from './clock.ts';
 import { firstLineOfFailure, firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
+import { installCommandAtClick, type InstallTarget } from './install.ts';
 import { compareNames } from './issue-key.ts';
 import { keyBranches } from './key-branch.ts';
 import type { DiskPort, GitPort, PrepareBranchResult, RemoteBranchesReading } from './ports.ts';
@@ -200,10 +201,15 @@ export interface StartChoice {
   branch: string;
   /** True for a branch of the remote, which the worktree takes; else the branch is a new one, from the default of the clone. */
   existing?: boolean;
+  /** The value of `ticketree.installCommands`, which the install the Start asks for at its end is chosen by, with the reading of the new worktree. */
+  installCommands?: unknown;
 }
 
-/** How a Start ended: the worktree was created, in this folder, or it failed and what the click made was undone. */
-export type StartOutcome = { kind: 'started'; worktree: string } | { kind: 'failed'; warning: Warning };
+/**
+ * How a Start ended: the worktree was created, in this folder, with the install it asks for in it, or none when its repo has no install command; or it failed, what the click made
+ * was undone, and nothing is installed.
+ */
+export type StartOutcome = { kind: 'started'; worktree: string; install: InstallTarget | undefined } | { kind: 'failed'; warning: Warning };
 
 /**
  * The ports the Start works through: git, which creates the worktree and undoes it, the disk, which says what is in the folder of the Sub-task, and the clock, which says when to
@@ -273,7 +279,8 @@ async function undo(ports: StartPorts, choice: StartChoice, branch: string, befo
 /**
  * Starts a Sub-task: git creates, from the clone of the Reference, the worktree in a folder with the name of the repo inside the folder of the Sub-task, on a new branch from the
  * default of the clone, or on a branch of the remote, which the clone fetches first and the worktree tracks. The name counts without the spaces of its ends. This is the one end
- * of a Start that worked.
+ * of a Start that worked: it reads the new worktree and asks for the install of its repo, with the command the core chooses from that reading and `ticketree.installCommands`; a
+ * reading that fails asks for none.
  *
  * Before the creation it notes what is already there, the folder and the branch; one that cannot be noted ends the Start with its error notice, and nothing is created; the notice is of
  * the first, and the other goes to the output channel, under the error. When the creation fails, what the click made is undone (`undo`), with the line of fetch it added to the
@@ -300,10 +307,16 @@ export async function startSubtask(ports: StartPorts, choice: StartChoice): Prom
     }
   }
   const added = choice.existing === true ? await ports.git.addWorktreeOnExistingBranch(repo.clone, worktree, branch) : await ports.git.addWorktreeOnNewBranch(repo.clone, worktree, branch, repo.defaultBranch);
-  if (added.kind === 'added') return { kind: 'started', worktree };
+  if (added.kind === 'added') return { kind: 'started', worktree, install: await installAfterStart(ports.git, choice, worktree) };
   const warning = startRefused(target, repo.name, worktree, added.output);
   const lines = [...(await undo(ports, choice, branch, before)), ...(await removeFetchLine(ports, repo.clone, branch, addedFetchLine))];
   return { kind: 'failed', warning: withMoreLines(warning, lines) };
+}
+
+/** The install the end of a Start that worked asks for in the new worktree: undefined when its repo has no install command, or when the worktree cannot be read. */
+async function installAfterStart(git: GitPort, { target, repo, installCommands }: StartChoice, worktree: string): Promise<InstallTarget | undefined> {
+  const command = installCommandAtClick(await git.readWorktreeStatus(worktree), installCommands, repo.name);
+  return command === undefined ? undefined : { worktree, repo: repo.name, shortKey: target.shortKey, key: target.key, command };
 }
 
 /**

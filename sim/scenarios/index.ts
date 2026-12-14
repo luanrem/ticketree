@@ -17,6 +17,7 @@ import { statusBarFetched } from './status-bar-fetched.ts';
 import { storiesBasic } from './stories-basic.ts';
 import { storyLinks } from './story-links.ts';
 import { subtaskHooksMissing } from './subtask-hooks-missing.ts';
+import { subtaskInstalling } from './subtask-installing.ts';
 import { syncNoAccess } from './sync-no-access.ts';
 import { syncProgress } from './sync-progress.ts';
 import { testCard } from './test-card.ts';
@@ -27,4 +28,4 @@ import { worktreeStatus } from './worktree-status.ts';
 
 // Every scenario here gets a button in the simulator and two images from `pnpm shot`.
 // A feature that shows something adds its scenarios to this list, after the test card.
-export const scenarios: Scenario[] = [testCard, storiesBasic, fileIdentity, referenceBasic, worktreeStatus, changedFiles, whereAmI, restrictedMode, syncProgress, syncNoAccess, statusBarFetched, conflictPreview, pullAvailable, pullRunning, storyLinks, planProgress, prStatus, referenceShallow, unshallowRunning, addStoryNew, addSubtaskFromPr, startPickRepo, startPickBranch, restrictedModeSync, subtaskHooksMissing];
+export const scenarios: Scenario[] = [testCard, storiesBasic, fileIdentity, referenceBasic, worktreeStatus, changedFiles, whereAmI, restrictedMode, syncProgress, syncNoAccess, statusBarFetched, conflictPreview, pullAvailable, pullRunning, storyLinks, planProgress, prStatus, referenceShallow, unshallowRunning, addStoryNew, addSubtaskFromPr, startPickRepo, startPickBranch, restrictedModeSync, subtaskHooksMissing, subtaskInstalling];

@@ -370,6 +370,50 @@ describe('the in-memory git, for the Start', () => {
     expect(await git.listLocalBranches('/ws/web-app')).toEqual({ kind: 'branches', names: ['main', 'ACME-11-work', 'ACME-13-new'] });
   });
 
+  it('gives a new worktree, on a new branch or on one of the remote, what a worktree of the same clone reads of its files: hooks of Husky, not installed, and the lockfile', async () => {
+    const worktree = '/ws/z/ACME-1/ACME-11/web-app';
+    const level: WorktreeStatus = {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-11-work' },
+      defaultBranch: 'main',
+      commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01',
+      defaultCommit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01',
+      behindDefault: 0,
+      behindRemote: 0,
+      unpushed: 0,
+      localOnly: false,
+      localChanges: [],
+      shallow: false,
+      huskyCommitted: true,
+      huskyGenerated: true,
+      hooksPath: '.husky/_',
+      lockfiles: ['package-lock.json'],
+      dependenciesCommitted: false,
+    };
+    const git = createMemoryGit(
+      { [worktree]: { kind: 'branch', name: 'ACME-11-work' } },
+      { '/ws/web-app': clone('main') },
+      { [worktree]: level },
+      { [worktree]: { gitDir: '/ws/web-app/.git/worktrees/web-app', commonDir: '/ws/web-app/.git' } },
+      {},
+      {},
+      {},
+      {},
+      { '/ws/web-app': ['main', 'ACME-14-shared'] },
+    );
+    await git.addWorktreeOnNewBranch('/ws/web-app', '/ws/z/ACME-1/ACME-13/web-app', 'ACME-13-new', 'main');
+    await git.addWorktreeOnExistingBranch('/ws/web-app', '/ws/z/ACME-1/ACME-14/web-app', 'ACME-14-shared');
+    const inherited = { huskyCommitted: true, huskyGenerated: false, hooksPath: '.husky/_', lockfiles: ['package-lock.json'], dependenciesCommitted: false };
+    expect(await git.readWorktreeStatus('/ws/z/ACME-1/ACME-13/web-app')).toMatchObject(inherited);
+    expect(await git.readWorktreeStatus('/ws/z/ACME-1/ACME-14/web-app')).toMatchObject(inherited);
+  });
+
+  it('gives a new worktree of a clone with no worktree it reads no hooks of Husky and no lockfile', async () => {
+    const git = create();
+    await git.addWorktreeOnNewBranch('/ws/web-app', '/ws/z/ACME-1/ACME-13/web-app', 'ACME-13-new', 'main');
+    expect(await git.readWorktreeStatus('/ws/z/ACME-1/ACME-13/web-app')).toMatchObject({ huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [], dependenciesCommitted: false });
+  });
+
   it('reads a worktree of a shallow clone as shallow', async () => {
     const git = create();
     await git.addWorktreeOnNewBranch('/ws/docs-site', '/ws/z/ACME-1/ACME-14/docs-site', 'ACME-14-page', 'main');
