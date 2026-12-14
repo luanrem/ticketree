@@ -178,6 +178,27 @@ Do planejamento:
 
 Nada muda na tela nem no código. O roteiro `docs/validation/17-unshallow.md` não muda e nenhum termo novo entrou no glossário.
 
+## Correções da feature 17, terceira rodada (SOF-494)
+
+Os dois efeitos da recusa na hora do pedido que a segunda rodada deixou fora (achados SOF-476 e SOF-477) viraram a feature de correções SOF-494, que não tem documento próprio. Spec e ticket estão nas issues SOF-494, SOF-495 (planejamento) e SOF-498 (PR #207). O dono decidiu em 2026-12-14, num cartão do planejamento, além da escolha feita no cartão da SOF-471.
+
+Do dono:
+
+1. **No Sync, cada view pede a sua barra sozinha** (SOF-476). Antes, a recusa da barra da view `Stories` no pedido saía do meio do laço, e a barra da `Reference` nem era pedida: a `Reference` ficava sem barra durante o Sync. Agora a recusa de uma view não impede a outra de pedir e ter a sua; a rodada segue até o fim, com as buscas, o item Busca e a releitura das views como sem a recusa.
+2. **A linha da recusa no Sync é `Could not show the progress of the Sync: {primeira linha do erro}`**, uma linha por view recusada: com as duas views recusadas no mesmo clique, saem duas linhas iguais. A barra que o VS Code aceita e que falha depois continua dando `{id da view}: …`.
+3. **No "Add existing Sub-task…", a recusa no pedido dá `ticketree.stories: {primeira linha do erro}`**, a mesma linha da barra que falha depois (SOF-476). Antes, a recusa saía antes de a leitura do PR ser devolvida: o comando parava, o PR colado não virava Sub-task e nada ia ao canal. Agora a leitura segue como se a barra tivesse aberto: a Sub-task é adicionada, ou a segunda caixa da chave abre, como sem a falha. Nenhum aviso na tela.
+4. **O `DESIGN.md` muda só na lista "Linhas de falha do canal de saída" (C11).** A entrada `{id da view}: …` diz que, no "Add existing Sub-task…", a recusa na hora do pedido dá a mesma linha e que a leitura segue em qualquer caso. A entrada `Could not show the progress of the Sync: …` diz que é uma linha por view recusada e que a outra view ainda tem a sua barra. O parágrafo do estado Carregando (C2) não muda: "A barra que não abre dá a linha de canal de C11 e não para a leitura" já remete à lista.
+5. **A imitação do VS Code ganha a recusa no pedido, por view** (`refuseProgress`, em `sim/vscode`): o pedido da barra de uma view escolhida lança o erro na hora da chamada, sem promessa; nenhuma barra abre para ela, nenhum pedido fica registrado e a tarefa não roda. As outras views não mudam. O jeito de antes, a barra de todas as views que falha depois do pedido, fica como estava, com os testes que o usam.
+6. **Um ticket só** (SOF-498): as duas correções são pequenas e os comentários descrevem o código que a primeira muda.
+
+Do planejamento, por ser detalhe que não muda a tela:
+
+7. **A camada fina escreve a linha da recusa no Sync**, no tratamento de cada view, com a função de linha que já existia no núcleo (`syncProgressFailureLine`). A fila do Sync continua pegando o que escapa do aviso do clique e de mostrar a posição e o fim da rodada, sem mudança.
+8. **Os comentários das duas funções de linha da barra** (`progressFailureLine` e `syncProgressFailureLine`, em `src/core/output-lines.ts`), e os da camada fina que falam da barra, dizem o caso de cada uma, como as entradas de C11 (SOF-477). Antes, as duas falavam da barra que não abre, sem dizer qual caso era de cada uma.
+9. **Só testes na imitação:** não há como provocar à mão a recusa do VS Code. Sem captura de tela (nada muda no desenho), sem roteiro novo e sem item em `docs/reference/manual-checks.md`.
+
+Nada muda na tela no caso comum, nem quando a barra falha depois. O roteiro `docs/validation/17-unshallow.md` não muda e nenhum termo novo entrou no glossário.
+
 ## Fora do escopo
 
 - Avisar do espaço em disco antes de começar.
