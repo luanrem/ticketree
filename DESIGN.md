@@ -408,12 +408,12 @@ O resumo da Story mostra só o estado mais urgente, nesta ordem: `needs permissi
   - `Could not read {pasta das Stories}: {primeira linha do erro}`, como `Could not read z-tickets: …`, quando a leitura da pasta das Stories falha por inteiro;
   - `Could not read the Reference repos: {primeira linha do erro}`, quando a leitura das Reference falha por inteiro;
   - `ticketree.lastFetch: {primeira linha do erro}`, quando a hora da última busca não se grava no estado do workspace;
-  - `{id da view}: {primeira linha do erro}`, como `ticketree.stories: …`, quando a barra de progresso de uma view não abre;
+  - `{id da view}: {primeira linha do erro}`, como `ticketree.stories: …`, quando a barra de progresso de uma view é pedida, o VS Code aceita o pedido e a barra falha depois: a das views `Stories` e `Reference` num Sync (C2), ou a da view `Stories` enquanto o `gh` lê o PR colado na caixa do "Add existing Sub-task…" (C12);
   - `Could not update the settings of the workspace: {primeira linha do erro}`, quando a gravação das configurações do workspace falha de um jeito que a extensão não espera;
   - `Could not read the worktree {caminho do worktree}: {primeira linha do erro}`, quando os vigias não leem um worktree;
   - `Could not watch the worktrees: {primeira linha do erro}`, quando os vigias dos worktrees não se montam;
   - `{caminho onde a busca rodou}: {primeira linha do erro}`, quando um erro escapa da busca de um repo na fila do Sync, ou do pedido dos PRs de um repo cuja busca já terminou na rodada quando um clique o pede (o mesmo formato do "Erro da busca do Sync");
-  - `Could not show the progress of the Sync: {primeira linha do erro}`, quando a fila do Sync não consegue mostrar onde a rodada está no item Busca (C8), o fim dela ou abrir a barra de progresso das views (C2); a rodada segue até o fim;
+  - `Could not show the progress of the Sync: {primeira linha do erro}`, quando a fila do Sync não consegue mostrar onde a rodada está no item Busca (C8), o fim dela, ou pedir a barra de progresso das views (C2) e o VS Code recusa na hora do pedido; a barra que falha depois dá a linha `{id da view}: …`; a rodada segue até o fim;
   - `{primeira linha do erro}`, sozinha, quando uma rodada da busca automática falha;
   - `{primeira linha do erro}`, sozinha, quando a busca automática não lê os repos;
   - `{primeira linha do erro}`, sozinha, quando a leitura da hora da última busca falha por inteiro;
