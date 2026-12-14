@@ -44,10 +44,14 @@ export function registerAddSubtask(
     gh,
     whileReading(read) {
       const reading = read();
-      // The bar stays as long as the reading does; one that fails to open goes to the output channel, and the reading goes on.
-      void vscode.window
-        .withProgress({ location: { viewId: PROGRESS_VIEW } }, () => reading.then(() => undefined, () => undefined))
-        .then(undefined, (error: unknown) => output.appendLine(progressFailureLine(PROGRESS_VIEW, firstLineOfFailure(error))));
+      // The bar stays as long as the reading does. One that VS Code refuses at the request, or takes and fails later, gives the line of the view to the output channel, and
+      // the reading goes on in either case.
+      const failed = (error: unknown): void => output.appendLine(progressFailureLine(PROGRESS_VIEW, firstLineOfFailure(error)));
+      try {
+        void vscode.window.withProgress({ location: { viewId: PROGRESS_VIEW } }, () => reading.then(() => undefined, () => undefined)).then(undefined, failed);
+      } catch (error) {
+        failed(error);
+      }
       return reading;
     },
   };

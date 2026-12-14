@@ -380,6 +380,16 @@ describe('Add existing Sub-task…, by the address of a pull request', () => {
     expect(await subtasksOf(STORY_200)).toEqual([['201 web-app', 'no worktree']]);
   });
 
+  it('writes only ticketree.stories and the first line of the error when VS Code refuses the bar at the request, adds the Sub-task of the pull request and shows no notice', async () => {
+    openStory200();
+    await rows();
+    host.refuseProgress(VIEW, 'refused\nmore');
+    await addSubtask(STORY_200, URL_58);
+    expect(host.outputLines('Ticketree')).toEqual(['ticketree.stories: refused']);
+    expect(await subtasksOf(STORY_200)).toEqual([['201 web-app', 'no worktree']]);
+    expect(host.messages).toEqual([]);
+  });
+
   it('criterion 21: asks the key in a second box titled Add existing Sub-task to 200, refuses what is no key and a key taken below it, and registers the key typed with the repo and the branch of the pull request', async () => {
     files[`${STORIES}/ACME-200/ACME-202/`] = '';
     openStory200(ghOf({ number: 58, title: 'Fix totals', branch: 'fix-totals', fork: false }));

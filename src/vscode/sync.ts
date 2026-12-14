@@ -3,7 +3,7 @@ import { firstLineOfFailure } from '../core/first-line.ts';
 import type { Row } from '../core/row.ts';
 import { fetchItemOf, type FetchItemState } from '../core/fetch-item.ts';
 import { LAST_FETCH_KEY } from '../core/last-fetch.ts';
-import { lastFetchStoringFailureLine, progressFailureLine } from '../core/output-lines.ts';
+import { lastFetchStoringFailureLine, progressFailureLine, syncProgressFailureLine } from '../core/output-lines.ts';
 import { createBackgroundRefresh } from '../core/background-refresh.ts';
 import { createSyncQueue, type SyncQueue } from '../core/sync-queue.ts';
 import { reposToSync, SYNC_ALL, SYNC_STORY, SYNC_SUBTASK, worktreesOfRepo, type SyncRepo, type SyncScope } from '../core/sync-repos.ts';
@@ -96,9 +96,14 @@ export function registerSync(
       // The first request of a click in the round, which may be the one that started it: the bar of progress is there from now on, and a round that only the clock asked for has none.
       if (endRound) return;
       const round = new Promise<void>((resolve) => (endRound = resolve));
-      // The round never rejects, so a bar that fails to open is the only thing to tell: it goes to the output channel and the Sync goes on.
+      // The round never rejects, so a bar that fails is the only thing to tell, and it goes to the output channel. Each view asks for its bar alone: one that VS Code
+      // refuses at the request gives the line of the Sync, one line for each view, and the other view still asks for its own; one that VS Code takes and fails later gives the line of the view. The Sync goes on.
       for (const viewId of PROGRESS_VIEWS) {
-        void vscode.window.withProgress({ location: { viewId } }, () => round).then(undefined, (error: unknown) => output.appendLine(progressFailureLine(viewId, firstLineOfFailure(error))));
+        try {
+          void vscode.window.withProgress({ location: { viewId } }, () => round).then(undefined, (error: unknown) => output.appendLine(progressFailureLine(viewId, firstLineOfFailure(error))));
+        } catch (error) {
+          output.appendLine(syncProgressFailureLine(firstLineOfFailure(error)));
+        }
       }
     },
     log: (line) => output.appendLine(line),

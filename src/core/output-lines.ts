@@ -76,12 +76,18 @@ export function lastFetchStoringFailureLine(firstLine: string): string {
   return `${LAST_FETCH_KEY}: ${firstLine}`;
 }
 
-/** When the bar of progress of a view does not open: `ticketree.stories: …`. */
+/**
+ * When VS Code takes the request of the bar of progress of a view and the bar fails later, in a Sync or in `Add existing Sub-task…`: `ticketree.stories: …`. In
+ * `Add existing Sub-task…`, also when VS Code refuses the request.
+ */
 export function progressFailureLine(viewId: string, firstLine: string): string {
   return `${viewId}: ${firstLine}`;
 }
 
-/** When the Sync queue cannot show where the round is (C8), its end, or the bar of progress of the views (C2): the round goes on to its end. */
+/**
+ * When the Sync queue cannot show where the round is (C8) or its end, or when VS Code refuses at the request the bar of progress of a view in a Sync (C2), one line for
+ * each view: the round goes on to its end.
+ */
 export function syncProgressFailureLine(firstLine: string): string {
   return `Could not show the progress of the Sync: ${firstLine}`;
 }

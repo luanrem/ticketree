@@ -87,6 +87,27 @@ describe('window.withProgress, in a view', () => {
     expect(host.progressRequests).toEqual([{ viewId: 'ticketree.stories', open: false }]);
   });
 
+  it('throws the error at the call, with no promise, for the view whose request the host refuses: no request, no task, and the other view has its bar', async () => {
+    host.refuseProgress('ticketree.stories', 'refused');
+    let ran = false;
+    expect(() => vscode.window.withProgress({ location: { viewId: 'ticketree.stories' } }, () => ((ran = true), Promise.resolve()))).toThrow('refused');
+    const work = held<void>();
+    const running = vscode.window.withProgress({ location: { viewId: 'ticketree.reference' } }, work.task);
+    expect([host.progressRequests, host.viewInProgress('ticketree.stories'), ran]).toEqual([[{ viewId: 'ticketree.reference', open: true }], false, false]);
+    work.finish();
+    await running;
+  });
+
+  it('asks the view refused as before once the host stops refusing it, and forgets the refusal on reset', async () => {
+    host.refuseProgress('ticketree.stories', 'refused');
+    host.refuseProgress('ticketree.stories', undefined);
+    await vscode.window.withProgress({ location: { viewId: 'ticketree.stories' } }, () => Promise.resolve());
+    host.refuseProgress('ticketree.reference', 'refused');
+    host.reset();
+    await vscode.window.withProgress({ location: { viewId: 'ticketree.reference' } }, () => Promise.resolve());
+    expect(host.progressRequests).toEqual([{ viewId: 'ticketree.reference', open: false }]);
+  });
+
   it('forgets the failure of the progress on reset', async () => {
     host.failProgress('no bar');
     host.reset();
