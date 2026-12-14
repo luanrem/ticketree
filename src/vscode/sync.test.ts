@@ -382,6 +382,44 @@ describe('the progress of the Sync, with the example data', () => {
     expect(host.progressRequests).toEqual([]);
   });
 
+  it('asks for the bar of Reference when VS Code refuses the request of Stories, writes the line of the Sync with no user and no password, and goes on to the end of the round', async () => {
+    const watch = watching(createExampleGit('/workspace'));
+    const clock = await open(watch.git);
+    host.refuseProgress('ticketree.stories', "fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address");
+    await pressAll();
+    await clock.advance(0);
+    expect(host.outputLines('Ticketree').filter((line) => line.startsWith('Could not show'))).toEqual([
+      "Could not show the progress of the Sync: fatal: unable to access 'https://example.test/web-app.git/'",
+    ]);
+    expect(host.outputLines('Ticketree').join('\n')).not.toContain('token');
+    expect(watch.seen.map(({ bars }) => bars)).toEqual(Array.from({ length: 6 }, () => ['ticketree.reference']));
+    expect(host.progressRequests).toEqual([{ viewId: 'ticketree.reference', open: false }]);
+    expect(fetchItem().text).toBe('fetched just now');
+  });
+
+  it('shows the bar of Stories when VS Code refuses the request of Reference, and writes the line of the Sync', async () => {
+    const watch = watching(createExampleGit('/workspace'));
+    await open(watch.git);
+    host.refuseProgress('ticketree.reference', 'no bar\nmore');
+    await pressAll();
+    expect(host.outputLines('Ticketree').filter((line) => line.startsWith('Could not show'))).toEqual(['Could not show the progress of the Sync: no bar']);
+    expect(watch.seen.map(({ bars }) => bars)).toEqual(Array.from({ length: 6 }, () => ['ticketree.stories']));
+  });
+
+  it('writes one line of the Sync for each view whose request VS Code refuses in the same click, and fetches the repos', async () => {
+    const watch = watching(createExampleGit('/workspace'));
+    await open(watch.git);
+    host.refuseProgress('ticketree.stories', 'no bar');
+    host.refuseProgress('ticketree.reference', 'no bar');
+    await pressAll();
+    expect(host.outputLines('Ticketree').filter((line) => line.startsWith('Could not show'))).toEqual([
+      'Could not show the progress of the Sync: no bar',
+      'Could not show the progress of the Sync: no bar',
+    ]);
+    expect(watch.seen).toHaveLength(6);
+    expect(host.progressRequests).toEqual([]);
+  });
+
   it('keeps the item at rest and asks for no bar for a press that fetches nothing', async () => {
     await open(createExampleGit('/workspace'));
     await pressStory('300 Export invoices to CSV');

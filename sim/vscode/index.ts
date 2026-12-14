@@ -162,6 +162,24 @@ async function answerInputBox(box: ShownInputBox, validateInput: (value: string)
   }
 }
 
+/** The bar of the view from the start of the task to its end, once VS Code took the request: a failure of the stage rejects with no bar and no task. */
+async function showProgress<R>(
+  viewId: string,
+  task: (progress: vs.Progress<{ message?: string; increment?: number }>, token: vs.CancellationToken) => PromiseLike<R>,
+): Promise<R> {
+  if (state.progressError) throw state.progressError;
+  const request: ProgressRequest = { viewId, open: true };
+  state.progressRequests.push(request);
+  state.changed.fire();
+  const token = { isCancellationRequested: false, onCancellationRequested: () => new Disposable(() => undefined) } as unknown as vs.CancellationToken;
+  try {
+    return await task({ report: () => undefined }, token);
+  } finally {
+    request.open = false;
+    state.changed.fire();
+  }
+}
+
 function registerView<T>(viewId: string, provider: vs.TreeDataProvider<T>): FakeTreeView<T> {
   const view = new FakeTreeView<T>(viewId, provider);
   provider.onDidChangeTreeData?.(() => state.changed.fire());
@@ -197,23 +215,15 @@ export const window = {
 
   /**
    * Only the location of a view, the one the extension asks: the bar of the view stays from the start of the task to its end,
-   * whether it ends or fails. What the task reports and cancelling it are not imitated.
+   * whether it ends or fails. A view the host refuses throws at the call, with no promise. What the task reports and cancelling it are not imitated.
    */
-  async withProgress<R>(
+  withProgress<R>(
     options: { location: { viewId: string } },
     task: (progress: vs.Progress<{ message?: string; increment?: number }>, token: vs.CancellationToken) => PromiseLike<R>,
   ): Promise<R> {
-    if (state.progressError) throw state.progressError;
-    const request: ProgressRequest = { viewId: options.location.viewId, open: true };
-    state.progressRequests.push(request);
-    state.changed.fire();
-    const token = { isCancellationRequested: false, onCancellationRequested: () => new Disposable(() => undefined) } as unknown as vs.CancellationToken;
-    try {
-      return await task({ report: () => undefined }, token);
-    } finally {
-      request.open = false;
-      state.changed.fire();
-    }
+    const refusal = state.progressRefusals.get(options.location.viewId);
+    if (refusal) throw refusal;
+    return showProgress(options.location.viewId, task);
   },
 
   registerFileDecorationProvider(provider: vs.FileDecorationProvider): Disposable {

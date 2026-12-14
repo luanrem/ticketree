@@ -338,6 +338,8 @@ export interface HostState {
   workspaceStateError: Error | undefined;
   /** When set, `window.withProgress` is rejected with this error: no bar opens and the task does not run. */
   progressError: Error | undefined;
+  /** The views whose request of `window.withProgress` throws this error at the call, with no promise: no bar opens and the task does not run. */
+  progressRefusals: Map<string, Error>;
   workspaceFolders: string[];
   watchers: FakeWatcher[];
   windowFocused: boolean;
@@ -411,6 +413,7 @@ function createState(): HostState {
     statusBarItemError: undefined,
     workspaceStateError: undefined,
     progressError: undefined,
+    progressRefusals: new Map(),
     workspaceFolders: [],
     watchers: [],
     windowFocused: true,

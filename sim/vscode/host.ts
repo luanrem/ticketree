@@ -134,6 +134,15 @@ export const host = {
   },
 
   /**
+   * Makes `window.withProgress` of the view throw this message at the call, with no promise, as when VS Code refuses the request: no bar opens for the view, no request
+   * is kept and the task does not run. The other views do not change; undefined stops it.
+   */
+  refuseProgress(viewId: string, message: string | undefined): void {
+    if (message === undefined) state.progressRefusals.delete(viewId);
+    else state.progressRefusals.set(viewId, new Error(message));
+  },
+
+  /**
    * Acts as the user opening an editor in a tab. `input` is one of the `TabInput` classes. The tab becomes the active one of its
    * group, and the group the active group, unless `active` is false. Returns the tab, which the other two methods take.
    */
