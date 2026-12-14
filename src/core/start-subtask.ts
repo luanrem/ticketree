@@ -139,15 +139,17 @@ export interface BranchOption {
 export type BranchStep = { kind: 'pick'; help: string; options: BranchOption[] } | { kind: 'box'; outputLine: string | undefined };
 
 /**
- * The step of the branch (DESIGN.md C12): first the branch of the pull request the Sub-task was registered by, when the repo chosen is the one saved with it and the remote still has
- * it, by its exact name, with the key in its name or not; then the key branches of the remote, in alphabetical order, with no repeat of the first; each `on the remote`, and last
+ * The step of the branch (DESIGN.md C12): first the branch of the pull request the Sub-task was registered by, when the pull request is not from a fork, the repo chosen is the
+ * one saved with it and the remote still has it, by its exact name, with the key in its name or not (the branch of the same name on the remote of a fork's pull request is
+ * another branch, so it is offered only as a key branch); then the key branches of the remote, in alphabetical order, with no repeat of the first; each `on the remote`, and last
  * `Create a new branch`, `from origin/{default}` of the clone chosen. In a shallow clone the branches of the remote are there, `not available: shallow clone`, and only the new branch
  * can be picked. With no branch of the remote to offer, or with a search that failed, the box of the name opens right away; a failure gives the output channel
  * `{clone}: {first line of the error}`.
  */
 export function branchStep(target: StartTarget, repo: StartRepo, search: RemoteBranchesReading): BranchStep {
   if (search.kind === 'failed') return { kind: 'box', outputLine: `${repo.clone}: ${firstLineOfRefusal(search.output)}` };
-  const pr = target.prBranch?.repo === repo.name && search.names.includes(target.prBranch.branch) ? target.prBranch.branch : undefined;
+  const saved = target.prBranch;
+  const pr = saved !== undefined && saved.fork !== true && saved.repo === repo.name && search.names.includes(saved.branch) ? saved.branch : undefined;
   const found = [...(pr === undefined ? [] : [pr]), ...keyBranches(search.names, target.key).filter((name) => name !== pr)];
   if (found.length === 0) return { kind: 'box', outputLine: undefined };
   return {

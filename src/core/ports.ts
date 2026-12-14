@@ -379,12 +379,14 @@ export type PrListReading =
    */
   | { kind: 'failed'; detail: string };
 
-/** A pull request read by its address, as `gh pr view --json number,title,headRefName` gives it: what `Add existing Sub-task…` takes the key and the branch from. */
+/** A pull request read by its address, as `gh pr view --json number,title,headRefName,isCrossRepository` gives it: what `Add existing Sub-task…` takes the key and the branch from. */
 export interface PrOfAddress {
   number: number;
   title: string;
   /** The name of the branch of the pull request (`headRefName`), as the pull request gives it, also when it comes from a fork. */
   branch: string;
+  /** The pull request comes from another repo, a fork (`isCrossRepository`), whose branch the remote of the repo may have with the same name and other commits. */
+  fork: boolean;
 }
 
 /** What `gh` says about the pull request of an address. */

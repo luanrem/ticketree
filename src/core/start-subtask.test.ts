@@ -313,6 +313,65 @@ describe('the step of the branch', () => {
     });
   });
 
+  describe('the branch of a pull request from a fork', () => {
+    const FORK: StartTarget = {
+      ...ACME_102,
+      key: 'ACME-201',
+      shortKey: '201',
+      folder: '/workspace/z-tickets/ACME-200/ACME-201',
+      prBranch: { repo: 'web-app', branch: 'fix-invoice-filters', fork: true },
+    };
+    const labels = (step: ReturnType<typeof branchStep>): string[] | undefined => (step.kind === 'pick' ? step.options.map(({ label }) => label) : undefined);
+
+    it.each([
+      ['with key branches', found('main', 'fix-invoice-filters', 'ACME-201-z', 'ACME-201-a'), ['ACME-201-a', 'ACME-201-z', 'Create a new branch']],
+      ['with the key branch only', found('fix-invoice-filters', 'ACME-201-invoice-filters'), ['ACME-201-invoice-filters', 'Create a new branch']],
+    ] as [string, RemoteBranchesReading, string[]][])('does not offer first the branch of the same name of the remote, %s, as for a Sub-task registered by its key', (_name, search, expected) => {
+      expect(labels(branchStep(FORK, repo('web-app'), search))).toEqual(expected);
+    });
+
+    it('goes to the box of the name when the remote has the branch of the same name and no branch with the key', () => {
+      expect(branchStep(FORK, repo('web-app'), found('main', 'fix-invoice-filters'))).toEqual({ kind: 'box', outputLine: undefined });
+    });
+
+    it('goes to the box of the name in a shallow clone too, when the remote has the branch of the same name and no branch with the key', () => {
+      expect(branchStep(FORK, repo('web-app', 'main', { shallow: true }), found('main', 'fix-invoice-filters'))).toEqual({ kind: 'box', outputLine: undefined });
+    });
+
+    it('offers, in a shallow clone, only the key branches, not available: shallow clone', () => {
+      const shallow = repo('web-app', 'main', { shallow: true });
+      expect(branchStep(FORK, shallow, found('fix-invoice-filters', 'ACME-201-invoice-filters'))).toEqual({
+        kind: 'pick',
+        help: 'Pick the branch',
+        options: [
+          { label: 'ACME-201-invoice-filters', description: 'not available: shallow clone', existing: 'ACME-201-invoice-filters', available: false },
+          { label: 'Create a new branch', description: 'from origin/main', existing: undefined, available: true },
+        ],
+      });
+    });
+
+    it('offers the branch of the fork with the key, on the remote, in alphabetical order among the key branches', () => {
+      const withKey: StartTarget = { ...FORK, prBranch: { repo: 'web-app', branch: 'ACME-201-invoice-filters', fork: true } };
+      expect(branchStep(withKey, repo('web-app'), found('ACME-201-z', 'ACME-201-invoice-filters', 'ACME-201-a'))).toEqual({
+        kind: 'pick',
+        help: 'Pick the branch',
+        options: [
+          { label: 'ACME-201-a', description: 'on the remote', existing: 'ACME-201-a', available: true },
+          { label: 'ACME-201-invoice-filters', description: 'on the remote', existing: 'ACME-201-invoice-filters', available: true },
+          { label: 'ACME-201-z', description: 'on the remote', existing: 'ACME-201-z', available: true },
+          { label: 'Create a new branch', description: 'from origin/main', existing: undefined, available: true },
+        ],
+      });
+    });
+
+    it.each([
+      ['no fork', { repo: 'web-app', branch: 'fix-invoice-filters' }],
+      ['the fork false, as read from the file', { repo: 'web-app', branch: 'fix-invoice-filters', fork: undefined }],
+    ])('offers first, for an entry of the repo itself with %s, the branch of the pull request, as before', (_name, prBranch) => {
+      expect(labels(branchStep({ ...FORK, prBranch }, repo('web-app'), found('main', 'fix-invoice-filters', 'ACME-201-a')))).toEqual(['fix-invoice-filters', 'ACME-201-a', 'Create a new branch']);
+    });
+  });
+
   it.each([
     ['a remote that does not exist', "fatal: '/remotes/missing.git' does not appear to be a git repository\nfatal: Could not read from remote repository.", "/workspace/legacy-reports: fatal: '/remotes/missing.git' does not appear to be a git repository"],
     ['a search that took more than 30 seconds', 'timed out after 30 seconds', '/workspace/legacy-reports: timed out after 30 seconds'],

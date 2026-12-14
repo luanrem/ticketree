@@ -1,5 +1,6 @@
 {
   "headRefName": "ACME-201-invoice-filters",
+  "isCrossRepository": false,
   "number": 58,
   "title": "ACME-201: filter the invoice list"
 }

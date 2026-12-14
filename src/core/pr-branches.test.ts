@@ -5,6 +5,7 @@ import { formatPrBranches, parsePrBranches, readPrBranches, savePrBranch, takeBa
 
 const branchesOf = (entries: Record<string, PrBranch>): Map<string, PrBranch> => new Map(Object.entries(entries));
 const INVOICE_FILTERS: PrBranch = { repo: 'web-app', branch: 'ACME-201-invoice-filters' };
+const FORK: PrBranch = { repo: 'web-app', branch: 'fix-invoice-filters', fork: true };
 const TOTALS: PrBranch = { repo: 'billing-api', branch: 'ACME-901-totals' };
 const ROOT = '/workspace/z-tickets';
 const FILE = `${ROOT}/.ticketree/pr-branches.json`;
@@ -34,6 +35,7 @@ describe('parsePrBranches', () => {
     ['an entry with no repo', '{ "version": 1, "subtasks": { "ACME-201": { "branch": "ACME-201-invoice-filters" } } }'],
     ['a repo that is not text', '{ "version": 1, "subtasks": { "ACME-201": { "repo": 3, "branch": "ACME-201-invoice-filters" } } }'],
     ['a branch that is not text', '{ "version": 1, "subtasks": { "ACME-201": { "repo": "web-app", "branch": null } } }'],
+    ['a fork that is not true or false', '{ "version": 1, "subtasks": { "ACME-201": { "repo": "web-app", "branch": "fix-invoice-filters", "fork": "yes" } } }'],
   ])('finds %s unreadable and says why in one line', (_what, text) => {
     const reading = parsePrBranches(text);
     expect(reading.kind).toBe('unreadable');
@@ -63,6 +65,31 @@ describe('parsePrBranches', () => {
     expect(parsePrBranches(`{ "version": 1, "subtasks": { "ACME-201": ${entry} } }`)).toEqual({ kind: 'unreadable', detail });
   });
 
+  it.each([
+    ['no fork', '{ "repo": "web-app", "branch": "fix-invoice-filters" }', { repo: 'web-app', branch: 'fix-invoice-filters' }],
+    ['the fork false', '{ "repo": "web-app", "branch": "fix-invoice-filters", "fork": false }', { repo: 'web-app', branch: 'fix-invoice-filters' }],
+    ['the fork true', '{ "repo": "web-app", "branch": "fix-invoice-filters", "fork": true }', FORK],
+  ])('reads an entry with %s', (_what, entry, read) => {
+    expect(parsePrBranches(`{ "version": 1, "subtasks": { "ACME-201": ${entry} } }`)).toEqual({ kind: 'readable', branches: branchesOf({ 'ACME-201': read }) });
+  });
+
+  it.each([
+    ['the fork "yes"', '{ "repo": "web-app", "branch": "fix-invoice-filters", "fork": "yes" }', 'the fork of ACME-201 is not true or false'],
+    ['the fork 1', '{ "repo": "web-app", "branch": "fix-invoice-filters", "fork": 1 }', 'the fork of ACME-201 is not true or false'],
+    ['the fork null', '{ "repo": "web-app", "branch": "fix-invoice-filters", "fork": null }', 'the fork of ACME-201 is not true or false'],
+    ['a branch that is not text and a wrong fork', '{ "repo": "web-app", "branch": 7, "fork": "yes" }', 'the branch of ACME-201 is not text'],
+    ['a blank branch and a wrong fork', '{ "repo": "web-app", "branch": " ", "fork": 1 }', 'the branch of ACME-201 is empty'],
+  ])('finds an entry with %s unreadable, naming the whole key of the Sub-task', (_what, entry, detail) => {
+    expect(parsePrBranches(`{ "version": 1, "subtasks": { "ACME-201": ${entry} } }`)).toEqual({ kind: 'unreadable', detail });
+  });
+
+  it('reads a file of version 1 with no fork in any entry as before', () => {
+    expect(parsePrBranches(`{ "version": 1, "subtasks": { "ACME-201": ${JSON.stringify(INVOICE_FILTERS)}, "ACME-901": ${JSON.stringify(TOTALS)} } }`)).toEqual({
+      kind: 'readable',
+      branches: branchesOf({ 'ACME-201': INVOICE_FILTERS, 'ACME-901': TOTALS }),
+    });
+  });
+
   it('reads a repo with spaces around a name as it is', () => {
     expect(parsePrBranches('{ "version": 1, "subtasks": { "ACME-201": { "repo": " web-app ", "branch": "ACME-201-invoice-filters" } } }')).toEqual({
       kind: 'readable',
@@ -80,6 +107,19 @@ describe('formatPrBranches', () => {
   it('writes the version and the entries by whole key, with a line break at the end', () => {
     expect(JSON.parse(formatPrBranches(branchesOf({ 'ACME-201': INVOICE_FILTERS })))).toEqual({ version: 1, subtasks: { 'ACME-201': INVOICE_FILTERS } });
     expect(formatPrBranches(new Map()).endsWith('\n')).toBe(true);
+  });
+
+  it('writes "fork": true only in the entry of a fork, and the entry of the repo itself with no fork', () => {
+    expect(JSON.parse(formatPrBranches(branchesOf({ 'ACME-201': FORK, 'ACME-901': TOTALS })))).toEqual({
+      version: 1,
+      subtasks: { 'ACME-201': { repo: 'web-app', branch: 'fix-invoice-filters', fork: true }, 'ACME-901': { repo: 'billing-api', branch: 'ACME-901-totals' } },
+    });
+  });
+
+  it('writes again with no fork an entry read with the fork false', () => {
+    const reading = parsePrBranches('{ "version": 1, "subtasks": { "ACME-201": { "repo": "web-app", "branch": "fix-invoice-filters", "fork": false } } }');
+    if (reading.kind !== 'readable') throw new Error('the file should be readable');
+    expect(JSON.parse(formatPrBranches(reading.branches))).toEqual({ version: 1, subtasks: { 'ACME-201': { repo: 'web-app', branch: 'fix-invoice-filters' } } });
   });
 });
 
@@ -125,6 +165,21 @@ describe('savePrBranch', () => {
     const disk = createMemoryDisk({ [FILE]: TOTALS_TEXT });
     await savePrBranch(disk, ROOT, 'ACME-201', INVOICE_FILTERS);
     expect(await readPrBranches(disk, ROOT)).toEqual({ kind: 'readable', branches: branchesOf({ 'ACME-901': TOTALS, 'ACME-201': INVOICE_FILTERS }) });
+  });
+
+  it('writes again with no fork the entry of another Sub-task read with the fork false, and keeps "fork": true', async () => {
+    const disk = createMemoryDisk({
+      [FILE]: '{"version":1,"subtasks":{"ACME-901":{"repo":"billing-api","branch":"ACME-901-totals","fork":false},"ACME-102":{"repo":"web-app","branch":"fix-late-fee","fork":true}}}',
+    });
+    await savePrBranch(disk, ROOT, 'ACME-201', INVOICE_FILTERS);
+    expect(JSON.parse((await disk.readText(FILE)) ?? '')).toEqual({
+      version: 1,
+      subtasks: {
+        'ACME-901': { repo: 'billing-api', branch: 'ACME-901-totals' },
+        'ACME-102': { repo: 'web-app', branch: 'fix-late-fee', fork: true },
+        'ACME-201': INVOICE_FILTERS,
+      },
+    });
   });
 
   it('replaces the entry of the same key, and hands back the one it replaced', async () => {

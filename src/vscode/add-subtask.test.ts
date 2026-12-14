@@ -339,7 +339,7 @@ describe('Add existing Sub-task…, by the address of a pull request', () => {
 
   it('criterion 16: takes the address copied from the browser, with /files and spaces around it, and asks gh for the address without what comes after the number', async () => {
     const asked: string[] = [];
-    openStory200(ghOf({ number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters' }, asked));
+    openStory200(ghOf({ number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters', fork: false }, asked));
     await addSubtask(STORY_200, `  ${URL_58}/files `);
     expect(asked).toEqual([URL_58]);
     expect(await subtasksOf(STORY_200)).toEqual([['201 web-app', 'no worktree']]);
@@ -354,7 +354,7 @@ describe('Add existing Sub-task…, by the address of a pull request', () => {
     const running = vscode.commands.executeCommand('ticketree.addExistingSubtask', await treeRow(VIEW, STORY_200));
     await vi.advanceTimersByTimeAsync(0);
     expect([host.viewInProgress(VIEW), host.viewInProgress('ticketree.reference')]).toEqual([true, false]);
-    answer({ kind: 'pr', pr: { number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters' } });
+    answer({ kind: 'pr', pr: { number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters', fork: false } });
     await running;
     expect(host.progressRequests).toEqual([{ viewId: VIEW, open: false }]);
   });
@@ -382,7 +382,7 @@ describe('Add existing Sub-task…, by the address of a pull request', () => {
 
   it('criterion 21: asks the key in a second box titled Add existing Sub-task to 200, refuses what is no key and a key taken below it, and registers the key typed with the repo and the branch of the pull request', async () => {
     files[`${STORIES}/ACME-200/ACME-202/`] = '';
-    openStory200(ghOf({ number: 58, title: 'Fix totals', branch: 'fix-totals' }));
+    openStory200(ghOf({ number: 58, title: 'Fix totals', branch: 'fix-totals', fork: false }));
     await addSubtask(STORY_200, URL_58, 'acme 203', 'ACME-202', ' acme-203 ');
     expect(host.inputBoxes.map(({ title, prompt, placeHolder, value, rejected, open }) => ({ title, prompt, placeHolder, value, rejected, open }))).toEqual([
       { title: 'Add existing Sub-task to 200', prompt: 'Sub-task key or pull request URL', placeHolder: undefined, value: '', rejected: [], open: false },
@@ -410,7 +410,7 @@ describe('Add existing Sub-task…, by the address of a pull request', () => {
     ['Esc', undefined],
     ['the empty box confirmed', ''],
   ])('criterion 21: creates nothing and leaves the state folder as it was with %s in the second box', async (_what, answer) => {
-    openStory200(ghOf({ number: 58, title: 'Fix totals', branch: 'fix-totals' }));
+    openStory200(ghOf({ number: 58, title: 'Fix totals', branch: 'fix-totals', fork: false }));
     await rows();
     const before = { ...files };
     await addSubtask(STORY_200, URL_58, answer);
@@ -421,7 +421,7 @@ describe('Add existing Sub-task…, by the address of a pull request', () => {
 
   it('criterion 21: refuses in the second box, by the folders of the Story, a key with a hidden folder there', async () => {
     files[`${STORIES}/ACME-200/ACME-203/ticket.md`] = ['**Key:** ACME-203', '**Type:** Sub-task', '**Parent:** ACME-100', '**Summary:** Elsewhere', ''].join('\n');
-    openStory200(ghOf({ number: 58, title: 'Fix totals', branch: 'fix-totals' }));
+    openStory200(ghOf({ number: 58, title: 'Fix totals', branch: 'fix-totals', fork: false }));
     await addSubtask(STORY_200, URL_58, 'ACME-203', undefined);
     expect(host.inputBoxes[1]?.rejected).toEqual([{ value: 'ACME-203', message: 'ACME-203 already has a folder in this Story.' }]);
   });
@@ -440,7 +440,7 @@ describe('Add existing Sub-task…, by the address of a pull request', () => {
   it('criterion 25: shows the read notice of the saved file, asks gh nothing and creates nothing for a pull request when the file cannot be read, and registers a key', async () => {
     files[FILE] = '{ nope';
     const asked: string[] = [];
-    openStory200(ghOf({ number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters' }, asked));
+    openStory200(ghOf({ number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters', fork: false }, asked));
     await rows();
     const shown = host.messages.length;
     const before = { ...files };

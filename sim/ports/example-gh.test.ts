@@ -42,7 +42,7 @@ describe('the example gh, by the address of a pull request', () => {
   it('answers for the address of the pull request #58 with its recorded answer, in any folder', async () => {
     expect(await gh.readPr('/tmp/sandbox/z-tickets', 'https://github.example/acme/web-app/pull/58')).toEqual({
       kind: 'pr',
-      pr: { number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters' },
+      pr: { number: 58, title: 'ACME-201: filter the invoice list', branch: 'ACME-201-invoice-filters', fork: false },
     });
   });
 
