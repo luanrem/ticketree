@@ -136,6 +136,29 @@ Decisões técnicas da spec, decorrentes das respostas:
 - O critério "o Update dele não está desabilitado por clone raso" virou "a leitura do worktree diz `shallow` falso e as contagens voltam" (decisão 14): o Update ainda não existe.
 - "Se falhar, … a linha continua como estava" vale quando nada mudou no repo; numa falha no meio, a linha mostra o que o git diz (decisão 11).
 
+## Correções da feature 17 (SOF-450)
+
+Os achados da entrega do Unshallow (SOF-427, SOF-433 e SOF-432) viraram a feature de correções SOF-450, que não tem documento próprio: o que ela mudou fica aqui. Spec e tickets estão nas issues SOF-450, SOF-451 (planejamento), SOF-459 (PR #190) e SOF-460 (PR #191). O dono decidiu em 2026-12-14, num cartão do planejamento.
+
+Do dono:
+
+1. **A rodada do Sync segue quando um aviso à tela falha** (SOF-427, SOF-459). A fila do Sync avisa a tela da posição da rodada (`Syncing {i} of {n}` no item Busca, C8), do fim da rodada e do primeiro clique dela (a barra de progresso das views, C2). Antes, um desses avisos que lançava parava a fila: repos sem buscar, a rodada sem fim, o item Busca girando, a barra aberta, e um Unshallow que esperava parado em `unshallowing…`. Agora a rodada segue até o fim como se o aviso tivesse dado certo: todos os repos são buscados, a rodada termina, a barra some, o pedido do Sync termina e o Unshallow que esperava roda.
+2. **A linha do canal:** cada aviso que falha escreve no canal `Ticketree` a linha `Could not show the progress of the Sync: {primeira linha do erro}`, sem usuário e senha (C11). Nenhum aviso na tela.
+3. **A abertura da barra de progresso no clique** tem a mesma proteção e a mesma linha. A falha assíncrona da barra de uma view continua com a linha que já tinha, `{id da view}: {primeira linha do erro}`.
+4. **A frase do Unshallow no C3** diz que as linhas, "enquanto estão no estado", nunca mostram o `{defaultBranch} · shallow` nem o `shallow` de antes do clique, e lembra que, numa falha que não mudou nada, elas voltam ao `{defaultBranch} · shallow` e ao `shallow` depois da releitura (C4). Antes, lida sozinha, parecia proibir o que a extensão faz nessa falha (SOF-432).
+5. **A frase geral das ações no C3** (Pull, Start, Unshallow) também diz "enquanto está no estado": um Pull que falha sem mudar nada pode voltar ao mesmo `↓2`.
+6. **Dois tickets independentes:** a fila com as frases do `DESIGN.md` (SOF-459), e os dois testes do Unshallow (SOF-460).
+
+Do planejamento, por ser detalhe que não muda a tela:
+
+7. **O fim da rodada também é protegido**, além da posição que o achado citava: é o mesmo aviso, e a falha dele travava o Unshallow que esperava.
+8. **Uma linha por aviso que falha**, mesmo que falhe toda vez, no molde das linhas da view `Where am I`. A posição que falhou conta como avisada: a fila não tenta de novo o mesmo `{i} of {n}`, e a rodada seguinte começa do `1 of {n}`.
+9. **A camada fina não muda:** o fim das barras das views não depende de o aviso ao item Busca dar certo. A regra mora na fila do Sync, no núcleo (`src/core/sync-queue.ts`), e a linha, com as outras linhas de falha do canal (`syncProgressFailureLine`, em `src/core/output-lines.ts`).
+
+Também mudou, sem decisão nova: os critérios 21 e 22 de "O clique e a linha da Reference" ganharam a metade que faltava nos testes da camada fina (SOF-433, SOF-460). Um segura a releitura de um worktree de `docs-site` no fim do Unshallow e vê a linha da Reference e a da Sub-task ainda em `unshallowing…`; o outro pede o Unshallow de `docs-site` duas vezes enquanto ele espera atrás de uma busca do Sync e vê o git do Unshallow chamado uma vez só. O código já cumpria as duas metades; nada mudou nele.
+
+Nada muda na tela no caso comum, e não há cenário novo no simulador. O roteiro `docs/validation/17-unshallow.md` não muda: o gatilho da correção 1 (o VS Code recusar trocar o texto do item ou abrir a barra) não se reproduz à mão, e nada entrou em `docs/reference/manual-checks.md`. Nenhum termo novo no glossário.
+
 ## Fora do escopo
 
 - Avisar do espaço em disco antes de começar.
