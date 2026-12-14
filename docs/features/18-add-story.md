@@ -164,6 +164,20 @@ Do planejamento, por ser detalhe que não muda a tela:
 
 Também mudou: o C2, o C10 e o C11 do `DESIGN.md` (a entrada nova "Aviso do Restricted Mode"), o verbete "Restricted Mode" do `GLOSSARY.md`, as listas das features 07 e 18 em `docs/reference/manual-checks.md` e os roteiros `docs/validation/18-add-story.md` e `docs/validation/07-restricted-mode-and-settings-save.md`. A linha "Confiança no workspace" de `docs/reference/vscode-api.md` não dizia nada sobre comandos registrados antes da confiança, e não mudou. Nenhum termo novo no glossário.
 
+## Correções da feature 18, segunda rodada (SOF-481)
+
+O achado SOF-472 apontou que os comentários de `storyKeys` e `subtaskKeys`, no modelo da view `Stories` (`src/core/stories-view.ts`), não diziam que a caixa do "Add existing Sub-task…" também os lê: pela `subtaskKeys`, ela recusa `{chave} is already in this Story.` e `{chave} is already in Story {shortKey}.`; pela `storyKeys`, `{chave} is a Story.`. Virou a feature de correções SOF-481, que mudou só esses dois comentários. Spec e ticket estão nas issues SOF-481, SOF-482 (planejamento) e SOF-483 (PR #198). Sem cartão: é uma feature de correções e a mudança é só de comentário.
+
+Do planejamento:
+
+1. **O comando é citado pelo nome da tela, `Add existing Sub-task…`**, como no C12 do `DESIGN.md` e na linha da árvore, e não "Add an existing Sub-task…", como o achado escrevia.
+2. **Os dois comentários citam a caixa do `Add existing Sub-task…`** e o que ela recusa com cada campo: a `storyKeys`, a chave que é uma Story; a `subtaskKeys`, a Sub-task que já está numa Story. Não citam nome de função: "a caixa" cobre as duas caixas do comando e a recusa depois de ler o PR colado, que usam a mesma regra. Isso completa a correção 14 da primeira rodada.
+3. **O resto dos comentários ficou**: a ordem das linhas, a Story do primeiro nível, o teste dentro do VS Code.
+4. **A verificação é só a revisão do texto** contra o código: sem teste novo e sem captura.
+5. **Um ticket só** (SOF-483).
+
+Nada muda na tela. O roteiro `docs/validation/18-add-story.md` não muda e nenhum termo novo entrou no glossário.
+
 ## Fora do escopo
 
 - Abrir a sessão na pasta da Story, com ou sem o CLI do Claude (`sessions-open.md`, no backlog).
