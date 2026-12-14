@@ -137,6 +137,33 @@ Decisões técnicas da spec, decorrentes das respostas:
 - O texto vazio não mostra mais `Not an issue key. Example: ACME-400.`: fica sem mensagem, e o Enter fecha sem criar nada (decisão 8).
 - A recusa de chave ocupada passou a contar também o arquivo, o nome com outras maiúsculas e a Sub-task (decisões 4 e 5).
 
+## Correções da feature 18 (SOF-452)
+
+Os achados da entrega do Add a Story (SOF-394, SOF-437 e SOF-436) viraram a feature de correções SOF-452, que não tem documento próprio: o que ela mudou fica aqui. Spec e tickets estão nas issues SOF-452, SOF-453 (planejamento), SOF-469 (PR #194) e SOF-470 (PR #193). O dono decidiu em 2026-12-14, em dois cartões do planejamento.
+
+Do dono:
+
+1. **As setas "Sync all repos" continuam no título da view `Stories` no Restricted Mode** (SOF-394), e o clique mostra um aviso no lugar do erro do VS Code, `command 'ticketree.syncAll' not found`.
+2. **`Ticketree: Sync all repos` continua na paleta no Restricted Mode**, com o mesmo aviso.
+3. **O passo 21 do roteiro ensina a reabrir pelos dois jeitos** (SOF-437): no jeito A, **Ticketree on the sandbox as it is**; no jeito B, File, Open Recent, sem rodar `pnpm sandbox` de novo, que apagaria a `ACME-400`.
+4. **"O que o exemplo tem" cita a `ACME-301`**, da `ACME-300`, sem worktree, **e o `GLOSSARY.md`** da pasta das Stories, que não aparece na view.
+5. **O conserto é conferido nos passos 32 a 34 do roteiro 18** e numa frase do passo 3 do roteiro da feature 07.
+6. **Teste pelo manifesto, com uma guarda:** todo comando do Ticketree que aparece sem confiança na paleta, no título de uma view ou no topo do editor tem de estar na lista dos que respondem com o aviso, e responder com ele. Um comando novo que apareça sem confiança e não responda faz o teste falhar.
+7. **A frase do aviso é a mesma das views:** `Ticketree is off in Restricted Mode.`
+8. **O aviso tem o botão `Manage Workspace Trust`**, que abre a tela de confiança do VS Code (`workbench.trust.manage`), como o botão das views.
+9. **O aviso é de informação**, com o ícone azul, sem modal. Um aviso por clique; fechar pelo X não faz nada.
+10. **O `+` continua sumindo no Restricted Mode**, como a decisão 15 do planejamento.
+
+Do planejamento, por ser detalhe que não muda a tela:
+
+11. **O manifesto não muda.** Quem responde é um comando registrado só para o aviso, enquanto o workspace não é confiável, que não chama nenhuma porta, não cria canal de saída e não grava nada. Na confiança, ele sai antes de o resto ligar, e o Sync registra o comando de verdade com o mesmo id, na mesma janela, sem recarregar. Emenda à decisão 7 da feature 07, que dizia que nenhum comando é registrado antes da confiança.
+12. **A frase, o botão e a lista dos comandos do aviso ficam no núcleo** (`RESTRICTED_MODE_NOTICE` e `RESTRICTED_MODE_COMMANDS`, em `src/core/restricted-mode.ts`); a camada fina só mostra (`src/vscode/restricted-mode.ts`). Um teste confere que a frase é a mesma do `viewsWelcome` das três views.
+13. **O aviso que o VS Code não mostra termina em silêncio**, sem linha no canal de saída, porque no Restricted Mode nada é criado.
+14. **O comentário de `storyKeys`**, no modelo da view `Stories`, passou a dizer que a caixa do Add a Story o lê para recusar a Story que já existe (SOF-436). Só comentário.
+15. **Um cenário novo no simulador**, `restricted-mode-sync`, com o aviso aberto; o `restricted-mode` ficou como estava.
+
+Também mudou: o C2, o C10 e o C11 do `DESIGN.md` (a entrada nova "Aviso do Restricted Mode"), o verbete "Restricted Mode" do `GLOSSARY.md`, as listas das features 07 e 18 em `docs/reference/manual-checks.md` e os roteiros `docs/validation/18-add-story.md` e `docs/validation/07-restricted-mode-and-settings-save.md`. A linha "Confiança no workspace" de `docs/reference/vscode-api.md` não dizia nada sobre comandos registrados antes da confiança, e não mudou. Nenhum termo novo no glossário.
+
 ## Fora do escopo
 
 - Abrir a sessão na pasta da Story, com ou sem o CLI do Claude (`sessions-open.md`, no backlog).
@@ -147,7 +174,7 @@ Decisões técnicas da spec, decorrentes das respostas:
 - Levar uma pasta de "Other folders" para dentro de uma Story (`move-under-story.md`, no backlog).
 - Apagar uma Story.
 - O que a view vazia oferece no primeiro uso (`23-first-run`).
-- Esconder o `sync` "Sync all repos" no Restricted Mode (achado SOF-394).
+- Esconder o `sync` "Sync all repos" no Restricted Mode: o dono escolheu o aviso (correções SOF-452).
 - Teste num VS Code de verdade.
 
 ## Depende de
