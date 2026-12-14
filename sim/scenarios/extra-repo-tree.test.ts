@@ -4,6 +4,7 @@ import { collectWorkbench } from '../host/snapshot.ts';
 import { host } from '../vscode/host.ts';
 import { extraRepoTree } from './extra-repo-tree.ts';
 import { scenarios } from './index.ts';
+import { openedRows } from './types.ts';
 
 describe('the extra-repo-tree scenario', () => {
   beforeEach(() => {
@@ -13,6 +14,10 @@ describe('the extra-repo-tree scenario', () => {
 
   it('is on the list of scenarios, so that pnpm shot captures it', () => {
     expect(scenarios.map((scenario) => scenario.id)).toContain('extra-repo-tree');
+  });
+
+  it('draws the Story 200 closed, so that the Reference view fits in the page', () => {
+    expect(openedRows(extraRepoTree)).toEqual(['ticketree.stories:1']);
   });
 
   it('shows the two rows of 101 in the Story 100, the primary first, and then 102', async () => {

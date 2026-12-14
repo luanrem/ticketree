@@ -1,5 +1,5 @@
 // The Stories view with the example data and the extra worktree of web-app in ACME-101, next to the one of billing-api, which the state folder saves as the primary: the Story 100
-// has the rows 101 billing-api, 101 web-app and 102 web-app. Two tabs: late-fee.ts of the primary, with the label of the Sub-task, and invoice.tsx of the extra, active, with the
+// has the rows 101 billing-api, 101 web-app and 102 web-app, and the Story 200 is closed. Two tabs: late-fee.ts of the primary, with the label of the Sub-task, and invoice.tsx of the extra, active, with the
 // repo after the short key. Both have the badge of the Sub-task in the color of its Story, and the status bar tells the active file is of 101 · web-app.
 
 import * as vscode from 'vscode';
@@ -19,6 +19,8 @@ const EXTRA = `${ROOT}/${EXTRA_WORKTREE_101.path}`;
 export const extraRepoTree: Scenario = {
   id: 'extra-repo-tree',
   title: 'Extra repo tree',
+  // The Story 200 starts open and is drawn closed, so that the views below fit in the page.
+  opened: [{ view: 'ticketree.stories', path: '1' }],
   async setup() {
     host.setWorkspaceFolders([ROOT]);
     const disk = createExampleDisk(ROOT, {
