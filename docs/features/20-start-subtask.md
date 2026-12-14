@@ -10,7 +10,7 @@ Você clica em "Start" numa Sub-task que ainda não tem código. A extensão pro
 - Primeiro passo, o repo: um seletor (C12) com o título `Start 102` e o texto de ajuda `Pick the repo`, com os repos da lista de Reference em ordem alfabética. Vem marcado o repo da linha: o guardado de um PR, senão o repo escrito no primeiro plan ticket. Sem nenhum dos dois, ou com um repo que não está na lista, nada vem marcado.
 - Ao lado do nome do repo, só o que muda o Start: `shallow` e `no access`. A Reference cuja pasta não é repo git, e o clone que não diz a default, ficam fora do passo, e o texto de ajuda conta: `Pick the repo · 1 not available (not a git repo)`.
 - Segundo passo, a branch. Ele aparece na hora, ocupado, com `Looking for branches of ACME-301 on the remote…`, enquanto a extensão procura no remoto as branches que contêm a chave da Sub-task. A procura consulta o remoto, não o que o clone já conhece, e desiste em 30 segundos.
-- Respondida a procura, o passo diz `Pick the branch`: primeiro a branch do PR guardada para a Sub-task, quando o repo escolhido é o dela e o remoto ainda a tem; depois as branches com a chave, em ordem alfabética, com `on the remote`; por último `Create a new branch`, com `from origin/main`. Sem nenhuma branch, o passo vai direto para o nome da branch nova. Com o remoto sem resposta também, e o texto de ajuda da caixa ganha ` · no access: cannot check the remote`.
+- Respondida a procura, o passo diz `Pick the branch`: primeiro a branch do PR guardada para a Sub-task, quando o PR não vem de fork, o repo escolhido é o dela e o remoto ainda a tem; depois as branches com a chave, em ordem alfabética, com `on the remote`; por último `Create a new branch`, com `from origin/main`. Sem nenhuma branch, o passo vai direto para o nome da branch nova. Com o remoto sem resposta também, e o texto de ajuda da caixa ganha ` · no access: cannot check the remote`.
 - O nome da branch nova vem preenchido no padrão configurável (`ticketree.branchNameTemplate`, padrão `{key}-{slug}`), com a chave e um slug do título, como `ACME-102-show-late-fee`, e é editável. A caixa recusa embaixo o nome vazio, o que já existe no clone e o que já existe no remoto.
 - Branch nova nasce do `origin/<default>` como o clone o conhece, sem buscar antes, e não rastreia a default. Até o primeiro push, a linha mostra `local only`.
 - Branch existente é trazida do remoto e passa a rastrear a própria branch no remoto, sem diferença de commits, também num clone de uma branch só.
@@ -76,7 +76,7 @@ Tudo aqui, menos os cenários, é peça nativa do VS Code e não se verifica por
 
 ### A branch do PR
 
-- [x] 30. Numa Sub-task com o repo e a branch guardados de um PR, escolhido o repo guardado, a branch do PR vem em primeiro no passo da branch, com a descrição `on the remote`, mesmo que o nome dela não tenha a chave, desde que ela exista no remoto. Ela não se repete entre as branches com a chave. Escolhido outro repo, ou com a branch que não está mais no remoto, ela não aparece. Em clone raso, ela vem com `not available: shallow clone`, como as outras. (teste do núcleo; e da camada fina com `fix-invoice-filters`, sem chave no nome)
+- [x] 30. Numa Sub-task com o repo e a branch guardados de um PR, escolhido o repo guardado, a branch do PR vem em primeiro no passo da branch, com a descrição `on the remote`, mesmo que o nome dela não tenha a chave, desde que ela exista no remoto. Ela não se repete entre as branches com a chave. Escolhido outro repo, ou com a branch que não está mais no remoto, ela não aparece. Em clone raso, ela vem com `not available: shallow clone`, como as outras. Num PR de fork (`"fork": true` em `pr-branches.json`), ela não vem em primeiro: o passo é o de uma Sub-task registrada pela chave (correção SOF-456, ao fim deste documento). (teste do núcleo; e da camada fina com `fix-invoice-filters`, sem chave no nome)
 
 ### O simulador e os documentos
 
@@ -164,6 +164,32 @@ Decisões da implementação, conferidas no sandbox e registradas em `docs/refer
 - **O raso lido:** o raso e o `no access` do passo do repo vêm da leitura mais recente da Reference em memória, a que o passo do repo usa no clique, e não de uma leitura nova do git. Nada é guardado.
 - **Os dados de teste:** o sandbox não tem Sub-task de `docs-site` nem a `ACME-104`: os testes que precisam as montam. A `ACME-501` dos critérios é um dado de teste, montado pelo próprio teste.
 - **O fim do Start:** o fim que dá certo é um ponto só no núcleo, que a feature 21 vai usar para instalar. Os passos recebem o título e a lista de repos de fora, para a feature 22 reaproveitar.
+
+## Correções da feature 20 (SOF-461)
+
+Três achados da entrega viraram a feature de correções SOF-461: SOF-456, SOF-449 e SOF-448. Spec e tickets estão nas issues SOF-461, SOF-467 (planejamento), SOF-473 (PR #205), SOF-474 (PR #204) e SOF-475 (PR #203). O dono respondeu num cartão em 2026-12-14 (SOF-467). A correção do fork depende das correções da feature 19 (SOF-454), e a parte dela que mexe em `pr-branches.json` e no `gh pr view` está em `docs/features/19-add-existing-subtask.md`.
+
+Do dono, em 2026-12-14:
+
+1. **A branch de um PR de fork não vem em primeiro** (SOF-456): numa Sub-task registrada por PR de fork, a branch de mesmo nome do `origin` é outra branch, de outro repo, e criar o worktree nela dá um worktree sem o código do PR. O passo da branch é o de uma Sub-task registrada pela chave: as branches do remoto com a chave, em ordem alfabética, e `Create a new branch`; sem nenhuma com a chave, a caixa do nome abre direto.
+2. **A tela não diz por que** a branch não aparece, como já acontece com a branch do PR que sumiu do remoto. Nenhum texto novo.
+3. **O resto da linha não muda:** o repo guardado continua marcado no passo do repo, a linha continua `201 web-app` e o nome proposto continua o do padrão (`ACME-201-filter-the-invoice-list`).
+4. **Uma branch do remoto com a chave e o mesmo nome da do fork aparece** entre as outras com a chave, em ordem alfabética.
+5. **A marca é `"fork": true`** em `pr-branches.json`, só nas entradas de fork. Os registros anteriores, sem a marca, continuam como hoje; um `fork` que não é `true` nem `false` torna o arquivo ilegível; um `gh` que não diz se o PR vem de fork conta como PR do próprio repo.
+6. **A caixa do nome recusa só nomes de branch** (SOF-449), e não de tag: `v1.0`, que é só uma tag, continua aceito.
+7. **Os testes da tag cobrem os dois casos:** a leitura das branches de um clone com uma branch e uma tag de mesmo nome, e o desfazer de um Start que falhou depois de o git criar a branch com o nome de uma tag, com repos de verdade no workspace de exemplo.
+8. **O texto da configuração é o da tela** (SOF-448), o que explica `{key}` e `{slug}`; `docs/reference/settings.md` ganha esse texto e o manifesto não muda.
+9. **Onde testar:** o fork no núcleo, por tabela; a tag com repos de verdade; o texto no teste do manifesto. Nada num VS Code de verdade, nenhum teste novo da camada fina, nenhum cenário novo e nenhum `pnpm shot` (o simulador não desenha o PR de fork nem a tag).
+10. **O roteiro de validação ganha o passo da tag** (passo 11 de `docs/validation/20-start-subtask.md`), e a lista do que só o dono confere ganha olhar se o `gh` diz que o PR vem de fork.
+
+Do planejamento:
+
+11. **O detalhe do `fork` errado** é `the fork of {chave} is not true or false`, checado depois do repo e da branch.
+12. **O modelo guarda só se a entrada é de fork;** um `"fork": false` escrito à mão sai sem o campo na próxima gravação.
+13. **A leitura das branches do clone** é `git for-each-ref --format=%(refname:lstrip=2) refs/heads/`, no lugar do `%(refname:short)`, que dá `heads/{nome}` com uma tag de mesmo nome. Conferido no sandbox, git 2.47.3, e registrado em `docs/reference/git-commands.md` ("As branches do clone"). O ajudante dos testes do desfazer lê no mesmo formato, para o teste não esconder o defeito.
+14. **A conferência do `gh` mora no roteiro da feature 19** (passo 32), onde o dono já roda o `gh pr view` de verdade; o roteiro desta feature recebe só o passo da tag. Os três tickets andaram ao mesmo tempo, sem documento em comum.
+
+Mudou: o passo da branch e o critério 30 deste documento; o C12 do `DESIGN.md` (os passos do repo e da branch e a caixa do nome do Start) e o C4 ("Botão `play` da `subtask`"); `GLOSSARY.md` ("PR branch"); `docs/reference/git-commands.md` ("As branches do clone" e "O PR de um endereço"); `docs/reference/settings.md` (`ticketree.branchNameTemplate`); e o roteiro `docs/validation/20-start-subtask.md`. Na tela muda só o que o passo da branch lista numa Sub-task de PR de fork, e a recusa da caixa do nome num clone com uma tag de mesmo nome que uma branch, que é a recusa que já existia.
 
 ## Fora do escopo
 
