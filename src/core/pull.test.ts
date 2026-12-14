@@ -61,7 +61,7 @@ describe('when the Pull applies to a worktree', () => {
   });
 });
 
-const TARGET: PullTarget = { worktree: '/workspace/z-tickets/ACME-200/ACME-202/shared-types', repo: 'shared-types', shortKey: '202', key: 'ACME-202' };
+const TARGET: PullTarget = { worktree: '/workspace/z-tickets/ACME-200/ACME-202/shared-types', repo: 'shared-types', shortKey: '202' };
 
 const FAST_FORWARD_HINTS = [
   "hint: Diverging branches can't be fast-forwarded, you need to either:",

@@ -88,8 +88,6 @@ export interface InstallTarget {
   repo: string;
   /** The short key of the Sub-task, such as `101`. */
   shortKey: string;
-  /** The whole key of the Sub-task, such as `ACME-101`. */
-  key: string;
   /** The install command, as the reading of the row chose it. */
   command: string;
 }

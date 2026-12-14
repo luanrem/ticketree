@@ -4,7 +4,7 @@ import manifest from '../../package.json';
 import { REFERENCE_REPOS } from '../../scripts/sandbox.ts';
 import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/snapshot.ts';
 import { paletteCommands } from '../../sim/host/manifest.ts';
-import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
+import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101 } from '../../sim/ports/example-worktrees.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
@@ -492,5 +492,100 @@ describe('the row of the Sub-task while its Pull runs', () => {
     await done;
     expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'repo', description: '' });
     expect(await fileItemText()).toBe('$(circle-filled) 202 · shared-types');
+  });
+});
+
+describe('the button Pull, on the rows of a Sub-task with an extra worktree', () => {
+  const EXTRA = `/workspace/${EXTRA_WORKTREE_101.path}`;
+  const BILLING = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A git with the worktree of web-app in ACME-101, behind its remote branch by 2, whose Pull ends only when the test says so, with the result it says. */
+  function stalled(): { git: GitPort; finish: (result?: PullResult) => void; pulled: string[] } {
+    const extra = { ...EXTRA_WORKTREE_101, status: { ...EXTRA_WORKTREE_101.status, behindRemote: 2 } as WorktreeStatus };
+    const inner = createExampleGit('/workspace', [...EXAMPLE_WORKTREES, extra]);
+    const pulled: string[] = [];
+    let finish: (result?: PullResult) => void = () => undefined;
+    const git: GitPort = {
+      ...inner,
+      pull(folder) {
+        pulled.push(folder);
+        return new Promise((resolve) => (finish = (result) => resolve(result ?? inner.pull(folder))));
+      },
+    };
+    return { git, finish: (result) => finish(result), pulled };
+  }
+
+  async function opened(git: GitPort): Promise<void> {
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+    const disk = createExampleDisk('/workspace', { [`${EXTRA}/${EXTRA_WORKTREE_101.file}`]: '' });
+    start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    await vi.advanceTimersByTimeAsync(10_000);
+  }
+
+  async function click(label: string): Promise<{ done: Promise<void> }> {
+    const done = Promise.resolve(vscode.commands.executeCommand<void>(PULL.command, await treeRow(VIEW, label)));
+    await vi.advanceTimersByTimeAsync(0);
+    return { done };
+  }
+
+  it('puts the button Pull on the row 101 web-app, which is ⇣2 from remote, and not on 101 billing-api', async () => {
+    await opened(stalled().git);
+    expect(await snapshot('101 web-app')).toMatchObject({ contextValue: 'subtask.behindRemote', description: '⇣2 from remote' });
+    expect((await buttonsOf('101 web-app')).map(([command]) => command)).toEqual([PULL.command, SYNC_SUBTASK.command]);
+    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([SYNC_SUBTASK.command]);
+  });
+
+  it('pulls only the worktree of web-app, puts only the row 101 web-app in pulling…, and leaves 101 billing-api with its buttons and its indicators', async () => {
+    const pull = stalled();
+    await opened(pull.git);
+    const primary = await snapshot('101 billing-api');
+    const { done } = await click('101 web-app');
+    expect(pull.pulled).toEqual([EXTRA]);
+    expect(await snapshot('101 web-app')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'pulling…', contextValue: 'subtask.running' });
+    expect(await buttonsOf('101 web-app')).toEqual([]);
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', iconSpin: false, description: primary.description, contextValue: primary.contextValue });
+    expect(primary.description).toBe('↓3 ●2');
+    expect(await buttonsOf('101 billing-api')).toEqual([[SYNC_SUBTASK.command, 'Sync this repo', 'sync']]);
+
+    pull.finish();
+    await done;
+    expect(await snapshot('101 web-app')).toMatchObject({ icon: 'repo', description: '', contextValue: 'subtask' });
+    expect(pull.pulled).not.toContain(BILLING);
+  });
+
+  it('says the repo of the extra when git refuses: Pull failed in web-app (101), with the folder of its worktree in the output channel', async () => {
+    const pull = stalled();
+    await opened(pull.git);
+    const { done } = await click('101 web-app');
+    pull.finish({ kind: 'failed', output: 'fatal: Not possible to fast-forward, aborting.' });
+    await done;
+    expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Pull failed in web-app (101). fatal: Not possible to fast-forward, aborting.', ['Show output']]]);
+    expect(host.outputLines('Ticketree')).toContain(`${EXTRA}: fatal: Not possible to fast-forward, aborting.`);
+    expect(await snapshot('101 web-app')).toMatchObject({ icon: 'repo', description: '⇣2 from remote', contextValue: 'subtask.behindRemote' });
+  });
+
+  it('keeps the file item of a file of billing-api following its readings and its no access while 101 web-app is pulled', async () => {
+    const pull = stalled();
+    const git: GitPort = { ...pull.git, fetch: () => Promise.resolve({ kind: 'failed', detail: 'fatal: nope', output: 'fatal: nope' }) };
+    host.openTab(new vscode.TabInputText(vscode.Uri.file(`${BILLING}/src/late-fee.ts`)));
+    await opened(git);
+    const item = (): string | undefined => host.statusBarItems.find((each) => each.visible && each.alignment === StatusBarAlignment.Left)?.text;
+    expect(item()).toBe('$(circle-filled) 101 · billing-api · ↓3 ●2 · PR #220 open');
+    const { done } = await click('101 web-app');
+    await vscode.commands.executeCommand(SYNC_SUBTASK.command, await treeRow(VIEW, '101 billing-api'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await snapshot('101 web-app')).toMatchObject({ description: 'pulling…' });
+    expect(item()).toBe('$(circle-filled) 101 · billing-api · ↓3 ●2 no access · PR #220 open');
+    pull.finish();
+    await done;
   });
 });

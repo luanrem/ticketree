@@ -248,6 +248,11 @@ async function whatIsThere({ git, disk }: StartPorts, choice: StartChoice, branc
   };
 }
 
+/** The folder of the worktree a Start creates: a folder with the name of the repo inside the folder of the Sub-task. */
+export function worktreeOfStart(target: StartTarget, repo: string): string {
+  return `${target.folder}/${repo}`;
+}
+
 /**
  * Undoes what the click made, and only that, after a creation that failed: the worktree in a folder that was not there before, and then its branch, which git does not delete while a
  * worktree is on it, when the branch was not there before. An empty folder that was there before and that git took away with the worktree it failed to make is made again. What
@@ -255,7 +260,7 @@ async function whatIsThere({ git, disk }: StartPorts, choice: StartChoice, branc
  */
 async function undo(ports: StartPorts, choice: StartChoice, branch: string, before: WhatIsThere): Promise<string[]> {
   const { repo } = choice;
-  const worktree = `${choice.target.folder}/${repo.name}`;
+  const worktree = worktreeOfStart(choice.target, repo.name);
   const after = await whatIsThere(ports, choice, branch);
   const lines = after.failures.map(({ at, output }) => `${at}: ${firstLineOfRefusal(output)}`);
   if (before.folder === false && after.folder === true) {
@@ -288,7 +293,7 @@ async function undo(ports: StartPorts, choice: StartChoice, branch: string, befo
  */
 export async function startSubtask(ports: StartPorts, choice: StartChoice): Promise<StartOutcome> {
   const { target, repo } = choice;
-  const worktree = `${target.folder}/${repo.name}`;
+  const worktree = worktreeOfStart(target, repo.name);
   const branch = choice.branch.trim();
   const before = await whatIsThere(ports, choice, branch);
   const [unread, ...alsoUnread] = before.failures;
@@ -316,7 +321,7 @@ export async function startSubtask(ports: StartPorts, choice: StartChoice): Prom
 /** The install the end of a Start that worked asks for in the new worktree: undefined when its repo has no install command, or when the worktree cannot be read. */
 async function installAfterStart(git: GitPort, { target, repo, installCommands }: StartChoice, worktree: string): Promise<InstallTarget | undefined> {
   const command = installCommandAtClick(await git.readWorktreeStatus(worktree), installCommands, repo.name);
-  return command === undefined ? undefined : { worktree, repo: repo.name, shortKey: target.shortKey, key: target.key, command };
+  return command === undefined ? undefined : { worktree, repo: repo.name, shortKey: target.shortKey, command };
 }
 
 /**

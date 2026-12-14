@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101 } from '../../sim/ports/example-worktrees.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { changedFiles } from '../../sim/ports/changed-files.ts';
@@ -465,7 +466,7 @@ describe('decorationKey', () => {
   });
 });
 
-describe('fileItemOf, for a Sub-task whose Pull is running', () => {
+describe('fileItemOf, for a worktree whose Pull is running', () => {
   const read = (key: string, behindRemote: number): WorktreeStatus => ({
     kind: 'read',
     branch: { kind: 'branch', name: `${key}-late-fee` },
@@ -491,29 +492,48 @@ describe('fileItemOf, for a Sub-task whose Pull is running', () => {
     fileItemOf(await exampleIdentity(), file(`${ACME_202}/src/types.ts`), [], statuses, noAccess, held);
 
   it('shows the indicators the worktree had when the Pull started, whatever the last reading says', async () => {
-    expect((await of202(level, new Map(), new Map([['ACME-202', clicked]])))?.text).toBe('$(circle-filled) 202 · shared-types · ⇣4 from remote');
+    expect((await of202(level, new Map(), new Map([[ACME_202, clicked]])))?.text).toBe('$(circle-filled) 202 · shared-types · ⇣4 from remote');
   });
 
   it('shows no no access when there was none at the click, even if the repo has it now', async () => {
-    const shown = await of202(level, new Map([['shared-types', error]]), new Map([['ACME-202', clicked]]));
+    const shown = await of202(level, new Map([['shared-types', error]]), new Map([[ACME_202, clicked]]));
     expect(shown?.text).toBe('$(circle-filled) 202 · shared-types · ⇣4 from remote');
   });
 
   it('keeps the no access the repo had at the click, even if it has none now', async () => {
-    const shown = await of202(level, new Map(), new Map([['ACME-202', { ...clicked, noAccess: error }]]));
+    const shown = await of202(level, new Map(), new Map([[ACME_202, { ...clicked, noAccess: error }]]));
     expect(shown?.text).toBe('$(circle-filled) 202 · shared-types · ⇣4 from remote no access');
   });
 
-  it('shows the last reading and the no access of now for a Sub-task that is not in the held ones', async () => {
+  it('shows the last reading and the no access of now for a worktree that is not in the held ones', async () => {
     const now = new Map([['shared-types', error]]);
-    expect((await of202(level, now, new Map([['ACME-999', clicked]])))?.text).toBe('$(circle-filled) 202 · shared-types · no access');
+    expect((await of202(level, now, new Map([[`${STORIES}/ACME-900/ACME-999/shared-types`, clicked]])))?.text).toBe('$(circle-filled) 202 · shared-types · no access');
     expect((await of202(level, now, new Map()))?.text).toBe('$(circle-filled) 202 · shared-types · no access');
   });
 
   it('shows the no access of now for a file of a Sub-task that is not pulling, while another one is held', async () => {
     const statuses = withoutPreviews(new Map([[ACME_201, read('ACME-201', 0)]]));
-    const shown = fileItemOf(await exampleIdentity(), file(`${ACME_201}/src/invoices/filters.tsx`), [], statuses, new Map([['web-app', error]]), new Map([['ACME-202', clicked]]));
+    const shown = fileItemOf(await exampleIdentity(), file(`${ACME_201}/src/invoices/filters.tsx`), [], statuses, new Map([['web-app', error]]), new Map([[ACME_202, clicked]]));
     expect(shown?.text).toBe('$(circle-filled) 201 · web-app · no access');
+  });
+
+  describe('in a Sub-task with an extra worktree', () => {
+    const EXTRA = `${ROOT}/${EXTRA_WORKTREE_101.path}`;
+    const late = read('ACME-101', 0);
+    const of101 = async (held: ReadonlyMap<string, HeldReading>) => {
+      const identity = await identityOf(createExampleDisk(ROOT, { [`${EXTRA}/${EXTRA_WORKTREE_101.file}`]: '' }), createExampleGit(ROOT, [...EXAMPLE_WORKTREES, EXTRA_WORKTREE_101]));
+      return fileItemOf(identity, file(`${ACME_101}/src/late-fee.ts`), [], withoutPreviews(new Map([[ACME_101, late]])), new Map([['billing-api', error]]), held);
+    };
+
+    it('follows the readings of the worktree of billing-api for a file of it, holding nothing, while 101 web-app is pulled', async () => {
+      const shown = await of101(new Map([[EXTRA, { state: { status: read('ACME-101', 2), preview: undefined }, noAccess: undefined }]]));
+      expect(shown?.text).toBe('$(circle-filled) 101 · billing-api · no access');
+    });
+
+    it('keeps what the worktree of billing-api had at the click for a file of it while 101 billing-api is pulled', async () => {
+      const shown = await of101(new Map([[ACME_101, { state: { status: read('ACME-101', 4), preview: undefined }, noAccess: undefined }]]));
+      expect(shown?.text).toBe('$(circle-filled) 101 · billing-api · ⇣4 from remote');
+    });
   });
 });
 
@@ -591,7 +611,7 @@ describe('fileItemOf, with the pull request of the branch', () => {
   });
 
   it('keeps the indicators of the click during a Pull, and the pull request follows the row', async () => {
-    const held = new Map([['ACME-101', { state: { status: { ...level, behindRemote: 4 }, preview: undefined }, noAccess: undefined }]]);
+    const held = new Map([[ACME_101, { state: { status: { ...level, behindRemote: 4 }, preview: undefined }, noAccess: undefined }]]);
     expect((await of101(listed(pr()), new Map([[ACME_101, level]]), held))?.text).toBe('$(circle-filled) 101 · billing-api · ⇣4 from remote · PR #220 open');
     expect((await of101(listed(pr({ state: 'MERGED' })), new Map([[ACME_101, level]]), held))?.text).toBe('$(circle-filled) 101 · billing-api · ⇣4 from remote · PR #220 merged');
     expect((await of101(listed(), new Map([[ACME_101, level]]), held))?.text).toBe('$(circle-filled) 101 · billing-api · ⇣4 from remote');

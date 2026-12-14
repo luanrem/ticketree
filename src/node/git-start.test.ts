@@ -57,7 +57,7 @@ describe('what the git adapter does to start a Sub-task on a new branch', () => 
     const result = await startSubtask(ports, { target: acme102(), repo: webApp(), branch: 'ACME-102-show-late-fee' });
     const worktree = join(acme102().folder, 'web-app');
     // The new worktree has the package-lock.json of web-app at its root, so the Start asks for npm ci in it.
-    expect(result).toEqual({ kind: 'started', worktree, install: { worktree, repo: 'web-app', shortKey: '102', key: 'ACME-102', command: 'npm ci' } });
+    expect(result).toEqual({ kind: 'started', worktree, install: { worktree, repo: 'web-app', shortKey: '102', command: 'npm ci' } });
     expect(await git.isWorktreeRoot(worktree)).toEqual({ root: true });
     expect(await git.currentBranch(worktree)).toEqual({ kind: 'branch', name: 'ACME-102-show-late-fee' });
     expect(await sandbox.git(worktree, 'rev-parse', 'HEAD')).toBe(await sandbox.git(sandbox.reference('web-app'), 'rev-parse', 'origin/main'));
@@ -361,7 +361,7 @@ describe('what the git adapter does to start a Sub-task on a branch of the remot
     const repo = await cloneOfBillingApi();
     const result = await startSubtask(ports, { target, repo, branch: 'ACME-301-export-csv', existing: true });
     const worktree = join(target.folder, 'billing-api');
-    expect(result).toEqual({ kind: 'started', worktree, install: { worktree, repo: 'billing-api', shortKey: '301', key: 'ACME-301', command: 'yarn install --frozen-lockfile' } });
+    expect(result).toEqual({ kind: 'started', worktree, install: { worktree, repo: 'billing-api', shortKey: '301', command: 'yarn install --frozen-lockfile' } });
     expect(await git.currentBranch(worktree)).toEqual({ kind: 'branch', name: 'ACME-301-export-csv' });
     expect(await sandbox.git(worktree, 'rev-parse', '--abbrev-ref', '@{u}')).toBe('origin/ACME-301-export-csv');
     expect(await sandbox.git(worktree, 'rev-list', '--left-right', '--count', 'HEAD...@{u}')).toBe('0\t0');

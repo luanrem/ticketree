@@ -14,7 +14,9 @@ import {
   startTitle,
   type StartRepo,
   type StartTarget,
+  worktreeOfStart,
 } from '../core/start-subtask.ts';
+import { runningActionOf } from '../core/stories-view.ts';
 import type { InstallQueue } from '../core/install-queue.ts';
 import type { IdentityReader } from './identity.ts';
 import { install } from './install.ts';
@@ -104,9 +106,9 @@ async function pickBranch(ports: Ports, output: vscode.OutputChannel, target: St
 
 /**
  * Registers the command of the button `Start` (DESIGN.md C4 and C12): the step of the repo, the step of the branch and, for a new branch, the box of its name, and the creation of the
- * worktree by the core. Esc in any of them creates nothing. The Sub-task is in `running`, with the Start, only once the branch is chosen, until the Stories folder and the worktrees
+ * worktree by the core. Esc in any of them creates nothing. The worktree it creates is in `running`, with the Start, only once the branch is chosen, until the Stories folder and the worktrees
  * are read again, so its row says `starting…` all that time and turns into the row of the worktree with no step in between. When the core asks for the install of the new
- * worktree, the Sub-task goes on in `running` with the Install, so its row turns from `starting…` straight to `installing…`, with the branch below it once the Stories folder is read
+ * worktree, it goes on in `running` with the Install, so its row turns from `starting…` straight to `installing…`, with the branch below it once the Stories folder is read
  * again; the install waits its turn in the queue of the window, and the row leaves `installing…` after the reading of the worktree that its end asks for. A failure of the install
  * undoes nothing. It shows no message when it works; a refusal of the Start, or a failure of the install, has the error notice of the core. Everything it creates goes to
  * `context.subscriptions`.
@@ -121,10 +123,10 @@ export function registerStartSubtask(
   installs: InstallQueue,
 ): void {
   context.subscriptions.push(
-    // A row that has nothing to start, or no row, does nothing; neither does a row of a Sub-task on which an action is already running, which a row from before the click may still be.
+    // A row that has nothing to start, or no row, does nothing; neither does a row of a Sub-task whose Start is already running, which a row from before the click may still be.
     vscode.commands.registerCommand(START.command, async (row?: Row) => {
       const target = row?.start;
-      if (target === undefined || running.all().has(target.key)) return;
+      if (target === undefined || runningActionOf(running.all(), target.folder, undefined) !== undefined) return;
       const step = repoStep({ title: startTitle(target), help: START_REPO_HELP }, startRepos(await references.latestReading()), target.repo);
       const shown = showPicker(step.title, step.help);
       showOptions(shown, step.help, step.options, step.picked);
@@ -143,13 +145,15 @@ export function registerStartSubtask(
         }
         branch = await vscode.window.showInputBox({ ...nameBox.box, validateInput: nameBox.refusal });
       }
-      if (branch === undefined || !running.start(target.key, 'start')) return;
+      // The Start runs on the worktree it creates; a Start of another repo of the same Sub-task, clicked on a row from before, does nothing.
+      const worktree = worktreeOfStart(target, repo.name);
+      if (branch === undefined || runningActionOf(running.all(), target.folder, undefined) !== undefined || !running.start(worktree, 'start')) return;
       try {
         const outcome = await startSubtask(ports, { target, repo, branch, existing: branchChoice.kind === 'existing', installCommands: currentInstallCommands() });
         if (outcome.kind === 'failed') showWarning(outcome.warning, output);
         // Before the reading, so that the row turns from `starting…` straight to `installing…`.
         const installAsked = outcome.kind === 'started' ? outcome.install : undefined;
-        if (installAsked !== undefined) running.change(target.key, 'install');
+        if (installAsked !== undefined) running.change(worktree, 'install');
         // The new worktree is found by a reading of the Stories folder, and its row shows what git says of it once it is read: only then does the row leave `starting…`, with no install.
         await reader.readAgain();
         await reader.statusesRead();
@@ -159,7 +163,7 @@ export function registerStartSubtask(
           await reader.readWorktrees([installAsked.worktree]);
         }
       } finally {
-        running.finish(target.key);
+        running.finish(worktree);
       }
       // The click is over when the screen says what happened.
       await reader.latest();

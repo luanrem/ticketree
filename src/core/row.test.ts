@@ -95,7 +95,7 @@ describe('the contextValue of a row', () => {
   });
 
   it('adds the mark .install to the kind of a Sub-task whose button Install applies, so that the menus can put the button on it whatever else the row has', () => {
-    const install = { worktree: '/ws/z-tickets/ACME-100/ACME-101/billing-api', repo: 'billing-api', shortKey: '101', key: 'ACME-101', command: 'yarn install --frozen-lockfile' };
+    const install = { worktree: '/ws/z-tickets/ACME-100/ACME-101/billing-api', repo: 'billing-api', shortKey: '101', command: 'yarn install --frozen-lockfile' };
     expect((['subtask', 'subtask.behindRemote', 'subtask.shallow'] as const).map((kind) => contextValueOf({ ...row(kind, undefined), install }))).toEqual(['subtask.install', 'subtask.behindRemote.install', 'subtask.shallow.install']);
   });
 
