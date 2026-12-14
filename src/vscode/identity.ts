@@ -4,6 +4,7 @@ import { firstLineOfFailure } from '../core/first-line.ts';
 import { issueLinkContextFailureLine, storiesFolderReadingFailureLine, worktreesReadingFailureLine } from '../core/output-lines.ts';
 import { ISSUE_URL_BASE_SETTING, ISSUE_URL_BASE_VALID_KEY, resolveIssueUrlBase } from '../core/issue-link.ts';
 import type { DocLinks } from '../core/doc-links.ts';
+import { INSTALL_COMMANDS_SETTING } from '../core/install.ts';
 import { changedLabelColors } from '../core/row.ts';
 import { loadStoriesView, rowsOf, type StoriesView, type WorktreeStatuses } from '../core/stories-view.ts';
 import { createPrWatch, type PrReadings } from '../core/pr-watch.ts';
@@ -15,7 +16,7 @@ import type { NoAccessStates } from './no-access.ts';
 import type { RunningStates } from './running.ts';
 import { QUIET_TIME_MS } from './quiet.ts';
 import type { Ports } from './start.ts';
-import { currentSettings } from './stories-settings.ts';
+import { currentInstallCommands, currentSettings } from './stories-settings.ts';
 import type { UnshallowingStates } from './unshallowing.ts';
 import { showWarning } from './warning.ts';
 import { createWorktreeStates } from './worktree-states.ts';
@@ -134,8 +135,15 @@ export function createIdentityReader(
   // What gh said of the pull request of each worktree: an answer changes the rows only, as a reading of a worktree does.
   const prs = createPrWatch({ gh: ports.gh, clock: ports.clock, changed: () => rebuildRows(), log: (line) => output.appendLine(line) });
   context.subscriptions.push({ dispose: () => prs.dispose() });
-  /** Everything known of the worktrees, which the rows of the Sub-tasks show. */
-  const worktreesKnown = () => ({ statuses: states.statuses(), noAccess: noAccess.all(), running: running.all(), unshallowing: unshallowing.all(), prs: prs.readings() });
+  /** Everything known of the worktrees, which the rows of the Sub-tasks show, with the install commands of the settings as they are now. */
+  const worktreesKnown = () => ({
+    statuses: states.statuses(),
+    noAccess: noAccess.all(),
+    running: running.all(),
+    unshallowing: unshallowing.all(),
+    prs: prs.readings(),
+    installCommands: currentInstallCommands(),
+  });
   const fireLabelColors = (before: Reading, after: Reading): void => {
     const changed = changedLabelColors(before.view.rows, after.view.rows);
     if (changed.length > 0) labelColorsChanged.fire(changed.map((address) => vscode.Uri.from(address)));
@@ -220,6 +228,12 @@ export function createIdentityReader(
     });
   };
   context.subscriptions.push(states.onDidChange(rebuildRows), noAccess.onDidChange(rebuildRows), running.onDidChange(rebuildRows), unshallowing.onDidChange(rebuildRows));
+  // A new install command changes the button `Install` and its tooltip only: the rows are built again from the same readings, with no git asked.
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration(INSTALL_COMMANDS_SETTING)) rebuildRows();
+    }),
+  );
 
   const statusesRead = async (): Promise<void> => {
     // The readings of the worktrees are asked while the Stories folder is read; their results are put in the rows after them.

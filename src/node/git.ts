@@ -245,7 +245,7 @@ export function createNodeGit(
     async readWorktreeStatus(path): Promise<WorktreeStatus> {
       // Everything here reads what is on the disk, and nothing writes in the git folder: the only command that could, `status`, is told not to.
       try {
-        const [branchText, defaultBranch, shallow, status, unpushed, husky, huskyGenerated, hooksPath, lockfiles] = await Promise.all([
+        const [branchText, defaultBranch, shallow, status, unpushed, committed, huskyGenerated, hooksPath, lockfiles] = await Promise.all([
           git(path, 'branch', '--show-current'),
           readDefaultBranch(path),
           git(path, 'rev-parse', '--is-shallow-repository'),
@@ -253,8 +253,9 @@ export function createNodeGit(
           // `status.showUntrackedFiles` of the configuration.
           git(path, '--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all'),
           git(path, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'),
-          // One line, `.husky`, when the last commit has the folder with a file in it. The path is relative to the folder git runs in, which is the root of the worktree.
-          git(path, 'ls-tree', '--name-only', 'HEAD', '--', '.husky'),
+          // One line for each of `.husky` and `node_modules` that the last commit has, with a file in it, and not the files inside: a `node_modules` in git may have thousands.
+          // The paths are relative to the folder git runs in, which is the root of the worktree.
+          git(path, 'ls-tree', '--name-only', 'HEAD', '--', '.husky', 'node_modules'),
           isFolder(`${path}/.husky/_`),
           // A worktree reads the configuration of its clone. It exits 1, with nothing, when the key is not set.
           gitOrExit1(path, 'config', '--get', 'core.hooksPath'),
@@ -262,6 +263,7 @@ export function createNodeGit(
           Promise.all(LOCKFILE_COMMANDS.map(([lockfile]) => isFile(`${path}/${lockfile}`))).then((found) => LOCKFILE_COMMANDS.filter((_entry, index) => found[index]).map(([lockfile]) => lockfile)),
         ]);
         const name = branchText.trim();
+        const inLastCommit = committed.split('\n');
         // The remote is asked in no way: a branch is on it when the last fetch left it among the refs of the clone.
         // `show-ref --verify --quiet` exits 1 when the ref is not there.
         const onRemote = name !== '' && (await gitOrExit1(path, 'show-ref', '--verify', '--quiet', `refs/remotes/origin/${name}`)) !== undefined;
@@ -284,10 +286,11 @@ export function createNodeGit(
           localOnly: name !== '' && !onRemote,
           localChanges: parseChangedFiles(status),
           shallow: shallow.trim() === 'true',
-          huskyCommitted: husky.trim() !== '',
+          huskyCommitted: inLastCommit.includes('.husky'),
           huskyGenerated,
           hooksPath: hooksPath?.replace(/\n$/, ''),
           lockfiles,
+          dependenciesCommitted: inLastCommit.includes('node_modules'),
         };
       } catch (error) {
         return { kind: 'failed', detail: describeFailure(error) };

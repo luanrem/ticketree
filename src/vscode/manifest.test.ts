@@ -7,7 +7,7 @@ import { ADD_EXISTING_SUBTASK } from '../core/add-subtask.ts';
 import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY } from '../core/copy-target.ts';
 import { SET_DOC_LINK } from '../core/doc-links.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
-import { INSTALL } from '../core/install.ts';
+import { INSTALL, INSTALL_COMMANDS_SETTING } from '../core/install.ts';
 import { OPEN_IN_JIRA, OPEN_LINK } from '../core/issue-link.ts';
 import { DIAGNOSE } from '../core/no-access.ts';
 import { PULL } from '../core/pull.ts';
@@ -138,6 +138,16 @@ describe('the manifest', () => {
       description: 'The name of a new branch: {key} is the whole key of the Sub-task, {slug} the start of its title.',
     });
     expect(DEFAULT_BRANCH_NAME_TEMPLATE).toBe(properties['ticketree.branchNameTemplate']?.default);
+  });
+
+  it('declares the install commands: an object of a text by repo name, empty by default, with the description of docs/reference/settings.md', () => {
+    expect(properties['ticketree.installCommands']).toEqual({
+      type: 'object',
+      additionalProperties: { type: 'string' },
+      default: {},
+      description: 'The install command of each repo, by repo name, in place of the one its lockfile gives. An empty command turns the install of the repo off.',
+    });
+    expect(INSTALL_COMMANDS_SETTING).toBe('ticketree.installCommands');
   });
 
   it('declares the defaults the core falls back to', () => {

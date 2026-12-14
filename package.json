@@ -414,6 +414,14 @@
           "type": "string",
           "default": "{key}-{slug}",
           "description": "The name of a new branch: {key} is the whole key of the Sub-task, {slug} the start of its title."
+        },
+        "ticketree.installCommands": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "The install command of each repo, by repo name, in place of the one its lockfile gives. An empty command turns the install of the repo off."
         }
       }
     },

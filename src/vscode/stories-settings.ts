@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { INSTALL_COMMANDS_SETTING } from '../core/install.ts';
 import { resolveStoriesSettings, type StoriesSettings } from '../core/settings.ts';
 
 /** Reads the settings the Stories folder depends on, with the value they have now. */
@@ -12,4 +13,9 @@ export function currentSettings(): StoriesSettings {
     doneMarker: settings.get('plan.doneMarker'),
     blockedByMarker: settings.get('plan.blockedByMarker'),
   });
+}
+
+/** Reads the value of `ticketree.installCommands` as it is now, whatever its type: the core takes what counts of it. */
+export function currentInstallCommands(): unknown {
+  return vscode.workspace.getConfiguration().get<unknown>(INSTALL_COMMANDS_SETTING);
 }

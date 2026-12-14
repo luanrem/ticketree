@@ -134,6 +134,8 @@ export type WorktreeStatus =
       hooksPath: string | undefined;
       /** The lockfiles at the root of the worktree, of `pnpm-lock.yaml`, `yarn.lock` and `package-lock.json`, in that order: those that are there, whatever git says of them. */
       lockfiles: string[];
+      /** The last commit of the worktree has the folder `node_modules`: the repo keeps its dependencies in git. */
+      dependenciesCommitted: boolean;
     };
 
 /** The two commits a preview of a conflict is a preview of: the one the worktree is on and the one of `origin/<default>`, as one reading of the worktree gave them. */
@@ -423,6 +425,8 @@ export type InstallResult =
   | { kind: 'installed' }
   /** The command exited with another code. A command stopped by a signal has the code a shell gives it, 128 and the number of the signal. */
   | { kind: 'failed'; code: number }
+  /** The command passed the limit of time, 10 minutes, and was stopped with every process it opened. */
+  | { kind: 'timedOut' }
   /** The shell did not start, or the folder is not there: `detail` is the first line of the error of the system. */
   | { kind: 'notStarted'; detail: string };
 

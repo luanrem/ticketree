@@ -2,8 +2,23 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildSandbox } from '../../scripts/sandbox.ts';
+import { indicatorsOf } from '../core/indicators.ts';
+import { installCommandOf } from '../core/install.ts';
 import type { InstallResult } from '../core/ports.ts';
-import { createNodeInstall } from './install.ts';
+import { createNodeGit } from './git.ts';
+import { createNodeInstall, DEFAULT_INSTALL_TIMEOUT_MS } from './install.ts';
+
+/** Whether the process is gone within a second: not there any more, or a zombie, which runs nothing and waits only to be reaped. */
+async function gone(pid: number): Promise<boolean> {
+  for (let tries = 0; tries < 20; tries++) {
+    const stat = await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => undefined);
+    // The third field, after the name in parentheses, is the state of the process.
+    if (stat === undefined || stat.slice(stat.lastIndexOf(')') + 2).startsWith('Z')) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return false;
+}
 
 describe('what the install adapter does with a command', () => {
   let folder: string;
@@ -83,6 +98,25 @@ describe('what the install adapter does with a command', () => {
     expect(group).not.toBe(String(process.pid));
   });
 
+  it('has a limit of 10 minutes, unless a test gives another', () => {
+    expect(DEFAULT_INSTALL_TIMEOUT_MS).toBe(10 * 60 * 1000);
+  });
+
+  it('stops the whole command when it passes the limit of time, a sleep it opened too, and says it timed out', async () => {
+    const lines: string[] = [];
+    const started = Date.now();
+    const result = await createNodeInstall({ timeoutMs: 300 }).run(folder, 'sleep 60 & echo $!; wait', (line) => lines.push(line));
+    expect(result).toEqual({ kind: 'timedOut' });
+    expect(Date.now() - started).toBeLessThan(10_000);
+    const [sleep] = lines;
+    expect(sleep).toMatch(/^\d+$/);
+    expect(await gone(Number(sleep))).toBe(true);
+  });
+
+  it('says installed for a command that ends before the limit of time', async () => {
+    expect(await createNodeInstall({ timeoutMs: 5_000 }).run(folder, 'exit 0', () => undefined)).toEqual({ kind: 'installed' });
+  });
+
   it('says it did not start, with the first line of the error of the system, for a folder that is not there', async () => {
     const { lines, result } = await run('echo never', join(folder, 'missing'));
     expect(lines).toEqual([]);
@@ -103,5 +137,36 @@ describe('what the install adapter does with a command', () => {
     const result = await createNodeInstall({ shell: join(folder, 'no-shell') }).run(folder, 'echo never', (line) => lines.push(line));
     expect(lines).toEqual([]);
     expect(result.kind === 'notStarted' && result.detail).toMatch(/ENOENT/);
+  });
+});
+
+describe('an install in the sandbox with a command of ticketree.installCommands', () => {
+  // The machine's git configuration never counts (CODING_STANDARDS.md 15).
+  const hermetic = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
+  let folder: string;
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-install-sandbox-'));
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('takes hooks missing off ACME-101 at the next reading, with a harmless command that only creates the generated folder of the hooks, and nothing else asked', async () => {
+    const sandbox = await buildSandbox(join(folder, 'sandbox'));
+    const git = createNodeGit({ env: hermetic });
+    const worktree = sandbox.worktree('ACME-100', 'ACME-101', 'billing-api');
+    await rm(join(worktree, '.husky/_'), { recursive: true });
+    const before = await git.readWorktreeStatus(worktree);
+    expect(indicatorsOf(before, worktree).description).toBe('↓3 ●2 hooks missing');
+
+    const settings = { 'billing-api': "mkdir -p .husky/_ && printf '*\\n' > .husky/_/.gitignore" };
+    const command = before.kind === 'read' ? installCommandOf(before, settings, 'billing-api') : undefined;
+    expect(command).toEqual({ kind: 'command', command: settings['billing-api'] });
+    if (command?.kind !== 'command') throw new Error('no install command');
+    expect(await createNodeInstall({ env: hermetic }).run(worktree, command.command, () => undefined)).toEqual({ kind: 'installed' });
+
+    expect(indicatorsOf(await git.readWorktreeStatus(worktree), worktree).description).toBe('↓3 ●2');
   });
 });

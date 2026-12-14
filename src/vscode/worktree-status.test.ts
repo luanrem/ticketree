@@ -37,6 +37,7 @@ function read(changes: Partial<Read> = {}): WorktreeStatus {
     huskyGenerated: false,
     hooksPath: undefined,
     lockfiles: [],
+    dependenciesCommitted: false,
     ...changes,
   };
 }

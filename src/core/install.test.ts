@@ -3,6 +3,8 @@ import { installCommandAtClick, installCommandOf, installUnavailableLine, runIns
 import type { InstallPort, InstallResult, WorktreeStatus } from './ports.ts';
 
 describe('the install command of a repo', () => {
+  const facts = (lockfiles: string[], dependenciesCommitted = false) => ({ lockfiles, dependenciesCommitted });
+
   it.each<[string, string[], string]>([
     ['billing-api, with yarn.lock', ['yarn.lock'], 'yarn install --frozen-lockfile'],
     ['web-app, with package-lock.json', ['package-lock.json'], 'npm ci'],
@@ -11,16 +13,66 @@ describe('the install command of a repo', () => {
     ['a repo with pnpm-lock.yaml and yarn.lock together', ['yarn.lock', 'pnpm-lock.yaml'], 'pnpm install --frozen-lockfile'],
     ['a repo with the three lockfiles', ['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml'], 'pnpm install --frozen-lockfile'],
   ])('is chosen by the lockfile at the root of the worktree for %s', (_name, lockfiles, command) => {
-    expect(installCommandOf({ lockfiles })).toEqual({ kind: 'command', command });
+    expect(installCommandOf(facts(lockfiles), {}, 'billing-api')).toEqual({ kind: 'command', command });
   });
 
   it('is none, with no install command as the reason, in a repo with no lockfile', () => {
-    expect(installCommandOf({ lockfiles: [] })).toEqual({ kind: 'unavailable', reason: 'none' });
+    expect(installCommandOf(facts([]), {}, 'billing-api')).toEqual({ kind: 'unavailable', reason: 'none' });
+  });
+
+  it('is the one of ticketree.installCommands for the repo, over the lockfile, and with no lockfile', () => {
+    const settings = { 'billing-api': 'yarn install --frozen-lockfile && yarn build' };
+    expect(installCommandOf(facts(['yarn.lock']), settings, 'billing-api')).toEqual({ kind: 'command', command: 'yarn install --frozen-lockfile && yarn build' });
+    expect(installCommandOf(facts([]), settings, 'billing-api')).toEqual({ kind: 'command', command: 'yarn install --frozen-lockfile && yarn build' });
+  });
+
+  it('is chosen by the lockfile for a repo that ticketree.installCommands does not have', () => {
+    expect(installCommandOf(facts(['package-lock.json']), { 'billing-api': 'make deps' }, 'web-app')).toEqual({ kind: 'command', command: 'npm ci' });
+  });
+
+  it.each<[string, string]>([
+    ['empty', ''],
+    ['only spaces', '   '],
+  ])('is none, with no install command as the reason, when the command of ticketree.installCommands for the repo is %s, whatever the lockfile', (_name, command) => {
+    expect(installCommandOf(facts(['yarn.lock']), { 'billing-api': command }, 'billing-api')).toEqual({ kind: 'unavailable', reason: 'none' });
+  });
+
+  it.each<[string, unknown]>([
+    ['a number', 3],
+    ['true', true],
+    ['null', null],
+    ['a list', ['yarn', 'install']],
+    ['an object', { command: 'yarn install' }],
+  ])('counts a value of ticketree.installCommands that is %s as if the repo were not there', (_name, value) => {
+    expect(installCommandOf(facts(['yarn.lock']), { 'billing-api': value }, 'billing-api')).toEqual({ kind: 'command', command: 'yarn install --frozen-lockfile' });
+    expect(installCommandOf(facts([]), { 'billing-api': value }, 'billing-api')).toEqual({ kind: 'unavailable', reason: 'none' });
+  });
+
+  it.each<[string, unknown]>([
+    ['not set', undefined],
+    ['a text', 'yarn install'],
+    ['a list', ['billing-api']],
+    ['null', null],
+  ])('counts ticketree.installCommands that is %s, and not an object, as empty', (_name, settings) => {
+    expect(installCommandOf(facts(['yarn.lock']), settings, 'billing-api')).toEqual({ kind: 'command', command: 'yarn install --frozen-lockfile' });
+  });
+
+  it('does not take a name that every object has, such as toString, for a repo of ticketree.installCommands', () => {
+    expect(installCommandOf(facts(['yarn.lock']), {}, 'toString')).toEqual({ kind: 'command', command: 'yarn install --frozen-lockfile' });
+  });
+
+  it.each<[string, string[], unknown]>([
+    ['with a lockfile', ['yarn.lock'], {}],
+    ['with no lockfile', [], {}],
+    ['with a command in ticketree.installCommands', ['yarn.lock'], { 'billing-api': 'yarn install --frozen-lockfile && yarn build' }],
+    ['with the command empty in ticketree.installCommands', ['yarn.lock'], { 'billing-api': '' }],
+  ])('is none, with the dependencies committed as the reason, in a repo with node_modules in the last commit, %s', (_name, lockfiles, settings) => {
+    expect(installCommandOf(facts(lockfiles, true), settings, 'billing-api')).toEqual({ kind: 'unavailable', reason: 'committed' });
   });
 });
 
 describe('the install command at a click', () => {
-  const reading = (lockfiles: string[]): WorktreeStatus => ({
+  const reading = (lockfiles: string[], dependenciesCommitted = false): WorktreeStatus => ({
     kind: 'read',
     branch: { kind: 'branch', name: 'ACME-101-late-fee' },
     defaultBranch: 'main',
@@ -36,21 +88,35 @@ describe('the install command at a click', () => {
     huskyGenerated: false,
     hooksPath: '.husky/_',
     lockfiles,
+    dependenciesCommitted,
   });
 
   it('is the command of the reading made at the click', () => {
-    expect(installCommandAtClick(reading(['pnpm-lock.yaml']))).toBe('pnpm install --frozen-lockfile');
+    expect(installCommandAtClick(reading(['pnpm-lock.yaml']), {}, 'shared-types')).toBe('pnpm install --frozen-lockfile');
+  });
+
+  it('is the one of ticketree.installCommands as it is at the click', () => {
+    expect(installCommandAtClick(reading(['yarn.lock']), { 'billing-api': 'make deps' }, 'billing-api')).toBe('make deps');
   });
 
   it('is none when the reading at the click has no lockfile any more, or failed', () => {
-    expect(installCommandAtClick(reading([]))).toBeUndefined();
-    expect(installCommandAtClick({ kind: 'failed', detail: 'fatal: not a git repository' })).toBeUndefined();
+    expect(installCommandAtClick(reading([]), {}, 'billing-api')).toBeUndefined();
+    expect(installCommandAtClick({ kind: 'failed', detail: 'fatal: not a git repository' }, {}, 'billing-api')).toBeUndefined();
+  });
+
+  it('is none when ticketree.installCommands has the command empty at the click, or the dependencies are committed', () => {
+    expect(installCommandAtClick(reading(['yarn.lock']), { 'billing-api': ' ' }, 'billing-api')).toBeUndefined();
+    expect(installCommandAtClick(reading(['yarn.lock'], true), { 'billing-api': 'make deps' }, 'billing-api')).toBeUndefined();
   });
 });
 
 describe('the line of the tooltip of a row whose Install is unavailable', () => {
   it('says that billing-api has no install command', () => {
     expect(installUnavailableLine('none', 'billing-api')).toBe('Install unavailable: no install command for billing-api');
+  });
+
+  it('says that the dependencies are committed', () => {
+    expect(installUnavailableLine('committed', 'billing-api')).toBe('Install unavailable: dependencies are committed');
   });
 });
 
@@ -121,6 +187,14 @@ describe('running an install', () => {
     const { port } = scripted([], { kind: 'notStarted', detail: 'spawn /bin/sh ENOENT' });
     const warning = await runInstall(port, TARGET, () => undefined);
     expect(warning).toEqual({ text: 'Install failed in billing-api (101).', button: 'Show output', outputLine: `${TARGET.worktree}: spawn /bin/sh ENOENT` });
+  });
+
+  it('gives the error notice whose line for the channel says the install timed out after 10 minutes, when it passes the limit of time', async () => {
+    const written: string[] = [];
+    const { port } = scripted(['[2/4] Fetching packages...'], { kind: 'timedOut' });
+    const warning = await runInstall(port, TARGET, (line) => written.push(line));
+    expect(warning).toEqual({ text: 'Install failed in billing-api (101).', button: 'Show output', outputLine: `${TARGET.worktree}: timed out after 10 minutes` });
+    expect(written).toEqual([`Installing in ${TARGET.worktree}: yarn install --frozen-lockfile`, '[2/4] Fetching packages...']);
   });
 
   describe('with an address with a user and a password', () => {
