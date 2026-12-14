@@ -39,7 +39,9 @@ export function parsePrBranches(text: string): PrBranchesReading {
     if (!isObject(entry)) return { kind: 'unreadable', detail: `the entry of ${key} is not an object` };
     const { repo, branch } = entry;
     if (typeof repo !== 'string') return { kind: 'unreadable', detail: `the repo of ${key} is not text` };
+    if (repo.trim() === '') return { kind: 'unreadable', detail: `the repo of ${key} is empty` };
     if (typeof branch !== 'string') return { kind: 'unreadable', detail: `the branch of ${key} is not text` };
+    if (branch.trim() === '') return { kind: 'unreadable', detail: `the branch of ${key} is empty` };
     read.set(key, { repo, branch });
   }
   return { kind: 'readable', branches: read };

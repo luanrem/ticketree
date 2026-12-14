@@ -50,6 +50,25 @@ describe('parsePrBranches', () => {
       detail: 'the branch of ACME-201 is not text',
     });
   });
+
+  it.each([
+    ['an empty repo', '{ "repo": "", "branch": "ACME-201-invoice-filters" }', 'the repo of ACME-201 is empty'],
+    ['a repo of spaces', '{ "repo": "  ", "branch": "ACME-201-invoice-filters" }', 'the repo of ACME-201 is empty'],
+    ['a repo of a tab', '{ "repo": "\\t", "branch": "ACME-201-invoice-filters" }', 'the repo of ACME-201 is empty'],
+    ['a repo of a line break', '{ "repo": "\\n", "branch": "ACME-201-invoice-filters" }', 'the repo of ACME-201 is empty'],
+    ['an empty branch', '{ "repo": "web-app", "branch": "" }', 'the branch of ACME-201 is empty'],
+    ['a branch of spaces', '{ "repo": "web-app", "branch": "  " }', 'the branch of ACME-201 is empty'],
+    ['a blank repo and a branch that is not text', '{ "repo": " ", "branch": 7 }', 'the repo of ACME-201 is empty'],
+  ])('finds %s unreadable, naming the whole key of the Sub-task', (_what, entry, detail) => {
+    expect(parsePrBranches(`{ "version": 1, "subtasks": { "ACME-201": ${entry} } }`)).toEqual({ kind: 'unreadable', detail });
+  });
+
+  it('reads a repo with spaces around a name as it is', () => {
+    expect(parsePrBranches('{ "version": 1, "subtasks": { "ACME-201": { "repo": " web-app ", "branch": "ACME-201-invoice-filters" } } }')).toEqual({
+      kind: 'readable',
+      branches: branchesOf({ 'ACME-201': { repo: ' web-app ', branch: 'ACME-201-invoice-filters' } }),
+    });
+  });
 });
 
 describe('formatPrBranches', () => {
@@ -77,6 +96,7 @@ describe('readPrBranches', () => {
     ['invalid JSON', '{ nope', `${FILE}: not valid JSON: `],
     ['an unknown version', '{ "version": 2, "subtasks": {} }', `${FILE}: unknown version 2`],
     ['a field of the wrong type', '{ "version": 1, "subtasks": { "ACME-201": { "repo": "web-app", "branch": 7 } } }', `${FILE}: the branch of ACME-201 is not text`],
+    ['a blank repo', '{ "version": 1, "subtasks": { "ACME-102": { "repo": "", "branch": "ACME-102-late-fee-row" } } }', `${FILE}: the repo of ACME-102 is empty`],
   ])('gives the read notice for a file with %s, with the path of the file and the first line of the error', async (_what, text, line) => {
     const reading = await readPrBranches(createMemoryDisk({ [FILE]: text }), ROOT);
     expect(reading).toMatchObject({ kind: 'unreadable', warning: { text: 'Could not read the saved repos and branches.', button: 'Show output' } });
