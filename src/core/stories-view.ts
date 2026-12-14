@@ -254,7 +254,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, storyColor: string | und
   const status = state?.status;
   const indicators = state && subtask.worktree ? indicatorsOf(state.status, subtask.worktree.path, worktrees.noAccess?.get(subtask.worktree.name), state.preview) : undefined;
   const tooltip = tooltipOf(subtask.key.key, subtask.issue);
-  // A Sub-task stays in `pulling…` or `starting…` until it leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the action asked for.
+  // A Sub-task stays in `pulling…`, `installing…` or `starting…` until it leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the action asked for.
   // The Pull and the Install only run on a worktree, and the Start runs on a Sub-task with none, which has one by the reading of its end.
   // Every Sub-task with a worktree of a repo whose Unshallow runs or waits stays in `unshallowing…` the same way, until the repo leaves the set.
   const action = worktrees.running?.get(subtask.key.key);

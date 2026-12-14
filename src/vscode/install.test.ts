@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import manifest from '../../package.json';
 import { REFERENCE_REPOS } from '../../scripts/sandbox.ts';
@@ -108,7 +108,7 @@ describe('the button Install', () => {
   it('gives a row of a shallow clone with hooks missing the kind subtask.shallow.install, the button Install and Sync this repo', async () => {
     await openWith(changed('ACME-101/billing-api', { huskyGenerated: false, shallow: true }));
     expect(await snapshot('101 billing-api')).toMatchObject({ description: '●2 shallow hooks missing', contextValue: 'subtask.shallow.install' });
-    expect((await buttonsOf('101 billing-api')).map(([title]) => title)).toEqual([INSTALL.command, SYNC_SUBTASK.command]);
+    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([INSTALL.command, SYNC_SUBTASK.command]);
   });
 
   it('gives a row with hooks missing and no install command no button Install, and says why in its tooltip, under the line of the indicator', async () => {
@@ -204,6 +204,89 @@ describe('a click on the button Install', () => {
     await pressInstall('101 billing-api');
     expect(spy.read).toEqual([ACME_101, ACME_101]);
     expect(spy.read).not.toContain(ACME_202);
+  });
+});
+
+describe('the row of the Sub-task while its install runs', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Lets what waits on the timers and on the promises run, as the window does between two things the user does. */
+  async function settle(ms = 10_000): Promise<void> {
+    await vi.advanceTimersByTimeAsync(ms);
+  }
+
+  /** The example data with hooks missing in ACME-101, an install that waits until the test lets it go, and a git whose readings of ACME-101 the test can hold. */
+  async function stalled(): Promise<{ git: MemoryGit; install: MemoryInstall; readsHeld: { hold: boolean; release: () => void } }> {
+    const git = createExampleGit('/workspace', HOOKS_MISSING);
+    const install = createMemoryInstall(git);
+    install.hold();
+    const readsHeld = { hold: false, release: () => undefined as void };
+    const waiting: (() => void)[] = [];
+    readsHeld.release = () => waiting.splice(0).forEach((resume) => resume());
+    const held: GitPort = {
+      ...git,
+      async readWorktreeStatus(path) {
+        if (readsHeld.hold && path === ACME_101) await new Promise<void>((resume) => waiting.push(resume));
+        return git.readWorktreeStatus(path);
+      },
+    };
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: held, gh: createExampleGh(), install, clock: createManualClock() });
+    await settle();
+    return { git, install, readsHeld };
+  }
+
+  /** The click on the button Install, which is not waited for: the click is over when the install is. */
+  async function click(): Promise<{ done: Promise<void> }> {
+    const row = await treeRow(VIEW, '101 billing-api');
+    const done = Promise.resolve(vscode.commands.executeCommand<void>(INSTALL.command, row));
+    await settle(0);
+    // Boxed, because a promise returned from an async function would be waited for.
+    return { done };
+  }
+
+  it('keeps the row in installing… when a reading of the worktree arrives during the install, even one that says the hooks are installed', async () => {
+    const { git, install } = await stalled();
+    const { done } = await click();
+    expect(install.runs).toHaveLength(1);
+
+    git.installHooks(ACME_101);
+    host.fireWatchers('changed', `${ACME_101}/src/late-fee.ts`);
+    await settle(1000);
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'installing…', contextValue: 'subtask.running' });
+
+    install.release();
+    await done;
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', description: '↓3 ●2', contextValue: 'subtask' });
+  });
+
+  it('leaves installing… only after the worktree is read again: no change of the tree shows the icon repo with the hooks missing of before', async () => {
+    const { install, readsHeld } = await stalled();
+    const seen: Promise<RowSnapshot | undefined>[] = [];
+    host.view(VIEW)?.provider.onDidChangeTreeData?.(() => seen.push(readView(VIEW, manifest).then(({ rows }) => findRow(rows, '101 billing-api'))));
+    const { done } = await click();
+
+    // The install is over for the port, and the reading that follows it has not come.
+    readsHeld.hold = true;
+    install.release();
+    await settle(0);
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'installing…' });
+
+    readsHeld.release();
+    await settle(0);
+    readsHeld.hold = false;
+    await done;
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', description: '↓3 ●2' });
+    for (const row of await Promise.all(seen)) {
+      expect(row !== undefined && row.icon === 'repo' && row.description.includes('hooks missing'), JSON.stringify(row)).toBe(false);
+    }
   });
 });
 

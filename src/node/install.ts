@@ -28,6 +28,8 @@ export function createNodeInstall(options: { env?: NodeJS.ProcessEnv; shell?: st
             shell: options.shell ?? true,
             stdio: ['ignore', 'pipe', 'pipe'],
             detached: true,
+            // A process of its own group gets a console window of its own on Windows, unless it is hidden.
+            windowsHide: true,
             env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
           });
         } catch (error) {
