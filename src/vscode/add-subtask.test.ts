@@ -24,9 +24,14 @@ interface Failures {
   list?: { path: string; error: Error };
 }
 
-/** A disk over the example workspace and these files, which the extension changes while it runs: the folders it creates land in the record. */
-function liveDisk(files: Record<string, string>, failures: Failures = {}): DiskPort {
-  const now = (): DiskPort => createExampleDisk('/workspace', files);
+/** The disk of the example workspace with these files more. */
+function exampleDisk(files: Record<string, string>): DiskPort {
+  return createExampleDisk('/workspace', files);
+}
+
+/** A disk that this factory makes over these files at each call, which the extension changes while it runs: the folders it creates and the files it writes land in them. */
+function liveDisk(files: Record<string, string>, failures: Failures = {}, diskOf: (files: Record<string, string>) => DiskPort = exampleDisk): DiskPort {
+  const now = (): DiskPort => diskOf(files);
   return {
     list: (path) => (path === failures.list?.path ? Promise.reject(failures.list.error) : now().list(path)),
     isDirectory: (path) => now().isDirectory(path),
@@ -295,32 +300,10 @@ describe('Add existing Sub-task…, by the address of a pull request', () => {
   const URL_58 = 'https://github.example/acme/web-app/pull/58';
   let files: Record<string, string>;
 
-  /** A disk over these files, which the extension changes while it runs: the folders it creates and the files it writes land in them. */
-  function memoryLiveDisk(): DiskPort {
-    const now = (): DiskPort => createMemoryDisk(files);
-    return {
-      list: (path) => now().list(path),
-      isDirectory: (path) => now().isDirectory(path),
-      readText: (path) => now().readText(path),
-      tryReadText: (path) => now().tryReadText(path),
-      tryReadBytes: (path) => now().tryReadBytes(path),
-      writeText: (path, text) => {
-        files[path] = text;
-        return Promise.resolve();
-      },
-      createFolder: (path, options) =>
-        now()
-          .createFolder(path, options)
-          .then(() => {
-            files[`${path}/`] = '';
-          }),
-    };
-  }
-
   /** The Story 200 without the Sub-task 201, with this gh. */
   function openStory200(gh: GhPort = createExampleGh()): void {
     host.setWorkspaceFolders(['/workspace']);
-    start(host.createContext(), { disk: memoryLiveDisk(), git: fetchedAt(createMemoryGit({})), gh, clock: createManualClock() });
+    start(host.createContext(), { disk: liveDisk(files, {}, createMemoryDisk), git: fetchedAt(createMemoryGit({})), gh, clock: createManualClock() });
   }
 
   /** A gh that reads every address as this pull request, and records the addresses it was asked. */
