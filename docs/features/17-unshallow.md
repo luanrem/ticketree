@@ -159,6 +159,25 @@ Também mudou, sem decisão nova: os critérios 21 e 22 de "O clique e a linha d
 
 Nada muda na tela no caso comum, e não há cenário novo no simulador. O roteiro `docs/validation/17-unshallow.md` não muda: o gatilho da correção 1 (o VS Code recusar trocar o texto do item ou abrir a barra) não se reproduz à mão, e nada entrou em `docs/reference/manual-checks.md`. Nenhum termo novo no glossário.
 
+## Correções da feature 17, segunda rodada (SOF-468)
+
+O achado SOF-464 apontou que o C11 do `DESIGN.md` tinha duas entradas para a barra de progresso das views que não abre, `{id da view}: …` e `Could not show the progress of the Sync: …`, sem dizer qual valia. Virou a feature de correções SOF-468, que mudou só texto do `DESIGN.md`. Spec e ticket estão nas issues SOF-468, SOF-471 (planejamento) e SOF-478 (PR #196). O dono decidiu em 2026-12-14, num cartão do planejamento.
+
+Do dono:
+
+1. **As duas entradas da lista "Linhas de falha do canal de saída" (C11) dizem o caso de cada uma**, e ficam onde estavam na lista. `{id da view}: {primeira linha do erro}` é a barra que o VS Code aceita e que falha depois. `Could not show the progress of the Sync: {primeira linha do erro}` é a recusa na hora do pedido, que a fila do Sync pega; a entrada lembra que a barra que falha depois dá a outra linha. Isso detalha a correção 3 da primeira rodada.
+2. **A entrada `{id da view}` cita os dois lugares da barra:** as views `Stories` e `Reference` num Sync (C2), e a view `Stories` enquanto o `gh` lê o PR colado na caixa do "Add existing Sub-task…" (C12).
+3. **O parágrafo do estado Carregando (C2) não muda.** "A barra que não abre dá a linha de canal de C11" remete à lista corrigida.
+4. **Os dois efeitos da recusa na hora do pedido ficam fora**, como achado SOF-476, e o `DESIGN.md` não os descreve: no Sync, a recusa da barra da view `Stories` faz a da view `Reference` nem ser pedida; no "Add existing Sub-task…", a recusa para o comando sem linha no canal. Por isso a entrada `{id da view}` não fala de recusa no "Add existing Sub-task…".
+5. **A verificação é só a revisão do texto** contra o código: sem teste novo e sem captura. As duas linhas já tinham testes.
+6. **Um ticket só** (SOF-478).
+
+Do planejamento:
+
+7. **Os comentários do código das duas linhas** têm a mesma ambiguidade e ficaram fora, como achado SOF-477.
+
+Nada muda na tela nem no código. O roteiro `docs/validation/17-unshallow.md` não muda e nenhum termo novo entrou no glossário.
+
 ## Fora do escopo
 
 - Avisar do espaço em disco antes de começar.
