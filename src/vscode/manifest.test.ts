@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
 import { paletteCommands, titleActions } from '../../sim/host/manifest.ts';
@@ -21,6 +22,56 @@ import { UNSHALLOW } from '../core/unshallow.ts';
 import { ADD_EXTRA_REPO } from '../core/add-extra-repo.ts';
 
 const properties = manifest.contributes.configuration.properties as Record<string, { default?: unknown; type?: string; description?: string }>;
+
+const readDoc = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+
+/** A setting as docs/reference/settings.md gives it: its schema in the manifest, with no description, and the feature or backlog file it comes with. */
+interface DocumentedSetting {
+  readonly name: string;
+  readonly schema: Record<string, unknown>;
+  readonly comesWith: string;
+}
+
+const SCHEMA_OF_TYPE: Record<string, Record<string, unknown>> = {
+  texto: { type: 'string' },
+  'lista de textos': { type: 'array', items: { type: 'string' } },
+  'objeto de nome de repo para texto': { type: 'object', additionalProperties: { type: 'string' } },
+  'sim ou não': { type: 'boolean' },
+};
+
+const unquote = (cell: string): string | undefined => /^`(.*)`$/.exec(cell)?.[1];
+
+/** The default of a setting as the column "Padrão" writes it: a text in code, JSON in code for a list or an object, `vazio`, `sim` or `não`. */
+const readDefault = (name: string, type: string, cell: string): unknown => {
+  const code = unquote(cell);
+  if (code !== undefined) return type === 'texto' ? code : JSON.parse(code);
+  if (cell === 'vazio') return '';
+  if (cell === 'sim') return true;
+  if (cell === 'não') return false;
+  throw new Error(`${name}: the default ${cell} of docs/reference/settings.md is not one the test reads`);
+};
+
+/** The rows of the table "Configurações" of docs/reference/settings.md. */
+const documentedSettings = (): DocumentedSetting[] => {
+  const [, section = ''] = /^## Configurações\n([\s\S]*?)^## /m.exec(readDoc('docs/reference/settings.md')) ?? [];
+  return section
+    .split('\n')
+    .filter((row) => row.startsWith('| `'))
+    .map((row) => {
+      const cells = row.split('|').slice(1, -1).map((cell) => cell.trim());
+      const name = unquote(cells[0] ?? '') ?? '';
+      const type = cells[1] ?? '';
+      const typeSchema = SCHEMA_OF_TYPE[type];
+      if (typeSchema === undefined) throw new Error(`${name}: the type ${type} of docs/reference/settings.md is not one the test reads`);
+      return { name, schema: { ...typeSchema, default: readDefault(name, type, cells[2] ?? '') }, comesWith: unquote(cells.at(-1) ?? '') ?? '' };
+    });
+};
+
+const documented = (name: string): Record<string, unknown> | undefined => documentedSettings().find((setting) => setting.name === name)?.schema;
+
+/** The features docs/README.md marks as delivered, by the name of their file with no extension. */
+const deliveredFeatures = (): string[] =>
+  [...readDoc('docs/README.md').matchAll(/^- `docs\/features\/([^`]+)\.md`:.*Estado: entregue\.$/gm)].map(([, feature]) => feature ?? '');
 
 /** The buttons of the rows. */
 const buttons = (): { command: string; when?: string; group?: string }[] =>
@@ -49,11 +100,9 @@ describe('the manifest', () => {
     });
   });
 
-  it('declares the list of Reference repos: a list of texts, empty by default', () => {
+  it('declares the list of Reference repos with the type and the default of docs/reference/settings.md', () => {
     expect(properties['ticketree.referenceRepos']).toEqual({
-      type: 'array',
-      items: { type: 'string' },
-      default: [],
+      ...documented('ticketree.referenceRepos'),
       description: 'The repos that are Reference: names of folders of the workspace root.',
     });
   });
@@ -104,49 +153,43 @@ describe('the manifest', () => {
     expect(manifest.activationEvents).toEqual(['onStartupFinished']);
   });
 
-  it('declares the issue URL base: a text, empty by default, with the description of docs/reference/settings.md', () => {
+  it('declares the issue URL base with the type and the default of docs/reference/settings.md', () => {
     expect(properties['ticketree.issueUrlBase']).toEqual({
-      type: 'string',
-      default: '',
+      ...documented('ticketree.issueUrlBase'),
       description: 'The base address of an issue; the key goes at the end. Empty: no link.',
     });
   });
 
-  it('declares the settings of the Stories tree with their defaults', () => {
-    expect(properties['ticketree.storiesFolder']?.default).toBe('z-tickets');
-    expect(properties['ticketree.storyIssueTypes']?.default).toEqual(['Story']);
-    expect(properties['ticketree.plan.folder']?.default).toBe('tickets');
-    expect(properties['ticketree.plan.repoMarker']?.default).toBe('**Repo:**');
+  it('declares the settings of the Stories tree with the types and the defaults of docs/reference/settings.md', () => {
+    for (const name of ['ticketree.storiesFolder', 'ticketree.storyIssueTypes', 'ticketree.plan.folder', 'ticketree.plan.repoMarker']) {
+      expect(properties[name], name).toEqual({ ...documented(name), description: properties[name]?.description });
+    }
   });
 
-  it('declares the done marker and the blocked-by marker of a plan ticket as text, with their defaults and descriptions', () => {
+  it('declares the done marker and the blocked-by marker of a plan ticket with the types and the defaults of docs/reference/settings.md, and their descriptions', () => {
     expect(properties['ticketree.plan.doneMarker']).toEqual({
-      type: 'string',
-      default: '**Done:**',
+      ...documented('ticketree.plan.doneMarker'),
       description: 'The start of the line that marks a plan ticket as done.',
     });
     expect(properties['ticketree.plan.blockedByMarker']).toEqual({
-      type: 'string',
-      default: '**Blocked by:**',
+      ...documented('ticketree.plan.blockedByMarker'),
       description: 'The start of the line of a plan ticket that says what blocks it.',
     });
   });
 
-  it('declares the template of the name of a new branch: a text, {key}-{slug} by default, with the description of docs/reference/settings.md, the default the core falls back to', () => {
+  it('declares the template of the name of a new branch with the type and the default of docs/reference/settings.md, the default the core falls back to', () => {
     expect(properties['ticketree.branchNameTemplate']).toEqual({
-      type: 'string',
-      default: '{key}-{slug}',
+      ...documented('ticketree.branchNameTemplate'),
       description: 'The name of a new branch: {key} is the whole key of the Sub-task, {slug} the start of its title.',
     });
     expect(DEFAULT_BRANCH_NAME_TEMPLATE).toBe(properties['ticketree.branchNameTemplate']?.default);
   });
 
-  it('declares the install commands: an object of a text by repo name, empty by default, with the description of docs/reference/settings.md', () => {
+  it('declares the install commands with the type and the default of docs/reference/settings.md, and a description that says all the document says', () => {
     expect(properties['ticketree.installCommands']).toEqual({
-      type: 'object',
-      additionalProperties: { type: 'string' },
-      default: {},
-      description: 'The install command of each repo, by repo name, in place of the one its lockfile gives. An empty command turns the install of the repo off.',
+      ...documented('ticketree.installCommands'),
+      description:
+        'The install command of each repo, by repo name, in place of the one its lockfile gives: { "billing-api": "yarn install --frozen-lockfile && yarn build" }. An empty command, or one of only spaces, turns the install of the repo off. A value that is not a text counts as if the repo were not there. In a repo with its dependencies in git, nothing installs, whatever the value.',
     });
     expect(INSTALL_COMMANDS_SETTING).toBe('ticketree.installCommands');
   });
@@ -160,6 +203,24 @@ describe('the manifest', () => {
       doneMarker: properties['ticketree.plan.doneMarker']?.default,
       blockedByMarker: properties['ticketree.plan.blockedByMarker']?.default,
     });
+  });
+
+  it('declares every setting it declares in docs/reference/settings.md, with the same type and the same default', () => {
+    const rows = documentedSettings();
+    for (const [name, property] of Object.entries(properties)) {
+      const row = rows.find((setting) => setting.name === name);
+      expect(row, `${name} has no row in docs/reference/settings.md`).toBeDefined();
+      expect({ ...property, description: undefined }, name).toEqual({ ...row?.schema, description: undefined });
+    }
+  });
+
+  it('declares every setting docs/reference/settings.md gives to a delivered feature, and none of the backlog or of a feature not yet delivered is asked for', () => {
+    const delivered = deliveredFeatures();
+    expect(delivered).toContain('21-install-and-hooks');
+    const asked = documentedSettings().filter((setting) => delivered.includes(setting.comesWith));
+    expect(asked.map((setting) => setting.name)).not.toContain('ticketree.commitMessageTemplate');
+    expect(asked.map((setting) => setting.name)).not.toContain('ticketree.useOwnGitHubLogin');
+    for (const { name } of asked) expect(Object.keys(properties), `${name} is not in the manifest`).toContain(name);
   });
 
   it('describes every setting it declares, in English', () => {
