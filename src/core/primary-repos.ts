@@ -45,15 +45,62 @@ export function parsePrimaryRepos(text: string): PrimaryReposReading {
   return { kind: 'readable', repos: read };
 }
 
+/** The text of the file of the primary repos. */
+export function formatPrimaryRepos(repos: PrimaryRepos): string {
+  return `${JSON.stringify({ version: PRIMARY_FILE_VERSION, subtasks: Object.fromEntries(repos) }, null, 2)}\n`;
+}
+
+function primaryPath(storiesRoot: string): string {
+  return `${storiesRoot}/${stateDir}/${PRIMARY_FILE}`;
+}
+
 /** The primary repos of the file in the state folder: a file that is not there is no entries; one that cannot be read gives the read notice. */
 export type PrimaryReposFile = { kind: 'readable'; repos: Map<string, string> } | { kind: 'unreadable'; warning: Warning };
 
 /** Reads the primary repos from the state folder (`storiesRoot/.ticketree`). It never writes: a file that cannot be read stays as it was. */
 export async function readPrimaryRepos(disk: DiskPort, storiesRoot: string): Promise<PrimaryReposFile> {
-  const path = `${storiesRoot}/${stateDir}/${PRIMARY_FILE}`;
+  const path = primaryPath(storiesRoot);
   const reading = await disk.tryReadText(path);
   if (reading.kind === 'missing') return { kind: 'readable', repos: new Map() };
   const file: PrimaryReposReading = reading.kind === 'text' ? parsePrimaryRepos(reading.text) : { kind: 'unreadable', detail: reading.detail };
   if (file.kind === 'readable') return file;
   return { kind: 'unreadable', warning: { text: 'Could not read the primary repos.', button: SHOW_OUTPUT, outputLine: `${path}: ${file.detail}` } };
+}
+
+/** What saving the primary repo of a Sub-task came to: saved, kept because the Sub-task already had an entry, or the notice. */
+export type PrimaryRepoSaving = { kind: 'saved' } | { kind: 'kept' } | { kind: 'failed'; warning: Warning };
+
+/**
+ * Sets the primary repo of the Sub-task in the file of the state folder when it has no entry yet: an entry that is there never changes. The file is read again first, so a
+ * change by hand since the last reading is kept. A file that cannot be read gives the read notice and is never written; the folder and the file are only created for an
+ * entry to save.
+ */
+export async function savePrimaryRepo(disk: DiskPort, storiesRoot: string, subtaskKey: string, repo: string): Promise<PrimaryRepoSaving> {
+  const reading = await readPrimaryRepos(disk, storiesRoot);
+  if (reading.kind === 'unreadable') return { kind: 'failed', warning: reading.warning };
+  if (reading.repos.has(subtaskKey)) return { kind: 'kept' };
+  const path = primaryPath(storiesRoot);
+  return disk.writeText(path, formatPrimaryRepos(new Map(reading.repos).set(subtaskKey, repo))).then(
+    (): PrimaryRepoSaving => ({ kind: 'saved' }),
+    (error: unknown): PrimaryRepoSaving => ({
+      kind: 'failed',
+      warning: { text: `Could not save the primary repo of ${subtaskKey}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${firstLineOf(error)}` },
+    }),
+  );
+}
+
+/**
+ * Takes out again the entry `savePrimaryRepo` just put, and leaves the other entries as the file has them now. It hands back the line for the output channel when that
+ * fails; a file that cannot be read any more is not written.
+ */
+export async function takeBackPrimaryRepo(disk: DiskPort, storiesRoot: string, subtaskKey: string): Promise<string | undefined> {
+  const reading = await readPrimaryRepos(disk, storiesRoot);
+  if (reading.kind === 'unreadable') return reading.warning.outputLine;
+  const next = new Map(reading.repos);
+  next.delete(subtaskKey);
+  const path = primaryPath(storiesRoot);
+  return disk.writeText(path, formatPrimaryRepos(next)).then(
+    () => undefined,
+    (error: unknown) => `${path}: ${firstLineOf(error)}`,
+  );
 }

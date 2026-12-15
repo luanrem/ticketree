@@ -498,9 +498,21 @@ describe('readStoriesFolder, the plan of a Sub-task', () => {
   it('reads each plan ticket: its path, its number as written, its title, whether it is done and what blocks it', async () => {
     const model = await read({ [`${plan}/01-first.md`]: '# 01\n\n**Blocked by:** None\n\n**Done:** 2026-11-21\n', [`${plan}/02-second.md`]: '# 02\n\n**Blocked by:** 01: First\n' });
     expect(model.stories[0]?.subtasks[0]?.plan).toEqual([
-      { name: '01-first.md', path: `${plan}/01-first.md`, number: '01', text: { title: '01', done: true, blockedByLine: '**Blocked by:** None', blockers: { kind: 'none' } } },
-      { name: '02-second.md', path: `${plan}/02-second.md`, number: '02', text: { title: '02', done: false, blockedByLine: '**Blocked by:** 01: First', blockers: { kind: 'some', numbers: ['01'], paths: [] } } },
+      { name: '01-first.md', path: `${plan}/01-first.md`, number: '01', repo: '', text: { title: '01', done: true, blockedByLine: '**Blocked by:** None', blockers: { kind: 'none' } } },
+      { name: '02-second.md', path: `${plan}/02-second.md`, number: '02', repo: '', text: { title: '02', done: false, blockedByLine: '**Blocked by:** 01: First', blockers: { kind: 'some', numbers: ['01'], paths: [] } } },
     ]);
+  });
+
+  it('reads the repo each plan ticket names, in the order of the plan, empty for one with no marker line or that could not be read, also in a Sub-task with a worktree', async () => {
+    const tree = `${STORY}/ACME-101/billing-api`;
+    const files = {
+      [`${plan}/01-first.md`]: '# 01\n\n**Repo:** `billing-api`\n',
+      [`${plan}/02-second.md`]: '# 02\n',
+      [`${plan}/03-third.md`]: '# 03\n\n**Repo:** `web-app` (branch ACME-101-invoice)\n',
+      [`${tree}/package.json`]: '{}',
+    };
+    const model = await read(files, {}, createMemoryGit({ [tree]: ON_A_BRANCH }));
+    expect(model.stories[0]?.subtasks[0]?.plan.map((ticket) => ticket.repo)).toEqual(['billing-api', '', 'web-app']);
   });
 
   it('reads the plan from the plan folder the settings name', async () => {

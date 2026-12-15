@@ -154,6 +154,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
     await started();
     expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.')).sort()).toEqual([
       'ticketree.addExistingSubtask',
+      'ticketree.addExtraRepo',
       'ticketree.addStory',
       'ticketree.compareCopy',
       'ticketree.compareWithReference',

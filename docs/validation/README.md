@@ -120,3 +120,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 19 Add existing Sub-task | `docs/validation/19-add-existing-subtask.md` | não |
 | 20 Start Sub-task | `docs/validation/20-start-subtask.md` | não |
 | 21 Install and hooks | `docs/validation/21-install-and-hooks.md` | não |
+| 22 Extra repo | `docs/validation/22-extra-repo.md` | não |

@@ -8,6 +8,8 @@ export interface PlanTicket {
   path: string;
   /** The two digits at the start of the name, as written: `01`. */
   number: string;
+  /** The repo its marker line names (`readPlanTicketRepo`); empty with no marker line, or when it could not be read. */
+  repo: string;
   /** What its text says; undefined when it could not be read. */
   text: PlanTicketText | undefined;
 }

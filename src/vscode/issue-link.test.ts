@@ -88,7 +88,7 @@ describe('the row Jira of a Story and Open in Jira of a Sub-task', () => {
   it('offers Open in Jira in the menu of every kind of Sub-task, as its first item, when the issue URL base is valid', async () => {
     open(BASE);
     await readView(VIEW, manifest);
-    for (const kind of SUBTASK_KINDS) expect(menuOf(kind), kind).toEqual(['Open in Jira']);
+    for (const kind of SUBTASK_KINDS) expect(menuOf(kind)[0], kind).toBe('Open in Jira');
     expect(menuOf('story')).toEqual([]);
     expect(menuOf('issueLink')).toEqual([]);
   });
@@ -117,7 +117,7 @@ describe('the row Jira of a Story and Open in Jira of a Sub-task', () => {
     open(value);
     expect((await allRows()).filter((row) => row.contextValue === 'issueLink')).toEqual([]);
     expect(host.contextKeys['ticketree.issueUrlBaseValid']).toBe(false);
-    for (const kind of SUBTASK_KINDS) expect(menuOf(kind), kind).toEqual([]);
+    for (const kind of SUBTASK_KINDS) expect(menuOf(kind), kind).not.toContain('Open in Jira');
   });
 
   it('gives no row Jira with the default, empty, and writes nothing to the output channel about it', async () => {
@@ -166,7 +166,7 @@ describe('the row Jira of a Story and Open in Jira of a Sub-task', () => {
       ['subtask.noWorktree', 'no worktree'],
     ]);
     expect(host.contextKeys['ticketree.issueUrlBaseValid']).toBe(true);
-    expect(menuOf('subtask')).toEqual(['Open in Jira']);
+    expect(menuOf('subtask')[0]).toBe('Open in Jira');
 
     await changeIssueUrlBase('https://other.example/issues');
     expect((await storyRows())[0]?.tooltip).toBe('https://other.example/issues/ACME-100');
@@ -174,7 +174,7 @@ describe('the row Jira of a Story and Open in Jira of a Sub-task', () => {
     await changeIssueUrlBase('');
     expect((await storyRows()).map((row) => row.contextValue)).toEqual(['docLink', 'notes', 'subtask', 'subtask.noWorktree']);
     expect(host.contextKeys['ticketree.issueUrlBaseValid']).toBe(false);
-    expect(menuOf('subtask')).toEqual([]);
+    expect(menuOf('subtask')).not.toContain('Open in Jira');
   });
 
   it('does not read the tree again for the change of another setting', async () => {

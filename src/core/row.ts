@@ -1,3 +1,4 @@
+import type { AddExtraRepoTarget } from './add-extra-repo.ts';
 import type { CopyTarget } from './copy-target.ts';
 import type { FileDiff } from './file-diff.ts';
 import type { FileClick } from './file-click.ts';
@@ -24,7 +25,7 @@ export type RowKind =
   | 'subtask.behindRemote'
   /** A Sub-task whose worktree is read in a shallow clone, with no action running (`unshallowAppliesToSubtask`): the item "Unshallow" of its menu can only be put on it by the `contextValue`, and it keeps "Sync this repo". */
   | 'subtask.shallow'
-  /** A Sub-task on which an action is running (`pulling…`, `installing…`, `unshallowing…`, and `starting…`, which runs on one with no worktree): it has no button at all, and only the `contextValue` can take them off. */
+  /** A Sub-task on which an action is running (`pulling…`, `installing…`, `unshallowing…`, `adding {repo}…`, and `starting…`, which runs on one with no worktree): it has no button at all, and only the `contextValue` can take them off. */
   | 'subtask.running'
   | 'branch'
   /** The row of the pull request of the branch of a Sub-task, which a click and its button `Open` open in the browser. */
@@ -86,6 +87,11 @@ export interface Row {
    * thin layer then hands the row to the command of the button, and the `contextValue` of the row gets `.install`.
    */
   install: InstallTarget | undefined;
+  /**
+   * What the item `Add extra repo…` of the menu of the row needs, in a `subtask` row with a worktree and no action running; undefined for any other. The thin layer then hands
+   * the row to the command of the item.
+   */
+  addExtraRepo: AddExtraRepoTarget | undefined;
   /** The name of the repo whose clone the button `Unshallow` of the row, or the item of its menu, completes, in a `referenceRepo.shallow` row and a `subtask.shallow` row; undefined for any other. The thin layer then hands the row to the command of the button. */
   unshallow: string | undefined;
   /** The address a click on the row opens outside VS Code, in an `issueLink` row, in a `docLink` row with a link and in a `pr` row; undefined for any other. The thin layer then gives the row the command `OPEN_LINK`. */

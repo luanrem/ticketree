@@ -111,6 +111,11 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.addExtraRepo",
+        "title": "Add extra repo…",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.syncSubtask",
         "title": "Sync this repo",
         "icon": "$(sync)",
@@ -227,6 +232,11 @@
           "group": "navigation@2"
         },
         {
+          "command": "ticketree.addExtraRepo",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.install)?$/",
+          "group": "navigation@4"
+        },
+        {
           "command": "ticketree.unshallow",
           "when": "view == ticketree.stories && viewItem =~ /^subtask\\.shallow(\\.install)?$/",
           "group": "navigation@5"
@@ -293,6 +303,10 @@
         },
         {
           "command": "ticketree.unshallow",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.addExtraRepo",
           "when": "false"
         },
         {

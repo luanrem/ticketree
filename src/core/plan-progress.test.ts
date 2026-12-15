@@ -6,7 +6,7 @@ const PLAN = '/workspace/z-tickets/ACME-100/ACME-101/tickets';
 
 /** A plan ticket read, by its file name: done or not, what blocks it, and what else its text says. */
 function ticket(name: string, done: boolean, blockers: PlanBlockers = { kind: 'none' }, more: Partial<PlanTicketText> = {}): PlanTicket {
-  return { name, path: `${PLAN}/${name}`, number: name.slice(0, 2), text: { title: undefined, done, blockedByLine: undefined, blockers, ...more } };
+  return { name, path: `${PLAN}/${name}`, number: name.slice(0, 2), repo: '', text: { title: undefined, done, blockedByLine: undefined, blockers, ...more } };
 }
 
 const after = (...numbers: string[]): PlanBlockers => ({ kind: 'some', numbers, paths: [] });
@@ -137,7 +137,7 @@ describe('planProgressOf', () => {
   });
 
   it('counts a plan ticket that could not be read as not done and blocked', () => {
-    const unreadable: PlanTicket = { name: '01-a.md', path: `${PLAN}/01-a.md`, number: '01', text: undefined };
+    const unreadable: PlanTicket = { name: '01-a.md', path: `${PLAN}/01-a.md`, number: '01', repo: '', text: undefined };
     expect(planProgressOf([unreadable, ticket('02-b.md', false, after('01'))], new Map())).toMatchObject({ done: 0, total: 2, state: 'blocked', description: '0 of 2 done · blocked' });
     expect(describeProgress([unreadable, ticket('02-b.md', false, { kind: 'none' })])).toBe('0 of 2 done · next 02');
   });
@@ -183,13 +183,13 @@ describe('planProgressOf', () => {
       'only the file name of the first not done, when it could not be read',
       [
         ticket('01-a.md', true, { kind: 'none' }, { title: '01: Add a status filter' }),
-        { name: '02-b.md', path: `${PLAN}/02-b.md`, number: '02', text: undefined },
+        { name: '02-b.md', path: `${PLAN}/02-b.md`, number: '02', repo: '', text: undefined },
         ticket('03-c.md', false, after('02'), { title: '03: Show an empty state', blockedByLine: '**Blocked by:** 02' }),
       ],
       '02-b.md',
       '02-b.md',
     ],
-    ['only its file name, when the plan is blocked by a plan ticket that could not be read', [{ name: '01-a.md', path: `${PLAN}/01-a.md`, number: '01', text: undefined }], '01-a.md', '01-a.md'],
+    ['only its file name, when the plan is blocked by a plan ticket that could not be read', [{ name: '01-a.md', path: `${PLAN}/01-a.md`, number: '01', repo: '', text: undefined }], '01-a.md', '01-a.md'],
   ])('opens and shows in the tooltip %s', (_case, tickets, opens, tooltip) => {
     const progress = progressOf(tickets);
     expect(progress?.opens).toEqual(tickets.find((one) => one.name === opens));

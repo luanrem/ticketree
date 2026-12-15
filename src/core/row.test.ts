@@ -75,6 +75,7 @@ describe('the contextValue of a row', () => {
     start: undefined,
     unshallow: undefined,
     install: undefined,
+    addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,

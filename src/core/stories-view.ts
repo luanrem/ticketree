@@ -1,3 +1,4 @@
+import type { AddExtraRepoTarget } from './add-extra-repo.ts';
 import { branchPrOf, type BranchPr, type PrState } from './branch-pr.ts';
 import { docLinkDescription, readDocLinks, type DocLink, type DocLinks } from './doc-links.ts';
 import { copyNameOf } from './copy-name.ts';
@@ -80,6 +81,7 @@ function branchRow(rowKey: string, worktree: Worktree | undefined): Row | undefi
     start: undefined,
     unshallow: undefined,
     install: undefined,
+    addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -142,6 +144,7 @@ function prRow(rowKey: string, worktree: Worktree | undefined, prs: PrReadings |
     start: undefined,
     unshallow: undefined,
     install: undefined,
+    addExtraRepo: undefined,
     link: look.link,
     jira: undefined,
     docLinkStory: undefined,
@@ -174,6 +177,7 @@ function planRow(storyKey: string, subtask: Subtask): Row | undefined {
     start: undefined,
     unshallow: undefined,
     install: undefined,
+    addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -215,6 +219,7 @@ function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | 
       start: undefined,
       unshallow: undefined,
       install: undefined,
+      addExtraRepo: undefined,
       link: undefined,
       jira: undefined,
       docLinkStory: undefined,
@@ -229,8 +234,8 @@ function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | 
 /** The repos whose last fetch failed, by name: the repo of a worktree is the name of its folder. */
 export type NoAccessByRepo = ReadonlyMap<string, NoAccess>;
 
-/** An action of a button of the row of a Sub-task, which the row shows while it runs. */
-export type RunningAction = 'pull' | 'start' | 'install';
+/** An action of a button or of the menu of the row of a Sub-task, which the row shows while it runs: the Add extra repo with the repo it adds. */
+export type RunningAction = 'pull' | 'start' | 'install' | { add: string };
 
 /**
  * The worktrees on which an action is running, by the path of their folder, with the action. The Start runs on the worktree it creates, by the path it will have, in the folder of
@@ -249,7 +254,17 @@ export function runningActionOf(running: RunningActions | undefined, folder: str
 }
 
 /** What the row of a Sub-task says while each action runs (DESIGN.md C3). */
-const RUNNING_DESCRIPTIONS: Record<RunningAction, string> = { pull: 'pulling…', start: 'starting…', install: 'installing…' };
+const RUNNING_DESCRIPTIONS = { pull: 'pulling…', start: 'starting…', install: 'installing…' } as const;
+
+function runningDescription(action: RunningAction): string {
+  return typeof action === 'string' ? RUNNING_DESCRIPTIONS[action] : `adding ${action.add}…`;
+}
+
+/** Whether an Add extra repo runs on a row of the Sub-task of this folder: only one runs at a time in a Sub-task. */
+export function addingIn(running: RunningActions, folder: string): boolean {
+  // The slash keeps `ACME-1020/web-app` out of the folder `ACME-102`.
+  return [...running].some(([path, action]) => typeof action !== 'string' && path.startsWith(`${folder}/`));
+}
 
 /** The repos whose Unshallow runs or waits in the queue, by name: the repo of a worktree is the name of its folder. */
 export type UnshallowingRepos = ReadonlySet<string>;
@@ -266,6 +281,21 @@ export interface StoriesWorktrees {
   prs?: PrReadings;
   /** The value of the setting `ticketree.installCommands`, as it was read, whatever its type: the install command of a repo with `hooks missing` comes from it first. */
   installCommands?: unknown;
+}
+
+/** What the item `Add extra repo…` of the row of a worktree of the Sub-task needs. */
+function addExtraRepoTarget(subtask: Subtask, worktree: Worktree): AddExtraRepoTarget {
+  return {
+    key: subtask.key.key,
+    shortKey: subtask.key.shortKey,
+    folder: subtask.folder,
+    repo: worktree.name,
+    title: subtask.issue?.summary,
+    prBranch: subtask.prBranch,
+    worktree: worktree.path,
+    used: worktreesOf(subtask).map(({ name }) => name),
+    planRepos: subtask.plan.map(({ repo }) => repo).filter((repo) => repo !== ''),
+  };
 }
 
 /**
@@ -298,6 +328,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
   const unshallow = worktree && unshallowAppliesToSubtask(status, running) ? worktree.name : undefined;
   const hooks = worktree && installOfHooks(status, worktree.path, worktrees.installCommands, repo);
   const install = !running && worktree && hooks?.kind === 'command' ? { worktree: worktree.path, repo, shortKey, command: hooks.command } : undefined;
+  const addExtraRepo = !running && worktree ? addExtraRepoTarget(subtask, worktree) : undefined;
   // With no install command, the line of why goes under the line of `hooks missing`, whatever else the tooltip says.
   const unavailable = hooks?.kind === 'unavailable' ? installUnavailableLine(hooks.reason, repo) : undefined;
   const indicatorLines = (indicators?.tooltip ?? []).flatMap((line) => (line === HOOKS_MISSING_TOOLTIP && unavailable !== undefined ? [line, unavailable] : [line]));
@@ -306,7 +337,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
     kind: running ? 'subtask.running' : !withWorktree ? 'subtask.noWorktree' : pull ? 'subtask.behindRemote' : unshallow ? 'subtask.shallow' : 'subtask',
     label: repo === '' ? shortKey : `${shortKey} ${repo}`,
     highlights: [[0, shortKey.length]],
-    description: acting ? RUNNING_DESCRIPTIONS[acting] : unshallowing ? 'unshallowing…' : withWorktree ? (indicators?.description ?? '') : 'no worktree',
+    description: acting ? runningDescription(acting) : unshallowing ? 'unshallowing…' : withWorktree ? (indicators?.description ?? '') : 'no worktree',
     icon: running ? 'loading~spin' : 'repo',
     iconColor: withWorktree ? storyColor : 'disabledForeground',
     labelColor: indicators?.severity && SEVERITY_COLORS[indicators.severity],
@@ -318,6 +349,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
     start,
     unshallow,
     install,
+    addExtraRepo,
     link: undefined,
     // Opening the issue does not touch the worktree, so every kind of Sub-task has it, the one with no worktree and the one being pulled too.
     jira: issueUrlBase === undefined ? undefined : issueAddress(issueUrlBase, subtask.key.key),
@@ -351,6 +383,7 @@ function issueLinkRow(story: Story, issueUrlBase: string): Row {
     start: undefined,
     unshallow: undefined,
     install: undefined,
+    addExtraRepo: undefined,
     link: address,
     jira: undefined,
     docLinkStory: undefined,
@@ -382,6 +415,7 @@ function docLinkRow(story: Story, docLinks: DocLinks): Row {
     start: undefined,
     unshallow: undefined,
     install: undefined,
+    addExtraRepo: undefined,
     link: link?.url,
     jira: undefined,
     docLinkStory: story.key.key,
@@ -412,6 +446,7 @@ function noteFileRow(story: Story, path: string): Row {
     start: undefined,
     unshallow: undefined,
     install: undefined,
+    addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -442,6 +477,7 @@ function notesRow(story: Story, notes: Notes): Row {
     start: undefined,
     unshallow: undefined,
     install: undefined,
+    addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -485,6 +521,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     start: undefined,
     unshallow: undefined,
     install: undefined,
+    addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -531,6 +568,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     start: undefined,
     unshallow: undefined,
     install: undefined,
+    addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,
@@ -560,6 +598,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     start: undefined,
     unshallow: undefined,
     install: undefined,
+    addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
     docLinkStory: undefined,

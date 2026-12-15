@@ -12,6 +12,7 @@ import {
   startRepos,
   startSubtask,
   startTitle,
+  type RepoStep,
   type StartRepo,
   type StartTarget,
   worktreeOfStart,
@@ -84,8 +85,8 @@ type BranchChoice = { kind: 'existing'; branch: string } | { kind: 'new'; search
  * The step of the branch (DESIGN.md C12): it shows at once, busy, saying which key it looks for, while git asks the remote. With branches to pick it shows them; with none, or with a
  * search that failed, it closes and the box of the name comes next. Esc while the remote is searched, or on the branches, starts nothing: the answer of the remote is then dropped.
  */
-async function pickBranch(ports: Ports, output: vscode.OutputChannel, target: StartTarget, repo: StartRepo): Promise<BranchChoice | undefined> {
-  const shown = showPicker(startTitle(target), branchSearchHelp(target));
+async function pickBranch(ports: Ports, output: vscode.OutputChannel, title: string, target: StartTarget, repo: StartRepo): Promise<BranchChoice | undefined> {
+  const shown = showPicker(title, branchSearchHelp(target));
   const { quickPick, chosen } = shown;
   quickPick.busy = true;
   const searched = ports.git.listRemoteBranches(repo.clone).then((search) => ({ search }));
@@ -102,6 +103,36 @@ async function pickBranch(ports: Ports, output: vscode.OutputChannel, target: St
   const option = step.options.find((candidate) => candidate.label === label);
   if (option === undefined) return undefined;
   return option.existing === undefined ? { kind: 'new', search: first.search } : { kind: 'existing', branch: option.existing };
+}
+
+/** What the steps of the Start gave: the repo, the branch, and true for a branch of the remote. */
+export interface StartSteps {
+  repo: StartRepo;
+  branch: string;
+  existing: boolean;
+}
+
+/**
+ * Walks the steps of the Start (DESIGN.md C12), all with the title of the step of the repo: the step of the repo, the step of the branch and, for a new branch, the box of its
+ * name. Esc in any of them gives undefined, and so does a name box that could not be made, after its notice.
+ */
+export async function walkStartSteps(ports: Ports, output: vscode.OutputChannel, target: StartTarget, step: RepoStep): Promise<StartSteps | undefined> {
+  const shown = showPicker(step.title, step.help);
+  showOptions(shown, step.help, step.options, step.picked);
+  const label = await shown.chosen;
+  const repo = step.options.find((option) => option.label === label)?.repo;
+  if (repo === undefined) return undefined;
+  const branchChoice = await pickBranch(ports, output, step.title, target, repo);
+  if (branchChoice === undefined) return undefined;
+  if (branchChoice.kind === 'existing') return { repo, branch: branchChoice.branch, existing: true };
+  const template = resolveBranchNameTemplate(vscode.workspace.getConfiguration('ticketree').get('branchNameTemplate'));
+  const nameBox = await nameBoxOf(ports.git, target, repo, template, branchChoice.search);
+  if (nameBox.kind === 'failed') {
+    showWarning(nameBox.warning, output);
+    return undefined;
+  }
+  const branch = await vscode.window.showInputBox({ ...nameBox.box, title: step.title, validateInput: nameBox.refusal });
+  return branch === undefined ? undefined : { repo, branch, existing: false };
 }
 
 /**
@@ -127,29 +158,14 @@ export function registerStartSubtask(
     vscode.commands.registerCommand(START.command, async (row?: Row) => {
       const target = row?.start;
       if (target === undefined || runningActionOf(running.all(), target.folder, undefined) !== undefined) return;
-      const step = repoStep({ title: startTitle(target), help: START_REPO_HELP }, startRepos(await references.latestReading()), target.repo);
-      const shown = showPicker(step.title, step.help);
-      showOptions(shown, step.help, step.options, step.picked);
-      const label = await shown.chosen;
-      const repo = step.options.find((option) => option.label === label)?.repo;
-      if (repo === undefined) return;
-      const branchChoice = await pickBranch(ports, output, target, repo);
-      if (branchChoice === undefined) return;
-      let branch = branchChoice.kind === 'existing' ? branchChoice.branch : undefined;
-      if (branchChoice.kind === 'new') {
-        const template = resolveBranchNameTemplate(vscode.workspace.getConfiguration('ticketree').get('branchNameTemplate'));
-        const nameBox = await nameBoxOf(ports.git, target, repo, template, branchChoice.search);
-        if (nameBox.kind === 'failed') {
-          showWarning(nameBox.warning, output);
-          return;
-        }
-        branch = await vscode.window.showInputBox({ ...nameBox.box, validateInput: nameBox.refusal });
-      }
+      const chosen = await walkStartSteps(ports, output, target, repoStep({ title: startTitle(target), help: START_REPO_HELP }, startRepos(await references.latestReading()), target.repo));
+      if (chosen === undefined) return;
+      const { repo, branch, existing } = chosen;
       // The Start runs on the worktree it creates; a Start of another repo of the same Sub-task, clicked on a row from before, does nothing.
       const worktree = worktreeOfStart(target, repo.name);
-      if (branch === undefined || runningActionOf(running.all(), target.folder, undefined) !== undefined || !running.start(worktree, 'start')) return;
+      if (runningActionOf(running.all(), target.folder, undefined) !== undefined || !running.start(worktree, 'start')) return;
       try {
-        const outcome = await startSubtask(ports, { target, repo, branch, existing: branchChoice.kind === 'existing', installCommands: currentInstallCommands() });
+        const outcome = await startSubtask(ports, { target, repo, branch, existing, installCommands: currentInstallCommands() });
         if (outcome.kind === 'failed') showWarning(outcome.warning, output);
         // Before the reading, so that the row turns from `starting…` straight to `installing…`.
         const installAsked = outcome.kind === 'started' ? outcome.install : undefined;

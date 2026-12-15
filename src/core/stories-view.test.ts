@@ -1521,6 +1521,7 @@ describe('buildStoriesView, the row Notes of a Story', () => {
       start: undefined,
       unshallow: undefined,
       install: undefined,
+      addExtraRepo: undefined,
       link: undefined,
       jira: undefined,
       docLinkStory: undefined,
@@ -1623,6 +1624,7 @@ describe('buildStoriesView, the row Plan of a Sub-task', () => {
       start: undefined,
       unshallow: undefined,
       install: undefined,
+      addExtraRepo: undefined,
       link: undefined,
       jira: undefined,
       docLinkStory: undefined,
@@ -1706,6 +1708,7 @@ describe('buildStoriesView, the row of the pull request of a Sub-task', () => {
       start: undefined,
       unshallow: undefined,
       install: undefined,
+      addExtraRepo: undefined,
       link: 'https://github.example/acme/billing-api/pull/220',
       jira: undefined,
       docLinkStory: undefined,
@@ -2037,6 +2040,23 @@ describe('loadStoriesView, a Sub-task with an extra worktree', () => {
     expect(view.warnings[0]?.outputLine.startsWith(line)).toBe(true);
     expect(subtaskRows(view).map((row) => row.label)).toEqual(['101 billing-api', '101 web-app', '102 web-app']);
     expect(await disk.readText(PRIMARY_FILE)).toBe(text);
+  });
+
+  it('gives each row of 101 what the item Add extra repo… needs: the Sub-task, the worktree of the row, the repos of 101, primary first, and the repos the plan names', async () => {
+    const [primary, row] = subtaskRows(await withExtras());
+    const subtask = { key: 'ACME-101', shortKey: '101', folder: `${ROOT}/z-tickets/ACME-100/ACME-101`, title: '[billing-api] Calculate late fees', prBranch: undefined, used: ['billing-api', 'web-app'] };
+    expect(primary?.addExtraRepo).toEqual({ ...subtask, repo: 'billing-api', worktree: billing, planRepos: ['billing-api', 'billing-api', 'billing-api', 'billing-api'] });
+    expect(row?.addExtraRepo).toEqual({ ...subtask, repo: 'web-app', worktree: extra, planRepos: ['billing-api', 'billing-api', 'billing-api', 'billing-api'] });
+  });
+
+  it('gives nothing for the item Add extra repo… to the row of 102, which has no worktree', async () => {
+    expect(subtaskRows(await withExtras())[2]).toMatchObject({ label: '102 web-app', addExtraRepo: undefined });
+  });
+
+  it('puts only the row clicked in adding admin-tools… while the Add of admin-tools runs, with nothing for its buttons and its menu, and keeps the other row of 101 as it was', async () => {
+    const [primary, row] = subtaskRows(await withExtras({}, { running: new Map([[extra, { add: 'admin-tools' }]]) }));
+    expect(row).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'adding admin-tools…', addExtraRepo: undefined, pull: undefined, install: undefined });
+    expect(primary).toMatchObject({ kind: 'subtask', icon: 'repo', addExtraRepo: { worktree: billing } });
   });
 
   it('shows the one worktree left as the primary when the saved one is gone, and the saved one first again when it comes back', async () => {
