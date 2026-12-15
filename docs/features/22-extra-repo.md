@@ -113,6 +113,20 @@ Fora do escopo, por decisão do dono: um aviso para o clique antigo em `Start`; 
 
 Mudou: o C3 ("Carregando", a linha sem worktree em `installing…`) e o C4 ("Botão `play` da `subtask`", a recusa calada do clique também durante a instalação do Start) do `DESIGN.md`. O roteiro `docs/validation/22-extra-repo.md` não ganhou passo: o intervalo do defeito dura uma fração de segundo e não dá para conferir à mão. `GLOSSARY.md`, `docs/reference/` e `fixtures/` não mudaram, e nenhum termo é novo. Na tela muda só o que a linha da `102` mostra no meio de um Start com instalação: nunca mais `no worktree` com o botão `Start`.
 
+## Correções da feature 22, segunda rodada (SOF-538)
+
+Um achado da revisão da primeira rodada (SOF-535) virou a feature de correções SOF-538, que não tem documento próprio: o que ela mudou fica aqui. Spec e ticket estão nas issues SOF-538, SOF-539 (planejamento) e SOF-543 (PR #233). O achado não pede nada que mude a tela ou apague dado, e por isso não houve cartão para o dono: todas as decisões são do planejamento, de 2026-12-15. A correção é só da suíte.
+
+Decisões do planejamento:
+
+1. **A troca do `fire` é desfeita num `try/finally` dentro do próprio teste** (SOF-535, SOF-543). O teste da instalação depois de um Start que confere a passagem da linha `102 web-app` de `starting…` direto a `installing…` troca o `fire` do protótipo do `EventEmitter` da imitação do VS Code, para redesenhar a árvore a cada evento da janela. A troca vale para todos os `EventEmitter` da imitação e só era desfeita no caminho feliz; se o teste falhasse antes, os testes seguintes do arquivo rodavam com o `fire` trocado, e uma falha virava outras, contra a regra 17 do `CODING_STANDARDS.md`. Agora o trecho do clique em `Start` da `102` até a espera depois da instalação começar fica num `try`, e a restauração no `finally`, no mesmo ponto de antes, ou seja, antes da leitura final da linha. Um `afterEach` no grupo só restauraria no fim do teste e deixaria o `fire` trocado durante o resto dele. Nada que o teste confere mudou.
+2. **A configuração do Vitest não muda.** Ligar a restauração automática de espiões na suíte toda seria maior que o achado e mexeria em todos os testes.
+3. **A correção se limita a este teste.** Conferido no código: é o único espião num protótipo; o outro `vi.spyOn` da camada fina espia o provedor de uma view recriada a cada teste.
+4. **Nada de tela, texto ou documento muda**, e o roteiro de validação não ganhou passo: não há o que conferir à mão.
+5. **Um ticket só**, sem teste novo: a correção é do próprio teste, e um teste que confere outro teste seria acoplado a detalhe interno da suíte. A prova foi uma demonstração local, sem commit: a espera do teste foi forçada a falhar (`install.runs.length === 2`); antes da correção falharam 3 testes (o forçado e os dois seguintes, pelo espião vazado), depois falhou só o forçado.
+
+Mudou só `src/vscode/install.test.ts`. O código da extensão, a imitação do VS Code, `DESIGN.md`, `GLOSSARY.md`, `docs/reference/`, `fixtures/README.md` e `docs/validation/22-extra-repo.md` ficaram como estavam, e nenhum termo é novo. Sem `pnpm shot`: na tela nada muda.
+
 ## Notas
 
 - **O que o dono confere:** `docs/validation/22-extra-repo.md`, partes 1 a 5 no sandbox e parte 6 num Codespace, com uma Sub-task de verdade em dois repos. A feature só passa a "validada" na tabela de `docs/validation/README.md` quando o dono marcar.
