@@ -139,8 +139,8 @@ export async function walkStartSteps(ports: Ports, output: vscode.OutputChannel,
  * Registers the command of the button `Start` (DESIGN.md C4 and C12): the step of the repo, the step of the branch and, for a new branch, the box of its name, and the creation of the
  * worktree by the core. Esc in any of them creates nothing. The worktree it creates is in `running`, with the Start, only once the branch is chosen, until the Stories folder and the worktrees
  * are read again, so its row says `starting…` all that time and turns into the row of the worktree with no step in between. When the core asks for the install of the new
- * worktree, it goes on in `running` with the Install, so its row turns from `starting…` straight to `installing…`, with the branch below it once the Stories folder is read
- * again; the install waits its turn in the queue of the window, and the row leaves `installing…` after the reading of the worktree that its end asks for. A failure of the install
+ * worktree, it goes on in `running` with the Install, so its row turns from `starting…` straight to `installing…`, before and after the Stories folder is read again, which puts
+ * the branch below it; the install waits its turn in the queue of the window, and the row leaves `installing…` after the reading of the worktree that its end asks for. A failure of the install
  * undoes nothing. It shows no message when it works; a refusal of the Start, or a failure of the install, has the error notice of the core. Everything it creates goes to
  * `context.subscriptions`.
  */
@@ -154,20 +154,21 @@ export function registerStartSubtask(
   installs: InstallQueue,
 ): void {
   context.subscriptions.push(
-    // A row that has nothing to start, or no row, does nothing; neither does a row of a Sub-task whose Start is already running, which a row from before the click may still be.
+    // A row that has nothing to start, or no row, does nothing; neither does a row of a Sub-task whose Start, or the install that its Start goes on with, is still running, which a
+    // row from before the click may still be.
     vscode.commands.registerCommand(START.command, async (row?: Row) => {
       const target = row?.start;
       if (target === undefined || runningActionOf(running.all(), target.folder, undefined) !== undefined) return;
       const chosen = await walkStartSteps(ports, output, target, repoStep({ title: startTitle(target), help: START_REPO_HELP }, startRepos(await references.latestReading()), target.repo));
       if (chosen === undefined) return;
       const { repo, branch, existing } = chosen;
-      // The Start runs on the worktree it creates; a Start of another repo of the same Sub-task, clicked on a row from before, does nothing.
+      // The Start runs on the worktree it creates; a Start of another repo of the same Sub-task, clicked on a row from before, does nothing, while the Start or its install runs.
       const worktree = worktreeOfStart(target, repo.name);
       if (runningActionOf(running.all(), target.folder, undefined) !== undefined || !running.start(worktree, 'start')) return;
       try {
         const outcome = await startSubtask(ports, { target, repo, branch, existing, installCommands: currentInstallCommands() });
         if (outcome.kind === 'failed') showWarning(outcome.warning, output);
-        // Before the reading, so that the row turns from `starting…` straight to `installing…`.
+        // Before the reading, so that the row turns from `starting…` straight to `installing…`: the row with no worktree spins with the install as it did with the Start.
         const installAsked = outcome.kind === 'started' ? outcome.install : undefined;
         if (installAsked !== undefined) running.change(worktree, 'install');
         // The new worktree is found by a reading of the Stories folder, and its row shows what git says of it once it is read: only then does the row leave `starting…`, with no install.
