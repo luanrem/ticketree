@@ -10,6 +10,7 @@ import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { CLICK_OUTSIDE } from '../../sim/vscode/quick-pick.ts';
+import type { ShownMessage } from '../../sim/vscode/state.ts';
 import { readView } from '../../sim/host/snapshot.ts';
 import type { DiskPort, GitPort } from '../core/ports.ts';
 import { QUIET_TIME_MS } from './quiet.ts';
@@ -31,12 +32,13 @@ interface Opening {
   disk?: DiskPort;
   git?: GitPort;
   folders?: string[];
+  storiesFolder?: string;
 }
 
 /** Opens the workspace of the sandbox as it is, trusted, with the six Reference configured, and waits for the first readings. */
 async function open(opening: Opening = {}): Promise<vscode.ExtensionContext> {
   host.setWorkspaceFolders(opening.folders ?? ['/workspace']);
-  host.setConfiguration({ 'ticketree.referenceRepos': opening.referenceRepos ?? SIX });
+  host.setConfiguration({ 'ticketree.referenceRepos': opening.referenceRepos ?? SIX, ...(opening.storiesFolder === undefined ? {} : { 'ticketree.storiesFolder': opening.storiesFolder }) });
   host.setWorkspaceTrusted(opening.trusted ?? true);
   const context = opening.context ?? host.createContext();
   start(context, {
@@ -131,24 +133,211 @@ describe('the First run', () => {
     expect(host.messages).toEqual([]);
   });
 
-  it.each([{ case: 'the Stories folder is missing', opening: { disk: createExampleDisk('/workspace', {}, ['z-tickets']) } }])('stops with nothing on the screen and nothing kept when $case, and tries again in a new activation, not when the view opens again', async ({ opening }) => {
+  it('in the sandbox, where z-tickets is there, asks nothing about the Stories folder and leaves its setting as it was', async () => {
     host.setViewVisible('ticketree.stories', true);
-    const first = await open(opening);
-    expect(host.messages).toEqual([]);
-    expect(first.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+    await open();
+    expect(host.messages.map(({ text }) => text)).toEqual([SUMMARY]);
+    expect(host.openDialogs).toEqual([]);
+    expect(vscode.workspace.getConfiguration('ticketree').inspect('storiesFolder')?.workspaceValue).toBeUndefined();
+  });
 
-    // The bar closed and opened again in the same window: no new try.
-    host.setViewVisible('ticketree.stories', false);
-    await settle();
-    host.setViewVisible('ticketree.stories', true);
-    await settle();
-    expect(host.messages).toEqual([]);
+  describe('without the Stories folder', () => {
+    const NOTICE = 'No Stories folder found in this workspace.';
+    const OUTSIDE = 'Choose a folder inside the workspace.';
+    /** The workspace of the sandbox with no z-tickets, and whatever else the test puts there. */
+    const withoutStories = (extraFiles: Record<string, string> = {}): DiskPort => createExampleDisk('/workspace', extraFiles, ['z-tickets']);
+    const folderNotices = (): ShownMessage[] => host.messages.filter(({ text }) => text === NOTICE);
+    const savedFolder = (): unknown => vscode.workspace.getConfiguration('ticketree').inspect('storiesFolder')?.workspaceValue;
+    /** Acts as the user answering the notice of the Stories folder, the only one open, and lets the flow go on. */
+    const answerNotice = async (choice: string | undefined): Promise<void> => {
+      host.answer(folderNotices().find(({ open: shown }) => shown)!, choice);
+      await settle();
+    };
 
-    // A new activation of the same workspace, now with the folder and the list: it tries again, from the start.
-    const reopened = closeWindow(first);
-    host.setViewVisible('ticketree.stories', true);
-    await open({ context: reopened });
-    expect(summaries()).toEqual([{ text: SUMMARY, buttons: ['Open settings'] }]);
+    it('shows the notice with Create z-tickets and Choose folder…, in that order', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      await open({ disk: withoutStories() });
+      expect(host.messages.map(({ severity, text, buttons, modal }) => ({ severity, text, buttons, modal }))).toEqual([{ severity: 'info', text: NOTICE, buttons: ['Create z-tickets', 'Choose folder…'], modal: false }]);
+    });
+
+    it('names the first button after the value of ticketree.storiesFolder', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      await open({ storiesFolder: 'work-items' });
+      expect(folderNotices().map(({ buttons }) => buttons)).toEqual([['Create work-items', 'Choose folder…']]);
+    });
+
+    it('writes the line of the notice and stops, as with the notice closed, when VS Code does not show it', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.failNotices('no notices here\nmore');
+      const context = await open({ disk: withoutStories(), referenceRepos: [] });
+      expect(host.outputLines('Ticketree')).toContain('Could not show a notice: no notices here');
+      expect(host.openDialogs).toEqual([]);
+      expect(host.quickPicks).toEqual([]);
+      expect(context.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+    });
+
+    it('takes a file with the name of the folder as a missing folder', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      await open({ disk: withoutStories({ '/workspace/z-tickets': 'not a folder' }) });
+      expect(folderNotices()).toHaveLength(1);
+    });
+
+    it('stops with nothing else and the setting as it was when the notice is closed, and asks again in a new activation, not when the view opens again', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      const first = await open({ disk: withoutStories(), referenceRepos: [] });
+      await answerNotice(undefined);
+      expect(host.messages.map(({ text }) => text)).toEqual([NOTICE]);
+      expect(host.openDialogs).toEqual([]);
+      expect(host.quickPicks).toEqual([]);
+      expect(savedFolder()).toBeUndefined();
+      expect(first.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+
+      host.setViewVisible('ticketree.stories', false);
+      await settle();
+      host.setViewVisible('ticketree.stories', true);
+      await settle();
+      expect(folderNotices()).toHaveLength(1);
+
+      const reopened = closeWindow(first);
+      host.setViewVisible('ticketree.stories', true);
+      await open({ context: reopened, disk: withoutStories(), referenceRepos: [] });
+      expect(folderNotices().map(({ open: shown }) => shown)).toEqual([true]);
+    });
+
+    it('creates the empty folder with Create z-tickets, leaves the setting as it was, and the summary counts its 0 Stories', async () => {
+      const disk = withoutStories();
+      host.setViewVisible('ticketree.stories', true);
+      const context = await open({ disk });
+      await answerNotice('Create z-tickets');
+      expect(await disk.isDirectory('/workspace/z-tickets')).toBe(true);
+      expect(savedFolder()).toBeUndefined();
+      expect((await readView('ticketree.stories', manifest)).message).toBe('No Stories found in z-tickets.');
+      expect(summaries()).toEqual([{ text: 'Ticketree is ready: 0 Stories, 6 Reference repos.', buttons: ['Open settings'] }]);
+      expect(context.workspaceState.get('ticketree.firstRunDone')).toBe(true);
+    });
+
+    it('goes on to the picker of Reference repos after Create z-tickets when the list is empty', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.answerQuickPicks(FIVE);
+      await open({ disk: withoutStories(), referenceRepos: [] });
+      await answerNotice('Create z-tickets');
+      expect(host.quickPicks.map(({ title, items }) => ({ title, items: items.map(({ label }) => label) }))).toEqual([{ title: 'Choose Reference repos', items: SIX }]);
+      expect(summaries()).toEqual([{ text: 'Ticketree is ready: 0 Stories, 5 Reference repos.', buttons: ['Open settings'] }]);
+    });
+
+    it('shows the error with Show output, writes the path and the first line of the failure, and stops when the folder cannot be created', async () => {
+      const disk = withoutStories();
+      const failing: DiskPort = { ...disk, createFolder: () => Promise.reject(new Error('EACCES: permission denied, mkdir\nmore')) };
+      host.setViewVisible('ticketree.stories', true);
+      const first = await open({ disk: failing, referenceRepos: [] });
+      await answerNotice('Create z-tickets');
+      expect(host.messages.filter(({ text }) => text !== NOTICE).map(({ severity, text, buttons }) => ({ severity, text, buttons }))).toEqual([{ severity: 'error', text: 'Could not create z-tickets.', buttons: ['Show output'] }]);
+      expect(host.outputLines('Ticketree')).toContain('/workspace/z-tickets: EACCES: permission denied, mkdir');
+      expect(host.quickPicks).toEqual([]);
+      expect(summaries()).toEqual([]);
+      expect(first.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+
+      const reopened = closeWindow(first);
+      host.setViewVisible('ticketree.stories', true);
+      await open({ context: reopened, disk: withoutStories(), referenceRepos: [] });
+      expect(folderNotices().map(({ open: shown }) => shown)).toEqual([true]);
+    });
+
+    it('opens the folder dialog on the workspace root with Choose folder…, for one folder and folders only, with its title and its button', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      await open({ disk: withoutStories() });
+      await answerNotice('Choose folder…');
+      expect(host.openDialogs).toEqual([
+        { title: 'Choose the Stories folder', openLabel: 'Use as Stories folder', canSelectFiles: false, canSelectFolders: true, canSelectMany: false, defaultPath: '/workspace', answer: undefined, open: true },
+      ]);
+    });
+
+    it('writes the line of the folder dialog and stops, as with the dialog cancelled, when VS Code does not open it', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.failOpenDialogs('no dialogs here\nmore');
+      const context = await open({ disk: withoutStories(), referenceRepos: [] });
+      await answerNotice('Choose folder…');
+      expect(host.outputLines('Ticketree')).toEqual(['Could not open the folder dialog: no dialogs here']);
+      expect(host.messages.map(({ text }) => text)).toEqual([NOTICE]);
+      expect(host.quickPicks).toEqual([]);
+      expect(savedFolder()).toBeUndefined();
+      expect(context.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+    });
+
+    it('saves the folder chosen in the settings of the workspace, and the Stories view and the summary read it', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.answerOpenDialogs('/workspace/work-items');
+      const context = await open({ disk: withoutStories({ '/workspace/work-items/ACME-500/': '' }) });
+      await answerNotice('Choose folder…');
+      expect(savedFolder()).toBe('work-items');
+      expect((await readView('ticketree.stories', manifest)).rows.map(({ label }) => label)).toEqual(['500']);
+      expect(summaries()).toEqual([{ text: 'Ticketree is ready: 1 Story, 6 Reference repos.', buttons: ['Open settings'] }]);
+      expect(context.workspaceState.get('ticketree.firstRunDone')).toBe(true);
+    });
+
+    it('saves a deeper folder with / between the folders', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.answerOpenDialogs('/workspace/work/items');
+      await open({ disk: withoutStories({ '/workspace/work/items/': '' }) });
+      await answerNotice('Choose folder…');
+      expect(savedFolder()).toBe('work/items');
+    });
+
+    it('shows the notice of a folder inside the workspace, with no button, and opens the dialog again without waiting for it, for the workspace root and a folder outside it', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.answerOpenDialogs('/workspace', '/elsewhere/z-tickets', '/workspace/work-items');
+      await open({ disk: withoutStories({ '/workspace/work-items/': '' }) });
+      await answerNotice('Choose folder…');
+      expect(host.messages.filter(({ text }) => text === OUTSIDE).map(({ severity, buttons, open: shown }) => ({ severity, buttons, shown }))).toEqual([
+        { severity: 'info', buttons: [], shown: true },
+        { severity: 'info', buttons: [], shown: true },
+      ]);
+      expect(host.openDialogs).toHaveLength(3);
+      expect(savedFolder()).toBe('work-items');
+    });
+
+    it('saves nothing for the workspace root or a folder outside it', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.answerOpenDialogs('/workspace', '/elsewhere/z-tickets');
+      await open({ disk: withoutStories() });
+      await answerNotice('Choose folder…');
+      expect(host.openDialogs.map(({ open: shown }) => shown)).toEqual([false, false, true]);
+      expect(savedFolder()).toBeUndefined();
+    });
+
+    it('stops with nothing else and the setting as it was when the dialog is cancelled, and asks again in a new activation, not when the view opens again', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.answerOpenDialogs(undefined);
+      const first = await open({ disk: withoutStories(), referenceRepos: [] });
+      await answerNotice('Choose folder…');
+      expect(host.messages.map(({ text }) => text)).toEqual([NOTICE]);
+      expect(host.quickPicks).toEqual([]);
+      expect(savedFolder()).toBeUndefined();
+      expect(first.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+
+      host.setViewVisible('ticketree.stories', false);
+      await settle();
+      host.setViewVisible('ticketree.stories', true);
+      await settle();
+      expect(host.openDialogs).toHaveLength(1);
+
+      const reopened = closeWindow(first);
+      host.setViewVisible('ticketree.stories', true);
+      await open({ context: reopened, disk: withoutStories(), referenceRepos: [] });
+      expect(folderNotices().map(({ open: shown }) => shown)).toEqual([true]);
+    });
+
+    it('shows the error of the settings, writes its line and stops with no summary when the Stories folder cannot be saved', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.answerOpenDialogs('/workspace/work-items');
+      host.failConfigurationUpdates('EACCES: permission denied\nmore', 'ticketree.storiesFolder');
+      const context = await open({ disk: withoutStories({ '/workspace/work-items/': '' }), referenceRepos: [] });
+      await answerNotice('Choose folder…');
+      expect(host.messages.filter(({ text }) => text !== NOTICE).map(({ severity, text, buttons }) => ({ severity, text, buttons }))).toEqual([{ severity: 'error', text: 'Could not save the workspace settings.', buttons: ['Show output'] }]);
+      expect(host.outputLines('Ticketree')).toContain('Could not update the settings of the workspace: EACCES: permission denied');
+      expect(host.quickPicks).toEqual([]);
+      expect(context.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+    });
   });
 
   it('does not run with no folder open in VS Code', async () => {

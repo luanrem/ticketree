@@ -60,4 +60,6 @@ A decisão acima não muda. A extensão roda, a pedido do usuário, o comando de
 
 A decisão acima não muda. O quarto lugar guarda, além da hora da última busca, que o primeiro uso do workspace foi feito: `ticketree.firstRunDone`, no `workspaceState`, gravado quando o resumo do primeiro uso aparece. É algo que a extensão mesma calcula, por workspace, e perdê-lo só faz o resumo aparecer de novo uma vez. A frase "Hoje só a hora da última busca vai nele", acima, passa a valer com essa chave também.
 
+O botão `Create {pasta}` do aviso `No Stories folder found in this workspace.` cria, a pedido do usuário, a Stories folder vazia no workspace root (`z-tickets`), com as pastas de cima que faltam quando o valor de `ticketree.storiesFolder` tem `/`. Ela não é um quinto lugar: é o que o usuário pediu, como a pasta das Stories que o "Add a Story…" cria na emenda da feature 18. O `Choose folder…` não cria nada: grava a pasta escolhida em `ticketree.storiesFolder`, nas configurações do workspace, o segundo lugar.
+
 Como a decisão não muda, emendar não fere a regra do índice ("para mudar uma decisão, escreva uma nova").

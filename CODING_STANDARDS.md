@@ -35,7 +35,7 @@ O que o lint e o TypeScript não barram. Quem revisa confere esta lista inteira.
 
 18. Arquivo escrito por skill é lido com tolerância: formato inesperado deixa o campo em branco, nunca lança.
 19. Só os comandos de `docs/reference/git-commands.md`. Leitura de estado não disputa o índice; busca é uma por repo, em fila.
-20. A extensão grava só em quatro lugares (ADR 0009), e nas configurações do VS Code só mexe nas entradas que ela mesma criou. A pasta vazia de uma Story e a de uma Sub-task, criadas a pedido do usuário, não são um quinto lugar (emendas das features 18 e 19 do ADR 0009).
+20. A extensão grava só em quatro lugares (ADR 0009), e nas configurações do VS Code só mexe nas entradas que ela mesma criou. A pasta vazia de uma Story, a de uma Sub-task e a Stories folder do primeiro uso, criadas a pedido do usuário, não são um quinto lugar (emendas das features 18, 19 e 23 do ADR 0009).
 21. Operação que muda arquivo do usuário só acontece por clique, e as da lista do ADR 0007 pedem confirmação.
 22. Erro nunca é engolido. O usuário vê uma frase (C11 do `DESIGN.md`); o detalhe vai para o canal de saída. Nenhuma mensagem mostra token.
 23. Toda promise é aguardada ou tem tratamento de erro explícito.
