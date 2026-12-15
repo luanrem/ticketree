@@ -192,6 +192,27 @@ Do planejamento, por ser detalhe que não muda a tela:
 
 Nada mudou na tela nem no código da extensão: sem `pnpm shot`, sem cenário novo, e `DESIGN.md`, `GLOSSARY.md`, `docs/validation/21-install-and-hooks.md` e `docs/reference/manual-checks.md` ficaram como estavam. Mudou `docs/reference/git-commands.md`, só na linha da instalação.
 
+## Correções da feature 21, terceira rodada (SOF-548)
+
+Dois achados da revisão da segunda rodada (SOF-544 e SOF-545) viraram a feature de correções SOF-548, que não tem documento próprio: o que ela mudou fica aqui. Spec e ticket estão nas issues SOF-548, SOF-549 (planejamento) e SOF-552 (PR #235). O dono decidiu em 2026-12-15, num cartão do planejamento (SOF-549). Nenhuma delas muda o que quem usa a extensão vê: são correções de testes e de um documento.
+
+Do dono:
+
+1. **A janela de cada teste com o sandbox é desligada no fim do teste** (SOF-544, SOF-545, SOF-552). Cada grupo de teste que abre a extensão no sandbox de pasta temporária ganhou um `afterEach` que chama `turnOff()` e espera o trabalho da janela acabar, antes de o teste seguinte limpar a imitação (`host.reset()`) e abrir a dele. Antes, a janela de um teste só era desligada no `afterAll` do grupo, e a busca, a leitura, o aviso ou a linha do canal de saída dela cruzavam com o teste seguinte. Resolve os dois achados de uma vez: no teste seguinte não há janela anterior ligada, nem antes nem depois da limpeza.
+2. **Vale para todos os grupos que abrem a extensão no sandbox**, e não só para os cinco do SOF-544: a view Reference, a view Stories, a marca dos arquivos, os nomes das abas, a prévia de conflito, os arquivos alterados de uma Sub-task, o Sync this repo, o Where am I, as travas da Reference, o repo `legacy-reports` sem acesso, a busca automática e o Unshallow (a parte que monta o sandbox e abre a extensão, usada pelos dois grupos dele).
+3. **Dois grupos em que uma janela aberta uma vez serve a vários testes** (a busca automática depois de um commit novo no remoto de `billing-api` e um ciclo; o Sync de `billing-api` depois desse commit) ligam a janela com um `createTurnedOn()` só deles e a desligam no `afterAll` do grupo pequeno, antes de qualquer teste seguinte do arquivo. O `afterEach` do grupo de fora não toca nela. Nenhum dos dois foi refeito para abrir uma janela por teste.
+4. **As reservas ficam**: no Unshallow, abrir uma janela continua desligando antes a anterior e esperando o trabalho dela (o teste que abre duas janelas no mesmo teste precisa disso), e o `afterAll` de cada grupo continua desligando tudo antes de apagar a pasta do sandbox.
+5. **O `sim/README.md` descreve o desligamento de hoje**: a janela de cada teste é desligada no fim do teste, e o grupo em que uma janela serve a vários testes a desliga no fim desse grupo (SOF-552, no mesmo ticket).
+6. **Um ticket só**, porque as duas correções são a mesma mudança, nos mesmos arquivos de teste. O ajudante `createTurnedOn`, a extensão, a imitação do VS Code e os dados de exemplo não mudaram; o passo de fim de teste ficou escrito em cada grupo, à vista de quem lê o teste, e não dentro do ajudante.
+
+Do planejamento, por ser detalhe que não muda a tela:
+
+7. **A prova foi estragar o defeito uma vez, sem commitar**, no grupo "the button Unshallow, with the real adapters and the sandbox": a janela do teste 2 ganhou uma busca de abertura presa por 3 segundos que mostra um aviso no fim. Sem o `afterEach`, o teste 3 começou 10 ms depois do fim do corpo do teste 2, com a busca ainda presa, e falhou com o aviso na `host.messages`. Com o `afterEach`, o teste 3 só começou depois de a busca acabar, sem aviso, e passou. Nenhum teste novo entrou: conferir o que o teste anterior deixou dependeria da ordem dos testes. Os 13 arquivos afetados (os 12 do ticket e `turn-off.test.ts`) passaram, 513 testes; a execução completa roda na verificação do GitHub.
+8. **Fora do escopo**: levar o desligamento de fim de teste para dentro do ajudante; refazer os dois grupos de janela compartilhada para uma janela por teste; tirar as reservas; um teste novo que confira o desligamento.
+9. **Achado da spec, no backlog:** SOF-550 (nos dois grupos de janela compartilhada, a conferência de que não houve aviso roda depois da limpeza da imitação e nunca falha).
+
+Nada mudou na tela nem no código da extensão: sem `pnpm shot`, sem cenário novo, e `DESIGN.md`, `GLOSSARY.md`, `docs/validation/21-install-and-hooks.md`, `docs/reference/` e `fixtures/` ficaram como estavam. Mudou `sim/README.md`, só na descrição do desligamento. Nenhum termo novo no glossário.
+
 ## Notas
 
 - **O arquivo de trava de mentira do sandbox:** a spec dizia que o `npm ci` de `ACME-102` falharia sem usar a rede. Conferido com o npm 11.19, ele dá certo: com um arquivo de trava `{}` e um manifesto sem dependência, sai com código 0; o `yarn install --frozen-lockfile` 1.22 com o `yarn.lock` vazio também. O roteiro de validação mostra a falha com um comando que falha de propósito, posto em `ticketree.installCommands`, e não com o arquivo de trava de mentira. Depois do Start de `ACME-102`, a linha vira `local only hooks missing`: o `web-app` de mentira não tem o Husky e não cria os hooks.
