@@ -640,17 +640,19 @@ describe('the button Install while the Unshallow of a repo waits in the queue be
     return { install, read: spy.read };
   }
 
-  /** Asks for the Unshallow of the repo by the button of its Reference, which waits in the queue, and waits for the row of ACME-101 to say what it says then. */
-  async function unshallow(repo: string, description: string): Promise<void> {
+  /** Asks for the Unshallow of the repo by the button of its Reference, which waits in the queue, and waits for that row of the Reference to say unshallowing…; fails if it does not. */
+  async function unshallowAndWaitForItsReference(repo: string): Promise<void> {
+    const reference = async (): Promise<RowSnapshot | undefined> => findRow((await readView(REFERENCE, manifest)).rows, repo);
     void vscode.commands.executeCommand(UNSHALLOW.command, await treeRow(REFERENCE, repo));
-    for (let tries = 0; tries < 200 && (await snapshot('101 billing-api')).description !== description; tries++) await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(await snapshot('101 billing-api')).toMatchObject({ description });
+    for (let tries = 0; tries < 200 && (await reference())?.description !== 'unshallowing…'; tries++) await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(await reference()).toMatchObject({ description: 'unshallowing…' });
   }
 
   it('does nothing for a click with the row of before the Unshallow of billing-api: no install, no reading, no notice, and the row stays in unshallowing…', async () => {
     const { install, read } = await openedWithSyncStopped();
     const row = await treeRow(VIEW, '101 billing-api');
-    await unshallow('billing-api', 'unshallowing…');
+    await unshallowAndWaitForItsReference('billing-api');
+    expect(await snapshot('101 billing-api')).toMatchObject({ description: 'unshallowing…' });
     read.length = 0;
     await vscode.commands.executeCommand(INSTALL.command, row);
     expect(install.runs).toEqual([]);
@@ -662,7 +664,8 @@ describe('the button Install while the Unshallow of a repo waits in the queue be
   it('runs the install as always while the Unshallow of another repo waits', async () => {
     const { install } = await openedWithSyncStopped();
     const row = await treeRow(VIEW, '101 billing-api');
-    await unshallow('docs-site', '↓3 ●2 hooks missing');
+    await unshallowAndWaitForItsReference('docs-site');
+    expect(await snapshot('101 billing-api')).toMatchObject({ description: '↓3 ●2 hooks missing' });
     await vscode.commands.executeCommand(INSTALL.command, row);
     expect(install.runs).toEqual([{ folder: ACME_101, command: 'yarn install --frozen-lockfile' }]);
     expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', description: '↓3 ●2' });
