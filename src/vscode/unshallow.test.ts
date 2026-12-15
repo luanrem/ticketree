@@ -622,6 +622,8 @@ describe('the button Unshallow, with the real adapters and the sandbox', () => {
 
   it('with the remote of docs-site gone from the disk, shows the error notice and the whole error in the output channel, with no hint, and leaves the row main · shallow with the button and the repo with access', async () => {
     const sandbox = await open();
+    // The window fetches the repos that were never fetched when it opens, on real git: the remote goes away only after that cycle, whose fetch of docs-site would fail and mark it no access.
+    await vi.waitFor(() => expect(fetchItem()).toMatch(/^fetched /), { timeout: 30_000, interval: 100 });
     const reference = sandbox.reference('docs-site');
     const remote = join(sandbox.remotes, 'docs-site.git');
     const aside = `${remote}-aside`;
