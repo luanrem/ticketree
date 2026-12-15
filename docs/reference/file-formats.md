@@ -23,7 +23,7 @@ Os exemplos estão em `fixtures/workspace/z-tickets/`, no formato que as skills 
         ticket.md               issue file
         tickets/01-….md         plan tickets
         billing-api/            worktree, na branch da Sub-task
-        web-app/                worktree extra, quando há (o principal vem de primary-repos.json)
+        web-app/                worktree extra, quando há (o principal vem de primary-repos.json; sem entrada, é o primeiro em ordem alfabética)
     OPS-7/                      não é Story: vai para "Other folders"
 ```
 

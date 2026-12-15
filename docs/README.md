@@ -27,7 +27,7 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/19-add-existing-subtask.md`: registrar uma Sub-task pela chave ou pela URL de um PR. Estado: entregue.
 - `docs/features/20-start-subtask.md`: o Start, que cria o worktree numa branch nova ou existente. Estado: entregue.
 - `docs/features/21-install-and-hooks.md`: instalar as dependências do worktree e avisar de hooks de commit ausentes. Estado: entregue.
-- `docs/features/22-extra-repo.md`: um segundo repo na mesma Sub-task. Estado: em implementação.
+- `docs/features/22-extra-repo.md`: um segundo repo na mesma Sub-task. Estado: entregue.
 - `docs/features/23-first-run.md`: o primeiro uso: achar a Stories folder, sugerir a lista de Reference e detectar o CLI. Estado: rascunho.
 
 ## Backlog
