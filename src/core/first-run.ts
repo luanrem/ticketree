@@ -16,12 +16,36 @@ export interface FirstRunMoment {
   triedInThisWindow: boolean;
   /** Whether a view of Ticketree (`Where am I`, `Stories`, `Reference`) is visible. */
   viewVisible: boolean;
+  /** Whether the First run, Run setup again or `Choose repos…` has a question open in this window. */
+  flowOpen: boolean;
 }
 
 /** Whether the First run starts now: the first time a view of Ticketree is visible, with a folder open, once per window, and never again once done. */
 export function firstRunStarts(moment: FirstRunMoment): boolean {
-  return moment.workspaceOpen && moment.viewVisible && !moment.done && !moment.triedInThisWindow;
+  return moment.workspaceOpen && moment.viewVisible && !moment.done && !moment.triedInThisWindow && !moment.flowOpen;
 }
+
+/** What the window knows when Run setup again or `Choose repos…` is called. */
+export interface SetupCommandMoment {
+  workspaceOpen: boolean;
+  /** Whether the First run, Run setup again or `Choose repos…` has a question open in this window. */
+  flowOpen: boolean;
+}
+
+/** Whether Run setup again or `Choose repos…` runs now: with a folder open, and one flow at a time, so that two pickers never write the same list. */
+export function setupCommandRuns(moment: SetupCommandMoment): boolean {
+  return moment.workspaceOpen && !moment.flowOpen;
+}
+
+/** The command of the palette that runs the First run again at any time, and the one of the button of the empty Reference view that opens only the picker. */
+export const RUN_SETUP_AGAIN = { command: 'ticketree.runSetupAgain', title: 'Run setup again' } as const;
+export const CHOOSE_REFERENCE_REPOS = { command: 'ticketree.chooseReferenceRepos', title: 'Choose repos…' } as const;
+
+/**
+ * What runs: the First run; Run setup again, which asks for the Stories folder only when it is missing and opens the picker even with the list filled; or `Choose repos…`,
+ * only the picker, with no summary.
+ */
+export type FirstRunMode = 'firstRun' | 'runSetupAgain' | 'chooseRepos';
 
 /** What the summary of the First run counts, after the answers. */
 export interface FirstRunCounts {
@@ -97,6 +121,7 @@ export interface FirstRunAsker {
 
 /** What the First run starts from: the workspace root, the two settings as they were read, and what it asks of the outside world. */
 export interface FirstRunInput {
+  mode: FirstRunMode;
   workspaceRoot: string;
   /** The value of `ticketree.storiesFolder`, relative to the workspace root, with `/` between the folders. */
   storiesFolder: string;
@@ -133,19 +158,26 @@ export const STORIES_FOLDER_DIALOG = { title: 'Choose the Stories folder', butto
 /** The notice, with no button, of a folder chosen that is the workspace root or outside it. */
 export const OUTSIDE_WORKSPACE = 'Choose a folder inside the workspace.';
 
-/** How the First run ended: with the summary on the screen, so that it counts as done, or stopped before it, so that the next activation tries again. */
-export type FirstRunEnd = 'summary' | 'stopped';
+/**
+ * How the flow ended: with the summary on the screen, so that it counts as done; with the list saved by `Choose repos…`, which shows no summary and does not count; or stopped
+ * before either, so that the next activation tries again.
+ */
+export type FirstRunEnd = 'summary' | 'saved' | 'stopped';
+
+/** The notice, with no button, of `Choose repos…` in a workspace root with no clone. */
+export const NO_GIT_REPOS = 'No git repos in this workspace.';
 
 /** The title and the help text of the picker of Reference repos. */
 export const REFERENCE_PICKER = { title: 'Choose Reference repos', help: 'Checked repos get a lock and follow their default branch' } as const;
 
 /**
- * The step of the Reference list: with the list empty and clones to suggest, the picker, and the list it gives, saved. It answers the new list, or undefined when the workspace
- * root could not be listed, the user closed the picker with Esc or the list could not be saved, after its line or its error. With the list filled, or with no clone, the list
- * stays as it is. A folder git could not be asked about is a line of the output channel, and the step goes on without it.
+ * The step of the Reference list: with clones to suggest, the picker, and the list it gives, saved. It answers the new list, or undefined when the workspace root could not be
+ * listed, the user closed the picker with Esc or the list could not be saved, after its line or its error. The First run opens the picker only with the list empty; with no
+ * clone the list stays as it is, but `Choose repos…` shows its notice and stops. A folder git could not be asked about is a line of the output channel, and the step goes on
+ * without it.
  */
 async function answerReferenceList(input: FirstRunInput): Promise<readonly string[] | undefined> {
-  if (input.referenceRepos.length > 0) return input.referenceRepos;
+  if (input.mode === 'firstRun' && input.referenceRepos.length > 0) return input.referenceRepos;
   let suggested: ReferenceSuggestion;
   try {
     suggested = await suggestReferenceRepos(input);
@@ -155,7 +187,11 @@ async function answerReferenceList(input: FirstRunInput): Promise<readonly strin
   }
   for (const line of suggested.diagnostics) input.asker.writeOutput(line);
   const suggestion = suggested.repos;
-  if (suggestion.length === 0) return input.referenceRepos;
+  if (suggestion.length === 0) {
+    if (input.mode !== 'chooseRepos') return input.referenceRepos;
+    input.asker.showNotice(NO_GIT_REPOS);
+    return undefined;
+  }
   const confirmed = await input.asker.pickReferenceRepos({ ...REFERENCE_PICKER, repos: suggestion, checked: checkedReferenceRepos(input.referenceRepos, suggestion) });
   if (confirmed === undefined) return undefined;
   const list = newReferenceList(input.referenceRepos, suggestion, confirmed);
@@ -214,11 +250,13 @@ async function answerStoriesFolder(input: FirstRunInput): Promise<string | undef
 }
 
 /**
- * Runs the First run. Without the Stories folder it asks for it: created, or chosen in the folder dialog. With the Reference list empty it asks for it in the picker, unless the
- * workspace root has no clone. Once both are answered, the summary. Closing the notice of the folder, cancelling the dialog or the picker, or a folder or a setting that cannot be
- * made, stops it with no summary.
+ * Runs the First run, Run setup again or `Choose repos…`, as the mode says. Without the Stories folder the first two ask for it: created, or chosen in the folder dialog. With
+ * the Reference list empty the First run asks for it in the picker, and Run setup again always does, with the list as it is, unless the workspace root has no clone. Once both
+ * are answered, the summary. `Choose repos…` opens only the picker and saves the list, with no summary. Closing the notice of the folder, cancelling the dialog or the picker,
+ * or a folder or a setting that cannot be made, stops it with no summary.
  */
 export async function runFirstRun(input: FirstRunInput): Promise<FirstRunEnd> {
+  if (input.mode === 'chooseRepos') return (await answerReferenceList(input)) === undefined ? 'stopped' : 'saved';
   const storiesFolder = await answerStoriesFolder(input);
   if (storiesFolder === undefined) return 'stopped';
   const referenceRepos = await answerReferenceList({ ...input, storiesFolder });

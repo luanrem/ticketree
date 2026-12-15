@@ -167,6 +167,16 @@
         "title": "Add existing Sub-task…",
         "icon": "$(add)",
         "category": "Ticketree"
+      },
+      {
+        "command": "ticketree.runSetupAgain",
+        "title": "Run setup again",
+        "category": "Ticketree"
+      },
+      {
+        "command": "ticketree.chooseReferenceRepos",
+        "title": "Choose repos…",
+        "category": "Ticketree"
       }
     ],
     "menus": {
@@ -326,6 +336,10 @@
           "when": "false"
         },
         {
+          "command": "ticketree.chooseReferenceRepos",
+          "when": "false"
+        },
+        {
           "command": "ticketree.openInReference",
           "when": "ticketree.activeFileHasReferenceCopy"
         },
@@ -335,6 +349,10 @@
         },
         {
           "command": "ticketree.addStory",
+          "when": "isWorkspaceTrusted"
+        },
+        {
+          "command": "ticketree.runSetupAgain",
           "when": "isWorkspaceTrusted"
         }
       ],
@@ -369,7 +387,7 @@
       },
       {
         "view": "ticketree.reference",
-        "contents": "No Reference repos configured.\n[Open settings](command:workbench.action.openSettings?%5B%22ticketree.referenceRepos%22%5D)",
+        "contents": "No Reference repos configured.\n[Choose repos…](command:ticketree.chooseReferenceRepos)",
         "when": "isWorkspaceTrusted"
       }
     ],

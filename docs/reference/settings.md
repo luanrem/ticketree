@@ -6,9 +6,9 @@ Tudo o que é convenção do autor é configuração, com o valor dele como padr
 
 | Nome | Tipo | Padrão | Para quê | Entra com |
 |---|---|---|---|---|
-| `ticketree.storiesFolder` | texto | `z-tickets` | A Stories folder, relativa ao workspace root. | `01-stories-tree` |
+| `ticketree.storiesFolder` | texto | `z-tickets` | A Stories folder, relativa ao workspace root, com `/` entre as pastas. O primeiro uso grava aqui, nas configurações do workspace, a pasta escolhida no `Choose folder…`. | `01-stories-tree` |
 | `ticketree.storyIssueTypes` | lista de textos | `["Story"]` | Os tipos de issue que contam como Story, como estão no issue file. A comparação ignora maiúsculas e minúsculas. | `01-stories-tree` |
-| `ticketree.referenceRepos` | lista de textos | `[]` | Os repos que são Reference: nomes de pastas do workspace root. | `03-reference` |
+| `ticketree.referenceRepos` | lista de textos | `[]` | Os repos que são Reference: nomes de pastas do workspace root. O primeiro uso, o `Ticketree: Run setup again` e o botão `Choose repos…` gravam aqui, nas configurações do workspace, a lista confirmada no seletor `Choose Reference repos`, em ordem alfabética. | `03-reference` |
 | `ticketree.issueUrlBase` | texto | vazio | O endereço-base de uma issue; a chave vai no fim. Vazio: sem link. | `14-story-links-and-notes` |
 | `ticketree.plan.folder` | texto | `tickets` | A pasta dos plan tickets, dentro da Sub-task. | `01-stories-tree` |
 | `ticketree.plan.repoMarker` | texto | `**Repo:**` | A linha do plan ticket que diz o repo. | `01-stories-tree` |

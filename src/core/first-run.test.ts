@@ -7,7 +7,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
-import { checkedReferenceRepos, chosenStoriesFolder, firstRunStarts, firstRunSummary, newReferenceList, runFirstRun, suggestReferenceRepos, type FirstRunAsker, type FirstRunSummary, type FolderDialog, type ReferencePicker, type StoriesFolderNotice } from './first-run.ts';
+import { checkedReferenceRepos, chosenStoriesFolder, firstRunStarts, firstRunSummary, newReferenceList, runFirstRun, setupCommandRuns, suggestReferenceRepos, type FirstRunAsker, type FirstRunSummary, type FolderDialog, type ReferencePicker, type StoriesFolderNotice } from './first-run.ts';
 import type { ClaudeCliPort, DiskPort, GitPort } from './ports.ts';
 import type { Warning } from './warning.ts';
 
@@ -122,20 +122,20 @@ const SANDBOX_GIT = createMemoryGit(Object.fromEntries(SIX.map((name) => [`${ROO
 describe('the First run', () => {
   it('asks nothing in a workspace that has its Stories folder and its Reference list, and ends with the summary', async () => {
     const asker = scriptedAsker();
-    const end = await runFirstRun({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: SIX, disk: createMemoryDisk({ [`${ROOT}/z-tickets/`]: '' }), claudeCli: cli(true), git: NO_GIT, asker });
+    const end = await runFirstRun({ mode: 'firstRun', workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: SIX, disk: createMemoryDisk({ [`${ROOT}/z-tickets/`]: '' }), claudeCli: cli(true), git: NO_GIT, asker });
     expect(end).toBe('summary');
     expect(asker.shown).toEqual([{ text: 'Ticketree is ready: 3 Stories, 6 Reference repos.', button: 'Open settings' }]);
   });
 
   it('adds the sentence of the Claude CLI to the summary when it was not found', async () => {
     const asker = scriptedAsker();
-    await runFirstRun({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: SIX.slice(0, 5), disk: createMemoryDisk({ [`${ROOT}/z-tickets/`]: '' }), claudeCli: cli(false), git: NO_GIT, asker });
+    await runFirstRun({ mode: 'firstRun', workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: SIX.slice(0, 5), disk: createMemoryDisk({ [`${ROOT}/z-tickets/`]: '' }), claudeCli: cli(false), git: NO_GIT, asker });
     expect(asker.shown.map((summary) => summary.text)).toEqual(['Ticketree is ready: 3 Stories, 5 Reference repos. Claude CLI not found: sessions need it.']);
   });
 
   it('counts a repo of the Reference list that is not on the disk', async () => {
     const asker = scriptedAsker({ storyCount: 1 });
-    await runFirstRun({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: ['payments-api'], disk: createMemoryDisk({ [`${ROOT}/z-tickets/`]: '' }), claudeCli: cli(true), git: NO_GIT, asker });
+    await runFirstRun({ mode: 'firstRun', workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: ['payments-api'], disk: createMemoryDisk({ [`${ROOT}/z-tickets/`]: '' }), claudeCli: cli(true), git: NO_GIT, asker });
     expect(asker.shown.map((summary) => summary.text)).toEqual(['Ticketree is ready: 1 Story, 1 Reference repo.']);
   });
 
@@ -145,7 +145,7 @@ describe('the First run', () => {
   ])('asks for the Stories folder when $case, and stops with nothing else when the notice is closed', async ({ files }) => {
     const asker = scriptedAsker({ folderButton: undefined });
     const disk = createMemoryDisk(files);
-    const end = await runFirstRun({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: [], disk, claudeCli: cli(true), git: SANDBOX_GIT, asker });
+    const end = await runFirstRun({ mode: 'firstRun', workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: [], disk, claudeCli: cli(true), git: SANDBOX_GIT, asker });
     expect(end).toBe('stopped');
     expect(asker.folderNotices).toEqual([{ text: 'No Stories folder found in this workspace.', create: 'Create z-tickets', choose: 'Choose folder…' }]);
     expect(asker.folderDialogs).toEqual([]);
@@ -157,14 +157,14 @@ describe('the First run', () => {
 
   it('looks for the Stories folder below the workspace root, with the folders of a deeper value', async () => {
     const asker = scriptedAsker({ storyCount: 0 });
-    const end = await runFirstRun({ workspaceRoot: ROOT, storiesFolder: 'work/items', referenceRepos: SIX, disk: createMemoryDisk({ [`${ROOT}/work/items/`]: '' }), claudeCli: cli(true), git: NO_GIT, asker });
+    const end = await runFirstRun({ mode: 'firstRun', workspaceRoot: ROOT, storiesFolder: 'work/items', referenceRepos: SIX, disk: createMemoryDisk({ [`${ROOT}/work/items/`]: '' }), claudeCli: cli(true), git: NO_GIT, asker });
     expect(end).toBe('summary');
   });
 });
 
 describe('the First run with the Reference list empty', () => {
   const run = (asker: FirstRunAsker, files: Record<string, string> = SANDBOX_FILES, git: GitPort = SANDBOX_GIT) =>
-    runFirstRun({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: [], disk: createMemoryDisk(files), claudeCli: cli(true), git, asker });
+    runFirstRun({ mode: 'firstRun', workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: [], disk: createMemoryDisk(files), claudeCli: cli(true), git, asker });
 
   it('opens the picker with the clones of the workspace root, all checked', async () => {
     const asker = scriptedAsker({ pick: undefined });
@@ -231,7 +231,7 @@ describe('the First run with the Reference list empty', () => {
     const disk = createMemoryDisk(SANDBOX_FILES);
     const failingDisk: DiskPort = { ...disk, list: (path) => (path === ROOT ? Promise.reject(new Error('EACCES: permission denied\nmore')) : disk.list(path)) };
     const asker = scriptedAsker();
-    expect(await runFirstRun({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: [], disk: failingDisk, claudeCli: cli(true), git: SANDBOX_GIT, asker })).toBe('stopped');
+    expect(await runFirstRun({ mode: 'firstRun', workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: [], disk: failingDisk, claudeCli: cli(true), git: SANDBOX_GIT, asker })).toBe('stopped');
     expect(asker.lines).toEqual(['Could not read /workspace: EACCES: permission denied']);
     expect(asker.pickers).toEqual([]);
     expect(asker.shown).toEqual([]);
@@ -239,7 +239,7 @@ describe('the First run with the Reference list empty', () => {
 
   it('opens no picker when the list has a repo', async () => {
     const asker = scriptedAsker();
-    await runFirstRun({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: ['web-app'], disk: createMemoryDisk(SANDBOX_FILES), claudeCli: cli(true), git: SANDBOX_GIT, asker });
+    await runFirstRun({ mode: 'firstRun', workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: ['web-app'], disk: createMemoryDisk(SANDBOX_FILES), claudeCli: cli(true), git: SANDBOX_GIT, asker });
     expect(asker.pickers).toEqual([]);
     expect(asker.saved).toEqual([]);
   });
@@ -249,7 +249,7 @@ describe('the First run without the Stories folder', () => {
   /** The workspace root of the sandbox with no Stories folder: the six clones only. */
   const CLONES = Object.fromEntries(SIX.map((name) => [`${ROOT}/${name}/README.md`, '']));
   const run = (asker: FirstRunAsker, options: { storiesFolder?: string; files?: Record<string, string>; disk?: DiskPort } = {}) =>
-    runFirstRun({ workspaceRoot: ROOT, storiesFolder: options.storiesFolder ?? 'z-tickets', referenceRepos: [], disk: options.disk ?? createMemoryDisk(options.files ?? CLONES), claudeCli: cli(true), git: SANDBOX_GIT, asker });
+    runFirstRun({ mode: 'firstRun', workspaceRoot: ROOT, storiesFolder: options.storiesFolder ?? 'z-tickets', referenceRepos: [], disk: options.disk ?? createMemoryDisk(options.files ?? CLONES), claudeCli: cli(true), git: SANDBOX_GIT, asker });
 
   it('names the button that creates the folder after the value of the setting', async () => {
     const asker = scriptedAsker();
@@ -351,8 +351,107 @@ describe('the First run without the Stories folder', () => {
   });
 });
 
+describe('Run setup again', () => {
+  const run = (asker: FirstRunAsker, options: { referenceRepos?: readonly string[]; files?: Record<string, string>; git?: GitPort } = {}) =>
+    runFirstRun({ mode: 'runSetupAgain', workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: options.referenceRepos ?? FIVE, disk: createMemoryDisk(options.files ?? SANDBOX_FILES), claudeCli: cli(true), git: options.git ?? SANDBOX_GIT, asker });
+
+  it.each<{ case: string; list: string[]; pick: string[]; checked: string[]; saved: string[]; summary: string }>([
+    { case: 'checks the repos of the list and leaves legacy-reports unchecked', list: FIVE, pick: FIVE, checked: FIVE, saved: FIVE, summary: 'Ticketree is ready: 3 Stories, 5 Reference repos.' },
+    { case: 'takes in a repo checked that was not in the list', list: FIVE, pick: SIX, checked: FIVE, saved: SIX, summary: 'Ticketree is ready: 3 Stories, 6 Reference repos.' },
+    { case: 'keeps payments-api, missing from the disk, out of the picker and in the list', list: ['payments-api', ...FIVE], pick: FIVE, checked: FIVE, saved: ['payments-api', ...FIVE].sort(), summary: 'Ticketree is ready: 3 Stories, 6 Reference repos.' },
+    { case: 'checks every clone with the list empty', list: [], pick: FIVE, checked: SIX, saved: FIVE, summary: 'Ticketree is ready: 3 Stories, 5 Reference repos.' },
+  ])('opens the picker with the list as it is, even filled, and ends with the summary: $case', async ({ list, pick, checked, saved, summary }) => {
+    const asker = scriptedAsker({ pick });
+    expect(await run(asker, { referenceRepos: list })).toBe('summary');
+    expect(asker.folderNotices).toEqual([]);
+    expect(asker.pickers).toEqual([{ title: 'Choose Reference repos', help: 'Checked repos get a lock and follow their default branch', repos: SIX, checked }]);
+    expect(asker.saved).toEqual([saved]);
+    expect(asker.shown.map(({ text }) => text)).toEqual([summary]);
+  });
+
+  it('asks for the Stories folder only when it is missing, then opens the picker', async () => {
+    const asker = scriptedAsker({ folderButton: 'Create z-tickets', pick: FIVE, storyCount: 0 });
+    const clones = Object.fromEntries(SIX.map((name) => [`${ROOT}/${name}/README.md`, '']));
+    expect(await run(asker, { files: clones })).toBe('summary');
+    expect(asker.folderNotices.map(({ text }) => text)).toEqual(['No Stories folder found in this workspace.']);
+    expect(asker.pickers).toHaveLength(1);
+    expect(asker.shown.map(({ text }) => text)).toEqual(['Ticketree is ready: 0 Stories, 5 Reference repos.']);
+  });
+
+  it('stops with nothing saved and no summary when the picker is closed with Esc', async () => {
+    const asker = scriptedAsker({ pick: undefined });
+    expect(await run(asker)).toBe('stopped');
+    expect(asker.saved).toEqual([]);
+    expect(asker.shown).toEqual([]);
+  });
+
+  it('opens no picker with no clone in the workspace root, and ends with the summary of the list as it is', async () => {
+    const asker = scriptedAsker();
+    expect(await run(asker, { files: { [`${ROOT}/z-tickets/`]: '' }, git: NO_GIT })).toBe('summary');
+    expect(asker.pickers).toEqual([]);
+    expect(asker.notices).toEqual([]);
+    expect(asker.shown.map(({ text }) => text)).toEqual(['Ticketree is ready: 3 Stories, 5 Reference repos.']);
+  });
+});
+
+describe('Choose repos…', () => {
+  const run = (asker: FirstRunAsker, options: { referenceRepos?: readonly string[]; files?: Record<string, string>; git?: GitPort } = {}) =>
+    runFirstRun({ mode: 'chooseRepos', workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: options.referenceRepos ?? [], disk: createMemoryDisk(options.files ?? SANDBOX_FILES), claudeCli: cli(true), git: options.git ?? SANDBOX_GIT, asker });
+
+  it.each<{ case: string; list: string[]; checked: string[]; saved: string[] }>([
+    { case: 'with the list empty, every clone checked', list: [], checked: SIX, saved: FIVE },
+    { case: 'with the list filled, the repos of the list checked, and payments-api, missing from the disk, kept', list: ['payments-api', 'web-app'], checked: ['web-app'], saved: ['admin-tools', 'billing-api', 'docs-site', 'payments-api', 'shared-types', 'web-app'] },
+  ])('opens only the picker, $case, and saves the list with no summary', async ({ list, checked, saved }) => {
+    const asker = scriptedAsker({ pick: FIVE });
+    expect(await run(asker, { referenceRepos: list })).toBe('saved');
+    expect(asker.pickers.map((picker) => ({ repos: picker.repos, checked: picker.checked }))).toEqual([{ repos: SIX, checked }]);
+    expect(asker.saved).toEqual([saved]);
+    expect(asker.shown).toEqual([]);
+  });
+
+  it('asks nothing about the Stories folder, even when it is missing', async () => {
+    const asker = scriptedAsker({ pick: FIVE });
+    const clones = Object.fromEntries(SIX.map((name) => [`${ROOT}/${name}/README.md`, '']));
+    expect(await run(asker, { files: clones })).toBe('saved');
+    expect(asker.folderNotices).toEqual([]);
+    expect(asker.folderDialogs).toEqual([]);
+  });
+
+  it('changes nothing when the picker is closed with Esc', async () => {
+    const asker = scriptedAsker({ pick: undefined });
+    expect(await run(asker, { referenceRepos: FIVE })).toBe('stopped');
+    expect(asker.saved).toEqual([]);
+    expect(asker.shown).toEqual([]);
+    expect(asker.notices).toEqual([]);
+  });
+
+  it('shows the notice No git repos in this workspace. and opens no picker with no clone in the workspace root', async () => {
+    const asker = scriptedAsker();
+    expect(await run(asker, { files: { [`${ROOT}/z-tickets/`]: '' }, git: NO_GIT })).toBe('stopped');
+    expect(asker.notices).toEqual(['No git repos in this workspace.']);
+    expect(asker.pickers).toEqual([]);
+    expect(asker.saved).toEqual([]);
+  });
+
+  it('shows the error of the settings when the list cannot be saved', async () => {
+    const asker = scriptedAsker({ pick: FIVE, saveError: new Error('EACCES: permission denied\nmore') });
+    expect(await run(asker)).toBe('stopped');
+    expect(asker.errors.map(({ text }) => text)).toEqual(['Could not save the workspace settings.']);
+  });
+});
+
+describe('when Run setup again or Choose repos… runs', () => {
+  it.each([
+    { case: 'a folder is open and no flow has a question open', given: { workspaceOpen: true, flowOpen: false }, runs: true },
+    { case: 'no folder is open', given: { workspaceOpen: false, flowOpen: false }, runs: false },
+    { case: 'the First run, Run setup again or Choose repos… has a question open', given: { workspaceOpen: true, flowOpen: true }, runs: false },
+  ])('runs $runs when $case', ({ given, runs }) => {
+    expect(setupCommandRuns(given)).toBe(runs);
+  });
+});
+
 describe('when the First run starts', () => {
-  const ready = { workspaceOpen: true, done: false, triedInThisWindow: false, viewVisible: true };
+  const ready = { workspaceOpen: true, done: false, triedInThisWindow: false, viewVisible: true, flowOpen: false };
 
   it.each([
     { case: 'a view of Ticketree is visible in an open workspace where it never ran', given: ready, starts: true },
@@ -360,6 +459,7 @@ describe('when the First run starts', () => {
     { case: 'no folder is open', given: { ...ready, workspaceOpen: false }, starts: false },
     { case: 'it is done in the workspace', given: { ...ready, done: true }, starts: false },
     { case: 'it was tried in this window already', given: { ...ready, triedInThisWindow: true }, starts: false },
+    { case: 'Run setup again or Choose repos… has a question open', given: { ...ready, flowOpen: true }, starts: false },
   ])('starts $starts when $case', ({ given, starts }) => {
     expect(firstRunStarts(given)).toBe(starts);
   });

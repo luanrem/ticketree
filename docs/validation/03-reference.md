@@ -70,8 +70,8 @@ A lista mora na configuração `ticketree.referenceRepos`. Para mudá-la: `Ctrl+
 | 26 | Abra de novo `billing-api/src/late-fee.ts`, ou olhe a aba que já estava aberta, e o Explorer. | A aba é só `late-fee.ts`, sem ` · REF/billing-api` e sem cadeado. No Explorer, sem cadeado. A status bar não tem o item `REF · billing-api …`. Dá para digitar (desfaça com `Ctrl+Z` e não salve). |
 | 27 | Olhe o arquivo `.vscode/settings.json` do workspace. | Em `files.readonlyInclude`, as cinco entradas das outras Reference (`admin-tools/**`, `docs-site/**`, `legacy-reports/**`, `shared-types/**`, `web-app/**`), todas `true`, e nenhuma de `billing-api/**`. Em `workbench.editor.customLabels.patterns`, as cinco entradas `REF/` e as três dos worktrees, e nenhuma de `billing-api`. |
 | 28 | Ponha `billing-api` de volta na lista. | A linha volta ao grupo `up to date`, que volta a `(5)`. A aba volta a `late-fee.ts · REF/billing-api`, com cadeado. |
-| 29 | Tire todos os itens da lista. | A view `Reference` não tem linhas: só o texto `No Reference repos configured.` e, embaixo, o botão `Open settings`. O título não tem resumo. O ícone do Ticketree não tem contador. Nenhuma aba de Reference tem cadeado nem `REF/`. |
-| 30 | Clique em `Open settings`. | Abre a tela de configurações, já filtrada em `ticketree.referenceRepos`. |
+| 29 | Tire todos os itens da lista. | A view `Reference` não tem linhas: só o texto `No Reference repos configured.` e, embaixo, o botão `Choose repos…` (até a feature 23, `Open settings`). O título não tem resumo. O ícone do Ticketree não tem contador. Nenhuma aba de Reference tem cadeado nem `REF/`. |
+| 30 | Clique em `Choose repos…`. | Abre o seletor `Choose Reference repos`, com os seis repos, todos marcados (`docs/validation/23-first-run.md`, parte 3). Aperte Esc. |
 | 31 | Ponha de volta os seis nomes. Se preferir, edite o `.vscode/settings.json` e escreva `"ticketree.referenceRepos": ["admin-tools", "billing-api", "docs-site", "legacy-reports", "shared-types", "web-app"]`. | A view volta a ter `admin-tools` e o grupo `up to date` com `(5)`, e o resumo `5 up to date, 1 needs action`. |
 
 ### Parte 6: abrir a janela (tema `Dark Modern`)
@@ -98,7 +98,7 @@ O que o simulador e os testes não provam. Tirado de "Só o dono testa à mão" 
 - **A cor do rótulo da linha em alerta** (passos 12, 35 e 36): o rótulo de `admin-tools` vem de uma decoração com esquema próprio. Só no VS Code de verdade se vê se ele fica vermelho como o ícone.
 - **O vigia dentro de `.git`** (passos 17 a 24): se uma troca de branch pelo terminal chega à view em menos de um segundo, ou só quando a janela volta a ter foco (passo 20).
 - **O contador no ícone e o resumo no título** (passos 9, 10, 17, 22 e 29): o número e o tooltip no ícone do contêiner, e o texto ao lado do nome da view.
-- **O botão `Open settings`** (passos 29 e 30): o botão da view vazia e a configuração já filtrada.
+- **O botão `Choose repos…`** (passos 29 e 30): o botão da view vazia e o seletor que ele abre.
 - **A lista e os cadeados** (passos 25 a 28): tirar e pôr um nome atualiza a view, o cadeado e o `REF/` juntos.
 - **A status bar** (passos 1 a 8, 19 e 34): o item depois dos itens do próprio VS Code, e o `REF · … · read-only` da Reference.
 - **A extensão ligando ao abrir a janela** (passos 32 a 34).
