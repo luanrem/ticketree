@@ -6,6 +6,7 @@ import type { IdentityReader } from './identity.ts';
 import type { RunningStates } from './running.ts';
 import type { Ports } from './start.ts';
 import { currentInstallCommands } from './stories-settings.ts';
+import type { UnshallowingStates } from './unshallowing.ts';
 import { showWarning } from './warning.ts';
 
 /** Hands the install of the target to the queue of the window, with its lines to the output channel as they come, and shows the error notice of the core when it fails. */
@@ -21,13 +22,13 @@ export async function install(installs: InstallQueue, target: InstallTarget, out
  * output channel as it comes, which never opens by itself. It shows no message when it works, because the row already shows the result; a failure has the error notice of the core.
  * Everything it creates goes to `context.subscriptions`.
  */
-export function registerInstall(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, running: RunningStates, installs: InstallQueue): void {
+export function registerInstall(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, running: RunningStates, installs: InstallQueue, unshallowing: UnshallowingStates): void {
   context.subscriptions.push(
-    // A row that has nothing to install, or no row, does nothing; neither does a row of a worktree on which an action is already running, which a row from before the click may still be.
+    // A row that has nothing to install, or no row, does nothing; neither does a row of a worktree on which an action is already running, or whose repo is in `unshallowing`, which a row from before the click may still be.
     vscode.commands.registerCommand(INSTALL.command, async (row?: Row) => {
       if (row?.install === undefined) return;
       const target = row.install;
-      if (!running.start(target.worktree, 'install')) return;
+      if (unshallowing.all().has(target.repo) || !running.start(target.worktree, 'install')) return;
       try {
         const command = installCommandAtClick(await ports.git.readWorktreeStatus(target.worktree), currentInstallCommands(), target.repo);
         if (command !== undefined) await install(installs, { ...target, command }, output);
