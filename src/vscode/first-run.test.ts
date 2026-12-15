@@ -217,12 +217,25 @@ describe('the First run', () => {
     });
 
     it('goes on to the picker of Reference repos after Create z-tickets when the list is empty', async () => {
+      const disk = withoutStories();
       host.setViewVisible('ticketree.stories', true);
       host.answerQuickPicks(FIVE);
-      await open({ disk: withoutStories(), referenceRepos: [] });
+      await open({ disk, referenceRepos: [] });
       await answerNotice('Create z-tickets');
+      expect(await disk.isDirectory('/workspace/z-tickets')).toBe(true);
+      expect(await disk.list('/workspace/z-tickets')).toEqual([]);
       expect(host.quickPicks.map(({ title, items }) => ({ title, items: items.map(({ label }) => label) }))).toEqual([{ title: 'Choose Reference repos', items: SIX }]);
       expect(summaries()).toEqual([{ text: 'Ticketree is ready: 0 Stories, 5 Reference repos.', buttons: ['Open settings'] }]);
+    });
+
+    it('creates the folders above it with Create work/items when ticketree.storiesFolder has a /', async () => {
+      const disk = withoutStories();
+      host.setViewVisible('ticketree.stories', true);
+      await open({ disk, referenceRepos: [], storiesFolder: 'work/items' });
+      await answerNotice('Create work/items');
+      expect(await disk.isDirectory('/workspace/work/items')).toBe(true);
+      expect(await disk.list('/workspace/work/items')).toEqual([]);
+      expect(host.quickPicks.map(({ title }) => title)).toEqual(['Choose Reference repos']);
     });
 
     it('shows the error with Show output, writes the path and the first line of the failure, and stops when the folder cannot be created', async () => {
@@ -236,6 +249,12 @@ describe('the First run', () => {
       expect(host.quickPicks).toEqual([]);
       expect(summaries()).toEqual([]);
       expect(first.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+
+      host.setViewVisible('ticketree.stories', false);
+      await settle();
+      host.setViewVisible('ticketree.stories', true);
+      await settle();
+      expect(folderNotices()).toHaveLength(1);
 
       const reopened = closeWindow(first);
       host.setViewVisible('ticketree.stories', true);
@@ -320,6 +339,7 @@ describe('the First run', () => {
       host.setViewVisible('ticketree.stories', true);
       await settle();
       expect(host.openDialogs).toHaveLength(1);
+      expect(folderNotices()).toHaveLength(1);
 
       const reopened = closeWindow(first);
       host.setViewVisible('ticketree.stories', true);
