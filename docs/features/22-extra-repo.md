@@ -90,11 +90,34 @@ Decisões da implementação, conferidas e registradas nos documentos de referê
 - **O desfazer deixa o arquivo vazio, não ausente:** quando a criação do worktree falha, a entrada que o Add gravou é tirada. Se ela era a única e o Add tinha criado o arquivo, ele fica com `"subtasks": {}`, que se lê como sem entrada, e não some. O critério 33 dizia "voltando o arquivo ao que tinha"; para o comportamento, é a mesma coisa. É a regra do `pr-branches.json`, e está em `docs/reference/file-formats.md`.
 - **O caso da skill:** `session-context.md` e a escolha do worktree pela sessão não são desta feature. O dono confere à mão se a skill de implementação escolhe o worktree certo pelo repo do plan ticket (`docs/validation/22-extra-repo.md`).
 
+## Correções da feature 22 (SOF-517)
+
+Três achados da entrega (SOF-511, SOF-509 e SOF-510) viraram a feature de correções SOF-517, que não tem documento próprio: o que ela mudou fica aqui. Spec e tickets estão nas issues SOF-517, SOF-518 (planejamento), SOF-519 (PR #227) e SOF-520 (PR #226). O dono decidiu num cartão do planejamento (SOF-518); a spec é de 2026-12-15.
+
+Do dono:
+
+1. **A linha sem worktree gira em `installing…` na hora** (SOF-511, SOF-519). A linha de uma Sub-task sem worktree passa a girar em `installing…` quando a instalação de um worktree dentro da pasta dela roda ou espera na fila, como já girava em `starting…` durante o Start. Assim a linha passa de `starting…` direto a `installing…`, e a branch nova aparece embaixo quando a pasta é relida. Antes, no intervalo entre a troca da ação do Start para a instalação e a releitura da pasta da Story, a linha ainda não tinha worktree e voltava a `no worktree`, com o botão `Start`. Efeito aceito: se a pasta de um worktree some enquanto ele instala, a linha da Sub-task, já sem worktree, fica em `installing…` até a instalação acabar, e só depois mostra `no worktree` com o `Start`.
+2. **O clique antigo em `Start` durante a instalação do Start é ignorado sem aviso** (SOF-511, SOF-519). Uma linha da `102` desenhada antes do Start, clicada enquanto a instalação do Start roda ou espera na fila, não abre o passo do repo, não mostra aviso e não cria um segundo worktree na mesma Sub-task (nem `shared-types` nem outro repo). A linha continua em `installing…`. É a mesma recusa do segundo clique enquanto o Start cria o worktree, que agora olha também a instalação.
+3. **Os dois testes do Sync que davam o repo eles mesmos saem** (SOF-509, SOF-520): o de uma Sub-task sem worktree e o de uma sem repo. Entra um que parte da linha da árvore: monta as linhas com a Sub-task de dois worktrees, pega o Sync da `101 billing-api` e o da `101 web-app`, confere que cada um busca só o próprio repo pela respectiva Reference, e que a `102`, sem worktree, não leva Sync. O código do Sync não mudou.
+4. **O id da linha de um worktree é montado num lugar só** (SOF-510, SOF-519), usado pela árvore e pela busca da linha da Sub-task que o "Add existing Sub-task…" usa para revelar a Sub-task nova. O formato não mudou (`subtask:{Story}/{Sub-task}` para o principal e para a sem worktree, `subtask:{Story}/{Sub-task}:{repo}` para um extra), e o VS Code continua lembrando o que estava aberto. Um teste acha a linha principal de uma Sub-task com dois worktrees, e não a do extra.
+5. **Dois tickets**, que andaram ao mesmo tempo: a linha do Start e o id da linha (SOF-519), e os testes do Sync (SOF-520). Os testes ficaram no núcleo e na camada fina com a imitação do VS Code, sem VS Code de verdade, sem cenário novo e sem `pnpm shot`: nenhuma tela desenhada mudou.
+
+Do planejamento, por ser detalhe que não muda a tela:
+
+6. **Com o Start e o Install no mesmo caminho da pasta, a linha sem worktree mostra o Start.** A ordem só precisa ser fixa, e a recusa do clique impede o caso.
+7. **O Pull e o Add extra repo não contam para a linha sem worktree.** Só rodam num worktree que existe, e o worktree apagado durante eles ficou fora do escopo.
+8. **O `DESIGN.md`, C3, também diz** que a linha sem worktree fica em `installing…` durante a instalação de um worktree da pasta dela, inclusive o que sumiu, porque é o efeito que o dono aceitou e a regra 7 do `CLAUDE.md` pede a tela no `DESIGN.md`.
+9. **A pasta continua comparada com a barra no fim,** para `ACME-1020/web-app` não contar na pasta `ACME-102`.
+
+Fora do escopo, por decisão do dono: um aviso para o clique antigo em `Start`; passo novo no roteiro de validação; recusar no código do Sync o pedido de uma Sub-task sem worktree; qualquer mudança no formato dos ids das linhas; o worktree apagado durante um Pull ou um Add extra repo.
+
+Mudou: o C3 ("Carregando", a linha sem worktree em `installing…`) e o C4 ("Botão `play` da `subtask`", a recusa calada do clique também durante a instalação do Start) do `DESIGN.md`. O roteiro `docs/validation/22-extra-repo.md` não ganhou passo: o intervalo do defeito dura uma fração de segundo e não dá para conferir à mão. `GLOSSARY.md`, `docs/reference/` e `fixtures/` não mudaram, e nenhum termo é novo. Na tela muda só o que a linha da `102` mostra no meio de um Start com instalação: nunca mais `no worktree` com o botão `Start`.
+
 ## Notas
 
 - **O que o dono confere:** `docs/validation/22-extra-repo.md`, partes 1 a 5 no sandbox e parte 6 num Codespace, com uma Sub-task de verdade em dois repos. A feature só passa a "validada" na tabela de `docs/validation/README.md` quando o dono marcar.
 - **O sandbox não mudou:** o teste do adaptador monta o segundo worktree em `ACME-101` e o tira no fim; o caso está em `fixtures/README.md`.
-- **Achados da entrega, no backlog:** SOF-509 (dois testes do escopo `subtask` do Sync só conferem o repo que eles mesmos passam), SOF-510 (o formato do id da linha `subtask` é montado em dois lugares de `stories-view.ts`), SOF-511 (a linha do Start pode voltar a "no worktree", com o botão Start, antes de passar a `installing…`) e SOF-512 (o `GLOSSARY.md` não dizia a forma `{shortKey}/{repo}` em "Tab label" e "Copy"; corrigido neste fechamento).
+- **Achados da entrega** (SOF-509, SOF-510 e SOF-511 corrigidos em "Correções da feature 22"): SOF-509 (dois testes do escopo `subtask` do Sync só conferem o repo que eles mesmos passam), SOF-510 (o formato do id da linha `subtask` é montado em dois lugares de `stories-view.ts`), SOF-511 (a linha do Start pode voltar a "no worktree", com o botão Start, antes de passar a `installing…`) e SOF-512 (o `GLOSSARY.md` não dizia a forma `{shortKey}/{repo}` em "Tab label" e "Copy"; corrigido neste fechamento).
 - **A feature 21 não instala depois do Add:** o worktree extra mostra `hooks missing` e o botão `Install` como qualquer outro (`docs/features/21-install-and-hooks.md`, "Fora do escopo").
 
 ## Fora do escopo
