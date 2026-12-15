@@ -77,9 +77,6 @@ export function installCommandAtClick(status: WorktreeStatus, installCommands: u
   return command.kind === 'command' ? command.command : undefined;
 }
 
-/** The end of the line of the channel of an install that passed the limit of time of the adapter, which is 10 minutes. */
-const INSTALL_TIMED_OUT = 'timed out after 10 minutes';
-
 /** What a click on the button `Install` of a row needs: where the worktree is, whose it is, and the command the reading chose. The thin layer hands it to the command and decides nothing. */
 export interface InstallTarget {
   /** The folder of the worktree. */
@@ -105,6 +102,6 @@ export async function runInstall(port: InstallPort, target: InstallTarget, write
     write(`${worktree}: install finished`);
     return undefined;
   }
-  const end = result.kind === 'failed' ? `install failed with exit code ${result.code}` : result.kind === 'timedOut' ? INSTALL_TIMED_OUT : firstLineOfFailure(result.detail);
+  const end = result.kind === 'failed' ? `install failed with exit code ${result.code}` : result.kind === 'timedOut' ? result.detail : firstLineOfFailure(result.detail);
   return { text: `Install failed in ${target.repo} (${target.shortKey}).`, button: SHOW_OUTPUT, outputLine: `${worktree}: ${end}` };
 }

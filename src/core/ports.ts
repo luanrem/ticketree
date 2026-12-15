@@ -425,8 +425,8 @@ export type InstallResult =
   | { kind: 'installed' }
   /** The command exited with another code. A command stopped by a signal has the code a shell gives it, 128 and the number of the signal. */
   | { kind: 'failed'; code: number }
-  /** The command passed the limit of time, 10 minutes, and was stopped with every process it opened. */
-  | { kind: 'timedOut' }
+  /** The command passed the limit of time, 10 minutes, and was stopped with every process it opened: `detail` is `timed out after 10 minutes`, as the adapter says it. */
+  | { kind: 'timedOut'; detail: string }
   /** The shell did not start, or the folder is not there: `detail` is the first line of the error of the system. */
   | { kind: 'notStarted'; detail: string };
 
@@ -434,7 +434,8 @@ export type InstallResult =
 export interface InstallPort {
   /**
    * Runs `command` with the shell of the system in `folder`, with no keyboard: a command that reads from it gets nothing and goes on. git never stops there to ask for a password.
-   * Each line the command writes, to its output or to its error, goes to `onLine` as it comes, with no end of line. A failure is a result, not an exception.
+   * Each line the command writes, to its output or to its error, goes to `onLine` as it comes, with no end of line. A failure is a result, not an exception. The install ends
+   * with the command: what it left running in its group is stopped then, and its last lines are waited for 5 seconds at most; what comes after is not given.
    */
   run(folder: string, command: string, onLine: (line: string) => void): Promise<InstallResult>;
 }

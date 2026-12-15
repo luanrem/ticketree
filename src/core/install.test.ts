@@ -188,9 +188,9 @@ describe('running an install', () => {
     expect(warning).toEqual({ text: 'Install failed in billing-api (101).', button: 'Show output', outputLine: `${TARGET.worktree}: spawn /bin/sh ENOENT` });
   });
 
-  it('gives the error notice whose line for the channel says the install timed out after 10 minutes, when it passes the limit of time', async () => {
+  it('gives the error notice whose line for the channel is the folder and what the adapter says, timed out after 10 minutes, when it passes the limit of time', async () => {
     const written: string[] = [];
-    const { port } = scripted(['[2/4] Fetching packages...'], { kind: 'timedOut' });
+    const { port } = scripted(['[2/4] Fetching packages...'], { kind: 'timedOut', detail: 'timed out after 10 minutes' });
     const warning = await runInstall(port, TARGET, (line) => written.push(line));
     expect(warning).toEqual({ text: 'Install failed in billing-api (101).', button: 'Show output', outputLine: `${TARGET.worktree}: timed out after 10 minutes` });
     expect(written).toEqual([`Installing in ${TARGET.worktree}: yarn install --frozen-lockfile`, '[2/4] Fetching packages...']);

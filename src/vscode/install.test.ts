@@ -389,7 +389,7 @@ describe('an install that fails', () => {
   });
 
   it('writes that the install timed out after 10 minutes when it passed the limit of time, once, and shows the error notice', async () => {
-    await openWith(HOOKS_MISSING, { lines: ['[2/4] Fetching packages...'], result: { kind: 'timedOut' } });
+    await openWith(HOOKS_MISSING, { lines: ['[2/4] Fetching packages...'], result: { kind: 'timedOut', detail: 'timed out after 10 minutes' } });
     await pressInstall('101 billing-api');
     const lines = host.outputLines('Ticketree');
     expect(lines.slice(lines.indexOf(`Installing in ${ACME_101}: yarn install --frozen-lockfile`))).toEqual([

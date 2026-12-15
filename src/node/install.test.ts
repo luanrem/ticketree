@@ -1,13 +1,13 @@
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox } from '../../scripts/sandbox.ts';
 import { indicatorsOf } from '../core/indicators.ts';
 import { installCommandOf } from '../core/install.ts';
 import type { InstallResult } from '../core/ports.ts';
 import { createNodeGit } from './git.ts';
-import { createNodeInstall, DEFAULT_INSTALL_TIMEOUT_MS } from './install.ts';
+import { createNodeInstall, DEFAULT_INSTALL_GRACE_MS, DEFAULT_INSTALL_TIMEOUT_MS } from './install.ts';
 
 /** Whether the process is gone within a second: not there any more, or a zombie, which runs nothing and waits only to be reaped. */
 async function gone(pid: number): Promise<boolean> {
@@ -98,15 +98,83 @@ describe('what the install adapter does with a command', () => {
     expect(group).not.toBe(String(process.pid));
   });
 
-  it('has a limit of 10 minutes, unless a test gives another', () => {
+  it('has a limit of 10 minutes and waits 5 seconds for the output to close, unless a test gives others', () => {
     expect(DEFAULT_INSTALL_TIMEOUT_MS).toBe(10 * 60 * 1000);
+    expect(DEFAULT_INSTALL_GRACE_MS).toBe(5 * 1000);
+  });
+
+  it('ends with the shell: a sleep it left in its group holding the output goes at once, and the result is the one of the shell', async () => {
+    const quick = createNodeInstall({ timeoutMs: 60_000 });
+    for (const [exit, result] of [
+      [0, { kind: 'installed' }],
+      [3, { kind: 'failed', code: 3 }],
+    ] as const) {
+      const lines: string[] = [];
+      const started = Date.now();
+      expect(await quick.run(folder, `sleep 60 & echo $!; exit ${exit}`, (line) => lines.push(line))).toEqual(result);
+      expect(Date.now() - started).toBeLessThan(5_000);
+      const [sleep] = lines;
+      expect(sleep).toMatch(/^\d+$/);
+      expect(await gone(Number(sleep))).toBe(true);
+    }
+  });
+
+  it('gives the last line written just before the shell ends, with a process it left still holding the output', async () => {
+    const lines: string[] = [];
+    expect(await createNodeInstall({ timeoutMs: 60_000 }).run(folder, "sleep 60 & printf 'last line'; exit 0", (line) => lines.push(line))).toEqual({ kind: 'installed' });
+    expect(lines).toEqual(['last line']);
+  });
+
+  describe('with a process in a session of its own, out of the group, that holds the output and writes a line a second later', () => {
+    /** Starts a process in a session of its own that says its number, writes `late` a second later and goes on holding the output; the test stops it by its number. */
+    const ESCAPED = "setsid sh -c 'echo $$; sleep 1; echo late; sleep 60' &";
+    const GRACE_MS = 300;
+    let escaped: number | undefined;
+
+    async function runEscaped(command: string, timeoutMs: number): Promise<{ lines: string[]; result: InstallResult; took: number }> {
+      const lines: string[] = [];
+      const started = Date.now();
+      const result = await createNodeInstall({ timeoutMs, graceMs: GRACE_MS }).run(folder, command, (line) => {
+        lines.push(line);
+        if (escaped === undefined && /^\d+$/.test(line)) escaped = Number(line);
+      });
+      const took = Date.now() - started;
+      // Past the second, the process has written its line, which must not have come.
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      return { lines, result, took };
+    }
+
+    afterEach(() => {
+      // The session of the process is its own group, which it leads. Its line, written once the output was closed, may have stopped it already.
+      try {
+        if (escaped !== undefined) process.kill(-escaped, 'SIGKILL');
+      } catch {
+        // Gone already.
+      }
+      escaped = undefined;
+    });
+
+    it('gives the result of the command at most the wait after it ended, and nothing the process writes after that', async () => {
+      const { lines, result, took } = await runEscaped(`${ESCAPED} sleep 0.2; echo done`, 60_000);
+      expect(result).toEqual({ kind: 'installed' });
+      expect(took).toBeLessThan(GRACE_MS + 1_500);
+      expect(lines).toContain('done');
+      expect(lines).not.toContain('late');
+    });
+
+    it('gives the failure of time at most the wait after the limit, and nothing the process writes after that', async () => {
+      const { lines, result, took } = await runEscaped(`${ESCAPED} sleep 60`, 300);
+      expect(result).toEqual({ kind: 'timedOut', detail: 'timed out after 10 minutes' });
+      expect(took).toBeLessThan(300 + GRACE_MS + 1_500);
+      expect(lines).not.toContain('late');
+    });
   });
 
   it('stops the whole command when it passes the limit of time, a sleep it opened too, and says it timed out', async () => {
     const lines: string[] = [];
     const started = Date.now();
     const result = await createNodeInstall({ timeoutMs: 300 }).run(folder, 'sleep 60 & echo $!; wait', (line) => lines.push(line));
-    expect(result).toEqual({ kind: 'timedOut' });
+    expect(result).toEqual({ kind: 'timedOut', detail: 'timed out after 10 minutes' });
     expect(Date.now() - started).toBeLessThan(10_000);
     const [sleep] = lines;
     expect(sleep).toMatch(/^\d+$/);
