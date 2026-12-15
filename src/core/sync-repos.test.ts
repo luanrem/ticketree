@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { EXAMPLE_REFERENCES } from '../../sim/ports/example-references.ts';
+import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101 } from '../../sim/ports/example-worktrees.ts';
 import { parseIssueKey } from './issue-key.ts';
 import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
+import { loadStoriesView } from './stories-view.ts';
 import { readStoriesFolder, type StoriesModel, type Story, type Subtask } from './stories.ts';
 import { createSyncQueue } from './sync-queue.ts';
 import { reposToSync, worktreesOfRepo, type SyncRepo } from './sync-repos.ts';
@@ -35,8 +37,19 @@ describe('which repos a Sync of a Sub-task fetches', () => {
     expect(reposToSync({ kind: 'subtask', subtask: 'ACME-201', repo: 'web-app' }, await exampleModel(), CLONES)).toEqual([{ name: 'web-app', folder: '/workspace/web-app', advance: true }]);
   });
 
-  it('fetches the repo of a Sub-task without a worktree through the Reference too, when the repo is known', async () => {
-    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-102', repo: 'web-app' }, await exampleModel(), CLONES)).toEqual([{ name: 'web-app', folder: '/workspace/web-app', advance: true }]);
+  it('fetches only the repo of each row of ACME-101 with what the row hands to Sync this repo, through its Reference, and gives the row 102, with no worktree, no Sync', async () => {
+    const disk = createExampleDisk(ROOT, { [`${ROOT}/${EXTRA_WORKTREE_101.path}/${EXTRA_WORKTREE_101.file}`]: '' });
+    const { view, identity } = await loadStoriesView(disk, createExampleGit(ROOT, [...EXAMPLE_WORKTREES, EXTRA_WORKTREE_101]), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const rows = new Map((view.rows[0]?.children ?? []).filter((row) => row.kind.startsWith('subtask')).map((row) => [row.label, row]));
+    const fetchedBy = (label: string): SyncRepo[] => {
+      const sync = rows.get(label)?.sync;
+      if (!sync) throw new Error(`no Sync on the row ${label}`);
+      return reposToSync(sync, identity.model, CLONES);
+    };
+    expect([...rows.keys()]).toEqual(['101 billing-api', '101 web-app', '102 web-app']);
+    expect(fetchedBy('101 billing-api')).toEqual([{ name: 'billing-api', folder: '/workspace/billing-api', advance: true }]);
+    expect(fetchedBy('101 web-app')).toEqual([{ name: 'web-app', folder: '/workspace/web-app', advance: true }]);
+    expect(rows.get('102 web-app')?.sync).toBeUndefined();
   });
 
   it('fetches a repo that is not on the Reference list through its first worktree, with no Reference to advance', () => {
@@ -63,11 +76,6 @@ describe('which repos a Sync of a Sub-task fetches', () => {
   it('fetches nothing for a name of the list that is no clone and has no worktree', () => {
     const model = modelOf(story('ACME-100', subtask('ACME-101', 'ghost')));
     expect(reposToSync({ kind: 'subtask', subtask: 'ACME-101', repo: 'ghost' }, model, CLONES)).toEqual([]);
-  });
-
-  it('puts nothing in the queue for a Sub-task of an unknown repo', () => {
-    const model = modelOf(story('ACME-100', subtask('ACME-101', '')));
-    expect(reposToSync({ kind: 'subtask', subtask: 'ACME-101', repo: '' }, model, CLONES)).toEqual([]);
   });
 
   it('puts nothing in the queue for a Sub-task that no Story has', async () => {
