@@ -11,6 +11,7 @@ import { EXAMPLE_WORKTREES, type ExampleWorktree } from '../../sim/ports/example
 import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import type { MemoryGit } from '../../sim/ports/memory-git.ts';
 import { createMemoryInstall, type MemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { INSTALL } from '../core/install.ts';
 import type { GitPort, WorktreeStatus } from '../core/ports.ts';
@@ -78,7 +79,7 @@ beforeEach(() => {
 async function open(git: GitPort, install: MemoryInstall): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
   host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install, clock: createManualClock() });
+  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install, claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   await api.statusesRead();
   await api.referencesWritten();
 }
@@ -299,7 +300,7 @@ describe('the row of the Sub-task while its install runs', () => {
     };
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: held, gh: createExampleGh(), install, clock: createManualClock() });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: held, gh: createExampleGh(), install, claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     await settle();
     return { git, install, readsHeld };
   }
@@ -459,7 +460,7 @@ async function openForStart(worktrees: readonly ExampleWorktree[] = EXAMPLE_WORK
   const clock = createManualClock();
   host.setWorkspaceFolders(['/workspace']);
   host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-  const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install, clock });
+  const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install, claudeCli: createMemoryClaudeCli(), clock });
   await api.statusesRead();
   await api.referencesWritten();
   return { git: inner, install, clock };

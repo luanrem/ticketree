@@ -18,6 +18,7 @@ import { SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { UNSHALLOW } from '../core/unshallow.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 
 const VIEW = 'ticketree.stories';
 const ACME_202 = '/workspace/z-tickets/ACME-200/ACME-202/shared-types';
@@ -58,7 +59,7 @@ beforeEach(() => {
 async function open(git: GitPort = createExampleGit('/workspace')): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
   host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   await api.statusesRead();
   await api.referencesWritten();
 }
@@ -295,7 +296,7 @@ describe('the row of the Sub-task while its Pull runs', () => {
   async function opened(git: GitPort): Promise<void> {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     await settle();
   }
 
@@ -528,7 +529,7 @@ describe('the button Pull, on the rows of a Sub-task with an extra worktree', ()
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
     const disk = createExampleDisk('/workspace', { [`${EXTRA}/${EXTRA_WORKTREE_101.file}`]: '' });
-    start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     await vi.advanceTimersByTimeAsync(10_000);
   }
 

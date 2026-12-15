@@ -13,6 +13,7 @@ import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort, WorktreeStatus } from '../core/ports.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 
 const VIEW = 'ticketree.stories';
 const ACME_101 = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
@@ -56,7 +57,7 @@ function gitWith(statuses: Record<string, WorktreeStatus | (() => Promise<Worktr
 
 function open(git: GitPort, disk: DiskPort = createExampleDisk('/workspace')): void {
   host.setWorkspaceFolders(['/workspace']);
-  start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+  start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
 }
 
 /** Lets what is waiting on the timers and on the promises run, as the window does between two things the user does. Needs fake timers. */
@@ -857,7 +858,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     it('stops hearing everything when the extension is disposed', async () => {
       const context = host.createContext();
       host.setWorkspaceFolders(['/workspace']);
-      start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+      start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
       await settle();
       expect(touch(`${ACME_101}/src/a.ts`)).toBeGreaterThan(0);
       for (const item of context.subscriptions) item.dispose();

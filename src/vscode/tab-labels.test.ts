@@ -20,6 +20,7 @@ import { createNodeGit } from '../node/git.ts';
 import type { DiskPort, GitPort } from '../core/ports.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 
 const PATTERNS = 'workbench.editor.customLabels.patterns';
 const LABELS = 'workbench.editor.customLabels';
@@ -43,7 +44,7 @@ const sandboxGit = (): GitPort => createNodeGit({ env: { ...process.env, GIT_CON
 /** Starts the extension and waits for its first reading of the Stories folder and of the Reference, which is when the entries are written. */
 async function open(disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace'], turnOn = start): Promise<void> {
   host.setWorkspaceFolders(folders);
-  const api = turnOn(host.createContext(), { disk, git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+  const api = turnOn(host.createContext(), { disk, git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   await api.storyKeys();
   await readView('ticketree.reference', manifest);
 }

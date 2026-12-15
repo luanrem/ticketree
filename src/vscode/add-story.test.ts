@@ -12,6 +12,7 @@ import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort } from '../core/ports.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 
 const VIEW = 'ticketree.stories';
 const STORIES = '/workspace/z-tickets';
@@ -53,7 +54,7 @@ const example = (files: Record<string, string>): DiskPort => createExampleDisk('
 function open(disk: DiskPort, issueUrlBase?: string, folders = ['/workspace']): void {
   if (issueUrlBase !== undefined) host.setConfiguration({ 'ticketree.issueUrlBase': issueUrlBase });
   host.setWorkspaceFolders(folders);
-  start(host.createContext(), { disk, git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+  start(host.createContext(), { disk, git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
 }
 
 /** Acts as the click on the button Add a Story… of the title of the view, with the answers typed in its box, and waits for the command to end. */

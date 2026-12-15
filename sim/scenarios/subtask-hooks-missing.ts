@@ -9,6 +9,7 @@ import { createExampleGh } from '../ports/example-gh.ts';
 import { EXAMPLE_WORKTREES } from '../ports/example-worktrees.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { createMemoryInstall } from '../ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../ports/memory-claude-cli.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
 
@@ -25,7 +26,7 @@ export const subtaskHooksMissing: Scenario = {
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     const git = createExampleGit('/workspace', WITHOUT_GENERATED);
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(git), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(git), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     // The indicators come after the Stories folder is read, and the page draws when setup is over.
     await api.statusesRead();
     await new Promise((resolve) => setTimeout(resolve, 0));

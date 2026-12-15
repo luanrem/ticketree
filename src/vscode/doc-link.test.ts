@@ -13,6 +13,7 @@ import type { DiskPort } from '../core/ports.ts';
 import type { Row } from '../core/row.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 
 const VIEW = 'ticketree.stories';
 const FILE = '/workspace/z-tickets/.ticketree/doc-links.json';
@@ -44,7 +45,7 @@ function liveDisk(files: Record<string, string>, writeError?: Error): DiskPort {
 function open(files: Record<string, string> = {}, issueUrlBase?: string, writeError?: Error): void {
   if (issueUrlBase !== undefined) host.setConfiguration({ 'ticketree.issueUrlBase': issueUrlBase });
   host.setWorkspaceFolders(['/workspace']);
-  start(host.createContext(), { disk: liveDisk(files, writeError), git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+  start(host.createContext(), { disk: liveDisk(files, writeError), git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
 }
 
 /** Acts as the return of the focus of the window, which reads the Stories folder again, and waits for that reading. */
@@ -238,7 +239,7 @@ describe('the row Doc of a Story, read from doc-links.json', () => {
 
   it('reads no doc links with no folder open, and gives no warning', async () => {
     host.setWorkspaceFolders([]);
-    start(host.createContext(), { disk: createMemoryDisk({}), git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    start(host.createContext(), { disk: createMemoryDisk({}), git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     expect((await readView(VIEW, manifest)).rows).toEqual([]);
     expect(host.messages).toEqual([]);
   });

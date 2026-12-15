@@ -10,6 +10,7 @@ import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
 import { createMemoryInstall } from '../ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../ports/memory-claude-cli.ts';
 
 /** The plan tickets of the example that this scenario marks done, with the done line the skills write at the end. */
 const DONE: [path: string, message: string][] = [
@@ -30,7 +31,7 @@ export const planProgress: Scenario = {
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     const disk = createExampleDisk('/workspace', doneFiles('/workspace'));
-    const api = start(host.createContext(), { disk, git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk, git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     await api.statusesRead();
     await new Promise((resolve) => setTimeout(resolve, 0));
   },

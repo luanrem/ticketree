@@ -7,6 +7,7 @@ O que o Claude Code oferece para as sessões, os hooks e as permissões, levanta
 - **Painel da extensão oficial:** a conversa é ligada à pasta aberta na janela. Escolher a pasta por conversa não é documentado. Por isso as sessões do Ticketree são o CLI (ADR 0004).
 - **CLI em terminal integrado:** é o único caminho com pasta de trabalho explícita. Conecta-se ao editor sozinho. Instalar a extensão oficial não põe `claude` no PATH.
 - **Opções do CLI (documentadas):** `--add-dir` (pastas adicionais); `--append-system-prompt` e `--append-system-prompt-file` (acrescentam ao prompt padrão); `--name`; `--resume` por id ou nome; `--session-id <uuid>`; `--continue`; texto posicional como primeira mensagem.
+- **Onde a extensão procura o CLI (feature 23):** no PATH do processo da extensão (no Windows, com cada extensão de `PATHEXT`) e, depois, nos lugares em que o instalador costuma pô-lo, a partir da pasta pessoal: `~/.local/bin/claude` e `~/.claude/local/claude`; no Windows, `%USERPROFILE%\.local\bin\claude.exe`. Ela só confere que há um arquivo ali; não roda o CLI nem confere a versão. Os lugares comuns são a decisão do dono no grill da feature 23; que o instalador de hoje use exatamente esses caminhos não foi conferido aqui.
 - **`--worktree`:** cria um worktree dentro de um repo só. Não serve ao layout de Story e Sub-task e não é usado.
 
 ## Instruções e skills

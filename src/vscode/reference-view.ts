@@ -35,6 +35,8 @@ export interface ReferenceViewApi {
   written: () => Promise<void>;
   /** Reads the Reference again now, without waiting for a change or for the focus, and resolves when the view shows what was read. */
   reread: () => Promise<void>;
+  /** The view itself, for the First run, which starts when it becomes visible. */
+  treeView: vscode.TreeView<Row>;
 }
 
 /**
@@ -188,6 +190,7 @@ export function registerReferenceView(
   );
 
   return {
+    treeView,
     reader: {
       latest: async () => (await latest).clones,
       latestReading: async () => {

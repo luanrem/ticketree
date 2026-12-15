@@ -12,6 +12,7 @@ import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
 import { createMemoryInstall } from '../ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../ports/memory-claude-cli.ts';
 
 export const restrictedModeSync: Scenario = {
   id: 'restricted-mode-sync',
@@ -19,7 +20,7 @@ export const restrictedModeSync: Scenario = {
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     host.setWorkspaceTrusted(false);
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     // Not awaited: the command ends only when the notice is answered, and the capture shows it open.
     void vscode.commands.executeCommand(SYNC_ALL.command);
     await new Promise((resolve) => setTimeout(resolve, 0));

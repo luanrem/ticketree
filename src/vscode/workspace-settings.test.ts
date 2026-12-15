@@ -10,6 +10,7 @@ import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort } from '../core/ports.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 
 const PATTERNS = 'workbench.editor.customLabels.patterns';
 const READONLY = 'files.readonlyInclude';
@@ -54,7 +55,7 @@ function countingPorts(): { disk: DiskPort; git: GitPort; registryWrites: () => 
 async function open(ports = countingPorts(), folders = ['/workspace'], list: string[] = ['billing-api', 'web-app']) {
   host.setWorkspaceFolders(folders);
   host.setConfiguration({ 'ticketree.referenceRepos': list });
-  const api = start(host.createContext(), { disk: ports.disk, git: ports.git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+  const api = start(host.createContext(), { disk: ports.disk, git: ports.git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   await api.storyKeys();
   await readView('ticketree.reference', manifest);
   return ports;

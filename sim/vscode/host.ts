@@ -348,6 +348,15 @@ export const host = {
     });
   },
 
+  /** Acts as the user showing or hiding the view, by opening or closing its container or the view itself. A view that exists tells its listeners when it changed. */
+  setViewVisible(viewId: string, visible: boolean): void {
+    if (state.visibleViews.has(viewId) === visible) return;
+    if (visible) state.visibleViews.add(viewId);
+    else state.visibleViews.delete(viewId);
+    state.treeViews.get(viewId)?.tellVisibility();
+    state.changed.fire();
+  },
+
   view(viewId: string): FakeTreeView | undefined {
     return state.treeViews.get(viewId);
   },

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { Clock } from '../core/clock.ts';
-import type { DiskPort, GhPort, GitPort, InstallPort } from '../core/ports.ts';
+import type { ClaudeCliPort, DiskPort, GhPort, GitPort, InstallPort } from '../core/ports.ts';
 import { createInstallQueue } from '../core/install-queue.ts';
 import { createWork } from '../core/work.ts';
 import { registerAddStory } from './add-story.ts';
@@ -8,6 +8,7 @@ import { registerAddSubtask } from './add-subtask.ts';
 import { registerDocLink } from './doc-link.ts';
 import { registerFileDecorations } from './file-decorations.ts';
 import { registerFileStatusBar } from './file-status-bar.ts';
+import { registerFirstRun } from './first-run.ts';
 import { createGitOpenRequests } from './git-open-requests.ts';
 import { createIdentityReader } from './identity.ts';
 import { registerInstall } from './install.ts';
@@ -44,6 +45,7 @@ export interface Ports {
   git: GitPort;
   gh: GhPort;
   install: InstallPort;
+  claudeCli: ClaudeCliPort;
   clock: Clock;
 }
 
@@ -60,7 +62,7 @@ export function start(context: vscode.ExtensionContext, given: Ports): TestApi {
   // Turning the extension off stops what it would still ask of the disk, of `git`, of `gh` and of the install, so that nothing writes in the workspace after.
   const work = createWork();
   context.subscriptions.push({ dispose: () => work.stop() });
-  const ports: Ports = { disk: work.track(given.disk), git: work.track(given.git), gh: work.track(given.gh), install: work.track(given.install), clock: given.clock };
+  const ports: Ports = { disk: work.track(given.disk), git: work.track(given.git), gh: work.track(given.gh), install: work.track(given.install), claudeCli: work.track(given.claudeCli), clock: given.clock };
   if (vscode.workspace.isTrusted) return { ...wire(context, ports), workFinished: () => work.finished() };
   const notices = registerRestrictedModeNotices();
   context.subscriptions.push(notices);
@@ -119,5 +121,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   registerDocLink(context, ports.disk, output, reader);
   registerAddStory(context, ports.disk, output, reader, stories.treeView);
   registerAddSubtask(context, ports.disk, ports.gh, output, reader, stories.treeView);
+  // After the views: it starts when the first of them becomes visible.
+  registerFirstRun(context, ports, output, reader, [whereAmI.treeView, stories.treeView, references.treeView]);
   return { ...stories.api, referencesWritten: references.written, gitRequestsAnswered: () => gitOpenRequests.answered() };
 }

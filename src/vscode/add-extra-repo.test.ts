@@ -9,6 +9,7 @@ import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { ADD_EXTRA_REPO } from '../core/add-extra-repo.ts';
 import type { AddWorktreeResult, DiskPort, GitPort } from '../core/ports.ts';
@@ -71,7 +72,7 @@ function workspace(
 async function open({ disk, git }: { disk: DiskPort; git: GitPort } = workspace(), referenceRepos: string[] = REFERENCE_REPOS): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
   host.setConfiguration({ 'ticketree.referenceRepos': referenceRepos, 'ticketree.issueUrlBase': 'https://tracker.example/browse/' });
-  const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+  const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   await api.statusesRead();
   await api.referencesWritten();
 }

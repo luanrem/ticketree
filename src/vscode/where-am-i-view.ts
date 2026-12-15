@@ -31,7 +31,7 @@ export function registerWhereAmIView(
   output: vscode.OutputChannel,
   reader: IdentityReader,
   references: ReferenceReader,
-): { editorCopies: () => Promise<CopiesView['editorCopies']> } {
+): { editorCopies: () => Promise<CopiesView['editorCopies']>; treeView: vscode.TreeView<Row> } {
   const changed = new vscode.EventEmitter<void>();
   const decorationsChanged = new vscode.EventEmitter<vscode.Uri[]>();
   context.subscriptions.push(changed, decorationsChanged);
@@ -128,5 +128,5 @@ export function registerWhereAmIView(
     }),
   );
 
-  return { editorCopies: async () => (await latest).editorCopies };
+  return { editorCopies: async () => (await latest).editorCopies, treeView };
 }

@@ -9,6 +9,7 @@ import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
 import { createMemoryInstall } from '../ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../ports/memory-claude-cli.ts';
 
 const DOC_LINKS = { version: 1, links: { 'ACME-100': { url: 'https://docs.example/late-fees', name: 'Late fees design' } } };
 
@@ -22,7 +23,7 @@ export const storyLinks: Scenario = {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.issueUrlBase': 'https://tracker.example/browse/' });
     const disk = createExampleDisk('/workspace', { '/workspace/z-tickets/.ticketree/doc-links.json': JSON.stringify(DOC_LINKS) });
-    const api = start(host.createContext(), { disk, git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk, git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     await api.statusesRead();
     await new Promise((resolve) => setTimeout(resolve, 0));
   },

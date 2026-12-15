@@ -13,6 +13,7 @@ import { host } from '../../sim/vscode/host.ts';
 import type { BranchReading, DiskPort, GitPort } from '../core/ports.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 
 const ACME_101 = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
 const ACME_201 = '/workspace/z-tickets/ACME-200/ACME-201/web-app';
@@ -22,7 +23,7 @@ const EXAMPLE_REQUESTS = [ACME_101, ACME_201, ACME_202];
 /** Starts the extension on the example workspace and lets its first reading finish, worktrees included. */
 async function openExample(): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
-  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   await api.statusesRead();
 }
 
@@ -33,7 +34,7 @@ async function openExample(): Promise<void> {
 async function openExampleWithReference(): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
   host.setConfiguration({ 'ticketree.referenceRepos': EXAMPLE_REFERENCES.map(({ name }) => name) });
-  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_101}/src/late-fee.ts`)));
   await api.statusesRead();
   await api.referencesWritten();
@@ -93,7 +94,7 @@ async function openChanging(): Promise<ReturnType<typeof start>> {
     addWorktreeOnExistingBranch: (clone, folder, branch) => now().addWorktreeOnExistingBranch(clone, folder, branch),
   };
   host.setWorkspaceFolders(['/workspace']);
-  const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+  const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   await api.statusesRead();
   return api;
 }
@@ -190,7 +191,7 @@ const FAILED_LINES = (reason: string): string[] => EXAMPLE_REQUESTS.map((path) =
 /** Starts the extension on the example workspace without waiting for anything, and gives what the test inside VS Code waits on. */
 function startExample(): ReturnType<typeof start> {
   host.setWorkspaceFolders(['/workspace']);
-  return start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+  return start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
 }
 
 /** Lets what is queued run, as far as the fake timers go, including the answers of the VS Code Git. */
@@ -480,7 +481,7 @@ describe('the wait for the VS Code Git', () => {
     host.holdGitExtensionActivation();
     const context = host.createContext();
     host.setWorkspaceFolders(['/workspace']);
-    await start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() }).statusesRead();
+    await start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() }).statusesRead();
     for (const subscription of context.subscriptions) subscription.dispose();
     host.finishGitExtensionActivation();
     await settle();
@@ -491,7 +492,7 @@ describe('the wait for the VS Code Git', () => {
     host.holdGitInitialization();
     const context = host.createContext();
     host.setWorkspaceFolders(['/workspace']);
-    await start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() }).statusesRead();
+    await start(context, { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() }).statusesRead();
     for (const subscription of context.subscriptions) subscription.dispose();
     host.finishGitInitialization();
     await settle();
@@ -527,7 +528,7 @@ describe('the wait for the requests to be answered, for the test inside VS Code'
 
   it('resolves at once when no request was made', async () => {
     host.setWorkspaceFolders(['/empty']);
-    const api = start(host.createContext(), { disk: createMemoryDisk({}), git: createMemoryGit({}), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createMemoryDisk({}), git: createMemoryGit({}), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     await api.storyKeys();
     await expect(api.gitRequestsAnswered()).resolves.toBeUndefined();
   });
@@ -692,7 +693,7 @@ describe('the requests in Restricted Mode', () => {
   it('makes no request while the workspace is not trusted, and makes them when the trust is granted', async () => {
     host.setWorkspaceTrusted(false);
     host.setWorkspaceFolders(['/workspace']);
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(host.openRepositoryRequests).toEqual([]);
 

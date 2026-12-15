@@ -16,6 +16,7 @@ import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 
 const ROOT = '/workspace';
 const STORIES = `${ROOT}/z-tickets`;
@@ -44,7 +45,7 @@ const noPrGh: GhPort = { ...createExampleGh(), listBranchPrs: () => Promise.reso
 function open(disk: DiskPort = createExampleDisk(ROOT), git: GitPort = levelGit(), gh: GhPort = noPrGh, clock: Clock = createManualClock()): vscode.ExtensionContext {
   host.setWorkspaceFolders([ROOT]);
   const context = host.createContext();
-  start(context, { disk, git, gh, install: createMemoryInstall(), clock });
+  start(context, { disk, git, gh, install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock });
   return context;
 }
 

@@ -13,6 +13,7 @@ import { createExampleGit } from '../ports/example-git.ts';
 import { EXAMPLE_REFERENCES } from '../ports/example-references.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { createMemoryInstall } from '../ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../ports/memory-claude-cli.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
 
@@ -37,7 +38,7 @@ export const subtaskInstalling: Scenario = {
     };
     const install = createMemoryInstall(example);
     install.hold();
-    const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install, clock: createManualClock() });
+    const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install, claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
     host.answerQuickPicks('web-app');

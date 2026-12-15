@@ -22,6 +22,7 @@ import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 
 const VIEW = 'ticketree.reference';
 const STORIES = 'ticketree.stories';
@@ -61,7 +62,7 @@ describe('the button Unshallow, with the port imitated', () => {
   async function opened(git: GitPort): Promise<void> {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     await settle();
   }
 
@@ -216,7 +217,7 @@ describe('the button Unshallow, with the port imitated', () => {
       host.setWorkspaceFolders(['/workspace']);
       host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
       const disk = createExampleDisk('/workspace', { '/workspace/z-tickets/ACME-500/ACME-501/ACME-501.md': '# [docs-site] New page\n', [`${ACME_501_WORKTREE}/${ACME_501.file}`]: '' });
-      start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+      start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
       await settle();
     }
 
@@ -480,7 +481,7 @@ describe('the button Unshallow, with the port imitated', () => {
       host.setWorkspaceFolders(['/workspace']);
       host.setConfiguration({ 'ticketree.referenceRepos': [...references], 'ticketree.issueUrlBase': 'https://tracker.example/browse/' });
       const disk = createExampleDisk('/workspace', { [`${ACME_102_WORKTREE}/${ACME_102.file}`]: '' });
-      start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+      start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
       await settle();
     }
 
@@ -604,7 +605,7 @@ function sandboxed(): { open: (wrap?: (git: GitPort) => GitPort) => Promise<Sand
       await turnedOn.turnOff();
       host.setWorkspaceFolders([sandbox.workspace]);
       host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-      const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: wrap(git), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+      const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: wrap(git), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
       await api.statusesRead();
       await api.referencesWritten();
       return sandbox;
