@@ -20,6 +20,7 @@ import { registerReferenceView } from './reference-view.ts';
 import { registerRestrictedModeNotices } from './restricted-mode.ts';
 import { createRunningStates } from './running.ts';
 import { registerStartSubtask } from './start-subtask.ts';
+import { registerAddExtraRepo } from './add-extra-repo.ts';
 import { registerStoriesView, type StoriesTestApi } from './stories-view.ts';
 import { registerSync } from './sync.ts';
 import { registerUnshallow } from './unshallow.ts';
@@ -93,7 +94,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const gitOpenRequests = createGitOpenRequests(context, output);
   // The repos whose last fetch failed: the Stories, the Reference and the status bar all say it, so they share it.
   const noAccess = createNoAccessStates(context);
-  // The Sub-tasks on which an action of their row is running: the rows of the Stories say `pulling…`, `starting…` or `installing…` for them.
+  // The Sub-tasks on which an action of their row is running: the rows of the Stories say `pulling…`, `starting…`, `installing…` or `adding {repo}…` for them.
   const running = createRunningStates(context);
   // The repos whose Unshallow runs or waits: the rows of the Reference and of their Sub-tasks say `unshallowing…` for them.
   const unshallowing = createUnshallowingStates(context);
@@ -109,6 +110,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const installs = createInstallQueue(ports.install);
   registerInstall(context, ports, output, reader, running, installs);
   registerStartSubtask(context, ports, output, reader, references.reader, running, installs);
+  registerAddExtraRepo(context, ports, output, reader, references.reader, running);
   registerDiagnose(context, output, noAccess);
   const whereAmI = registerWhereAmIView(context, ports, output, reader, references.reader);
   registerOpenDiff(context, ports.git, output);

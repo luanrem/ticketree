@@ -145,6 +145,11 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - a procura das branches num remoto de verdade (`git ls-remote --heads origin`, sem pedir senha, com limite de 30 segundos): a branch com a chave da Sub-task aparecendo com `on the remote`, a caixa abrindo direto sem nenhuma, e, num repo que o token não alcança, a caixa com `· no access: cannot check the remote` e a linha do erro de verdade no canal `Ticketree`. Anotar quanto tempo a procura levou e a mensagem do erro;
   - o Start numa branch do remoto de verdade, num clone parcial: o worktree na branch, rastreando a do remoto, sem diferença de commits.
 - O prefixo `Ticketree: ` na paleta de comandos num VS Code de verdade (`docs/validation/06-where-am-i.md`, passo 25, e `docs/validation/09-sync.md`, passo 24): que `Ticketree: Sync all repos` aparece sempre, que `Ticketree: Open in Reference` e `Ticketree: Compare with Reference` aparecem com um arquivo de Sub-task que tem cópia na Reference, e que os botões das views e do topo do editor, e os tooltips deles, mostram só o título, sem o prefixo (`docs/reference/vscode-api.md`, "Título de um comando na paleta").
+- O extra repo numa Sub-task real com dois repos (`docs/validation/22-extra-repo.md`, a spec da feature 22, "Decisões de teste"). Os testes usam a imitação do `vscode` e os remotos locais do sandbox:
+  - o `Add extra repo…` no menu de verdade, depois do `Open in Jira`, nas duas linhas da Sub-task, e fora da linha sem worktree e da que gira;
+  - os passos com o título `Add extra repo to {shortKey}`, a linha clicada girando com `adding {repo}…` e a linha nova aparecendo embaixo, sem aviso;
+  - as abas de verdade: `invoice.tsx · 101/web-app` num arquivo do extra e `late-fee.ts · 101` num do principal, com a mesma sigla e a mesma cor, e os títulos das comparações;
+  - se a skill de implementação, numa sessão do Claude Code, escolhe o worktree certo pelo repo escrito no plan ticket.
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.
 
 ## Pendências conhecidas do git e do ambiente

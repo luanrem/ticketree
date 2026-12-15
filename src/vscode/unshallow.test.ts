@@ -498,9 +498,9 @@ describe('the button Unshallow, with the port imitated', () => {
     it('gives a Sub-task whose worktree is read in a shallow clone the kind subtask.shallow, with Unshallow after Open in Jira in its menu and Sync this repo as its button', async () => {
       await openedWithWebApp(webAppShallow());
       expect(await snapshot('201 web-app', STORIES)).toMatchObject({ contextValue: 'subtask.shallow', description: 'shallow' });
-      expect(await menuOf('201 web-app')).toEqual(['Open in Jira', 'Unshallow']);
+      expect(await menuOf('201 web-app')).toEqual(['Open in Jira', 'Add extra repo…', 'Unshallow']);
       expect(await subtaskButtonsOf('201 web-app')).toEqual(['Sync this repo']);
-      expect(await menuOf('101 billing-api')).toEqual(['Open in Jira']);
+      expect(await menuOf('101 billing-api')).toEqual(['Open in Jira', 'Add extra repo…']);
     });
 
     it('runs in the Reference of the repo, which git confirmed as a clone', async () => {
@@ -537,7 +537,7 @@ describe('the button Unshallow, with the port imitated', () => {
       expect(host.messages).toEqual([]);
       expect(await snapshot('102 web-app', STORIES)).toMatchObject({ contextValue: 'subtask', icon: 'repo', description: '' });
       expect(await snapshot('201 web-app', STORIES)).toMatchObject({ contextValue: 'subtask', icon: 'repo', description: '↓5 · conflict in 2 files ↑2' });
-      expect(await menuOf('201 web-app')).toEqual(['Open in Jira']);
+      expect(await menuOf('201 web-app')).toEqual(['Open in Jira', 'Add extra repo…']);
     });
 
     it.each([

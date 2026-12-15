@@ -139,7 +139,8 @@ async function readPlan(
     const path = `${planFolder}/${name}`;
     const reading = await disk.tryReadText(path);
     if (reading.kind === 'failed') diagnostics.push(`${path}: ${reading.detail}`);
-    plan.push({ name, path, number, text: reading.kind === 'text' ? readPlanTicket(reading.text, planMarkers(settings)) : undefined });
+    const text = reading.kind === 'text' ? reading.text : undefined;
+    plan.push({ name, path, number, repo: text === undefined ? '' : readPlanTicketRepo(text, settings.repoMarker), text: text === undefined ? undefined : readPlanTicket(text, planMarkers(settings)) });
   }
   plan.sort((a, b) => Number(a.number) - Number(b.number) || compareNames(a.name, b.name));
   if (withWorktree) return { plan, repo: '' };

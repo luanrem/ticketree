@@ -18,6 +18,7 @@ import { START } from '../core/start-subtask.ts';
 import { STORY_COLORS, storyColorId } from '../core/story-colors.ts';
 import { SYNC_ALL, SYNC_STORY, SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { UNSHALLOW } from '../core/unshallow.ts';
+import { ADD_EXTRA_REPO } from '../core/add-extra-repo.ts';
 
 const properties = manifest.contributes.configuration.properties as Record<string, { default?: unknown; type?: string; description?: string }>;
 
@@ -182,7 +183,7 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Start with play, Install with desktop-download, Pull with repo-pull, Unshallow with cloud-download, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, Open with link-external, Add a Story… with add, and Add existing Sub-task… with add, all with the category Ticketree, and no other command', () => {
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Start with play, Install with desktop-download, Pull with repo-pull, Unshallow with cloud-download, Add extra repo… with no icon, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, Open with link-external, Add a Story… with add, and Add existing Sub-task… with add, all with the category Ticketree, and no other command', () => {
     expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
       { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)', category: 'Ticketree' },
       { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)', category: 'Ticketree' },
@@ -193,6 +194,7 @@ describe('the manifest', () => {
       { command: 'ticketree.install', title: 'Install', icon: '$(desktop-download)', category: 'Ticketree' },
       { command: 'ticketree.pull', title: 'Pull', icon: '$(repo-pull)', category: 'Ticketree' },
       { command: 'ticketree.unshallow', title: 'Unshallow', icon: '$(cloud-download)', category: 'Ticketree' },
+      { command: 'ticketree.addExtraRepo', title: 'Add extra repo…', category: 'Ticketree' },
       { command: 'ticketree.syncSubtask', title: 'Sync this repo', icon: '$(sync)', category: 'Ticketree' },
       { command: 'ticketree.syncStory', title: 'Sync this Story', icon: '$(sync)', category: 'Ticketree' },
       { command: 'ticketree.syncAll', title: 'Sync all repos', icon: '$(sync)', category: 'Ticketree' },
@@ -213,7 +215,7 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, PULL, UNSHALLOW, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, PULL, UNSHALLOW, ADD_EXTRA_REPO, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -255,6 +257,7 @@ describe('the manifest', () => {
       [SYNC_SUBTASK.command, ['subtask', 'subtask.install', 'subtask.behindRemote', 'subtask.behindRemote.install', 'subtask.shallow', 'subtask.shallow.install']],
       [UNSHALLOW.command, ['subtask.shallow', 'subtask.shallow.install']],
       [START.command, ['subtask.noWorktree']],
+      [ADD_EXTRA_REPO.command, ['subtask', 'subtask.install', 'subtask.behindRemote', 'subtask.behindRemote.install', 'subtask.shallow', 'subtask.shallow.install']],
       [OPEN_IN_JIRA.command, KINDS],
     ])('gives %s to %j', (command, kinds) => {
       expect(kindsOf(command)).toEqual(kinds);
@@ -287,6 +290,15 @@ describe('the manifest', () => {
     ]);
     const order = (command: string): number => Number(buttons().find((item) => item.command === command && item.when?.includes('ticketree.stories'))?.group?.split('@')[1]);
     expect(order('ticketree.openInJira')).toBeLessThan(order('ticketree.unshallow'));
+  });
+
+  it('puts Add extra repo… in the menu of a Sub-task row with a worktree and no action running, after Open in Jira and before Unshallow', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.addExtraRepo')).toEqual([
+      { command: 'ticketree.addExtraRepo', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.install)?$/', group: 'navigation@4' },
+    ]);
+    const order = (command: string): number => Number(buttons().find((item) => item.command === command && item.when?.includes('ticketree.stories'))?.group?.split('@')[1]);
+    expect(order('ticketree.openInJira')).toBeLessThan(order('ticketree.addExtraRepo'));
+    expect(order('ticketree.addExtraRepo')).toBeLessThan(order('ticketree.unshallow'));
   });
 
   it('puts Open in Jira in the menu of every kind of Sub-task row in the Stories view, out of the buttons of the row, only when the context key says the issue URL base is valid', () => {
@@ -351,6 +363,7 @@ describe('the manifest', () => {
       { command: 'ticketree.syncStory', when: 'false' },
       { command: 'ticketree.diagnose', when: 'false' },
       { command: 'ticketree.unshallow', when: 'false' },
+      { command: 'ticketree.addExtraRepo', when: 'false' },
       { command: 'ticketree.openInJira', when: 'false' },
       { command: 'ticketree.setDocLink', when: 'false' },
       { command: 'ticketree.openLink', when: 'false' },
