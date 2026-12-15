@@ -105,10 +105,10 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   registerFileStatusBar(context, output, reader, references.reader, noAccess, running);
   const queue = registerSync(context, ports, output, reader, references, noAccess);
   registerUnshallow(context, output, reader, references, queue, unshallowing, noAccess);
-  registerPull(context, ports, output, reader, running, noAccess);
+  registerPull(context, ports, output, reader, running, noAccess, unshallowing);
   // The installs of the window, one at a time, whether a click on Install or the end of a Start asked for them.
   const installs = createInstallQueue(ports.install);
-  registerInstall(context, ports, output, reader, running, installs);
+  registerInstall(context, ports, output, reader, running, installs, unshallowing);
   registerStartSubtask(context, ports, output, reader, references.reader, running, installs);
   registerAddExtraRepo(context, ports, output, reader, references.reader, running);
   registerDiagnose(context, output, noAccess);

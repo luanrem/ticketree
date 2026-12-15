@@ -15,6 +15,7 @@ import type { GitPort, PullResult, WorktreeStatus } from '../core/ports.ts';
 import { PULL } from '../core/pull.ts';
 import { START } from '../core/start-subtask.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
+import { UNSHALLOW } from '../core/unshallow.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 
@@ -587,5 +588,55 @@ describe('the button Pull, on the rows of a Sub-task with an extra worktree', ()
     expect(item()).toBe('$(circle-filled) 101 · billing-api · ↓3 ●2 no access · PR #220 open');
     pull.finish();
     await done;
+  });
+});
+
+describe('the button Pull while the Unshallow of a repo waits in the queue behind the fetch of a Sync', () => {
+  const REFERENCE = 'ticketree.reference';
+
+  /** Opens the window with a Sync stopped in the middle of the fetch of billing-api, with a git whose Reference of shared-types is read as a shallow clone, so that it has the button Unshallow. */
+  async function openedWithSyncStopped(): Promise<{ spy: ReturnType<typeof spyOn> }> {
+    let fetching: () => void = () => undefined;
+    const fetchStarted = new Promise<void>((resolve) => (fetching = resolve));
+    const inner = createExampleGit('/workspace');
+    const spy = spyOn(inner, {
+      fetch: () => (fetching(), new Promise(() => undefined)),
+      async readReference(path) {
+        const reading = await inner.readReference(path);
+        return path === '/workspace/shared-types' && reading.kind === 'repo' ? { ...reading, shallow: true } : reading;
+      },
+    });
+    await open(spy.git);
+    void vscode.commands.executeCommand(SYNC_SUBTASK.command, await treeRow(VIEW, '101 billing-api'));
+    await fetchStarted;
+    return { spy };
+  }
+
+  /** Asks for the Unshallow of the repo by the button of its Reference, which waits in the queue, and waits for the row of ACME-202 to say what it says then. */
+  async function unshallow(repo: string, description: string): Promise<void> {
+    void vscode.commands.executeCommand(UNSHALLOW.command, await treeRow(REFERENCE, repo));
+    for (let tries = 0; tries < 200 && (await snapshot('202 shared-types')).description !== description; tries++) await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(await snapshot('202 shared-types')).toMatchObject({ description });
+  }
+
+  it('does nothing for a click with the row of before the Unshallow of shared-types: no git, no notice, and the row stays in unshallowing…', async () => {
+    const { spy } = await openedWithSyncStopped();
+    const row = await treeRow(VIEW, '202 shared-types');
+    await unshallow('shared-types', 'unshallowing…');
+    spy.read.length = 0;
+    await vscode.commands.executeCommand(PULL.command, row);
+    expect(spy.pulled).toEqual([]);
+    expect(spy.read).toEqual([]);
+    expect(host.messages).toEqual([]);
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'unshallowing…', contextValue: 'subtask.running' });
+  });
+
+  it('pulls as always while the Unshallow of another repo waits', async () => {
+    const { spy } = await openedWithSyncStopped();
+    const row = await treeRow(VIEW, '202 shared-types');
+    await unshallow('docs-site', '⇣4 from remote');
+    await vscode.commands.executeCommand(PULL.command, row);
+    expect(spy.pulled).toEqual([ACME_202]);
+    expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'repo', description: '' });
   });
 });
