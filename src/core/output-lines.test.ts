@@ -12,6 +12,7 @@ import {
   referenceReposReadingFailureLine,
   storiesFolderReadingFailureLine,
   syncProgressFailureLine,
+  workspaceRootReadingFailureLine,
   workspaceSettingsFailureLine,
   worktreeFailureLine,
   worktreeReadingFailureLine,
@@ -51,6 +52,10 @@ describe('the lines of failure of the output channel', () => {
 
   it('says which Stories folder could not be read, as in Could not read z-tickets', () => {
     expect(storiesFolderReadingFailureLine('z-tickets', DENIED)).toBe('Could not read z-tickets: EACCES: permission denied');
+  });
+
+  it('says which workspace root could not be read, by its path', () => {
+    expect(workspaceRootReadingFailureLine('/work', DENIED)).toBe('Could not read /work: EACCES: permission denied');
   });
 
   it('says the Reference repos could not be read', () => {

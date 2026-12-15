@@ -62,6 +62,11 @@
   --vscode-button-secondaryForeground: #cccccc;
   --vscode-widget-shadow: rgba(0, 0, 0, 0.36);
   --vscode-widget-border: #313131;
+  --vscode-checkbox-background: #313131;
+  --vscode-checkbox-border: #3c3c3c;
+  --vscode-checkbox-foreground: #cccccc;
+  --vscode-badge-background: #616161;
+  --vscode-badge-foreground: #f8f8f8;
   --vscode-quickInput-background: #222222;
   --vscode-quickInput-foreground: #cccccc;
   --vscode-quickInputTitle-background: rgba(255, 255, 255, 0.1);
@@ -130,6 +135,11 @@
   --vscode-button-secondaryForeground: #3b3b3b;
   --vscode-widget-shadow: rgba(0, 0, 0, 0.16);
   --vscode-widget-border: #e5e5e5;
+  --vscode-checkbox-background: #f8f8f8;
+  --vscode-checkbox-border: #cecece;
+  --vscode-checkbox-foreground: #3b3b3b;
+  --vscode-badge-background: #cccccc;
+  --vscode-badge-foreground: #3b3b3b;
   --vscode-quickInput-background: #f8f8f8;
   --vscode-quickInput-foreground: #3b3b3b;
   --vscode-quickInputTitle-background: rgba(0, 0, 0, 0.06);

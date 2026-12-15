@@ -30,6 +30,8 @@ describe('the start-pick-branch scenario', () => {
       ],
       active: '',
       busy: false,
+      canSelectMany: false,
+      checked: [],
     });
   });
 

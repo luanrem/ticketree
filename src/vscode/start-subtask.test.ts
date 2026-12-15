@@ -313,7 +313,7 @@ describe('the step of the branch', () => {
     host.answerQuickPicks('billing-api');
     void pressStart('301');
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(host.quickPicks[1]).toEqual({ title: 'Start 301', placeholder: 'Looking for branches of ACME-301 on the remote…', items: [], active: undefined, busy: true, answer: undefined, open: true });
+    expect(host.quickPicks[1]).toEqual({ title: 'Start 301', placeholder: 'Looking for branches of ACME-301 on the remote…', items: [], active: undefined, busy: true, canSelectMany: false, ignoreFocusOut: false, checked: [], answer: undefined, open: true });
   });
 
   it('starts nothing on Esc while the remote is searched, and drops the answer that comes after', async () => {

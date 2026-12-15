@@ -1,7 +1,7 @@
 import type * as vs from 'vscode';
 import type { FakeTextDocument } from './documents.ts';
 import { EventEmitter } from './events.ts';
-import type { ShownQuickPick } from './quick-pick.ts';
+import type { QuickPickAnswer, ShownQuickPick } from './quick-pick.ts';
 import type { Selection, StatusBarAlignment, ThemeColor, Uri } from './types.ts';
 
 // Everything the imitation knows. One object, reset between tests and between scenarios.
@@ -328,8 +328,8 @@ export interface HostState {
   inputBoxAnswers: (string | undefined)[];
   /** The pickers of `window.createQuickPick` the extension showed, in order, the closed ones too. */
   quickPicks: ShownQuickPick[];
-  /** What the next pickers of `window.createQuickPick` are answered, in order: the label of the item accepted, or undefined for Esc. */
-  quickPickAnswers: (string | undefined)[];
+  /** What the next pickers of `window.createQuickPick` are answered, in order (sim/vscode/quick-pick.ts). */
+  quickPickAnswers: QuickPickAnswer[];
   /** The values of the workspace level. */
   configuration: Map<string, unknown>;
   /** The values of the user level. */

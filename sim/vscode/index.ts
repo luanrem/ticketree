@@ -258,7 +258,7 @@ export const window = {
     return answerInputBox(box, (value) => options.validateInput?.(value));
   },
 
-  /** Only what the Start uses (sim/vscode/quick-pick.ts): the title, the help text, the items, the item marked, busy, accepting and hiding. */
+  /** Only what the Start and the First run use (sim/vscode/quick-pick.ts): the title, the help text, the items, the item marked, busy, accepting and hiding, the items checked of a picker of many items and ignoreFocusOut. */
   createQuickPick(): FakeQuickPick {
     return new FakeQuickPick(state.quickPicks, state.quickPickAnswers, () => state.changed.fire());
   },

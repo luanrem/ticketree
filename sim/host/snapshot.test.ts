@@ -115,6 +115,8 @@ describe('the workbench snapshot of the test card', () => {
       ],
       active: 'the item marked',
       busy: true,
+      canSelectMany: false,
+      checked: [],
     });
   });
 
@@ -198,7 +200,19 @@ describe('the snapshot of a picker of window.createQuickPick', () => {
       ],
       active: 'web-app',
       busy: true,
+      canSelectMany: false,
+      checked: [],
     });
+  });
+
+  it('has the items checked of a picker of many items', async () => {
+    const quickPick = vscode.window.createQuickPick();
+    quickPick.title = 'Choose Reference repos';
+    quickPick.canSelectMany = true;
+    quickPick.items = [{ label: 'admin-tools' }, { label: 'billing-api' }, { label: 'web-app' }];
+    quickPick.selectedItems = [quickPick.items[2] as vscode.QuickPickItem, quickPick.items[0] as vscode.QuickPickItem];
+    quickPick.show();
+    expect((await collectWorkbench({})).quickPick).toMatchObject({ canSelectMany: true, checked: ['admin-tools', 'web-app'] });
   });
 
   it('drops a picker once it is hidden, and shows the one that is open after it', async () => {

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as vscode from 'vscode';
 import { host } from './host.ts';
+import { CLICK_OUTSIDE } from './quick-pick.ts';
 
 const REPOS = ['admin-tools', 'billing-api', 'web-app'].map((label) => ({ label, description: '' }));
 
@@ -165,5 +166,62 @@ describe('the picker of window.createQuickPick', () => {
   it('gives at once the open picker that already shows what the scenario wants', async () => {
     choose();
     await expect(host.untilQuickPick((picker) => picker.placeholder === 'Pick the repo')).resolves.toMatchObject({ title: 'Start 102' });
+  });
+});
+
+describe('the picker of many items of window.createQuickPick', () => {
+  beforeEach(() => host.reset());
+
+  /** Shows a picker of many items as the first use does, with the items the extension checks, and resolves with the labels checked at the accept, or undefined when it is hidden first. */
+  function chooseMany(checked: string[], ignoreFocusOut = true): Promise<string[] | undefined> {
+    const quickPick = vscode.window.createQuickPick();
+    quickPick.title = 'Choose Reference repos';
+    quickPick.canSelectMany = true;
+    quickPick.ignoreFocusOut = ignoreFocusOut;
+    quickPick.items = REPOS.map(({ label }) => ({ label }));
+    quickPick.selectedItems = quickPick.items.filter(({ label }) => checked.includes(label));
+    const chosen = new Promise<string[] | undefined>((resolve) => {
+      quickPick.onDidAccept(() => {
+        resolve(quickPick.selectedItems.map(({ label }) => label));
+        quickPick.hide();
+      });
+      quickPick.onDidHide(() => resolve(undefined));
+    });
+    quickPick.show();
+    return chosen;
+  }
+
+  it('keeps that it takes many items, that clicking outside does not close it, and the items the extension checked', () => {
+    void chooseMany(['admin-tools', 'web-app']);
+    expect(host.quickPicks.map(({ canSelectMany, ignoreFocusOut, checked }) => ({ canSelectMany, ignoreFocusOut, checked }))).toEqual([
+      { canSelectMany: true, ignoreFocusOut: true, checked: ['admin-tools', 'web-app'] },
+    ]);
+  });
+
+  it('says a picker of one item takes one, closes when clicked outside, and has nothing checked', () => {
+    vscode.window.createQuickPick().show();
+    expect(host.quickPicks.map(({ canSelectMany, ignoreFocusOut, checked }) => ({ canSelectMany, ignoreFocusOut, checked }))).toEqual([{ canSelectMany: false, ignoreFocusOut: false, checked: [] }]);
+  });
+
+  it('accepts with the items whose labels the test answers checked: the extension gets them in selectedItems, at onDidAccept', async () => {
+    host.answerQuickPicks(['billing-api', 'web-app']);
+    await expect(chooseMany(['admin-tools', 'billing-api', 'web-app'])).resolves.toEqual(['billing-api', 'web-app']);
+    expect(host.quickPicks.map(({ answer, checked, open }) => ({ answer, checked, open }))).toEqual([{ answer: ['billing-api', 'web-app'], checked: ['billing-api', 'web-app'], open: false }]);
+  });
+
+  it('accepts with nothing checked an empty answer', async () => {
+    host.answerQuickPicks([]);
+    await expect(chooseMany(['admin-tools'])).resolves.toEqual([]);
+  });
+
+  it('stays open when clicked outside with ignoreFocusOut, and takes the next answer', async () => {
+    host.answerQuickPicks(CLICK_OUTSIDE, ['web-app']);
+    await expect(chooseMany(['web-app'])).resolves.toEqual(['web-app']);
+  });
+
+  it('hides when clicked outside without ignoreFocusOut, with nothing accepted', async () => {
+    host.answerQuickPicks(CLICK_OUTSIDE, ['web-app']);
+    await expect(chooseMany(['web-app'], false)).resolves.toBeUndefined();
+    expect(host.quickPicks.map(({ open }) => open)).toEqual([false]);
   });
 });
