@@ -576,7 +576,7 @@ describe('the button Unshallow, with the port imitated', () => {
 });
 
 /** One sandbox, in a folder of its own that is deleted at the end, opened with the real adapters; its docs-site is a shallow clone until a test completes it. */
-function sandboxed(): { open: () => Promise<Sandbox>; press: (label: string) => Promise<void> } {
+function sandboxed(): { open: (wrap?: (git: GitPort) => GitPort) => Promise<Sandbox>; press: (label: string) => Promise<void> } {
   const turnedOn = createTurnedOn();
   let folder: string;
   let sandbox: Sandbox;
@@ -594,10 +594,12 @@ function sandboxed(): { open: () => Promise<Sandbox>; press: (label: string) => 
   });
 
   return {
-    async open() {
+    /** Opens a window on the sandbox, with `git` as `wrap` hands it over, once the window before is off and its work has ended: none keeps fetching the sandbox under the next. */
+    async open(wrap = (inner) => inner) {
+      await turnedOn.turnOff();
       host.setWorkspaceFolders([sandbox.workspace]);
       host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-      const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+      const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: wrap(git), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
       await api.statusesRead();
       await api.referencesWritten();
       return sandbox;
@@ -611,6 +613,42 @@ function sandboxed(): { open: () => Promise<Sandbox>; press: (label: string) => 
 // The tests here leave docs-site shallow, each putting back what it changes; the Unshallow that works has a sandbox of its own, below.
 describe('the button Unshallow, with the real adapters and the sandbox', () => {
   const { open, press } = sandboxed();
+
+  it('opens a window only once the one before is off and the fetch it started when it opened has ended', async () => {
+    const events: string[] = [];
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let firstFetches: () => void = () => undefined;
+    const firstFetching = new Promise<void>((resolve) => (firstFetches = resolve));
+    let secondFetches: () => void = () => undefined;
+    const secondFetching = new Promise<void>((resolve) => (secondFetches = resolve));
+    await open((inner) => ({
+      ...inner,
+      fetch: async (folder) => {
+        firstFetches();
+        await held;
+        const result = await inner.fetch(folder);
+        events.push('first fetched');
+        return result;
+      },
+    }));
+    // The window fetches the repos that were never fetched when it opens.
+    await firstFetching;
+    const second = open((inner) => ({
+      ...inner,
+      fetch: (folder) => {
+        events.push('second fetches');
+        secondFetches();
+        return inner.fetch(folder);
+      },
+    }));
+    // The fetch of the first window stays held until the second window fetches, or long enough for it to have done so had it not waited.
+    await Promise.race([secondFetching, new Promise((resolve) => setTimeout(resolve, 2_000))]);
+    release();
+    await second;
+    await vi.waitFor(() => expect(events).toEqual(expect.arrayContaining(['first fetched', 'second fetches'])), { timeout: 30_000, interval: 100 });
+    expect(events.lastIndexOf('first fetched')).toBeLessThan(events.indexOf('second fetches'));
+  });
 
   it('gives docs-site the kind referenceRepo.shallow, main · shallow and one button, cloud-download Unshallow, and billing-api the kind referenceRepo, main and no button', async () => {
     await open();
