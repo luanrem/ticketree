@@ -498,10 +498,15 @@ describe('the install after a Start', () => {
       fire.call(this, data);
       seen.push(Promise.resolve(host.view(VIEW)?.provider.getChildren(undefined)).then((rows) => rowIn((rows ?? []) as Row[], '102 web-app')));
     });
-    const { done } = await pressStartOf102();
-    await until(() => install.runs.length === 1);
-    await settled();
-    drawn.mockRestore();
+    let done: Promise<void>;
+    // The spy is undone even when the test fails here: the tests after it read the window with the fire of the imitation.
+    try {
+      ({ done } = await pressStartOf102());
+      await until(() => install.runs.length === 1);
+      await settled();
+    } finally {
+      drawn.mockRestore();
+    }
     const row = await snapshot('102 web-app');
     expect(row).toMatchObject({ icon: 'loading', iconSpin: true, description: 'installing…', contextValue: 'subtask.running', actions: [] });
     expect(row.children.map((child) => [child.contextValue, child.label])).toContainEqual(['branch', 'ACME-102-show-late-fee']);
