@@ -301,6 +301,11 @@ describe('the tab labels, with the real adapters and the sandbox', () => {
     await rm(folder, { recursive: true, force: true });
   });
 
+  // The window of each test is off, with its work ended, before the next test cleans the imitation and opens its own.
+  afterEach(async () => {
+    await turnedOn.turnOff();
+  });
+
   beforeEach(() => {
     host.reset();
     host.loadConfigurationDefaults(manifest);

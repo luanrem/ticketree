@@ -339,6 +339,11 @@ describe('the decoration of the files of a worktree, with the real adapters and 
     await rm(folder, { recursive: true, force: true });
   });
 
+  // The window of each test is off, with its work ended, before the next test cleans the imitation and opens its own.
+  afterEach(async () => {
+    await turnedOn.turnOff();
+  });
+
   beforeEach(() => {
     host.reset();
     host.loadConfigurationDefaults(manifest);

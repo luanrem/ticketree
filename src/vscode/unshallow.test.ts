@@ -593,6 +593,11 @@ function sandboxed(): { open: (wrap?: (git: GitPort) => GitPort) => Promise<Sand
     await rm(folder, { recursive: true, force: true });
   });
 
+  // The window of each test is off, with its work ended, before the next test cleans the imitation and opens its own.
+  afterEach(async () => {
+    await turnedOn.turnOff();
+  });
+
   return {
     /** Opens a window on the sandbox, with `git` as `wrap` hands it over, once the window before is off and its work has ended: none keeps fetching the sandbox under the next. */
     async open(wrap = (inner) => inner) {
