@@ -831,6 +831,7 @@ describe('the buttons and the click of the copies', () => {
     open();
     expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.')).sort()).toEqual([
       'ticketree.addExistingSubtask',
+      'ticketree.addExtraRepo',
       'ticketree.addStory',
       'ticketree.compareCopy',
       'ticketree.compareWithReference',
