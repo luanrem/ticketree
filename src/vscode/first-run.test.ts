@@ -1,5 +1,5 @@
-import type * as vscode from 'vscode';
-import { beforeEach, describe, expect, it } from 'vitest';
+import * as vscode from 'vscode';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../package.json';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
@@ -9,10 +9,14 @@ import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 import { host } from '../../sim/vscode/host.ts';
+import { CLICK_OUTSIDE } from '../../sim/vscode/quick-pick.ts';
+import { readView } from '../../sim/host/snapshot.ts';
 import type { DiskPort } from '../core/ports.ts';
+import { QUIET_TIME_MS } from './quiet.ts';
 import { start } from './start.ts';
 
 const SIX = EXAMPLE_REFERENCES.map(({ name }) => name);
+const FIVE = SIX.filter((name) => name !== 'legacy-reports');
 const SUMMARY = 'Ticketree is ready: 3 Stories, 6 Reference repos.';
 const VIEWS = ['ticketree.whereAmI', 'ticketree.stories', 'ticketree.reference'];
 
@@ -126,10 +130,7 @@ describe('the First run', () => {
     expect(host.messages).toEqual([]);
   });
 
-  it.each([
-    { case: 'the Reference list is empty', opening: { referenceRepos: [] } },
-    { case: 'the Stories folder is missing', opening: { disk: createExampleDisk('/workspace', {}, ['z-tickets']) } },
-  ])('stops with nothing on the screen and nothing kept when $case, and tries again in a new activation, not when the view opens again', async ({ opening }) => {
+  it.each([{ case: 'the Stories folder is missing', opening: { disk: createExampleDisk('/workspace', {}, ['z-tickets']) } }])('stops with nothing on the screen and nothing kept when $case, and tries again in a new activation, not when the view opens again', async ({ opening }) => {
     host.setViewVisible('ticketree.stories', true);
     const first = await open(opening);
     expect(host.messages).toEqual([]);
@@ -206,5 +207,114 @@ describe('the First run', () => {
     expect(host.messages).toEqual([]);
     expect(host.outputLines('Ticketree')).toContain('Could not show a notice: no notices here');
     expect(context.workspaceState.get('ticketree.firstRunDone')).toBe(true);
+  });
+
+  describe('with the Reference list empty', () => {
+    const PICKER = 'Choose Reference repos';
+    const pickers = () => host.quickPicks.filter(({ title }) => title === PICKER);
+    const savedList = (): unknown => vscode.workspace.getConfiguration('ticketree').inspect('referenceRepos')?.workspaceValue;
+    /** The entries of the Reference in the settings of the workspace: the locks and the patterns of the tab labels of the six folders. */
+    const referenceEntries = (): string[] => {
+      const locks = Object.keys(vscode.workspace.getConfiguration('files').inspect<Record<string, unknown>>('readonlyInclude')?.workspaceValue ?? {});
+      const labels = Object.keys(vscode.workspace.getConfiguration('workbench.editor.customLabels').inspect<Record<string, unknown>>('patterns')?.workspaceValue ?? {});
+      return [...locks, ...labels].filter((entry) => SIX.some((name) => entry.startsWith(`${name}/`) || entry.startsWith(`workspace/${name}/`)));
+    };
+
+    it('opens the picker Choose Reference repos with the six clones of the sandbox, in order, only the name, all checked, which clicking outside does not close', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      await open({ referenceRepos: [] });
+      expect(pickers().map(({ placeholder, items, canSelectMany, ignoreFocusOut, checked, open: shown }) => ({ placeholder, items, canSelectMany, ignoreFocusOut, checked, shown }))).toEqual([
+        {
+          placeholder: 'Checked repos get a lock and follow their default branch',
+          items: SIX.map((label) => ({ label, description: undefined })),
+          canSelectMany: true,
+          ignoreFocusOut: true,
+          checked: SIX,
+          shown: true,
+        },
+      ]);
+    });
+
+    it('locks nothing and writes no tab label of a Reference before the picker is confirmed', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      await open({ referenceRepos: [] });
+      // The Reference view is read, and the time a change of the list waits for is over: the picker is still open.
+      await readView('ticketree.reference', manifest);
+      await new Promise((resolve) => setTimeout(resolve, QUIET_TIME_MS + 50));
+      expect(pickers().map(({ open: shown }) => shown)).toEqual([true]);
+      expect(referenceEntries()).toEqual([]);
+    });
+
+    it('saves the other five in the settings of the workspace, in order, when legacy-reports is unchecked, and shows the summary with them', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.answerQuickPicks(FIVE);
+      const context = await open({ referenceRepos: [] });
+      await settle();
+      expect(savedList()).toEqual(FIVE);
+      expect(summaries()).toEqual([{ text: 'Ticketree is ready: 3 Stories, 5 Reference repos.', buttons: ['Open settings'] }]);
+      expect(context.workspaceState.get('ticketree.firstRunDone')).toBe(true);
+      // Only then the five get their lock, from the reading of the Reference that the new list starts, a moment after it.
+      await vi.waitFor(() => expect(vscode.workspace.getConfiguration('files').inspect('readonlyInclude')?.workspaceValue).toEqual(Object.fromEntries(FIVE.map((name) => [`${name}/**`, true]))));
+    });
+
+    it('stays open when clicked outside, and takes the answer that comes after', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.answerQuickPicks(CLICK_OUTSIDE, FIVE);
+      await open({ referenceRepos: [] });
+      expect(savedList()).toEqual(FIVE);
+    });
+
+    it('keeps the list empty with Esc, shows no summary, and asks again in a new activation, not when the view opens again', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.answerQuickPicks(undefined);
+      const first = await open({ referenceRepos: [] });
+      expect(savedList()).toEqual([]);
+      expect(host.messages).toEqual([]);
+      expect(first.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+      expect((await readView('ticketree.reference', manifest)).welcome[0]).toEqual({ text: 'No Reference repos configured.' });
+
+      host.setViewVisible('ticketree.stories', false);
+      await settle();
+      host.setViewVisible('ticketree.stories', true);
+      await settle();
+      expect(pickers()).toHaveLength(1);
+
+      const reopened = closeWindow(first);
+      host.setViewVisible('ticketree.stories', true);
+      await open({ context: reopened, referenceRepos: [] });
+      expect(pickers().map(({ open: shown }) => shown)).toEqual([true]);
+    });
+
+    it('counts the picker confirmed with nothing checked as an answer: the list stays empty and the summary says 0 Reference repos', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.answerQuickPicks([]);
+      const context = await open({ referenceRepos: [] });
+      expect(savedList()).toEqual([]);
+      expect(summaries()).toEqual([{ text: 'Ticketree is ready: 3 Stories, 0 Reference repos.', buttons: ['Open settings'] }]);
+      expect(context.workspaceState.get('ticketree.firstRunDone')).toBe(true);
+    });
+
+    it('opens no picker with no clone in the workspace root, and the summary says 0 Reference repos', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      await open({ referenceRepos: [], disk: createExampleDisk('/workspace', {}, SIX) });
+      expect(host.quickPicks).toEqual([]);
+      expect(summaries()).toEqual([{ text: 'Ticketree is ready: 3 Stories, 0 Reference repos.', buttons: ['Open settings'] }]);
+    });
+
+    it('shows the error of the settings, writes its line and stops with no summary when the list cannot be saved', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.answerQuickPicks(FIVE);
+      host.failConfigurationUpdates('EACCES: permission denied\nmore', 'ticketree.referenceRepos');
+      const context = await open({ referenceRepos: [] });
+      expect(host.messages.map(({ text, buttons }) => ({ text, buttons }))).toEqual([{ text: 'Could not save the workspace settings.', buttons: ['Show output'] }]);
+      expect(host.outputLines('Ticketree')).toContain('Could not update the settings of the workspace: EACCES: permission denied');
+      expect(context.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+    });
+  });
+
+  it('opens no picker with the Reference list filled', async () => {
+    host.setViewVisible('ticketree.stories', true);
+    await open();
+    expect(host.quickPicks).toEqual([]);
   });
 });

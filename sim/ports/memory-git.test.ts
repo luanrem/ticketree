@@ -4,6 +4,8 @@ import { changedFiles } from './changed-files.ts';
 import { EXAMPLE_NOW } from './manual-clock.ts';
 import { createMemoryGit } from './memory-git.ts';
 
+const EXAMPLE_CLONE: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
+
 describe('the in-memory git', () => {
   const git = createMemoryGit({
     '/ws/a/billing-api': { kind: 'branch', name: 'ACME-1-work' },
@@ -15,6 +17,12 @@ describe('the in-memory git', () => {
     expect(await git.isWorktreeRoot('/ws/b/web-app')).toEqual({ root: true });
     expect(await git.isWorktreeRoot('/ws/a/billing-api/src')).toEqual({ root: false });
     expect(await git.isWorktreeRoot('/ws/a')).toEqual({ root: false });
+  });
+
+  it('confirms a Reference that is a clone as a worktree root, and not one that is no repo', async () => {
+    const withClones = createMemoryGit({}, { '/ws/billing-api': EXAMPLE_CLONE, '/ws/notes': { kind: 'notARepo' } });
+    expect(await withClones.isWorktreeRoot('/ws/billing-api')).toEqual({ root: true });
+    expect(await withClones.isWorktreeRoot('/ws/notes')).toEqual({ root: false });
   });
 
   it('gives the branch of a worktree it was given, and says it failed for any other folder', async () => {

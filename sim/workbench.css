@@ -17,6 +17,7 @@
   --sim-radius: 2px;
   --sim-radius-large: 4px;
   --sim-quick-input-width: 600px;
+  --sim-checkbox: 18px;
   --sim-font: -apple-system, 'Segoe UI', system-ui, sans-serif;
   --sim-font-mono: ui-monospace, Menlo, Consolas, monospace;
   --sim-font-size: 13px;
@@ -585,6 +586,49 @@ body {
 
 .quick-input-placeholder {
   color: var(--vscode-input-placeholderForeground);
+}
+
+/* A picker of many items: the box that checks them all, the box of the text, the count and OK, in one line. */
+.quick-input-header.is-many {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quick-input-header.is-many .quick-input-box {
+  flex: 1;
+}
+
+.quick-input-count {
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  font-size: var(--sim-font-size-small);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.quick-input-ok {
+  white-space: nowrap;
+}
+
+.quick-input-checkbox {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--sim-checkbox);
+  height: var(--sim-checkbox);
+  border: 1px solid var(--vscode-checkbox-border);
+  border-radius: 3px;
+  background: var(--vscode-checkbox-background);
+  color: var(--vscode-checkbox-foreground);
+  box-sizing: border-box;
+}
+
+.quick-input-item .quick-input-checkbox {
+  align-self: center;
 }
 
 /* The bar of the busy indicator, under the box. VS Code slides it; the simulator draws it still, as the bar of a view. */

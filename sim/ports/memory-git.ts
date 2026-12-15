@@ -58,7 +58,7 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
 
 /**
  * `worktrees` maps the folder of each worktree to what git says about its branch. No other folder is a worktree.
- * `references` maps the folder of each clone to what git says about it. No other folder is a clone.
+ * `references` maps the folder of each clone to what git says about it. No other folder is a clone. A clone that is a repo is a worktree root too.
  * `statuses` maps the folder of a worktree to what git says about it as a whole; a worktree that is not there is level with everything, in a repo with no hooks of Husky.
  * `folders` maps the folder of a worktree to its folders of git; a worktree that is not there has them in a made-up place outside
  * the workspace, as if its clone lived there, and no other worktree shares the clone.
@@ -140,7 +140,11 @@ export function createMemoryGit(
     told.set(path, status);
   };
   return {
-    isWorktreeRoot: (path) => Promise.resolve({ root: known.has(normalize(path)) }),
+    isWorktreeRoot(path) {
+      const root = normalize(path);
+      // Of the clones, only one that is no repo is not confirmed: git confirmed one it failed on as a clone first.
+      return Promise.resolve({ root: known.has(root) || (clones.get(root) ?? { kind: 'notARepo' }).kind !== 'notARepo' });
+    },
     currentBranch: (path) => Promise.resolve(known.get(normalize(path)) ?? { kind: 'failed', detail: NOT_A_REPO }),
     readReference: (path) => Promise.resolve(clones.get(normalize(path)) ?? { kind: 'notARepo' }),
     worktreeGitFolders(path) {

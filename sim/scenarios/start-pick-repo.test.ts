@@ -32,6 +32,8 @@ describe('the start-pick-repo scenario', () => {
       ],
       active: 'web-app',
       busy: false,
+      canSelectMany: false,
+      checked: [],
     });
   });
 

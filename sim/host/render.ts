@@ -193,23 +193,43 @@ function renderDialog(message: MessageSnapshot, handlers: RenderHandlers): HTMLE
   );
 }
 
-/** The picker at the top of the window: the title, the box with the help text, the bar of the busy indicator, which the capture shows still, and the items, with the one marked. */
+/** The box to check of an item of a picker of many items, or of the header, which checks them all: with the check mark when it is checked. */
+function checkbox(checked: boolean, label: string): HTMLElement {
+  return el('span', { class: checked ? 'quick-input-checkbox is-checked' : 'quick-input-checkbox', role: 'checkbox', 'aria-checked': String(checked), 'aria-label': label }, checked && codicon('check'));
+}
+
+/**
+ * The picker at the top of the window: the title, the box with the help text, the bar of the busy indicator, which the capture shows still, and the items, with the one marked.
+ * A picker of many items has, as VS Code draws it, the box that checks them all before the box of the text, the count of the checked items and `OK` after it, and a box to
+ * check before each item.
+ */
 function renderQuickPick(quickPick: QuickPickSnapshot): HTMLElement {
+  const box = el('div', { class: 'quick-input-box' }, el('span', { class: 'quick-input-placeholder' }, quickPick.placeholder));
   return el(
     'div',
     { class: 'quick-input', role: 'dialog', 'aria-label': quickPick.title },
     quickPick.title !== '' && el('div', { class: 'quick-input-title' }, quickPick.title),
-    el('div', { class: 'quick-input-header' }, el('div', { class: 'quick-input-box' }, el('span', { class: 'quick-input-placeholder' }, quickPick.placeholder))),
+    quickPick.canSelectMany
+      ? el(
+          'div',
+          { class: 'quick-input-header is-many' },
+          checkbox(quickPick.items.length > 0 && quickPick.checked.length === quickPick.items.length, 'Toggle all'),
+          box,
+          el('span', { class: 'quick-input-count' }, `${quickPick.checked.length} Selected`),
+          el('span', { class: 'message-button is-primary quick-input-ok', role: 'button' }, 'OK'),
+        )
+      : el('div', { class: 'quick-input-header' }, box),
     quickPick.busy && el('div', { class: 'quick-input-progress', role: 'progressbar', 'aria-label': 'In progress' }),
     quickPick.items.length > 0 &&
       el(
         'div',
-        { class: 'quick-input-list', role: 'listbox' },
+        { class: 'quick-input-list', role: 'listbox', 'aria-multiselectable': quickPick.canSelectMany && 'true' },
         ...quickPick.items.map((item) => {
           const marked = item.label === quickPick.active;
           return el(
             'div',
             { class: marked ? 'quick-input-item is-active' : 'quick-input-item', role: 'option', 'aria-selected': String(marked) },
+            quickPick.canSelectMany && checkbox(quickPick.checked.includes(item.label), item.label),
             el('span', { class: 'quick-input-label' }, item.label),
             item.description !== '' && el('span', { class: 'quick-input-description' }, item.description),
           );

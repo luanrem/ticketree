@@ -112,6 +112,10 @@ export interface QuickPickSnapshot {
   active: string;
   /** The bar of the busy indicator is on, under the box. */
   busy: boolean;
+  /** A picker of many items: each item has a box to check, and the header the box that checks them all, the count and `OK`. */
+  canSelectMany: boolean;
+  /** The labels of the items checked, in the order of the items; empty in a picker of one item. */
+  checked: string[];
 }
 
 export interface WorkbenchSnapshot {
@@ -283,6 +287,8 @@ function collectQuickPick(): QuickPickSnapshot | undefined {
     items: open.items.map(({ label, description }) => ({ label, description: description ?? '' })),
     active: open.active ?? '',
     busy: open.busy,
+    canSelectMany: open.canSelectMany,
+    checked: [...open.checked],
   };
 }
 

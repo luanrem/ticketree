@@ -6,7 +6,7 @@ import { closeDocument, openDocument, saveDocument, setDocumentDirty } from './d
 import type { Disposable } from './events.ts';
 import { globMatches } from './glob.ts';
 import { contextKeyValues, fireConfigurationChanged, resetState, state, viewInProgress, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownInputBox, type ShownMessage } from './state.ts';
-import type { ShownQuickPick } from './quick-pick.ts';
+import type { QuickPickAnswer, ShownQuickPick } from './quick-pick.ts';
 import { activateTab, closeTab, openTab, type OpenTabOptions } from './tabs.ts';
 import { ExtensionMode, Selection, Uri } from './types.ts';
 
@@ -320,8 +320,11 @@ export const host = {
     return state.inputBoxes;
   },
 
-  /** Acts as the user answering the next pickers of `window.createQuickPick`, in order: the label of the item to accept with Enter, or undefined for Esc. */
-  answerQuickPicks(...answers: (string | undefined)[]): void {
+  /**
+   * Acts as the user answering the next pickers of `window.createQuickPick`, in order: the label of the item to accept with Enter, the labels to leave checked in a picker of many
+   * items before Enter, undefined for Esc, or `CLICK_OUTSIDE`.
+   */
+  answerQuickPicks(...answers: QuickPickAnswer[]): void {
     state.quickPickAnswers.push(...answers);
   },
 

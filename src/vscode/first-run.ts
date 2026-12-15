@@ -1,11 +1,39 @@
 import * as vscode from 'vscode';
-import { FIRST_RUN_DONE_KEY, firstRunStarts, OPEN_SETTINGS, runFirstRun, type FirstRunSummary } from '../core/first-run.ts';
+import { FIRST_RUN_DONE_KEY, firstRunStarts, OPEN_SETTINGS, runFirstRun, type FirstRunSummary, type ReferencePicker } from '../core/first-run.ts';
 import { firstLineOfFailure } from '../core/first-line.ts';
 import { firstRunDoneStoringFailureLine, noticeFailureLine, storiesFolderReadingFailureLine } from '../core/output-lines.ts';
 import { referenceRepos } from '../core/reference-repos.ts';
 import type { IdentityReader } from './identity.ts';
 import type { Ports } from './start.ts';
 import { currentSettings } from './stories-settings.ts';
+import { showWarning } from './warning.ts';
+
+/**
+ * Shows the picker of Reference repos (DESIGN.md C12): many items, each only the name of a repo, the ones the core says checked, and clicking outside does not close it. It
+ * resolves with the names checked when it is accepted, none too, or undefined when it is hidden, by Esc or by VS Code.
+ */
+function pickReferenceRepos(picker: ReferencePicker): Promise<string[] | undefined> {
+  const quickPick = vscode.window.createQuickPick();
+  quickPick.title = picker.title;
+  quickPick.placeholder = picker.help;
+  quickPick.canSelectMany = true;
+  quickPick.ignoreFocusOut = true;
+  quickPick.items = picker.repos.map((label) => ({ label }));
+  quickPick.selectedItems = quickPick.items.filter(({ label }) => picker.checked.includes(label));
+  const chosen = new Promise<string[] | undefined>((resolve) => {
+    quickPick.onDidAccept(() => {
+      resolve(quickPick.selectedItems.map(({ label }) => label));
+      quickPick.dispose();
+    });
+    // After an accept the promise is already resolved.
+    quickPick.onDidHide(() => {
+      resolve(undefined);
+      quickPick.dispose();
+    });
+  });
+  quickPick.show();
+  return chosen;
+}
 
 /**
  * Runs the First run the first time one of the three views of Ticketree is visible, or at once when one already is. It is wired with the rest, so only in a trusted
@@ -13,7 +41,7 @@ import { currentSettings } from './stories-settings.ts';
  */
 export function registerFirstRun(
   context: vscode.ExtensionContext,
-  ports: Pick<Ports, 'disk' | 'claudeCli'>,
+  ports: Pick<Ports, 'disk' | 'git' | 'claudeCli'>,
   output: vscode.OutputChannel,
   reader: IdentityReader,
   views: readonly vscode.TreeView<unknown>[],
@@ -41,13 +69,21 @@ export function registerFirstRun(
       storiesFolder,
       referenceRepos: referenceRepos(vscode.workspace.getConfiguration('ticketree').get<unknown>('referenceRepos')),
       disk: ports.disk,
+      git: ports.git,
       claudeCli: ports.claudeCli,
-      asker: { storyCount: async () => (await reader.latest()).view.storyKeys.length, showSummary },
+      asker: {
+        storyCount: async () => (await reader.latest()).view.storyKeys.length,
+        showSummary,
+        pickReferenceRepos,
+        saveReferenceRepos: async (names) => vscode.workspace.getConfiguration('ticketree').update('referenceRepos', names, vscode.ConfigurationTarget.Workspace),
+        showError: (warning) => showWarning(warning, output),
+      },
     }).then(
       (end) => {
         if (end === 'summary') void context.workspaceState.update(FIRST_RUN_DONE_KEY, true).then(undefined, (error: unknown) => output.appendLine(firstRunDoneStoringFailureLine(firstLineOfFailure(error))));
       },
-      // The only port the First run can fail on is the disk, reading the Stories folder; it stops there and tries again in the next activation.
+      // The First run fails only on the disk: seeing whether the Stories folder is there, or listing the workspace root for the picker, which has no line of its own. It
+      // stops there and tries again in the next activation.
       (error: unknown) => output.appendLine(storiesFolderReadingFailureLine(storiesFolder, firstLineOfFailure(error))),
     );
   };
