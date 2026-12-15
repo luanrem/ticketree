@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
 import { paletteCommands, titleActions } from '../../sim/host/manifest.ts';
@@ -51,19 +51,30 @@ const readDefault = (name: string, type: string, cell: string): unknown => {
   throw new Error(`${name}: the default ${cell} of docs/reference/settings.md is not one the test reads`);
 };
 
-/** The rows of the table "Configurações" of docs/reference/settings.md. */
+/** The cell "Entra com" of a setting: a feature of docs/features with no extension, or a file of docs/backlog with its extension. */
+const readComesWith = (name: string, cell: string): string => {
+  const comesWith = unquote(cell);
+  const features = readdirSync(new URL('../../docs/features', import.meta.url)).map((file) => file.replace(/\.md$/, ''));
+  const backlog = readdirSync(new URL('../../docs/backlog', import.meta.url));
+  if (comesWith !== undefined && (features.includes(comesWith) || backlog.includes(comesWith))) return comesWith;
+  throw new Error(`${name}: ${cell} of docs/reference/settings.md is neither a feature of docs/features with no .md nor a file of docs/backlog`);
+};
+
+/** The rows of the table "Configurações" of docs/reference/settings.md, all but the header and the separator. */
 const documentedSettings = (): DocumentedSetting[] => {
   const [, section = ''] = /^## Configurações\n([\s\S]*?)^## /m.exec(readDoc('docs/reference/settings.md')) ?? [];
   return section
     .split('\n')
-    .filter((row) => row.startsWith('| `'))
+    .filter((row) => row.startsWith('|'))
+    .slice(2)
     .map((row) => {
       const cells = row.split('|').slice(1, -1).map((cell) => cell.trim());
-      const name = unquote(cells[0] ?? '') ?? '';
+      const name = unquote(cells[0] ?? '');
+      if (name === undefined) throw new Error(`the name of the row ${row} of docs/reference/settings.md is not in code`);
       const type = cells[1] ?? '';
       const typeSchema = SCHEMA_OF_TYPE[type];
       if (typeSchema === undefined) throw new Error(`${name}: the type ${type} of docs/reference/settings.md is not one the test reads`);
-      return { name, schema: { ...typeSchema, default: readDefault(name, type, cells[2] ?? '') }, comesWith: unquote(cells.at(-1) ?? '') ?? '' };
+      return { name, schema: { ...typeSchema, default: readDefault(name, type, cells[2] ?? '') }, comesWith: readComesWith(name, cells.at(-1) ?? '') };
     });
 };
 
