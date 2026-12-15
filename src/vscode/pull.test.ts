@@ -612,17 +612,19 @@ describe('the button Pull while the Unshallow of a repo waits in the queue behin
     return { spy };
   }
 
-  /** Asks for the Unshallow of the repo by the button of its Reference, which waits in the queue, and waits for the row of ACME-202 to say what it says then. */
-  async function unshallow(repo: string, description: string): Promise<void> {
+  /** Asks for the Unshallow of the repo by the button of its Reference, which waits in the queue, and waits for that row of the Reference to say unshallowing…; fails if it does not. */
+  async function unshallowAndWaitForItsReference(repo: string): Promise<void> {
+    const reference = async (): Promise<RowSnapshot | undefined> => findRow((await readView(REFERENCE, manifest)).rows, repo);
     void vscode.commands.executeCommand(UNSHALLOW.command, await treeRow(REFERENCE, repo));
-    for (let tries = 0; tries < 200 && (await snapshot('202 shared-types')).description !== description; tries++) await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(await snapshot('202 shared-types')).toMatchObject({ description });
+    for (let tries = 0; tries < 200 && (await reference())?.description !== 'unshallowing…'; tries++) await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(await reference()).toMatchObject({ description: 'unshallowing…' });
   }
 
   it('does nothing for a click with the row of before the Unshallow of shared-types: no git, no notice, and the row stays in unshallowing…', async () => {
     const { spy } = await openedWithSyncStopped();
     const row = await treeRow(VIEW, '202 shared-types');
-    await unshallow('shared-types', 'unshallowing…');
+    await unshallowAndWaitForItsReference('shared-types');
+    expect(await snapshot('202 shared-types')).toMatchObject({ description: 'unshallowing…' });
     spy.read.length = 0;
     await vscode.commands.executeCommand(PULL.command, row);
     expect(spy.pulled).toEqual([]);
@@ -634,7 +636,8 @@ describe('the button Pull while the Unshallow of a repo waits in the queue behin
   it('pulls as always while the Unshallow of another repo waits', async () => {
     const { spy } = await openedWithSyncStopped();
     const row = await treeRow(VIEW, '202 shared-types');
-    await unshallow('docs-site', '⇣4 from remote');
+    await unshallowAndWaitForItsReference('docs-site');
+    expect(await snapshot('202 shared-types')).toMatchObject({ description: '⇣4 from remote' });
     await vscode.commands.executeCommand(PULL.command, row);
     expect(spy.pulled).toEqual([ACME_202]);
     expect(await snapshot('202 shared-types')).toMatchObject({ icon: 'repo', description: '' });
