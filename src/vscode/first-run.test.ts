@@ -301,6 +301,23 @@ describe('the First run', () => {
       expect(summaries()).toEqual([{ text: 'Ticketree is ready: 3 Stories, 0 Reference repos.', buttons: ['Open settings'] }]);
     });
 
+    it('writes a line to the output channel when the workspace root cannot be listed for the picker, shows nothing, keeps nothing, and tries again in a new activation', async () => {
+      const exampleDisk = createExampleDisk('/workspace');
+      const failingDisk: DiskPort = { ...exampleDisk, list: (path) => (path === '/workspace' ? Promise.reject(new Error('EACCES: permission denied\nmore')) : exampleDisk.list(path)) };
+      host.setViewVisible('ticketree.stories', true);
+      const first = await open({ referenceRepos: [], disk: failingDisk });
+      // The line is the one of the Stories folder that cannot be read: neither the spec nor DESIGN.md has one for the workspace root.
+      expect(host.outputLines('Ticketree')).toContain('Could not read z-tickets: EACCES: permission denied');
+      expect(host.messages).toEqual([]);
+      expect(host.quickPicks).toEqual([]);
+      expect(first.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+
+      const reopened = closeWindow(first);
+      host.setViewVisible('ticketree.stories', true);
+      await open({ context: reopened, referenceRepos: [] });
+      expect(pickers().map(({ open: shown }) => shown)).toEqual([true]);
+    });
+
     it('shows the error of the settings, writes its line and stops with no summary when the list cannot be saved', async () => {
       host.setViewVisible('ticketree.stories', true);
       host.answerQuickPicks(FIVE);
