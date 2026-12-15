@@ -153,7 +153,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 
 | Termo | Na interface | No código | O que é |
 |---|---|---|---|
-| First run | (na tela, só o resumo `Ticketree is ready: …`) | `firstRun` (`runFirstRun`, `firstRunStarts`, `firstRunSummary`); `ticketree.firstRunDone` no `workspaceState` | A primeira vez que o Ticketree roda num workspace confiável, com a barra visível: acha a Stories folder (ou pergunta), sugere a Reference list quando ela está vazia e procura o CLI do Claude, e termina com um resumo. Depois do resumo não roda mais naquele workspace; `Run setup again` o refaz. |
+| First run | (na tela, o seletor `Choose Reference repos` e o resumo `Ticketree is ready: …`) | `firstRun` (`runFirstRun`, `firstRunStarts`, `firstRunSummary`, `suggestReferenceRepos`); `ticketree.firstRunDone` no `workspaceState` | A primeira vez que o Ticketree roda num workspace confiável, com a barra visível: acha a Stories folder (ou pergunta), sugere a Reference list quando ela está vazia e procura o CLI do Claude, e termina com um resumo. Depois do resumo não roda mais naquele workspace; `Run setup again` o refaz. |
 | Claude CLI | `Claude CLI` | `claudeCli`, `ClaudeCliPort` | O programa `claude` de linha de comando, que roda as sessões. A extensão só diz se o achou, no PATH ou nos lugares em que o instalador costuma pô-lo; não o instala nem o roda. |
 
 ## O projeto
