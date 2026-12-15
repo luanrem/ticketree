@@ -19,6 +19,7 @@ import {
   type FakeTextEditor,
   type ProgressRequest,
   type ShownInputBox,
+  type ShownOpenDialog,
   type ShownMessage,
   type TabGroupsChange,
   type TabsChange,
@@ -256,6 +257,29 @@ export const window = {
     state.inputBoxes.push(box);
     state.changed.fire();
     return answerInputBox(box, (value) => options.validateInput?.(value));
+  },
+
+  /** Only the options the First run uses; the folder chosen is the only address answered, and cancelling answers undefined. With no answer left, the dialog stays open; a failure of the stage rejects with no dialog. */
+  showOpenDialog(options: vs.OpenDialogOptions = {}): Promise<Uri[] | undefined> {
+    if (state.openDialogError) return Promise.reject(state.openDialogError);
+    const dialog: ShownOpenDialog = {
+      title: options.title,
+      openLabel: options.openLabel,
+      canSelectFiles: options.canSelectFiles,
+      canSelectFolders: options.canSelectFolders,
+      canSelectMany: options.canSelectMany,
+      defaultPath: options.defaultUri?.fsPath,
+      answer: undefined,
+      open: true,
+    };
+    state.openDialogs.push(dialog);
+    state.changed.fire();
+    if (state.openDialogAnswers.length === 0) return new Promise<never>(() => undefined);
+    const answer = state.openDialogAnswers.shift();
+    dialog.open = false;
+    dialog.answer = answer;
+    state.changed.fire();
+    return Promise.resolve(answer === undefined ? undefined : [Uri.file(answer)]);
   },
 
   /** Only what the Start and the First run use (sim/vscode/quick-pick.ts): the title, the help text, the items, the item marked, busy, accepting and hiding, the items checked of a picker of many items and ignoreFocusOut. */

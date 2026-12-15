@@ -244,6 +244,19 @@ export interface ShownInputBox {
   open: boolean;
 }
 
+/** A dialog of `window.showOpenDialog`: the options it was given, the folder of `defaultUri` as a path, and the path that closed it. */
+export interface ShownOpenDialog {
+  title: string | undefined;
+  openLabel: string | undefined;
+  canSelectFiles: boolean | undefined;
+  canSelectFolders: boolean | undefined;
+  canSelectMany: boolean | undefined;
+  defaultPath: string | undefined;
+  /** The path chosen; undefined while open or when cancelled. */
+  answer: string | undefined;
+  open: boolean;
+}
+
 export interface FakeWatcher {
   /** The folder a `RelativePattern` is relative to. A string pattern has none. */
   base: string | undefined;
@@ -326,6 +339,12 @@ export interface HostState {
   inputBoxes: ShownInputBox[];
   /** What the next boxes of `window.showInputBox` are answered, in order; undefined is Esc. */
   inputBoxAnswers: (string | undefined)[];
+  /** The dialogs of `window.showOpenDialog` the extension opened, in order, the closed ones too. */
+  openDialogs: ShownOpenDialog[];
+  /** What the next dialogs of `window.showOpenDialog` are answered, in order: the path chosen, or undefined to cancel. */
+  openDialogAnswers: (string | undefined)[];
+  /** When set, every `window.showOpenDialog` is rejected with this error, and no dialog opens. */
+  openDialogError: Error | undefined;
   /** The pickers of `window.createQuickPick` the extension showed, in order, the closed ones too. */
   quickPicks: ShownQuickPick[];
   /** What the next pickers of `window.createQuickPick` are answered, in order (sim/vscode/quick-pick.ts). */
@@ -414,6 +433,9 @@ function createState(): HostState {
     messages: [],
     inputBoxes: [],
     inputBoxAnswers: [],
+    openDialogs: [],
+    openDialogAnswers: [],
+    openDialogError: undefined,
     quickPicks: [],
     quickPickAnswers: [],
     configuration: new Map(),

@@ -5,6 +5,7 @@ import {
   editorButtonsContextFailureLine,
   fileItemFailureLine,
   firstRunDoneStoringFailureLine,
+  folderDialogFailureLine,
   issueLinkContextFailureLine,
   lastFetchStoringFailureLine,
   noticeFailureLine,
@@ -52,6 +53,10 @@ describe('the lines of failure of the output channel', () => {
 
   it('says which Stories folder could not be read, as in Could not read z-tickets', () => {
     expect(storiesFolderReadingFailureLine('z-tickets', DENIED)).toBe('Could not read z-tickets: EACCES: permission denied');
+  });
+
+  it('says the folder dialog could not be opened', () => {
+    expect(folderDialogFailureLine('no dialogs here')).toBe('Could not open the folder dialog: no dialogs here');
   });
 
   it('says which workspace root could not be read, by its path', () => {

@@ -7,7 +7,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
-import { checkedReferenceRepos, firstRunStarts, firstRunSummary, newReferenceList, runFirstRun, suggestReferenceRepos, type FirstRunAsker, type FirstRunSummary, type ReferencePicker } from './first-run.ts';
+import { checkedReferenceRepos, chosenStoriesFolder, firstRunStarts, firstRunSummary, newReferenceList, runFirstRun, suggestReferenceRepos, type FirstRunAsker, type FirstRunSummary, type FolderDialog, type ReferencePicker, type StoriesFolderNotice } from './first-run.ts';
 import type { ClaudeCliPort, DiskPort, GitPort } from './ports.ts';
 import type { Warning } from './warning.ts';
 
@@ -33,21 +33,46 @@ interface Script {
   pick?: string[] | undefined;
   /** When set, saving the Reference list fails with this error. */
   saveError?: Error;
+  /** The button the notice of the missing Stories folder is answered with, or undefined to close it. */
+  folderButton?: string | undefined;
+  /** What the next folder dialogs are answered, in order: the path chosen, or undefined to cancel. */
+  dialogs?: (string | undefined)[];
+  /** When set, saving the Stories folder fails with this error. */
+  saveFolderError?: Error;
 }
 
 /** An asker that answers as scripted and keeps what the flow showed and saved. */
-function scriptedAsker(script: Script = {}): FirstRunAsker & { shown: FirstRunSummary[]; pickers: ReferencePicker[]; saved: string[][]; errors: Warning[]; lines: string[] } {
+function scriptedAsker(script: Script = {}): FirstRunAsker & {
+  shown: FirstRunSummary[];
+  pickers: ReferencePicker[];
+  saved: string[][];
+  errors: Warning[];
+  lines: string[];
+  folderNotices: StoriesFolderNotice[];
+  folderDialogs: FolderDialog[];
+  notices: string[];
+  savedFolders: string[];
+} {
   const shown: FirstRunSummary[] = [];
   const pickers: ReferencePicker[] = [];
   const saved: string[][] = [];
   const errors: Warning[] = [];
   const lines: string[] = [];
+  const folderNotices: StoriesFolderNotice[] = [];
+  const folderDialogs: FolderDialog[] = [];
+  const notices: string[] = [];
+  const savedFolders: string[] = [];
+  const dialogs = [...(script.dialogs ?? [])];
   return {
     shown,
     pickers,
     saved,
     errors,
     lines,
+    folderNotices,
+    folderDialogs,
+    notices,
+    savedFolders,
     storyCount: () => Promise.resolve(script.storyCount ?? 3),
     showSummary: (summary) => {
       shown.push(summary);
@@ -62,6 +87,21 @@ function scriptedAsker(script: Script = {}): FirstRunAsker & { shown: FirstRunSu
       saved.push([...names]);
       return Promise.resolve();
     },
+    askStoriesFolder: (notice) => {
+      folderNotices.push(notice);
+      return Promise.resolve(script.folderButton);
+    },
+    chooseFolder: (dialog) => {
+      folderDialogs.push(dialog);
+      return Promise.resolve(dialogs.shift());
+    },
+    showNotice: (text) => notices.push(text),
+    saveStoriesFolder: (value) => {
+      if (script.saveFolderError) return Promise.reject(script.saveFolderError);
+      savedFolders.push(value);
+      return Promise.resolve();
+    },
+    readStoriesAgain: () => Promise.resolve(),
     showError: (warning) => errors.push(warning),
     writeOutput: (line) => lines.push(line),
   };
@@ -99,14 +139,20 @@ describe('the First run', () => {
     expect(asker.shown.map((summary) => summary.text)).toEqual(['Ticketree is ready: 1 Story, 1 Reference repo.']);
   });
 
-  it.each<{ case: string; files: Record<string, string>; repos: string[] }>([
-    { case: 'the Stories folder is missing', files: { [`${ROOT}/billing-api/README.md`]: '' }, repos: SIX },
-    { case: 'a file has the name of the Stories folder', files: { [`${ROOT}/z-tickets`]: 'not a folder' }, repos: SIX },
-  ])('stops with no summary when $case', async ({ files, repos }) => {
-    const asker = scriptedAsker();
-    const end = await runFirstRun({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: repos, disk: createMemoryDisk(files), claudeCli: cli(true), git: NO_GIT, asker });
+  it.each<{ case: string; files: Record<string, string> }>([
+    { case: 'the Stories folder is missing', files: { [`${ROOT}/billing-api/README.md`]: '' } },
+    { case: 'a file has the name of the Stories folder', files: { [`${ROOT}/z-tickets`]: 'not a folder' } },
+  ])('asks for the Stories folder when $case, and stops with nothing else when the notice is closed', async ({ files }) => {
+    const asker = scriptedAsker({ folderButton: undefined });
+    const disk = createMemoryDisk(files);
+    const end = await runFirstRun({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: [], disk, claudeCli: cli(true), git: SANDBOX_GIT, asker });
     expect(end).toBe('stopped');
+    expect(asker.folderNotices).toEqual([{ text: 'No Stories folder found in this workspace.', create: 'Create z-tickets', choose: 'Choose folder…' }]);
+    expect(asker.folderDialogs).toEqual([]);
+    expect(asker.pickers).toEqual([]);
     expect(asker.shown).toEqual([]);
+    expect(asker.savedFolders).toEqual([]);
+    expect(await disk.isDirectory(`${ROOT}/z-tickets`)).toBe(false);
   });
 
   it('looks for the Stories folder below the workspace root, with the folders of a deeper value', async () => {
@@ -199,6 +245,112 @@ describe('the First run with the Reference list empty', () => {
   });
 });
 
+describe('the First run without the Stories folder', () => {
+  /** The workspace root of the sandbox with no Stories folder: the six clones only. */
+  const CLONES = Object.fromEntries(SIX.map((name) => [`${ROOT}/${name}/README.md`, '']));
+  const run = (asker: FirstRunAsker, options: { storiesFolder?: string; files?: Record<string, string>; disk?: DiskPort } = {}) =>
+    runFirstRun({ workspaceRoot: ROOT, storiesFolder: options.storiesFolder ?? 'z-tickets', referenceRepos: [], disk: options.disk ?? createMemoryDisk(options.files ?? CLONES), claudeCli: cli(true), git: SANDBOX_GIT, asker });
+
+  it('names the button that creates the folder after the value of the setting', async () => {
+    const asker = scriptedAsker();
+    await run(asker, { storiesFolder: 'work-items' });
+    expect(asker.folderNotices.map(({ create }) => create)).toEqual(['Create work-items']);
+  });
+
+  it('creates the empty folder with Create z-tickets, saves no setting, and goes on to the picker and the summary', async () => {
+    const disk = createMemoryDisk(CLONES);
+    const asker = scriptedAsker({ folderButton: 'Create z-tickets', pick: FIVE, storyCount: 0 });
+    expect(await run(asker, { disk })).toBe('summary');
+    expect(await disk.list(`${ROOT}/z-tickets`)).toEqual([]);
+    expect(await disk.isDirectory(`${ROOT}/z-tickets`)).toBe(true);
+    expect(asker.savedFolders).toEqual([]);
+    expect(asker.pickers.map(({ repos }) => repos)).toEqual([SIX]);
+    expect(asker.shown.map(({ text }) => text)).toEqual(['Ticketree is ready: 0 Stories, 5 Reference repos.']);
+  });
+
+  it('creates the folders above the Stories folder that are missing', async () => {
+    const disk = createMemoryDisk(CLONES);
+    const asker = scriptedAsker({ folderButton: 'Create work/items', pick: [] });
+    expect(await run(asker, { storiesFolder: 'work/items', disk })).toBe('summary');
+    expect(await disk.isDirectory(`${ROOT}/work/items`)).toBe(true);
+  });
+
+  it('shows the error with the path and the first line of the failure, and stops, when the folder cannot be created', async () => {
+    const disk = createMemoryDisk(CLONES);
+    const failing: DiskPort = { ...disk, createFolder: () => Promise.reject(new Error('EACCES: permission denied, mkdir\nmore')) };
+    const asker = scriptedAsker({ folderButton: 'Create z-tickets' });
+    expect(await run(asker, { disk: failing })).toBe('stopped');
+    expect(asker.errors).toEqual([{ text: 'Could not create z-tickets.', button: 'Show output', outputLine: '/workspace/z-tickets: EACCES: permission denied, mkdir' }]);
+    expect(asker.pickers).toEqual([]);
+    expect(asker.shown).toEqual([]);
+  });
+
+  it('goes on when the folder was made by something else between the notice and the button, as the record of the Reference does', async () => {
+    const disk = createMemoryDisk(CLONES);
+    let checks = 0;
+    // The folder is missing when the First run looks, and something makes it before the button is picked.
+    const late: DiskPort = {
+      ...disk,
+      isDirectory: async (path) => {
+        checks += 1;
+        if (checks === 1) {
+          await disk.writeText(`${ROOT}/z-tickets/.ticketree/vscode-settings.json`, '{}');
+          return false;
+        }
+        return disk.isDirectory(path);
+      },
+    };
+    const asker = scriptedAsker({ folderButton: 'Create z-tickets', pick: FIVE });
+    expect(await run(asker, { disk: late })).toBe('summary');
+    expect(asker.errors).toEqual([]);
+  });
+
+  it('shows the error when a file has the name of the folder to create', async () => {
+    const asker = scriptedAsker({ folderButton: 'Create z-tickets' });
+    expect(await run(asker, { files: { ...CLONES, [`${ROOT}/z-tickets`]: 'not a folder' } })).toBe('stopped');
+    expect(asker.errors.map(({ text, outputLine }) => ({ text, outputLine }))).toEqual([{ text: 'Could not create z-tickets.', outputLine: expect.stringMatching(/^\/workspace\/z-tickets: EEXIST/) as unknown }]);
+  });
+
+  it('opens the folder dialog on the workspace root with Choose folder…, saves the folder chosen, and goes on to the picker and the summary', async () => {
+    const asker = scriptedAsker({ folderButton: 'Choose folder…', dialogs: [`${ROOT}/work-items`], pick: FIVE, storyCount: 2 });
+    expect(await run(asker, { files: { ...CLONES, [`${ROOT}/work-items/`]: '' } })).toBe('summary');
+    expect(asker.folderDialogs).toEqual([{ title: 'Choose the Stories folder', button: 'Use as Stories folder', start: ROOT }]);
+    expect(asker.savedFolders).toEqual(['work-items']);
+    expect(asker.shown.map(({ text }) => text)).toEqual(['Ticketree is ready: 2 Stories, 5 Reference repos.']);
+  });
+
+  it('saves a deeper folder with / between the folders, and leaves the folder that contains it out of the picker', async () => {
+    const asker = scriptedAsker({ folderButton: 'Choose folder…', dialogs: [`${ROOT}/admin-tools/items`], pick: [] });
+    expect(await run(asker, { files: { ...CLONES, [`${ROOT}/admin-tools/items/`]: '' } })).toBe('summary');
+    expect(asker.savedFolders).toEqual(['admin-tools/items']);
+    expect(asker.pickers.map(({ repos }) => repos)).toEqual([SIX.filter((name) => name !== 'admin-tools')]);
+  });
+
+  it('shows the notice of a folder inside the workspace and opens the dialog again for the workspace root or a folder outside it, saving nothing', async () => {
+    const asker = scriptedAsker({ folderButton: 'Choose folder…', dialogs: [ROOT, '/elsewhere/z-tickets', undefined] });
+    expect(await run(asker)).toBe('stopped');
+    expect(asker.notices).toEqual(['Choose a folder inside the workspace.', 'Choose a folder inside the workspace.']);
+    expect(asker.folderDialogs).toHaveLength(3);
+    expect(asker.savedFolders).toEqual([]);
+  });
+
+  it('stops with nothing saved, no picker and no summary when the dialog is cancelled', async () => {
+    const asker = scriptedAsker({ folderButton: 'Choose folder…', dialogs: [undefined] });
+    expect(await run(asker)).toBe('stopped');
+    expect(asker.savedFolders).toEqual([]);
+    expect(asker.pickers).toEqual([]);
+    expect(asker.shown).toEqual([]);
+  });
+
+  it('shows the error of the settings and stops with no picker and no summary when the Stories folder cannot be saved', async () => {
+    const asker = scriptedAsker({ folderButton: 'Choose folder…', dialogs: [`${ROOT}/work-items`], saveFolderError: new Error('EACCES: permission denied\nmore') });
+    expect(await run(asker, { files: { ...CLONES, [`${ROOT}/work-items/`]: '' } })).toBe('stopped');
+    expect(asker.errors).toEqual([{ text: 'Could not save the workspace settings.', button: 'Show output', outputLine: 'Could not update the settings of the workspace: EACCES: permission denied' }]);
+    expect(asker.pickers).toEqual([]);
+    expect(asker.shown).toEqual([]);
+  });
+});
+
 describe('when the First run starts', () => {
   const ready = { workspaceOpen: true, done: false, triedInThisWindow: false, viewVisible: true };
 
@@ -262,6 +414,24 @@ describe('the suggestion of Reference repos', () => {
       repos: ['admin-tools', 'docs-site', 'legacy-reports', 'shared-types'],
       diagnostics: ['/workspace/billing-api: spawn git ENOENT', '/workspace/web-app: spawn git ENOENT'],
     });
+  });
+});
+
+describe('the Stories folder chosen in the folder dialog', () => {
+  it.each([
+    { case: 'a folder of the workspace root is its name', root: '/workspace', chosen: '/workspace/work-items', value: 'work-items' },
+    { case: 'a deeper folder has / between the folders', root: '/workspace', chosen: '/workspace/work/items', value: 'work/items' },
+    { case: 'a folder of a Windows workspace root has / between the folders', root: 'c:\\work', chosen: 'c:\\work\\work\\items', value: 'work/items' },
+    { case: 'a workspace root that ends in a separator takes the folder below it', root: '/workspace/', chosen: '/workspace/work-items', value: 'work-items' },
+    { case: 'the workspace root itself is refused', root: '/workspace', chosen: '/workspace', value: undefined },
+    { case: 'the workspace root with a separator at the end is refused', root: '/workspace', chosen: '/workspace/', value: undefined },
+    { case: 'the Windows workspace root itself is refused', root: 'c:\\work', chosen: 'c:\\work\\', value: undefined },
+    { case: 'a folder above the workspace root is refused', root: '/workspace', chosen: '/', value: undefined },
+    { case: 'a folder outside the workspace root is refused', root: '/workspace', chosen: '/elsewhere/z-tickets', value: undefined },
+    { case: 'a folder whose name starts with the one of the workspace root is refused', root: '/workspace', chosen: '/workspace-old/z-tickets', value: undefined },
+    { case: 'a folder that differs from the workspace root in capitals is refused, as paths are compared', root: '/workspace', chosen: '/Workspace/work-items', value: undefined },
+  ])('$case', ({ root, chosen, value }) => {
+    expect(chosenStoriesFolder(root, chosen)).toBe(value);
   });
 });
 

@@ -79,6 +79,16 @@ export interface FirstRunAsker {
   pickReferenceRepos(picker: ReferencePicker): Promise<string[] | undefined>;
   /** Writes the Reference list in the settings of the workspace. A failure is thrown. */
   saveReferenceRepos(names: readonly string[]): Promise<void>;
+  /** Shows the notice of the missing Stories folder and resolves with the button picked, or undefined when it is closed without one. */
+  askStoriesFolder(notice: StoriesFolderNotice): Promise<string | undefined>;
+  /** Shows the folder dialog and resolves with the path of the folder chosen, as the system writes it, or undefined when it is cancelled. */
+  chooseFolder(dialog: FolderDialog): Promise<string | undefined>;
+  /** Shows a notice with no button, without waiting for it to close. */
+  showNotice(text: string): void;
+  /** Writes `ticketree.storiesFolder` in the settings of the workspace. A failure is thrown. */
+  saveStoriesFolder(value: string): Promise<void>;
+  /** Has the Stories view read the Stories folder again, as the settings say it now, and resolves once it shows what it read: for a folder just created or chosen. */
+  readStoriesAgain(): Promise<void>;
   /** Shows an error notice and writes its line to the output channel. */
   showError(warning: Warning): void;
   /** Writes a line to the output channel, with no notice. */
@@ -97,6 +107,31 @@ export interface FirstRunInput {
   claudeCli: ClaudeCliPort;
   asker: FirstRunAsker;
 }
+
+/** The notice of the missing Stories folder (DESIGN.md C11): the sentence and its two buttons, `create` first. */
+export interface StoriesFolderNotice {
+  text: string;
+  create: string;
+  choose: string;
+}
+
+/** The notice of the missing Stories folder: the button that creates it is named after the value of `ticketree.storiesFolder`. */
+export function storiesFolderNotice(storiesFolder: string): StoriesFolderNotice {
+  return { text: 'No Stories folder found in this workspace.', create: `Create ${storiesFolder}`, choose: 'Choose folder…' };
+}
+
+/** The folder dialog of `Choose folder…` (DESIGN.md C12): its title, its button, and the folder it opens on. It takes one folder, and folders only. */
+export interface FolderDialog {
+  title: string;
+  button: string;
+  start: string;
+}
+
+/** The title and the button of the folder dialog of `Choose folder…`. */
+export const STORIES_FOLDER_DIALOG = { title: 'Choose the Stories folder', button: 'Use as Stories folder' } as const;
+
+/** The notice, with no button, of a folder chosen that is the workspace root or outside it. */
+export const OUTSIDE_WORKSPACE = 'Choose a folder inside the workspace.';
 
 /** How the First run ended: with the summary on the screen, so that it counts as done, or stopped before it, so that the next activation tries again. */
 export type FirstRunEnd = 'summary' | 'stopped';
@@ -134,12 +169,59 @@ async function answerReferenceList(input: FirstRunInput): Promise<readonly strin
 }
 
 /**
- * Runs the First run. Without the Stories folder it stops with nothing on the screen: the question for it comes later. With the Reference list empty it asks for it in the
- * picker, unless the workspace root has no clone. Once both are answered, the summary; Esc in the picker, or a list that cannot be saved, stops it with no summary.
+ * The step of the Stories folder: the folder of `ticketree.storiesFolder` when it is there; else the notice, and the folder created with its first button, or the one chosen in
+ * the folder dialog with the second, saved. It answers the value of the setting the Stories folder has now, or undefined when the notice was closed, the dialog cancelled, or the
+ * folder could not be created or saved, after its error. A folder chosen that is the workspace root or outside it gets its notice, and the dialog opens again at once.
+ */
+async function answerStoriesFolder(input: FirstRunInput): Promise<string | undefined> {
+  const { workspaceRoot, storiesFolder, asker } = input;
+  const path = `${workspaceRoot}/${storiesFolder}`;
+  if (await input.disk.isDirectory(path)) return storiesFolder;
+  const notice = storiesFolderNotice(storiesFolder);
+  const button = await asker.askStoriesFolder(notice);
+  if (button === notice.create) {
+    try {
+      await input.disk.createFolder(path);
+    } catch (error) {
+      // Something may have made the folder since the First run looked, the record of the Reference in the state folder among them: the folder the button asks for is there.
+      const madeMeanwhile = await input.disk.isDirectory(path).catch(() => false);
+      if (!madeMeanwhile) {
+        asker.showError({ text: `Could not create ${storiesFolder}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${firstLineOfFailure(error)}` });
+        return undefined;
+      }
+    }
+    await asker.readStoriesAgain();
+    return storiesFolder;
+  }
+  if (button !== notice.choose) return undefined;
+  for (;;) {
+    const chosen = await asker.chooseFolder({ ...STORIES_FOLDER_DIALOG, start: workspaceRoot });
+    if (chosen === undefined) return undefined;
+    const value = chosenStoriesFolder(workspaceRoot, chosen);
+    if (value === undefined) {
+      asker.showNotice(OUTSIDE_WORKSPACE);
+      continue;
+    }
+    try {
+      await asker.saveStoriesFolder(value);
+    } catch (error) {
+      asker.showError(settingsSavingWarning(error));
+      return undefined;
+    }
+    await asker.readStoriesAgain();
+    return value;
+  }
+}
+
+/**
+ * Runs the First run. Without the Stories folder it asks for it: created, or chosen in the folder dialog. With the Reference list empty it asks for it in the picker, unless the
+ * workspace root has no clone. Once both are answered, the summary. Closing the notice of the folder, cancelling the dialog or the picker, or a folder or a setting that cannot be
+ * made, stops it with no summary.
  */
 export async function runFirstRun(input: FirstRunInput): Promise<FirstRunEnd> {
-  if (!(await input.disk.isDirectory(`${input.workspaceRoot}/${input.storiesFolder}`))) return 'stopped';
-  const referenceRepos = await answerReferenceList(input);
+  const storiesFolder = await answerStoriesFolder(input);
+  if (storiesFolder === undefined) return 'stopped';
+  const referenceRepos = await answerReferenceList({ ...input, storiesFolder });
   if (referenceRepos === undefined) return 'stopped';
   const stories = await input.asker.storyCount();
   const claudeCliFound = await input.claudeCli.isFound();
@@ -185,6 +267,19 @@ export async function suggestReferenceRepos(input: SuggestionInput): Promise<Ref
     repos: readings.filter(({ reading }) => reading.root).map(({ name }) => name),
     diagnostics: readings.flatMap(({ path, reading }) => (reading.problem === undefined ? [] : [`${path}: ${reading.problem}`])),
   };
+}
+
+/** A path with `/` between the folders, whatever the separator of the system, and no separator at the end. */
+const portable = (path: string): string => path.replace(/\\/g, '/').replace(/\/+$/, '');
+
+/**
+ * The value of `ticketree.storiesFolder` for the folder chosen in the folder dialog: its path relative to the workspace root, with `/` between the folders on every system.
+ * The workspace root itself, or a folder outside it, is refused: undefined. Paths are compared as they come, capitals too, as everywhere else.
+ */
+export function chosenStoriesFolder(workspaceRoot: string, chosen: string): string | undefined {
+  const prefix = `${portable(workspaceRoot)}/`;
+  const path = portable(chosen);
+  return path.startsWith(prefix) && path.length > prefix.length ? path.slice(prefix.length) : undefined;
 }
 
 /** The repos the picker of Reference repos opens with checked: every suggested one when the list is empty, else the suggested ones the list has. */

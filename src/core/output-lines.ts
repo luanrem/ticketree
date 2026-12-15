@@ -57,6 +57,11 @@ export function noticeFailureLine(firstLine: string): string {
   return `Could not show a notice: ${firstLine}`;
 }
 
+/** When VS Code does not open the folder dialog of `Choose folder…` in the First run: it stops there, as with the dialog cancelled. */
+export function folderDialogFailureLine(firstLine: string): string {
+  return `Could not open the folder dialog: ${firstLine}`;
+}
+
 /** When the writing of the settings of the workspace fails in a way the extension does not expect. */
 export function workspaceSettingsFailureLine(firstLine: string): string {
   return `Could not update the settings of the workspace: ${firstLine}`;

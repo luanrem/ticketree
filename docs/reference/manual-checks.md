@@ -150,6 +150,11 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - os passos com o título `Add extra repo to {shortKey}`, a linha clicada girando com `adding {repo}…` e a linha nova aparecendo embaixo, sem aviso;
   - as abas de verdade: `invoice.tsx · 101/web-app` num arquivo do extra e `late-fee.ts · 101` num do principal, com a mesma sigla e a mesma cor, e os títulos das comparações;
   - se a skill de implementação, numa sessão do Claude Code, escolhe o worktree certo pelo repo escrito no plan ticket.
+- A pasta das Stories do primeiro uso num VS Code de verdade (a spec da feature 23, "Decisões de teste"). Os testes usam a imitação de `window.showInformationMessage` e de `window.showOpenDialog`, e a janela do sistema não é testada:
+  - o aviso `No Stories folder found in this workspace.` com `Create z-tickets` e `Choose folder…`, nessa ordem, num workspace sem a pasta;
+  - a janela de pasta de verdade: aberta no workspace root, com o título `Choose the Stories folder` (que o macOS pode não mostrar) e o botão `Use as Stories folder`, escolhendo só pastas, uma só;
+  - escolhido o workspace root ou uma pasta fora dele, o aviso `Choose a folder inside the workspace.` e a janela abrindo de novo na hora;
+  - escolhida uma pasta, a view `Stories` mostrando as Stories dela, e se a view ouve, sem recarregar a janela, uma Story criada depois nessa pasta: o vigia de arquivos segue a pasta da ativação.
 - O aviso de erro da branch (`Detached HEAD in …`, com o botão `Show output`) num worktree de verdade com HEAD solto: o texto, o botão e o canal que abre.
 
 ## Pendências conhecidas do git e do ambiente

@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
-import { FIRST_RUN_DONE_KEY, firstRunStarts, OPEN_SETTINGS, runFirstRun, type FirstRunSummary, type ReferencePicker } from '../core/first-run.ts';
+import { FIRST_RUN_DONE_KEY, firstRunStarts, OPEN_SETTINGS, runFirstRun, type FirstRunSummary, type FolderDialog, type ReferencePicker, type StoriesFolderNotice } from '../core/first-run.ts';
 import { firstLineOfFailure } from '../core/first-line.ts';
-import { firstRunDoneStoringFailureLine, noticeFailureLine, storiesFolderReadingFailureLine } from '../core/output-lines.ts';
+import { firstRunDoneStoringFailureLine, folderDialogFailureLine, noticeFailureLine, storiesFolderReadingFailureLine } from '../core/output-lines.ts';
 import { referenceRepos } from '../core/reference-repos.ts';
 import type { IdentityReader } from './identity.ts';
 import type { Ports } from './start.ts';
@@ -58,6 +58,37 @@ export function registerFirstRun(
     return Promise.resolve();
   };
 
+  const askStoriesFolder = (notice: StoriesFolderNotice): Promise<string | undefined> =>
+    // A notice VS Code does not show is the notice closed: the First run stops there.
+    Promise.resolve(vscode.window.showInformationMessage(notice.text, notice.create, notice.choose)).catch((error: unknown) => {
+      output.appendLine(noticeFailureLine(firstLineOfFailure(error)));
+      return undefined;
+    });
+
+  /** Shows the folder dialog of `Choose folder…` (DESIGN.md C12): one folder, folders only, open on the folder the core says. It resolves with the path chosen, or undefined when cancelled. */
+  const chooseFolder = (dialog: FolderDialog): Promise<string | undefined> =>
+    Promise.resolve(
+      vscode.window.showOpenDialog({
+        title: dialog.title,
+        openLabel: dialog.button,
+        canSelectFiles: false,
+        canSelectFolders: true,
+        canSelectMany: false,
+        defaultUri: vscode.Uri.file(dialog.start),
+      }),
+    ).then(
+      (chosen) => chosen?.[0]?.fsPath,
+      // A dialog VS Code does not open is the dialog cancelled: the First run stops there.
+      (error: unknown) => {
+        output.appendLine(folderDialogFailureLine(firstLineOfFailure(error)));
+        return undefined;
+      },
+    );
+
+  const showNotice = (text: string): void => {
+    vscode.window.showInformationMessage(text).then(undefined, (error: unknown) => output.appendLine(noticeFailureLine(firstLineOfFailure(error))));
+  };
+
   const tryNow = (): void => {
     const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     const moment = { workspaceOpen: workspaceRoot !== undefined, done: context.workspaceState.get<boolean>(FIRST_RUN_DONE_KEY) === true, triedInThisWindow: tried, viewVisible: views.some((view) => view.visible) };
@@ -76,6 +107,11 @@ export function registerFirstRun(
         showSummary,
         pickReferenceRepos,
         saveReferenceRepos: async (names) => vscode.workspace.getConfiguration('ticketree').update('referenceRepos', names, vscode.ConfigurationTarget.Workspace),
+        askStoriesFolder,
+        chooseFolder,
+        showNotice,
+        saveStoriesFolder: async (value) => vscode.workspace.getConfiguration('ticketree').update('storiesFolder', value, vscode.ConfigurationTarget.Workspace),
+        readStoriesAgain: () => reader.readAgain(),
         showError: (warning) => showWarning(warning, output),
         writeOutput: (line) => output.appendLine(line),
       },

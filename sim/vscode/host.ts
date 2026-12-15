@@ -5,7 +5,7 @@ import type * as vs from 'vscode';
 import { closeDocument, openDocument, saveDocument, setDocumentDirty } from './documents.ts';
 import type { Disposable } from './events.ts';
 import { globMatches } from './glob.ts';
-import { contextKeyValues, fireConfigurationChanged, resetState, state, viewInProgress, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownInputBox, type ShownMessage } from './state.ts';
+import { contextKeyValues, fireConfigurationChanged, resetState, state, viewInProgress, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownInputBox, type ShownMessage, type ShownOpenDialog } from './state.ts';
 import type { QuickPickAnswer, ShownQuickPick } from './quick-pick.ts';
 import { activateTab, closeTab, openTab, type OpenTabOptions } from './tabs.ts';
 import { ExtensionMode, Selection, Uri } from './types.ts';
@@ -318,6 +318,21 @@ export const host = {
   /** The boxes of `window.showInputBox` the extension opened, in order, the closed ones too. */
   get inputBoxes(): ShownInputBox[] {
     return state.inputBoxes;
+  },
+
+  /** Acts as the user answering the next dialogs of `window.showOpenDialog`, in order: the path of the folder chosen, or undefined to cancel. */
+  answerOpenDialogs(...answers: (string | undefined)[]): void {
+    state.openDialogAnswers.push(...answers);
+  },
+
+  /** Makes every `window.showOpenDialog` reject with this message, and no dialog opens; undefined stops it. */
+  failOpenDialogs(message: string | undefined): void {
+    state.openDialogError = message === undefined ? undefined : new Error(message);
+  },
+
+  /** The dialogs of `window.showOpenDialog` the extension opened, in order, the closed ones too. */
+  get openDialogs(): ShownOpenDialog[] {
+    return state.openDialogs;
   },
 
   /**
