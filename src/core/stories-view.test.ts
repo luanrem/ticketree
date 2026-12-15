@@ -1130,7 +1130,7 @@ describe('buildStoriesView, the Start on the row of a Sub-task with no worktree'
   const webApp = `${ROOT}/z-tickets/ACME-100/ACME-102/web-app`;
   const walk = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...walk(row.children)]);
 
-  async function withWorktrees(given: { running?: [string, 'pull' | 'start'][]; git?: GitPort } = {}): Promise<StoriesView> {
+  async function withWorktrees(given: { running?: [string, 'pull' | 'start' | 'install'][]; git?: GitPort } = {}): Promise<StoriesView> {
     const { identity } = await loadStoriesView(createExampleDisk(ROOT), given.git ?? createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
     return buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { ...(given.running && { running: new Map(given.running) }) });
   }
@@ -1193,6 +1193,34 @@ describe('buildStoriesView, the Start on the row of a Sub-task with no worktree'
 
     it('changes no other Sub-task: ACME-301 keeps its Start', async () => {
       const view = await withWorktrees({ running: [[webApp, 'start']] });
+      expect(subtaskRows(view, 2)[0]).toMatchObject({ kind: 'subtask.noWorktree', description: 'no worktree', start: { key: 'ACME-301' } });
+    });
+  });
+
+  describe('while the install of a worktree in its folder runs, before the worktree is read', () => {
+    it('gives the row of ACME-102 the icon loading~spin, the description installing…, the kind with no buttons and no Start', async () => {
+      const running = subtaskRows(await withWorktrees({ running: [[webApp, 'install']] }))[1];
+      expect(running).toMatchObject({ label: '102 web-app', kind: 'subtask.running', icon: 'loading~spin', description: 'installing…', start: undefined });
+    });
+
+    it('gives the row starting… when a Start runs in its folder too', async () => {
+      const both = subtaskRows(await withWorktrees({ running: [[`${ROOT}/z-tickets/ACME-100/ACME-102/billing-api`, 'install'], [webApp, 'start']] }))[1];
+      expect(both).toMatchObject({ kind: 'subtask.running', description: 'starting…' });
+    });
+
+    it('leaves the row in no worktree, with its Start, for the install in the folder of another Sub-task and for a Pull in its folder', async () => {
+      const elsewhere: [string, 'pull' | 'install'][] = [
+        [`${ROOT}/z-tickets/ACME-100/ACME-1020/web-app`, 'install'],
+        [webApp, 'pull'],
+      ];
+      for (const running of elsewhere) {
+        const row = subtaskRows(await withWorktrees({ running: [running] }))[1];
+        expect(row).toMatchObject({ kind: 'subtask.noWorktree', description: 'no worktree', start: { key: 'ACME-102' } });
+      }
+    });
+
+    it('changes no other Sub-task: ACME-301 keeps its Start', async () => {
+      const view = await withWorktrees({ running: [[webApp, 'install']] });
       expect(subtaskRows(view, 2)[0]).toMatchObject({ kind: 'subtask.noWorktree', description: 'no worktree', start: { key: 'ACME-301' } });
     });
   });
@@ -1848,6 +1876,15 @@ describe('subtaskRowOf', () => {
     expect(subtaskRowOf(view.rows, 'ACME-200', 'ACME-201')?.label).toBe('201 web-app');
     expect(subtaskRowOf(view.rows, 'ACME-100', 'ACME-201')).toBeUndefined();
     expect(subtaskRowOf(view.rows, 'ACME-400', 'ACME-401')).toBeUndefined();
+  });
+});
+
+describe('subtaskRowOf, in a Sub-task with an extra worktree', () => {
+  it('finds the row of the primary, 101 billing-api, and not the one of the extra, 101 web-app', async () => {
+    const disk = createExampleDisk(ROOT, { [`${ROOT}/${EXTRA_WORKTREE_101.path}/${EXTRA_WORKTREE_101.file}`]: '' });
+    const { view } = await loadStoriesView(disk, createExampleGit(ROOT, [...EXAMPLE_WORKTREES, EXTRA_WORKTREE_101]), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(subtaskRows(view).map((row) => row.label)).toContain('101 web-app');
+    expect(subtaskRowOf(view.rows, 'ACME-100', 'ACME-101')).toMatchObject({ label: '101 billing-api', id: 'subtask:ACME-100/ACME-101' });
   });
 });
 

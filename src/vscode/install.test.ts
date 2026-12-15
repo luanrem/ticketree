@@ -15,6 +15,7 @@ import { host } from '../../sim/vscode/host.ts';
 import { INSTALL } from '../core/install.ts';
 import type { GitPort, WorktreeStatus } from '../core/ports.ts';
 import { PULL } from '../core/pull.ts';
+import type { Row } from '../core/row.ts';
 import { START } from '../core/start-subtask.ts';
 import { SYNC_ALL, SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { UNSHALLOW } from '../core/unshallow.ts';
@@ -38,6 +39,16 @@ async function snapshot(label: string): Promise<RowSnapshot> {
   const row = findRow((await readView(VIEW, manifest)).rows, label);
   if (!row) throw new Error(`no row ${label}`);
   return row;
+}
+
+/** The first row with this label, at any depth, of the rows the view gives. */
+function rowIn(rows: Row[], label: string): Row | undefined {
+  for (const row of rows) {
+    if (row.label === label) return row;
+    const inside = rowIn(row.children, label);
+    if (inside) return inside;
+  }
+  return undefined;
 }
 
 const buttonsOf = async (label: string): Promise<string[][]> => (await snapshot(label)).actions.map(({ command, title, icon }) => [command, title, icon]);
@@ -480,20 +491,48 @@ describe('the install after a Start', () => {
   it('turns the row from starting… straight to installing…, with the branch below it, and it never shows the row of the worktree until the reading the end of the install asks for', async () => {
     const { install } = await openForStart();
     install.hold();
-    const seen: Promise<RowSnapshot | undefined>[] = [];
-    host.view(VIEW)?.provider.onDidChangeTreeData?.(() => seen.push(readView(VIEW, manifest).then(({ rows }) => findRow(rows, '102 web-app'))));
+    // The tree is drawn again at the moment of each event of the window, as VS Code may at any time: the change of the action, before the Stories folder is read again, too.
+    const seen: Promise<Row | undefined>[] = [];
+    const fire = Reflect.get(vscode.EventEmitter.prototype, 'fire') as (this: vscode.EventEmitter<unknown>, data: unknown) => void;
+    const drawn = vi.spyOn(vscode.EventEmitter.prototype, 'fire').mockImplementation(function (this: vscode.EventEmitter<unknown>, data: unknown) {
+      fire.call(this, data);
+      seen.push(Promise.resolve(host.view(VIEW)?.provider.getChildren(undefined)).then((rows) => rowIn((rows ?? []) as Row[], '102 web-app')));
+    });
     const { done } = await pressStartOf102();
     await until(() => install.runs.length === 1);
     await settled();
+    drawn.mockRestore();
     const row = await snapshot('102 web-app');
     expect(row).toMatchObject({ icon: 'loading', iconSpin: true, description: 'installing…', contextValue: 'subtask.running', actions: [] });
     expect(row.children.map((child) => [child.contextValue, child.label])).toContainEqual(['branch', 'ACME-102-show-late-fee']);
-    // Every change of the tree from the click until here, read before the install is let go: the row only spun, first starting… and then installing….
-    const before = await Promise.all(seen);
-    expect(before.every((seenRow) => seenRow?.iconSpin === true)).toBe(true);
-    expect([...new Set(before.map((seenRow) => seenRow?.description))]).toEqual(['starting…', 'installing…']);
+    // Every drawing from the click until here, before the install is let go: once it spun, the row only spun, first starting… and then installing….
+    const descriptions = (await Promise.all(seen)).map((seenRow) => seenRow?.description);
+    const spinning = descriptions.slice(descriptions.indexOf('starting…'));
+    expect(spinning.filter((description, index) => description !== spinning[index - 1])).toEqual(['starting…', 'installing…']);
     install.release();
     await done;
+    expect(await snapshot('102 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only', contextValue: 'subtask' });
+    expect(host.messages).toEqual([]);
+  });
+
+  it('does nothing on a click on Start of a row of 102 drawn before the Start, while the install after the Start runs: no step, no notice, no second worktree', async () => {
+    const { git, install } = await openForStart();
+    install.hold();
+    const before = await treeRow(VIEW, '102 web-app');
+    const { done } = await pressStartOf102();
+    await until(() => install.runs.length === 1);
+    const pickers = host.quickPicks.length;
+    host.answerQuickPicks('shared-types');
+    host.answerInputBoxes('ACME-102-show-late-fee-types');
+    const clicked = Promise.resolve(vscode.commands.executeCommand<void>(START.command, before));
+    await settled();
+    expect(host.quickPicks).toHaveLength(pickers);
+    expect(host.messages).toEqual([]);
+    expect(await git.isWorktreeRoot('/workspace/z-tickets/ACME-100/ACME-102/shared-types')).not.toEqual({ root: true });
+    expect(await snapshot('102 web-app')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'installing…', contextValue: 'subtask.running' });
+    install.release();
+    await Promise.all([done, clicked]);
+    expect(install.runs).toEqual([{ folder: ACME_102, command: 'npm ci' }]);
     expect(await snapshot('102 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only', contextValue: 'subtask' });
     expect(host.messages).toEqual([]);
   });

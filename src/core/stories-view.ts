@@ -55,10 +55,21 @@ function colorIdOf(story: Story, colors: ReadonlyMap<string, StoryColor>): strin
 
 /**
  * What the ids of the row of a worktree and of its children hold after their kind: `{Story}/{Sub-task}` for the primary worktree, and for a Sub-task with no worktree, as before
- * there were extras, so that VS Code keeps open what the user opened; `{Sub-task}:{repo}` for an extra, which no path of a changed file of the primary can give.
+ * there were extras, so that VS Code keeps open what the user opened; `{Sub-task}:{repo}` for an extra, which no path of a changed file of the primary can give. `extra` is the
+ * repo of an extra, and undefined for the primary and for a Sub-task with no worktree.
  */
-function rowKeyOf(storyKey: string, subtask: Subtask, worktree: Worktree | undefined): string {
-  return worktree === undefined || worktree === subtask.worktree ? `${storyKey}/${subtask.key.key}` : `${storyKey}/${subtask.key.key}:${worktree.name}`;
+function rowKeyOf(storyKey: string, key: string, extra: string | undefined): string {
+  return extra === undefined ? `${storyKey}/${key}` : `${storyKey}/${key}:${extra}`;
+}
+
+/** The repo of the worktree in the id of its row: the one of an extra, and undefined for the primary and for a Sub-task with no worktree. */
+function extraOf(subtask: Subtask, worktree: Worktree | undefined): string | undefined {
+  return worktree === undefined || worktree === subtask.worktree ? undefined : worktree.name;
+}
+
+/** The id of the row of a worktree of a Sub-task, or of a Sub-task with no worktree, which the tree gives and the search of the row of a Sub-task finds. */
+function subtaskRowId(rowKey: string): string {
+  return `subtask:${rowKey}`;
 }
 
 function branchRow(rowKey: string, worktree: Worktree | undefined): Row | undefined {
@@ -244,13 +255,15 @@ export type RunningAction = 'pull' | 'start' | 'install' | { add: string };
 export type RunningActions = ReadonlyMap<string, RunningAction>;
 
 /**
- * The action running on the row of a worktree, or on the row of a Sub-task with no worktree, with `worktree` undefined: the Start of a worktree in the folder of the Sub-task. A Pull or
- * an Install of a worktree that is gone is not on the row of the Sub-task with none.
+ * The action running on the row of a worktree, or on the row of a Sub-task with no worktree, with `worktree` undefined: the Start or the Install of a worktree in the folder of the
+ * Sub-task, the Start when both run. The Install is on it from the Start that goes on with the install until the reading finds the new worktree, and the Install of a worktree that
+ * is gone is on it too, until the install is over. A Pull of a worktree that is gone is not on the row of the Sub-task with none.
  */
 export function runningActionOf(running: RunningActions | undefined, folder: string, worktree: Worktree | undefined): RunningAction | undefined {
   if (worktree !== undefined) return running?.get(worktree.path);
   // The slash keeps `ACME-1020/web-app` out of the folder `ACME-102`.
-  return [...(running ?? [])].some(([path, action]) => action === 'start' && path.startsWith(`${folder}/`)) ? 'start' : undefined;
+  const inFolder = [...(running ?? [])].filter(([path]) => path.startsWith(`${folder}/`)).map(([, action]) => action);
+  return inFolder.includes('start') ? 'start' : inFolder.includes('install') ? 'install' : undefined;
 }
 
 /** What the row of a Sub-task says while each action runs (DESIGN.md C3). */
@@ -305,7 +318,7 @@ function addExtraRepoTarget(subtask: Subtask, worktree: Worktree): AddExtraRepoT
 function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | undefined, storyColor: string | undefined, worktrees: StoriesWorktrees, issueUrlBase: string | undefined): Row {
   const { shortKey } = subtask.key;
   const withWorktree = worktree !== undefined;
-  const rowKey = rowKeyOf(storyKey, subtask, worktree);
+  const rowKey = rowKeyOf(storyKey, subtask.key.key, extraOf(subtask, worktree));
   // The repo of the row is the one of its worktree, which for the primary is the repo of the Sub-task.
   const repo = worktree?.name ?? subtask.repo;
   const branch = branchRow(rowKey, worktree);
@@ -317,7 +330,8 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
   const indicators = state && worktree ? indicatorsOf(state.status, worktree.path, worktrees.noAccess?.get(worktree.name), state.preview) : undefined;
   const tooltip = tooltipOf(subtask.key.key, subtask.issue);
   // A row stays in `pulling…`, `installing…` or `starting…` until its worktree leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the action asked for.
-  // Only the row of that worktree is in it: the other rows of the Sub-task keep their buttons. The Start runs on a Sub-task with none, which has one by the reading of its end.
+  // Only the row of that worktree is in it: the other rows of the Sub-task keep their buttons. The Start runs on a Sub-task with none, which has one by the reading of its end, and
+  // so does the install that the Start goes on with, until the reading finds the new worktree, so the row turns from `starting…` straight to `installing…`.
   // Every Sub-task with a worktree of a repo whose Unshallow runs or waits stays in `unshallowing…` the same way, until the repo leaves the set.
   const acting = runningActionOf(worktrees.running, subtask.folder, worktree);
   const unshallowing = worktree !== undefined && worktrees.unshallowing?.has(worktree.name) === true;
@@ -333,7 +347,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
   const unavailable = hooks?.kind === 'unavailable' ? installUnavailableLine(hooks.reason, repo) : undefined;
   const indicatorLines = (indicators?.tooltip ?? []).flatMap((line) => (line === HOOKS_MISSING_TOOLTIP && unavailable !== undefined ? [line, unavailable] : [line]));
   return {
-    id: `subtask:${rowKey}`,
+    id: subtaskRowId(rowKey),
     kind: running ? 'subtask.running' : !withWorktree ? 'subtask.noWorktree' : pull ? 'subtask.behindRemote' : unshallow ? 'subtask.shallow' : 'subtask',
     label: repo === '' ? shortKey : `${shortKey} ${repo}`,
     highlights: [[0, shortKey.length]],
@@ -626,10 +640,6 @@ export function rowsOf(
   return rows;
 }
 
-function subtaskRowId(storyKey: string, key: string): string {
-  return `subtask:${storyKey}/${key}`;
-}
-
 function storyRowId(storyKey: string): string {
   return `story:${storyKey}`;
 }
@@ -641,7 +651,7 @@ export function storyRowOf(rows: Row[], storyKey: string): Row | undefined {
 
 /** The row of the primary worktree of the Sub-task with this whole key, or its only row, inside the row of the Story with this whole key; undefined when there is none. */
 export function subtaskRowOf(rows: Row[], storyKey: string, key: string): Row | undefined {
-  return storyRowOf(rows, storyKey)?.children.find((row) => row.id === subtaskRowId(storyKey, key));
+  return storyRowOf(rows, storyKey)?.children.find((row) => row.id === subtaskRowId(rowKeyOf(storyKey, key, undefined)));
 }
 
 /** The rows and the message of the Stories view, from what was read in the Stories folder, and the indicators of the worktrees from what was read of each. */
