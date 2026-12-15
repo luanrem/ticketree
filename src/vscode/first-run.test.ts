@@ -1,6 +1,12 @@
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
 import * as vscode from 'vscode';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../package.json';
+import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
+import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createTurnedOn } from '../../sim/turned-on.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
@@ -13,6 +19,9 @@ import { CLICK_OUTSIDE } from '../../sim/vscode/quick-pick.ts';
 import type { ShownMessage } from '../../sim/vscode/state.ts';
 import { readView } from '../../sim/host/snapshot.ts';
 import type { DiskPort, GitPort } from '../core/ports.ts';
+import { createNodeClaudeCli } from '../node/claude-cli.ts';
+import { createNodeDisk } from '../node/disk.ts';
+import { createNodeGit } from '../node/git.ts';
 import { QUIET_TIME_MS } from './quiet.ts';
 import { start } from './start.ts';
 
@@ -554,5 +563,188 @@ describe('the First run', () => {
     host.setViewVisible('ticketree.stories', true);
     await open();
     expect(host.quickPicks).toEqual([]);
+  });
+
+  describe('Run setup again and Choose repos…', () => {
+    const savedList = (): unknown => vscode.workspace.getConfiguration('ticketree').inspect('referenceRepos')?.workspaceValue;
+    /** The items of each picker, and the ones checked: as it opened while it is open, as it was confirmed once answered. */
+    const checkedOf = () => host.quickPicks.map(({ items, checked }) => ({ items: items.map(({ label }) => label), checked }));
+    /** Calls a command as the palette or a button does, and lets the flow go on. */
+    const run = async (command: string): Promise<void> => {
+      void vscode.commands.executeCommand(command);
+      await settle();
+    };
+
+    it('opens the picker with Run setup again after the First run is done, with no question about z-tickets, and the list as it is: the five checked and legacy-reports unchecked', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      await open({ referenceRepos: FIVE });
+      expect(summaries().map(({ text }) => text)).toEqual(['Ticketree is ready: 3 Stories, 5 Reference repos.']);
+      await run('ticketree.runSetupAgain');
+      expect(host.messages.filter(({ text }) => text === 'No Stories folder found in this workspace.')).toEqual([]);
+      expect(checkedOf()).toEqual([{ items: SIX, checked: FIVE }]);
+    });
+
+    it('saves the list confirmed in the picker of Run setup again and ends with the summary, with the First run still done', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      const context = await open({ referenceRepos: FIVE });
+      host.answerQuickPicks(SIX);
+      await run('ticketree.runSetupAgain');
+      expect(savedList()).toEqual(SIX);
+      expect(summaries().map(({ text }) => text)).toEqual(['Ticketree is ready: 3 Stories, 5 Reference repos.', SUMMARY]);
+      expect(context.workspaceState.get('ticketree.firstRunDone')).toBe(true);
+    });
+
+    it('asks for the Stories folder with Run setup again only when it is missing', async () => {
+      await open({ disk: createExampleDisk('/workspace', {}, ['z-tickets']), referenceRepos: [] });
+      await run('ticketree.runSetupAgain');
+      expect(host.messages.map(({ text, buttons }) => ({ text, buttons }))).toEqual([{ text: 'No Stories folder found in this workspace.', buttons: ['Create z-tickets', 'Choose folder…'] }]);
+    });
+
+    it('keeps payments-api, missing from the disk, out of the picker and in the list when the picker of Run setup again is confirmed', async () => {
+      host.answerQuickPicks(FIVE);
+      await open({ referenceRepos: ['payments-api', ...FIVE] });
+      await run('ticketree.runSetupAgain');
+      expect(host.quickPicks.map(({ items }) => items.map(({ label }) => label))).toEqual([SIX]);
+      expect(savedList()).toEqual(['admin-tools', 'billing-api', 'docs-site', 'payments-api', 'shared-types', 'web-app']);
+      expect(summaries().map(({ text }) => text)).toEqual(['Ticketree is ready: 3 Stories, 6 Reference repos.']);
+    });
+
+    it('shows Choose repos… below the text of the empty Reference view, in the place of Open settings', async () => {
+      await open({ referenceRepos: [] });
+      expect((await readView('ticketree.reference', manifest)).welcome).toEqual([{ text: 'No Reference repos configured.' }, { text: 'Choose repos…', command: 'ticketree.chooseReferenceRepos' }]);
+    });
+
+    it('opens the same picker with Choose repos…, all checked with the list empty', async () => {
+      await open({ referenceRepos: [] });
+      await run('ticketree.chooseReferenceRepos');
+      expect(host.quickPicks.map(({ title, placeholder, canSelectMany, ignoreFocusOut }) => ({ title, placeholder, canSelectMany, ignoreFocusOut }))).toEqual([
+        { title: 'Choose Reference repos', placeholder: 'Checked repos get a lock and follow their default branch', canSelectMany: true, ignoreFocusOut: true },
+      ]);
+      expect(checkedOf()).toEqual([{ items: SIX, checked: SIX }]);
+    });
+
+    it('opens the picker of Choose repos… with the list as it is, when the list is filled', async () => {
+      await open({ referenceRepos: ['payments-api', 'web-app'] });
+      await run('ticketree.chooseReferenceRepos');
+      expect(checkedOf()).toEqual([{ items: SIX, checked: ['web-app'] }]);
+    });
+
+    it('saves the list confirmed in the picker of Choose repos… with no summary, and the Reference view shows the repos, without counting the First run as done', async () => {
+      host.answerQuickPicks(FIVE);
+      const context = await open({ referenceRepos: [] });
+      await run('ticketree.chooseReferenceRepos');
+      expect(savedList()).toEqual(FIVE);
+      expect(host.messages).toEqual([]);
+      expect(context.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+      await vi.waitFor(async () => expect((await readView('ticketree.reference', manifest)).rows.map(({ label }) => label)).toEqual(['admin-tools', 'up to date']));
+    });
+
+    it('changes nothing when the picker of Choose repos… is closed with Esc', async () => {
+      host.answerQuickPicks(undefined);
+      await open({ referenceRepos: [] });
+      await run('ticketree.chooseReferenceRepos');
+      expect(savedList()).toEqual([]);
+      expect(host.messages).toEqual([]);
+      expect((await readView('ticketree.reference', manifest)).welcome[0]).toEqual({ text: 'No Reference repos configured.' });
+    });
+
+    it('shows the notice No git repos in this workspace., with no button, and opens no picker with Choose repos… in a workspace root with no clone', async () => {
+      await open({ referenceRepos: [], disk: createExampleDisk('/workspace', {}, SIX) });
+      await run('ticketree.chooseReferenceRepos');
+      expect(host.messages.map(({ severity, text, buttons }) => ({ severity, text, buttons }))).toEqual([{ severity: 'info', text: 'No git repos in this workspace.', buttons: [] }]);
+      expect(host.quickPicks).toEqual([]);
+    });
+
+    it('does nothing when the First run, Run setup again or Choose repos… is called again while one has a question open', async () => {
+      const context = await open({ referenceRepos: [] });
+      await run('ticketree.chooseReferenceRepos');
+      expect(host.quickPicks.map(({ open: shown }) => shown)).toEqual([true]);
+      await run('ticketree.chooseReferenceRepos');
+      await run('ticketree.runSetupAgain');
+      host.setViewVisible('ticketree.stories', true);
+      await settle();
+      expect(host.quickPicks).toHaveLength(1);
+      expect(host.messages).toEqual([]);
+      expect(context.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+    });
+
+    it('runs again once the flow with a question open ended', async () => {
+      host.answerQuickPicks(undefined);
+      await open({ referenceRepos: [] });
+      await run('ticketree.chooseReferenceRepos');
+      host.answerQuickPicks(FIVE);
+      await run('ticketree.runSetupAgain');
+      expect(host.quickPicks).toHaveLength(2);
+      expect(savedList()).toEqual(FIVE);
+      expect(summaries().map(({ text }) => text)).toEqual(['Ticketree is ready: 3 Stories, 5 Reference repos.']);
+    });
+
+    it('does nothing with no folder open in VS Code', async () => {
+      await open({ folders: [] });
+      await run('ticketree.runSetupAgain');
+      await run('ticketree.chooseReferenceRepos');
+      expect(host.messages).toEqual([]);
+      expect(host.quickPicks).toEqual([]);
+    });
+  });
+});
+
+describe('the First run, with the real adapters and the sandbox', () => {
+  const turnedOn = createTurnedOn();
+  let folder: string;
+  let sandbox: Sandbox;
+  let home: string;
+
+  /** Every file and folder below the folder of the test, the workspace and the home folder, relative to it, a folder with a / at the end. */
+  const everything = async (): Promise<string[]> =>
+    (await readdir(folder, { recursive: true, withFileTypes: true })).map((entry) => `${relative(folder, join(entry.parentPath, entry.name))}${entry.isDirectory() ? '/' : ''}`).sort();
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-first-run-'));
+    sandbox = await buildSandbox(join(folder, 'sandbox'));
+    home = join(folder, 'home');
+    await mkdir(home);
+  });
+
+  afterAll(async () => {
+    await turnedOn.turnOff();
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  afterEach(async () => {
+    await turnedOn.turnOff();
+  });
+
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+  });
+
+  it('writes only in the settings and the state of the workspace, but for the folder Create work-items made and the record of the Reference in it: nothing new in the repos, the Stories folder or the home folder', async () => {
+    const before = await everything();
+    host.setWorkspaceFolders([sandbox.workspace]);
+    host.setConfiguration({ 'ticketree.referenceRepos': [], 'ticketree.storiesFolder': 'work-items' });
+    host.setViewVisible('ticketree.stories', true);
+    host.answerQuickPicks(FIVE);
+    const context = host.createContext();
+    const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
+    turnedOn.start(context, {
+      disk: createNodeDisk(),
+      git: fetchedAt(git),
+      gh: createExampleGh(),
+      install: createMemoryInstall(),
+      claudeCli: createNodeClaudeCli({ command: 'claude', path: '', home, platform: 'linux' }),
+      clock: createManualClock(),
+    });
+    await vi.waitFor(() => expect(host.messages.map(({ text }) => text)).toContain('No Stories folder found in this workspace.'));
+    host.answer(host.messages.find(({ text }) => text === 'No Stories folder found in this workspace.')!, 'Create work-items');
+    await vi.waitFor(() => expect(host.messages.map(({ text }) => text)).toContain('Ticketree is ready: 0 Stories, 5 Reference repos. Claude CLI not found: sessions need it.'));
+    expect(vscode.workspace.getConfiguration('ticketree').inspect('referenceRepos')?.workspaceValue).toEqual(FIVE);
+    expect(context.workspaceState.get('ticketree.firstRunDone')).toBe(true);
+    await vi.waitFor(async () => expect(await everything()).toContain('sandbox/workspace/work-items/.ticketree/vscode-settings.json'), { timeout: 5000 });
+    await turnedOn.turnOff();
+    const after = await everything();
+    expect(after.filter((path) => !before.includes(path))).toEqual(['sandbox/workspace/work-items/', 'sandbox/workspace/work-items/.ticketree/', 'sandbox/workspace/work-items/.ticketree/vscode-settings.json']);
+    expect(before.filter((path) => !after.includes(path))).toEqual([]);
   });
 });

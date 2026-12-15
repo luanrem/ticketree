@@ -1,0 +1,105 @@
+# Validação: 23 first-run
+
+Validado pelo dono: não
+
+## Preparar
+
+As partes 1 a 6 usam o jeito B de `docs/validation/README.md`. As partes 1, 4 e 5 montam, cada uma, um exemplo novo fora do repositório com `node scripts/sandbox.ts {pasta}`. As partes 2 e 3 continuam no exemplo da parte 1. A parte 6 usa uma pasta simples, sem nenhum repo, criada com `mkdir`, sem o sandbox. O primeiro uso roda uma vez por workspace, e o VS Code lembra disso pela pasta: um exemplo já aberto antes não mostra mais nada. Por isso as partes 1, 4, 5 e 6 usam, cada uma, uma pasta que nunca foi aberta. A parte 7 precisa de algo de fora do exemplo: um Codespace com o pacote de teste instalado e os repos de verdade do time.
+
+- **Terminal:** os comandos partem da raiz do repositório `ticketree`, para montar o exemplo, e da raiz do workspace de exemplo (`~/ticketree-first-…/workspace`) para o resto. Abra por Terminal, New Terminal.
+- **O que o exemplo tem:** no workspace root, os seis repos `admin-tools`, `billing-api`, `docs-site`, `legacy-reports`, `shared-types` e `web-app`, e a pasta das Stories `z-tickets`, com as Stories `ACME-100`, `ACME-200` e `ACME-300`. O `.vscode/settings.json` do workspace já traz os seis em `ticketree.referenceRepos`.
+- **A configuração:** no Explorer, abra `.vscode/settings.json` do workspace de exemplo. Para tirar uma linha, apague-a e salve com `Ctrl+S`.
+- **O CLI do Claude:** se ele não está instalado na máquina (nem no PATH, nem em `~/.local/bin/claude` ou `~/.claude/local/claude`), todo resumo deste roteiro termina com ` Claude CLI not found: sessions need it.`. Com ele instalado, o resumo termina no ponto depois de `Reference repos`. **Anote** qual dos dois você viu.
+- **A barra do Ticketree:** o primeiro uso só começa quando uma das três views do Ticketree aparece. Ao abrir um exemplo, não clique no ícone do Ticketree antes do passo que pede.
+- **O canal de saída:** View, Output, e escolha `Ticketree` na lista do canto.
+- **Temas:** nada aqui tem cor própria; fique em `Dark Modern`.
+
+## Passos
+
+### Parte 1: o workspace já configurado (`~/ticketree-first-a`)
+
+| # | Faça | Deve aparecer |
+|---|---|---|
+| 1 | Na raiz do repositório: `node scripts/sandbox.ts ~/ticketree-first-a`. Abra `~/ticketree-first-a/workspace` numa janela nova e confie na pasta. Não clique no ícone do Ticketree. Espere alguns segundos. | Nenhum aviso do Ticketree. |
+| 2 | Clique no ícone do Ticketree na activity bar. | Um aviso azul `Ticketree is ready: 3 Stories, 6 Reference repos.`, com um só botão, `Open settings`. Nenhuma pergunta antes dele. |
+| 3 | Clique em `Open settings`. | A tela de configurações do VS Code, já filtrada em `@ext:luanrem.ticketree`, com as configurações do Ticketree. Feche a aba. |
+| 4 | Feche a barra do Ticketree (clique no ícone de novo) e abra de novo. | Nenhum aviso. |
+| 5 | Recarregue a janela: paleta (`Ctrl+Shift+P`), `Developer: Reload Window`. Clique no ícone do Ticketree. | Nenhum aviso: o primeiro uso já foi feito neste workspace. |
+
+### Parte 2: `Ticketree: Run setup again` (mesmo exemplo)
+
+| # | Faça | Deve aparecer |
+|---|---|---|
+| 6 | Abra a paleta e digite `Ticketree:`. | Na lista, a entrada `Ticketree: Run setup again`. Nenhuma entrada `Ticketree: Choose repos…`. |
+| 7 | Escolha `Ticketree: Run setup again`. | Nenhuma pergunta sobre a pasta das Stories. O seletor com o título `Choose Reference repos`, o texto de ajuda `Checked repos get a lock and follow their default branch` e seis itens, nesta ordem, cada um só com o nome e uma caixa de marcar: `admin-tools`, `billing-api`, `docs-site`, `legacy-reports`, `shared-types`, `web-app`. Os seis marcados. |
+| 8 | Clique fora do seletor, no editor. | O seletor continua aberto, com as mesmas marcações. |
+| 9 | Aperte Esc. | O seletor fecha. Nenhum aviso. O `.vscode/settings.json` continua com os seis. |
+| 10 | Repita o passo 7, desmarque `legacy-reports` e clique em `OK`. | O aviso `Ticketree is ready: 3 Stories, 5 Reference repos.`. Em `.vscode/settings.json`, `ticketree.referenceRepos` com os cinco, em ordem alfabética. Na view `Reference`, `legacy-reports` some. |
+| 11 | Abra um arquivo de `legacy-reports` pelo Explorer. | A aba sem cadeado e sem `REF/`: `legacy-reports` não é mais Reference. |
+| 12 | Repita o passo 7. | Os cinco marcados e `legacy-reports` desmarcado. Aperte Esc. |
+| 13 | Em `.vscode/settings.json`, acrescente `"payments-api"` à lista `ticketree.referenceRepos` e salve. Repita o passo 7 e clique em `OK` sem mexer nas marcações. | O seletor com os mesmos seis itens, sem `payments-api`. Depois do `OK`, a lista em `.vscode/settings.json` tem `payments-api` entre `docs-site` e `shared-types`, e o aviso diz `6 Reference repos`. |
+
+### Parte 3: a view `Reference` vazia e `Choose repos…` (mesmo exemplo)
+
+| # | Faça | Deve aparecer |
+|---|---|---|
+| 14 | Em `.vscode/settings.json`, apague a linha de `ticketree.referenceRepos` (e as linhas da lista) e salve. Olhe a view `Reference`. | A view sem linhas: o texto `No Reference repos configured.` e, embaixo, o botão `Choose repos…`. Não há mais o botão `Open settings`. |
+| 15 | Clique em `Choose repos…`. | O mesmo seletor `Choose Reference repos`, com os seis itens, todos marcados. |
+| 16 | Aperte Esc. | O seletor fecha. Nada muda: a view continua vazia, e nenhum aviso. |
+| 17 | Clique em `Choose repos…` de novo. Com o seletor aberto, clique outra vez em `Choose repos…`, na view. | O seletor continua o mesmo, com as mesmas marcações: nada novo abre, um seletor por vez. |
+| 18 | Desmarque `legacy-reports` e clique em `OK`. | Nenhum aviso de resumo. A view `Reference` mostra as cinco. Em `.vscode/settings.json`, a lista com as cinco. |
+
+### Parte 4: sem a pasta das Stories e com a lista vazia (`~/ticketree-first-b`)
+
+| # | Faça | Deve aparecer |
+|---|---|---|
+| 19 | Na raiz do repositório: `node scripts/sandbox.ts ~/ticketree-first-b` e `mv ~/ticketree-first-b/workspace/z-tickets ~/ticketree-first-b/z-tickets-aside`. Apague a linha de `ticketree.referenceRepos` de `~/ticketree-first-b/workspace/.vscode/settings.json`. Abra `~/ticketree-first-b/workspace` numa janela nova e confie. Clique no ícone do Ticketree. | O aviso azul `No Stories folder found in this workspace.`, com os botões `Create z-tickets` e `Choose folder…`, nessa ordem. |
+| 20 | Feche o aviso pelo X. Feche e abra de novo a barra do Ticketree. | Nada mais aparece: nem seletor, nem resumo. |
+| 21 | Recarregue a janela (`Developer: Reload Window`) e clique no ícone. | O mesmo aviso do passo 19. |
+| 22 | Clique em `Choose folder…`. | A janela de escolher pasta do sistema, aberta no workspace root (`~/ticketree-first-b/workspace`), com o título `Choose the Stories folder` (o macOS pode não mostrar o título) e o botão `Use as Stories folder`. Só pastas, uma só. |
+| 23 | Escolha o próprio workspace root e confirme. | O aviso `Choose a folder inside the workspace.`, sem botão, e a janela de pasta aberta de novo na hora. |
+| 24 | Cancele a janela. | Nada mais aparece. `ticketree.storiesFolder` não está em `.vscode/settings.json`. |
+| 25 | Recarregue a janela, clique no ícone e, no aviso, clique em `Create z-tickets`. | A view `Stories` mostra `No Stories found in z-tickets.`. Em seguida, o seletor `Choose Reference repos` com os seis, todos marcados. |
+| 26 | Clique fora do seletor. | Ele continua aberto. |
+| 27 | Desmarque `legacy-reports` e clique em `OK`. | O aviso `Ticketree is ready: 0 Stories, 5 Reference repos.`. Os cinco ganham cadeado; `legacy-reports` não. |
+| 28 | No terminal: `ls -A z-tickets` e `ls -A z-tickets/.ticketree`. | `z-tickets` só com `.ticketree`, e `.ticketree` só com `vscode-settings.json`: o primeiro uso não criou mais nada. |
+| 29 | Recarregue a janela e clique no ícone. | Nenhum aviso. |
+
+### Parte 5: Restricted Mode (`~/ticketree-first-c`)
+
+| # | Faça | Deve aparecer |
+|---|---|---|
+| 30 | Na raiz do repositório: `node scripts/sandbox.ts ~/ticketree-first-c`. Abra `~/ticketree-first-c/workspace` numa janela nova e, na pergunta de confiança, **não** confie. Clique no ícone do Ticketree. | As três views com `Ticketree is off in Restricted Mode.`. Nenhum aviso do primeiro uso. **Anote:** se a pergunta não saiu, a pasta está dentro de uma pasta confiável; refaça com outro caminho. |
+| 31 | Abra a paleta e digite `setup`. | Nenhuma entrada `Ticketree: Run setup again`. Feche a paleta. |
+| 32 | Confie na pasta (`Manage Workspace Trust`, `Trust`), sem recarregar, com a barra do Ticketree aberta. | O aviso `Ticketree is ready: 3 Stories, 6 Reference repos.`. Na paleta, `Ticketree: Run setup again` passa a aparecer. |
+
+### Parte 6: um workspace sem nenhum repo (`~/ticketree-first-d`)
+
+| # | Faça | Deve aparecer |
+|---|---|---|
+| 33 | No terminal: `mkdir -p ~/ticketree-first-d/z-tickets`. Abra `~/ticketree-first-d` numa janela nova e confie. Clique no ícone do Ticketree. | Nenhum seletor. O aviso `Ticketree is ready: 0 Stories, 0 Reference repos.`. |
+| 34 | Na view `Reference`, clique em `Choose repos…`. | O aviso `No git repos in this workspace.`, sem botão. Nenhum seletor abre. |
+
+### Parte 7: o primeiro uso no Codespace (jeito B, os repos de verdade)
+
+| # | Faça | Deve aparecer |
+|---|---|---|
+| 35 | No Codespace, com o pacote de teste instalado e a lista `ticketree.referenceRepos` vazia nas configurações do workspace, abra a barra do Ticketree pela primeira vez. | Se a pasta das Stories existe, nenhuma pergunta sobre ela. O seletor `Choose Reference repos` com os clones do workspace root, todos marcados, em ordem alfabética, sem a pasta das Stories nem pastas comuns. **Anote** se falta um repo ou sobra uma pasta. |
+| 36 | Desmarque o repo que não é do time e clique em `OK`. | O resumo com o número de Stories da view `Stories` e o de repos marcados. Só os marcados ganham cadeado; o desmarcado não. |
+| 37 | Rode `Ticketree: Run setup again` pela paleta. | O seletor com os marcados como ficaram e o repo do passo 36 desmarcado. Aperte Esc. |
+
+## Só dá para conferir aqui
+
+O que o simulador e os testes não provam (a spec da feature 23, "Decisões de teste", e `docs/reference/manual-checks.md`):
+
+- **O primeiro uso no Codespace** (parte 7): a sugestão contra os repos reais, e desmarcar o repo que não é do time.
+- **O seletor de verdade** (passos 8 e 26): clicar fora não o fecha.
+- **A janela de pasta do sistema** (passos 22 e 23): aberta no workspace root, com o título e o botão certos, e aberta de novo depois do aviso.
+- **A visibilidade da barra** (passos 1, 2 e 4): o primeiro uso espera uma view do Ticketree aparecer.
+- **A memória do workspace** (passos 5 e 29): a janela recarregada não pergunta de novo.
+- **A paleta de verdade** (passos 6, 31 e 32): `Ticketree: Run setup again` só com o workspace confiável, e `Choose repos…` nunca.
+- **O filtro do `Open settings`** (passo 3): `@ext:luanrem.ticketree`.
+
+## Se algo estiver errado
+
+Anote o número do passo, o que apareceu no lugar do esperado e uma captura da tela. Se o canal `Ticketree` tiver alguma linha, copie-a. Para o seletor, anote os itens e quais estavam marcados.

@@ -154,6 +154,7 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Termo | Na interface | No código | O que é |
 |---|---|---|---|
 | First run | (na tela, o aviso `No Stories folder found in this workspace.`, a janela `Choose the Stories folder`, o seletor `Choose Reference repos` e o resumo `Ticketree is ready: …`) | `firstRun` (`runFirstRun`, `firstRunStarts`, `firstRunSummary`, `chosenStoriesFolder`, `suggestReferenceRepos`); `ticketree.firstRunDone` no `workspaceState` | A primeira vez que o Ticketree roda num workspace confiável, com a barra visível: acha a Stories folder (ou pergunta), sugere a Reference list quando ela está vazia e procura o CLI do Claude, e termina com um resumo. Depois do resumo não roda mais naquele workspace; `Run setup again` o refaz. |
+| Run setup again | `Ticketree: Run setup again` | `runSetupAgain` (`RUN_SETUP_AGAIN`, o modo `runSetupAgain` de `runFirstRun`) | O comando da paleta que refaz o First run a qualquer hora, perguntando a Stories folder só se faltar e abrindo o seletor `Choose Reference repos` com a Reference list como está, e que termina com o resumo. Não apaga o `ticketree.firstRunDone`. O botão `Choose repos…` da view `Reference` vazia (`chooseReferenceRepos`, o modo `chooseRepos`) abre só o mesmo seletor e grava a lista, sem resumo. |
 | Claude CLI | `Claude CLI` | `claudeCli`, `ClaudeCliPort` | O programa `claude` de linha de comando, que roda as sessões. A extensão só diz se o achou, no PATH ou nos lugares em que o instalador costuma pô-lo; não o instala nem o roda. |
 
 ## O projeto

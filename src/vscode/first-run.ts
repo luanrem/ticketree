@@ -1,5 +1,18 @@
 import * as vscode from 'vscode';
-import { FIRST_RUN_DONE_KEY, firstRunStarts, OPEN_SETTINGS, runFirstRun, type FirstRunSummary, type FolderDialog, type ReferencePicker, type StoriesFolderNotice } from '../core/first-run.ts';
+import {
+  CHOOSE_REFERENCE_REPOS,
+  FIRST_RUN_DONE_KEY,
+  firstRunStarts,
+  OPEN_SETTINGS,
+  RUN_SETUP_AGAIN,
+  runFirstRun,
+  setupCommandRuns,
+  type FirstRunMode,
+  type FirstRunSummary,
+  type FolderDialog,
+  type ReferencePicker,
+  type StoriesFolderNotice,
+} from '../core/first-run.ts';
 import { firstLineOfFailure } from '../core/first-line.ts';
 import { firstRunDoneStoringFailureLine, folderDialogFailureLine, noticeFailureLine, storiesFolderReadingFailureLine } from '../core/output-lines.ts';
 import { referenceRepos } from '../core/reference-repos.ts';
@@ -38,6 +51,7 @@ function pickReferenceRepos(picker: ReferencePicker): Promise<string[] | undefin
 /**
  * Runs the First run the first time one of the three views of Ticketree is visible, or at once when one already is. It is wired with the rest, so only in a trusted
  * workspace. A window tries once, whatever the end; the `workspaceState` keeps that it is done once the summary appeared, so that the next activations run nothing.
+ * Registers Run setup again, from the palette, and `Choose repos…`, from the button of the empty Reference view. One of the three runs at a time.
  */
 export function registerFirstRun(
   context: vscode.ExtensionContext,
@@ -47,6 +61,8 @@ export function registerFirstRun(
   views: readonly vscode.TreeView<unknown>[],
 ): void {
   let tried = false;
+  // Whether a flow has a question open: two pickers must never write the same list.
+  let flowOpen = false;
 
   const showSummary = (summary: FirstRunSummary): Promise<void> => {
     vscode.window
@@ -89,13 +105,11 @@ export function registerFirstRun(
     vscode.window.showInformationMessage(text).then(undefined, (error: unknown) => output.appendLine(noticeFailureLine(firstLineOfFailure(error))));
   };
 
-  const tryNow = (): void => {
-    const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    const moment = { workspaceOpen: workspaceRoot !== undefined, done: context.workspaceState.get<boolean>(FIRST_RUN_DONE_KEY) === true, triedInThisWindow: tried, viewVisible: views.some((view) => view.visible) };
-    if (workspaceRoot === undefined || !firstRunStarts(moment)) return;
-    tried = true;
+  const runFlow = (mode: FirstRunMode, workspaceRoot: string): void => {
+    flowOpen = true;
     const { storiesFolder } = currentSettings();
     runFirstRun({
+      mode,
       workspaceRoot,
       storiesFolder,
       referenceRepos: referenceRepos(vscode.workspace.getConfiguration('ticketree').get<unknown>('referenceRepos')),
@@ -115,15 +129,37 @@ export function registerFirstRun(
         showError: (warning) => showWarning(warning, output),
         writeOutput: (line) => output.appendLine(line),
       },
-    }).then(
-      (end) => {
-        if (end === 'summary') void context.workspaceState.update(FIRST_RUN_DONE_KEY, true).then(undefined, (error: unknown) => output.appendLine(firstRunDoneStoringFailureLine(firstLineOfFailure(error))));
-      },
-      // The First run fails only on the disk, seeing whether the Stories folder is there: it stops there and tries again in the next activation.
-      (error: unknown) => output.appendLine(storiesFolderReadingFailureLine(storiesFolder, firstLineOfFailure(error))),
-    );
+    })
+      .then(
+        (end) => {
+          if (end === 'summary') void context.workspaceState.update(FIRST_RUN_DONE_KEY, true).then(undefined, (error: unknown) => output.appendLine(firstRunDoneStoringFailureLine(firstLineOfFailure(error))));
+        },
+        // The flow fails only on the disk, seeing whether the Stories folder is there: it stops there, and the First run tries again in the next activation.
+        (error: unknown) => output.appendLine(storiesFolderReadingFailureLine(storiesFolder, firstLineOfFailure(error))),
+      )
+      .finally(() => {
+        flowOpen = false;
+      });
   };
 
+  const tryNow = (): void => {
+    const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const moment = { workspaceOpen: workspaceRoot !== undefined, done: context.workspaceState.get<boolean>(FIRST_RUN_DONE_KEY) === true, triedInThisWindow: tried, viewVisible: views.some((view) => view.visible), flowOpen };
+    if (workspaceRoot === undefined || !firstRunStarts(moment)) return;
+    tried = true;
+    runFlow('firstRun', workspaceRoot);
+  };
+
+  const runCommand = (mode: FirstRunMode): void => {
+    const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (workspaceRoot === undefined || !setupCommandRuns({ workspaceOpen: workspaceRoot !== undefined, flowOpen })) return;
+    runFlow(mode, workspaceRoot);
+  };
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand(RUN_SETUP_AGAIN.command, () => runCommand('runSetupAgain')),
+    vscode.commands.registerCommand(CHOOSE_REFERENCE_REPOS.command, () => runCommand('chooseRepos')),
+  );
   for (const view of views) context.subscriptions.push(view.onDidChangeVisibility(tryNow));
   tryNow();
 }

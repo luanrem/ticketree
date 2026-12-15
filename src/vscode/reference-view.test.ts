@@ -147,7 +147,7 @@ describe('the Reference view', () => {
     const view = await referenceView();
     expect(view).toMatchObject({ rows: [], description: '', message: '', badge: 0 });
     const withManifest = await readView(VIEW, manifest);
-    expect(withManifest.welcome).toEqual([{ text: 'No Reference repos configured.' }, { text: 'Open settings', command: 'workbench.action.openSettings' }]);
+    expect(withManifest.welcome).toEqual([{ text: 'No Reference repos configured.' }, { text: 'Choose repos…', command: 'ticketree.chooseReferenceRepos' }]);
   });
 
   it('delivers no rows when the setting has the default of the manifest, which is the empty list', async () => {

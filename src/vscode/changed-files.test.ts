@@ -156,12 +156,13 @@ describe('Open diff, the button and the click of a changed file row, with the sa
     }
   });
 
-  it('registers the command of the diff next to the commands of the buttons of the copies and of the title of the Stories view, and no other', async () => {
+  it('registers the command of the diff next to the commands of the buttons of the copies, of the title of the Stories view and of the First run, and no other', async () => {
     await started();
     expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.')).sort()).toEqual([
       'ticketree.addExistingSubtask',
       'ticketree.addExtraRepo',
       'ticketree.addStory',
+      'ticketree.chooseReferenceRepos',
       'ticketree.compareCopy',
       'ticketree.compareWithReference',
       'ticketree.diagnose',
@@ -172,6 +173,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
       'ticketree.openInReference',
       'ticketree.openLink',
       'ticketree.pull',
+      'ticketree.runSetupAgain',
       'ticketree.setDocLink',
       'ticketree.startSubtask',
       'ticketree.syncAll',

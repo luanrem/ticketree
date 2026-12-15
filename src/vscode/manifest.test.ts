@@ -8,6 +8,7 @@ import { ADD_EXISTING_SUBTASK } from '../core/add-subtask.ts';
 import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY } from '../core/copy-target.ts';
 import { SET_DOC_LINK } from '../core/doc-links.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
+import { CHOOSE_REFERENCE_REPOS, RUN_SETUP_AGAIN } from '../core/first-run.ts';
 import { INSTALL, INSTALL_COMMANDS_SETTING } from '../core/install.ts';
 import { OPEN_IN_JIRA, OPEN_LINK } from '../core/issue-link.ts';
 import { DIAGNOSE } from '../core/no-access.ts';
@@ -118,18 +119,14 @@ describe('the manifest', () => {
     });
   });
 
-  it('declares for the Reference view the text of an empty view and the button that opens the setting of the list, with no command of the extension, only with the workspace trusted', () => {
+  it('declares for the Reference view the text of an empty view and, below it, the button Choose repos…, which opens the picker of Reference repos, only with the workspace trusted', () => {
     expect(welcomeOf('ticketree.reference', 'isWorkspaceTrusted')).toEqual([
       {
         view: 'ticketree.reference',
-        contents: 'No Reference repos configured.\n[Open settings](command:workbench.action.openSettings?%5B%22ticketree.referenceRepos%22%5D)',
+        contents: 'No Reference repos configured.\n[Choose repos…](command:ticketree.chooseReferenceRepos)',
         when: 'isWorkspaceTrusted',
       },
     ]);
-    const [, link] = /\(command:([^)]*)\)/.exec(welcomeOf('ticketree.reference', 'isWorkspaceTrusted')[0]?.contents ?? '') ?? [];
-    const [command, query] = (link ?? '').split('?');
-    expect(command).toBe('workbench.action.openSettings');
-    expect(JSON.parse(decodeURIComponent(query ?? ''))).toEqual(['ticketree.referenceRepos']);
   });
 
   it('declares for each of the three views the text of Restricted Mode and, below it, the button that opens the trust screen of VS Code, only with the workspace not trusted', () => {
@@ -255,7 +252,7 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Start with play, Install with desktop-download, Pull with repo-pull, Unshallow with cloud-download, Add extra repo… with no icon, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, Open with link-external, Add a Story… with add, and Add existing Sub-task… with add, all with the category Ticketree, and no other command', () => {
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Start with play, Install with desktop-download, Pull with repo-pull, Unshallow with cloud-download, Add extra repo… with no icon, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, Open with link-external, Add a Story… with add, Add existing Sub-task… with add, then Run setup again and Choose repos…, both with no icon, all with the category Ticketree, and no other command', () => {
     expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
       { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)', category: 'Ticketree' },
       { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)', category: 'Ticketree' },
@@ -276,6 +273,8 @@ describe('the manifest', () => {
       { command: 'ticketree.openLink', title: 'Open', icon: '$(link-external)', category: 'Ticketree' },
       { command: 'ticketree.addStory', title: 'Add a Story…', icon: '$(add)', category: 'Ticketree' },
       { command: 'ticketree.addExistingSubtask', title: 'Add existing Sub-task…', icon: '$(add)', category: 'Ticketree' },
+      { command: 'ticketree.runSetupAgain', title: 'Run setup again', category: 'Ticketree' },
+      { command: 'ticketree.chooseReferenceRepos', title: 'Choose repos…', category: 'Ticketree' },
     ]);
   });
 
@@ -287,7 +286,7 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, PULL, UNSHALLOW, ADD_EXTRA_REPO, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, PULL, UNSHALLOW, ADD_EXTRA_REPO, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK, RUN_SETUP_AGAIN, CHOOSE_REFERENCE_REPOS].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -408,6 +407,13 @@ describe('the manifest', () => {
     ]);
   });
 
+  it('offers Run setup again in the command palette as Ticketree: Run setup again only with the workspace trusted, and Choose repos… never', () => {
+    const offered = (isWorkspaceTrusted: boolean) =>
+      paletteCommands(manifest, { isWorkspaceTrusted }).filter((action) => action.command === 'ticketree.runSetupAgain' || action.command === 'ticketree.chooseReferenceRepos');
+    expect(offered(true)).toEqual([{ command: 'ticketree.runSetupAgain', title: 'Ticketree: Run setup again', icon: '' }]);
+    expect(offered(false)).toEqual([]);
+  });
+
   it('hides the button Add a Story… and its command in the palette in Restricted Mode, with the workspace not trusted, and keeps the button sync, Sync all repos, and its command in the palette', () => {
     expect(titleActions(manifest, 'ticketree.stories', { isWorkspaceTrusted: false })).toEqual([{ command: 'ticketree.syncAll', title: 'Sync all repos', icon: 'sync' }]);
     const palette = paletteCommands(manifest, { isWorkspaceTrusted: false }).map((action) => action.title);
@@ -422,7 +428,7 @@ describe('the manifest', () => {
     ]);
   });
 
-  it('keeps the commands that need a row out of the command palette, offers the two of the top of the editor only when the context key says they apply, Add a Story… only with the workspace trusted, and leaves Sync all repos in it with no rule', () => {
+  it('keeps the commands that need a row, and Choose repos…, out of the command palette, offers the two of the top of the editor only when the context key says they apply, Add a Story… and Run setup again only with the workspace trusted, and leaves Sync all repos in it with no rule', () => {
     const menus = (manifest.contributes as { menus?: Record<string, { command: string; when?: string }[]> }).menus;
     expect(menus?.commandPalette).toEqual([
       { command: 'ticketree.openDiff', when: 'false' },
@@ -440,9 +446,11 @@ describe('the manifest', () => {
       { command: 'ticketree.setDocLink', when: 'false' },
       { command: 'ticketree.openLink', when: 'false' },
       { command: 'ticketree.addExistingSubtask', when: 'false' },
+      { command: 'ticketree.chooseReferenceRepos', when: 'false' },
       { command: 'ticketree.openInReference', when: REFERENCE_COPY_KEY },
       { command: 'ticketree.compareWithReference', when: REFERENCE_COPY_KEY },
       { command: 'ticketree.addStory', when: 'isWorkspaceTrusted' },
+      { command: 'ticketree.runSetupAgain', when: 'isWorkspaceTrusted' },
     ]);
   });
 
