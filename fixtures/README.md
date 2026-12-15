@@ -99,7 +99,7 @@ Estes casos não vêm prontos. O teste que precisa de um deles monta o caso em c
 - os casos do Start, numa pasta temporária: a branch `ACME-301-export-csv`, com um commit próprio, enviada ao remoto de `billing-api` depois do clone da Reference por um clone do remoto feito pelo teste, que a Reference não conhece; um clone de `billing-api` de uma branch só (`--single-branch`), que só conhece a `main`; a Sub-task `ACME-501` (`[docs-site] New page`) numa Story `ACME-500`, de `docs-site`, o clone raso; a branch `ACME-104-audit-log`, em que a Reference de `admin-tools` está, enviada ao remoto, com a pasta da Sub-task `ACME-104`; o nome inválido `bad..name`; e um clone em que o checkout falha depois de o git criar a branch (`* filter=broken` em `.git/info/attributes`, com um filtro obrigatório que falha);
 - um merge parado em conflito.
 
-O workspace do sandbox traz as configurações que um usuário teria: `ticketree.referenceRepos` com os seis repos.
+O workspace do sandbox traz as configurações que um usuário teria: `ticketree.referenceRepos` com os seis repos. Os testes do seletor `Choose Reference repos` (feature 23) esvaziam essa lista no próprio teste; o resumo do primeiro uso com o sandbox como está diz `3 Stories, 6 Reference repos`.
 
 Antes da primeira busca, `legacy-reports` parece em dia: o `no access` só aparece quando alguém tenta buscar.
 
