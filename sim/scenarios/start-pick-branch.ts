@@ -15,6 +15,7 @@ import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
 import { createMemoryInstall } from '../ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../ports/memory-claude-cli.ts';
 
 export const startPickBranch: Scenario = {
   id: 'start-pick-branch',
@@ -25,7 +26,7 @@ export const startPickBranch: Scenario = {
     host.setWorkspaceFolders(['/workspace']);
     host.setConfiguration({ 'ticketree.referenceRepos': EXAMPLE_REFERENCES.map(({ name }) => name) });
     const git = createExampleGit('/workspace', EXAMPLE_WORKTREES, { 'billing-api': ['ACME-301-export-csv'] });
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
     host.answerQuickPicks('billing-api');

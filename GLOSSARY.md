@@ -149,6 +149,13 @@ Os exemplos usam dados fictícios: a Story `ACME-100` com as Sub-tasks `ACME-101
 | Restricted Mode | `Ticketree is off in Restricted Mode.` | `workspace.isTrusted` falso; chave de contexto `isWorkspaceTrusted` | O modo em que o VS Code abre uma pasta ainda não confiável. Nele, o Ticketree mostra o ícone e o texto nas três views e não faz mais nada: não lê, não roda `git`, não grava e não avisa. A exceção é o aviso do Restricted Mode (C11 do `DESIGN.md`), com a mesma frase e o botão `Manage Workspace Trust`, que sai só do clique nas setas "Sync all repos" do título da view `Stories` ou do comando na paleta. No código, a frase, o botão e a lista desses comandos são `RESTRICTED_MODE_NOTICE` e `RESTRICTED_MODE_COMMANDS`. A extensão declara `supported: 'limited'` em `capabilities.untrustedWorkspaces`. |
 | Workspace trust | `Manage Workspace Trust` | `workspace.onDidGrantWorkspaceTrust`; o comando `workbench.trust.manage` | A confiança que o usuário dá à pasta, na tela do VS Code. O botão das views abre essa tela. Ao ser concedida, o Ticketree liga inteiro na mesma janela, uma vez, sem recarregar (`start`). |
 
+## O primeiro uso
+
+| Termo | Na interface | No código | O que é |
+|---|---|---|---|
+| First run | (na tela, só o resumo `Ticketree is ready: …`) | `firstRun` (`runFirstRun`, `firstRunStarts`, `firstRunSummary`); `ticketree.firstRunDone` no `workspaceState` | A primeira vez que o Ticketree roda num workspace confiável, com a barra visível: acha a Stories folder (ou pergunta), sugere a Reference list quando ela está vazia e procura o CLI do Claude, e termina com um resumo. Depois do resumo não roda mais naquele workspace; `Run setup again` o refaz. |
+| Claude CLI | `Claude CLI` | `claudeCli`, `ClaudeCliPort` | O programa `claude` de linha de comando, que roda as sessões. A extensão só diz se o achou, no PATH ou nos lugares em que o instalador costuma pô-lo; não o instala nem o roda. |
+
 ## O projeto
 
 | Termo | No código | O que é |

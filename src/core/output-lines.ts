@@ -1,3 +1,4 @@
+import { FIRST_RUN_DONE_KEY } from './first-run.ts';
 import { LAST_FETCH_KEY } from './last-fetch.ts';
 
 /*
@@ -69,6 +70,11 @@ export function worktreesWatchingFailureLine(firstLine: string): string {
 /** When git fails on a worktree: its status, its git folders, or the preview of conflict (C5); and when a question to gh about the pull requests of a worktree fails (C4, `pr`). */
 export function worktreeFailureLine(worktree: string, firstLine: string): string {
   return `${worktree}: ${firstLine}`;
+}
+
+/** When the workspace state does not keep that the First run is done. */
+export function firstRunDoneStoringFailureLine(firstLine: string): string {
+  return `${FIRST_RUN_DONE_KEY}: ${firstLine}`;
 }
 
 /** When the time of the last fetch cannot be stored in the workspace state. */

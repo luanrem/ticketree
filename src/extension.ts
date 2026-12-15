@@ -1,4 +1,5 @@
 import type * as vscode from 'vscode';
+import { createNodeClaudeCli } from './node/claude-cli.ts';
 import { createSystemClock } from './node/clock.ts';
 import { createNodeDisk } from './node/disk.ts';
 import { createNodeGh } from './node/gh.ts';
@@ -11,7 +12,7 @@ import { start, type TestApi } from './vscode/start.ts';
 
 // It returns what the test inside VS Code reads (test-in-vscode/); VS Code ignores it.
 export function activate(context: vscode.ExtensionContext): TestApi {
-  return start(context, { disk: createNodeDisk(), git: createNodeGit(), gh: createNodeGh(), install: createNodeInstall(), clock: createSystemClock() });
+  return start(context, { disk: createNodeDisk(), git: createNodeGit(), gh: createNodeGh(), install: createNodeInstall(), claudeCli: createNodeClaudeCli(), clock: createSystemClock() });
 }
 
 export function deactivate(): void {

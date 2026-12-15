@@ -10,6 +10,7 @@ import { createExampleGh } from '../ports/example-gh.ts';
 import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101 } from '../ports/example-worktrees.ts';
 import { createManualClock } from '../ports/manual-clock.ts';
 import { createMemoryInstall } from '../ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../ports/memory-claude-cli.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
 
@@ -28,7 +29,7 @@ export const extraRepoTree: Scenario = {
       [`${ROOT}/z-tickets/.ticketree/primary-repos.json`]: '{"version": 1, "subtasks": {"ACME-101": "billing-api"}}\n',
     });
     const git = createExampleGit(ROOT, [...EXAMPLE_WORKTREES, EXTRA_WORKTREE_101]);
-    const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ROOT}/z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts`)), { active: false });
     host.openTab(new vscode.TabInputText(vscode.Uri.file(`${EXTRA}/${EXTRA_WORKTREE_101.file}`)));
     // The item of the status bar follows the tab after the Stories folder is read, and the indicators come after it; the page draws when setup is over.

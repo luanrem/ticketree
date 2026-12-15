@@ -4,6 +4,7 @@ import {
   decorationFailureLine,
   editorButtonsContextFailureLine,
   fileItemFailureLine,
+  firstRunDoneStoringFailureLine,
   issueLinkContextFailureLine,
   lastFetchStoringFailureLine,
   noticeFailureLine,
@@ -88,6 +89,10 @@ describe('the lines of failure of the output channel', () => {
     expect(worktreeFailureLine(WORKTREE, "fatal: cannot change to '/work/z-tickets/ACME-100/ACME-101/billing-api': No such file or directory")).toBe(
       "/work/z-tickets/ACME-100/ACME-101/billing-api: fatal: cannot change to '/work/z-tickets/ACME-100/ACME-101/billing-api': No such file or directory",
     );
+  });
+
+  it('says that the First run could not be kept as done, under the key of the workspace state', () => {
+    expect(firstRunDoneStoringFailureLine('disk full')).toBe('ticketree.firstRunDone: disk full');
   });
 
   it('says the time of the last fetch could not be stored, under the key of the workspace state', () => {

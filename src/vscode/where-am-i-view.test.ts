@@ -22,6 +22,7 @@ import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 
 const VIEW = 'ticketree.whereAmI';
 const ROOT = '/workspace';
@@ -36,7 +37,7 @@ function open(disk: DiskPort = createExampleDisk(ROOT), git: GitPort = createExa
   host.setWorkspaceFolders([ROOT]);
   host.setConfiguration({ 'ticketree.referenceRepos': list });
   const context = host.createContext();
-  start(context, { disk, git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+  start(context, { disk, git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   return context;
 }
 
@@ -1201,7 +1202,7 @@ describe('the Where am I view, read from the sandbox', () => {
     host.openTab(text(path));
     host.setWorkspaceFolders([sandbox.workspace]);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     return (await whereAmI()).rows[0];
   }
 
@@ -1241,7 +1242,7 @@ describe('the Where am I view, read from the sandbox', () => {
     host.openTab(text(`${sandbox.storiesRoot}/ACME-100/spec.md`));
     host.setWorkspaceFolders([sandbox.workspace]);
     host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     const view = await whereAmI();
     expect([view.rows, view.message]).toEqual([[], 'Open a file from a repo to see its copies.']);
   });

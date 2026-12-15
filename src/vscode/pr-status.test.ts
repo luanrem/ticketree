@@ -14,6 +14,7 @@ import type { GhPort, GitPort, PrListReading, PullRequest } from '../core/ports.
 import { PR_REREAD_INTERVAL_MS } from '../core/pr-watch.ts';
 import { start, type TestApi } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 
 const VIEW = 'ticketree.stories';
 const ROOT = '/workspace';
@@ -84,7 +85,7 @@ function open(
   clock: ManualClock = createManualClock(),
 ): TestApi {
   host.setWorkspaceFolders([ROOT]);
-  return start(context, { disk: createExampleDisk(ROOT), git: fetchedAt(git), gh, install: createMemoryInstall(), clock });
+  return start(context, { disk: createExampleDisk(ROOT), git: fetchedAt(git), gh, install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock });
 }
 
 /** Lets the first reading of the Stories, of the worktrees and the answers of gh that are not held settle. */

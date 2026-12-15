@@ -10,6 +10,7 @@ import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
 import { createMemoryInstall } from '../ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../ports/memory-claude-cli.ts';
 
 export const changedFiles: Scenario = {
   id: 'changed-files',
@@ -19,7 +20,7 @@ export const changedFiles: Scenario = {
   hover: [{ view: 'ticketree.stories', path: '0/2/4' }],
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     // The files come with the status of the worktree, after the Stories folder is read; the page draws when setup is over.
     await api.statusesRead();
     await new Promise((resolve) => setTimeout(resolve, 0));

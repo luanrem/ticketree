@@ -439,3 +439,9 @@ export interface InstallPort {
    */
   run(folder: string, command: string, onLine: (line: string) => void): Promise<InstallResult>;
 }
+
+/** Where the core asks whether the Claude CLI, the `claude` program that runs the sessions, is installed. */
+export interface ClaudeCliPort {
+  /** Whether the program is there, in the PATH or in a place its installer puts it. It is not run. */
+  isFound(): Promise<boolean>;
+}

@@ -14,6 +14,7 @@ import type { AddWorktreeResult, DiskPort, GitPort, RemovalResult } from '../cor
 import { START } from '../core/start-subtask.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 
 const VIEW = 'ticketree.stories';
 const ACME_102 = '/workspace/z-tickets/ACME-100/ACME-102';
@@ -65,7 +66,7 @@ function workspace(
 async function open({ disk, git, memory }: { disk: DiskPort; git: GitPort; memory?: MemoryGit } = workspace(), referenceRepos: string[] = REFERENCE_REPOS): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
   host.setConfiguration({ 'ticketree.referenceRepos': referenceRepos });
-  const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(memory), clock: createManualClock() });
+  const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(memory), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   await api.statusesRead();
   await api.referencesWritten();
 }

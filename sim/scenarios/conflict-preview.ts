@@ -10,6 +10,7 @@ import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
 import { createMemoryInstall } from '../ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../ports/memory-claude-cli.ts';
 
 const ACME_101 = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
 
@@ -27,7 +28,7 @@ export const conflictPreview: Scenario = {
         return path === ACME_101 && status.kind === 'read' ? afterCommit(status) : status;
       },
     };
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     // The rows get their indicators after the Stories folder is read, and the page draws when setup is over.
     await api.statusesRead();
     await new Promise((resolve) => setTimeout(resolve, 0));

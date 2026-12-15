@@ -14,11 +14,10 @@ export interface ViewBadge {
 export class FakeTreeView<T = unknown> {
   readonly viewId: string;
   readonly provider: vs.TreeDataProvider<T>;
-  readonly visible = true;
   readonly onDidExpandElement = new EventEmitter<{ element: T }>().event;
   readonly onDidCollapseElement = new EventEmitter<{ element: T }>().event;
   readonly onDidChangeSelection: EventEmitter<{ selection: readonly T[] }>['event'];
-  readonly onDidChangeVisibility = new EventEmitter<{ visible: boolean }>().event;
+  readonly onDidChangeVisibility: EventEmitter<{ visible: boolean }>['event'];
   readonly onDidChangeCheckboxState = new EventEmitter<{ items: readonly [T, number][] }>().event;
   /** Elements passed to reveal(), in order, each with the options it was given. */
   readonly revealed: { element: T; options: { select?: boolean; focus?: boolean; expand?: boolean | number } | undefined }[] = [];
@@ -26,6 +25,7 @@ export class FakeTreeView<T = unknown> {
   #selection: readonly T[] = [];
   /** Tells the listeners of the selection. A function with no T in it, so that a view of rows is still a view of `unknown`. */
   readonly #tellSelection: () => void;
+  readonly #visibilityChanged = new EventEmitter<{ visible: boolean }>();
   #message: string | undefined;
   #title: string | undefined;
   #description: string | undefined;
@@ -37,6 +37,17 @@ export class FakeTreeView<T = unknown> {
     const selectionChanged = new EventEmitter<{ selection: readonly T[] }>();
     this.onDidChangeSelection = selectionChanged.event;
     this.#tellSelection = () => selectionChanged.fire({ selection: this.#selection });
+    this.onDidChangeVisibility = this.#visibilityChanged.event;
+  }
+
+  /** Whether the view is on the screen. The stage says it (`host.setViewVisible`); a view starts hidden, as one whose container the user has not opened. */
+  get visible(): boolean {
+    return state.visibleViews.has(this.viewId);
+  }
+
+  /** Tells the listeners of the visibility what it is now. Only the stage calls it, after it changed. */
+  tellVisibility(): void {
+    this.#visibilityChanged.fire({ visible: this.visible });
   }
 
   /** The selected elements. Only a reveal changes it: the imitation has no click. */
@@ -302,6 +313,8 @@ export interface HostState {
   executedCommands: { command: string; args: unknown[] }[];
   contextKeys: Map<string, unknown>;
   treeViews: Map<string, FakeTreeView>;
+  /** The ids of the views on the screen, the ones not created yet too: the stage shows a view before the extension creates it. */
+  visibleViews: Set<string>;
   statusBarItems: FakeStatusBarItem[];
   outputChannels: FakeOutputChannel[];
   /** The calls of `window.withProgress` in a view, in order, the ones that ended too. */
@@ -392,6 +405,7 @@ function createState(): HostState {
     executedCommands: [],
     contextKeys: new Map(),
     treeViews: new Map(),
+    visibleViews: new Set(),
     statusBarItems: [],
     outputChannels: [],
     progressRequests: [],

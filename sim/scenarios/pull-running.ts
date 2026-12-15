@@ -13,6 +13,7 @@ import { createManualClock } from '../ports/manual-clock.ts';
 import { host } from '../vscode/host.ts';
 import type { Scenario } from './types.ts';
 import { createMemoryInstall } from '../ports/memory-install.ts';
+import { createMemoryClaudeCli } from '../ports/memory-claude-cli.ts';
 
 export const pullRunning: Scenario = {
   id: 'pull-running',
@@ -32,7 +33,7 @@ export const pullRunning: Scenario = {
         return new Promise(() => undefined);
       },
     };
-    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), clock: createManualClock() });
+    const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     await api.statusesRead();
     const row = await treeRow('ticketree.stories', '202 shared-types');
     void vscode.commands.executeCommand(PULL.command, row);

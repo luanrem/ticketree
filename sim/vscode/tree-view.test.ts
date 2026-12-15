@@ -44,3 +44,37 @@ describe('reveal of a tree view', () => {
     expect(told).toEqual([[STORY]]);
   });
 });
+
+describe('the visibility of a tree view', () => {
+  beforeEach(() => host.reset());
+
+  const provider = { getTreeItem: (item: Item) => ({ id: item.id }), getChildren: () => [STORY] };
+
+  it('starts hidden, as a view whose container the user has not opened', () => {
+    expect(vscode.window.createTreeView<Item>('demo.rows', { treeDataProvider: provider }).visible).toBe(false);
+  });
+
+  it('starts visible when the stage showed it before the view was created, and tells nobody', () => {
+    host.setViewVisible('demo.rows', true);
+    const view = vscode.window.createTreeView<Item>('demo.rows', { treeDataProvider: provider });
+    expect(view.visible).toBe(true);
+  });
+
+  it('tells the listeners when the view is shown and hidden, and not when it stays as it was', () => {
+    const view = vscode.window.createTreeView<Item>('demo.rows', { treeDataProvider: provider });
+    const told: boolean[] = [];
+    view.onDidChangeVisibility((event) => told.push(event.visible));
+    host.setViewVisible('demo.rows', true);
+    expect(view.visible).toBe(true);
+    host.setViewVisible('demo.rows', true);
+    host.setViewVisible('demo.rows', false);
+    expect(view.visible).toBe(false);
+    expect(told).toEqual([true, false]);
+  });
+
+  it('keeps the visibility of the stage for a view created again with the same id', () => {
+    vscode.window.createTreeView<Item>('demo.rows', { treeDataProvider: provider }).dispose();
+    host.setViewVisible('demo.rows', true);
+    expect(vscode.window.createTreeView<Item>('demo.rows', { treeDataProvider: provider }).visible).toBe(true);
+  });
+});
