@@ -909,6 +909,11 @@ describe('Sync this repo, with the real adapters and the sandbox', () => {
     await rm(folder, { recursive: true, force: true });
   });
 
+  // The window of each test is off, with its work ended, before the next test cleans the imitation and opens its own.
+  afterEach(async () => {
+    await turnedOn.turnOff();
+  });
+
   /** Another person pushes a commit to the main branch of the remote of the repo, from a clone of their own. Resolves with the new commit. */
   async function pushToRemote(repo: string, file: string, text: string): Promise<string> {
     const other = join(folder, `${repo}-other-${++scratchCount}`);
@@ -921,11 +926,11 @@ describe('Sync this repo, with the real adapters and the sandbox', () => {
     return sandbox.git(other, 'rev-parse', 'HEAD');
   }
 
-  async function open(inner: GitPort = git, list: string[] = REFERENCE_REPOS): Promise<void> {
+  async function open(inner: GitPort = git, list: string[] = REFERENCE_REPOS, start = turnedOn.start): Promise<void> {
     host.setWorkspaceFolders([sandbox.workspace]);
     host.setConfiguration({ 'ticketree.referenceRepos': list });
     const clock = createManualClock();
-    const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(inner), gh: createExampleGh(), install: createMemoryInstall(), clock });
+    const api = start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(inner), gh: createExampleGh(), install: createMemoryInstall(), clock });
     await api.statusesRead();
     await api.referencesWritten();
   }
@@ -1016,6 +1021,8 @@ describe('Sync this repo, with the real adapters and the sandbox', () => {
     let pushed: string;
     let before: { description: string; staged: string; contents: string[]; branch: string; head: string };
     let after: typeof before;
+    // The window of the Sync, on for all the tests below: the step at the end of each test of the group around them does not turn it off.
+    const shared = createTurnedOn();
 
     async function stateOfAcme101(): Promise<typeof before> {
       return {
@@ -1032,10 +1039,14 @@ describe('Sync this repo, with the real adapters and the sandbox', () => {
       pushed = await pushToRemote('billing-api', 'docs/NOTES.md', 'a new note\n');
       host.reset();
       host.loadConfigurationDefaults(manifest);
-      await open();
+      await open(git, REFERENCE_REPOS, shared.start);
       before = await stateOfAcme101();
       await press('101 billing-api');
       after = await stateOfAcme101();
+    });
+
+    afterAll(async () => {
+      await shared.turnOff();
     });
 
     it('takes the Reference of billing-api to that commit', async () => {

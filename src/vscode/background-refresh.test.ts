@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import manifest from '../../package.json';
 import { REFERENCE_REPOS, buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
@@ -383,6 +383,11 @@ describe('the automatic fetch, with the real adapters and the sandbox', () => {
     await rm(folder, { recursive: true, force: true });
   });
 
+  // The window of each test is off, with its work ended, before the next test cleans the imitation and opens its own.
+  afterEach(async () => {
+    await turnedOn.turnOff();
+  });
+
   /** Another person pushes a commit to the main branch of the remote of the repo, from a clone of their own. Resolves with the new commit. */
   async function pushToRemote(repo: string, file: string, text: string): Promise<string> {
     const other = join(folder, `${repo}-other`);
@@ -424,6 +429,8 @@ describe('the automatic fetch, with the real adapters and the sandbox', () => {
     let before: Awaited<ReturnType<typeof stateOf>>;
     let after: typeof before;
     let fetched: string[];
+    // The window of the cycle, on for all the tests below: the step at the end of each test of the group around them does not turn it off.
+    const shared = createTurnedOn();
 
     // The tests below only read what one cycle did, so that none depends on another.
     beforeAll(async () => {
@@ -433,7 +440,7 @@ describe('the automatic fetch, with the real adapters and the sandbox', () => {
       const clock = createManualClock();
       const spy = watching(recordingFetches(git, clock));
       fetched = spy.fetched;
-      await openWith(spy.git, clock, sandbox.workspace, createNodeDisk(), host.createContext(), turnedOn.start);
+      await openWith(spy.git, clock, sandbox.workspace, createNodeDisk(), host.createContext(), shared.start);
       before = await stateOf();
       await clock.advance(15 * MINUTE);
       // The cycle runs on real git: it is over when the six repos were fetched and the item is back at rest.
@@ -442,6 +449,10 @@ describe('the automatic fetch, with the real adapters and the sandbox', () => {
         expect(fetchItem().text).toMatch(/^fetched /);
       }, { timeout: 30_000, interval: 100 });
       after = await stateOf();
+    });
+
+    afterAll(async () => {
+      await shared.turnOff();
     });
 
     it('fetches each of the six repos once, in its Reference', () => {

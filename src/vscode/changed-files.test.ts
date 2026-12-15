@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as vscode from 'vscode';
 import manifest from '../../package.json';
 import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/snapshot.ts';
@@ -34,6 +34,11 @@ beforeAll(async () => {
 afterAll(async () => {
   await turnedOn.turnOff();
   await rm(folder, { recursive: true, force: true });
+});
+
+// The window of each test is off, with its work ended, before the next test cleans the imitation and opens its own.
+afterEach(async () => {
+  await turnedOn.turnOff();
 });
 
 beforeEach(() => {
