@@ -77,13 +77,13 @@ export function registerFirstRun(
         pickReferenceRepos,
         saveReferenceRepos: async (names) => vscode.workspace.getConfiguration('ticketree').update('referenceRepos', names, vscode.ConfigurationTarget.Workspace),
         showError: (warning) => showWarning(warning, output),
+        writeOutput: (line) => output.appendLine(line),
       },
     }).then(
       (end) => {
         if (end === 'summary') void context.workspaceState.update(FIRST_RUN_DONE_KEY, true).then(undefined, (error: unknown) => output.appendLine(firstRunDoneStoringFailureLine(firstLineOfFailure(error))));
       },
-      // The First run fails only on the disk: seeing whether the Stories folder is there, or listing the workspace root for the picker, which has no line of its own. It
-      // stops there and tries again in the next activation.
+      // The First run fails only on the disk, seeing whether the Stories folder is there: it stops there and tries again in the next activation.
       (error: unknown) => output.appendLine(storiesFolderReadingFailureLine(storiesFolder, firstLineOfFailure(error))),
     );
   };

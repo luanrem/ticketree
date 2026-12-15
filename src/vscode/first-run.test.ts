@@ -11,7 +11,7 @@ import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { CLICK_OUTSIDE } from '../../sim/vscode/quick-pick.ts';
 import { readView } from '../../sim/host/snapshot.ts';
-import type { DiskPort } from '../core/ports.ts';
+import type { DiskPort, GitPort } from '../core/ports.ts';
 import { QUIET_TIME_MS } from './quiet.ts';
 import { start } from './start.ts';
 
@@ -29,6 +29,7 @@ interface Opening {
   claudeCliFound?: boolean;
   referenceRepos?: readonly string[];
   disk?: DiskPort;
+  git?: GitPort;
   folders?: string[];
 }
 
@@ -40,7 +41,7 @@ async function open(opening: Opening = {}): Promise<vscode.ExtensionContext> {
   const context = opening.context ?? host.createContext();
   start(context, {
     disk: opening.disk ?? createExampleDisk('/workspace'),
-    git: createExampleGit('/workspace'),
+    git: opening.git ?? createExampleGit('/workspace'),
     gh: createExampleGh(),
     install: createMemoryInstall(),
     claudeCli: createMemoryClaudeCli(opening.claudeCliFound ?? true),
@@ -306,8 +307,7 @@ describe('the First run', () => {
       const failingDisk: DiskPort = { ...exampleDisk, list: (path) => (path === '/workspace' ? Promise.reject(new Error('EACCES: permission denied\nmore')) : exampleDisk.list(path)) };
       host.setViewVisible('ticketree.stories', true);
       const first = await open({ referenceRepos: [], disk: failingDisk });
-      // The line is the one of the Stories folder that cannot be read: neither the spec nor DESIGN.md has one for the workspace root.
-      expect(host.outputLines('Ticketree')).toContain('Could not read z-tickets: EACCES: permission denied');
+      expect(host.outputLines('Ticketree')).toContain('Could not read /workspace: EACCES: permission denied');
       expect(host.messages).toEqual([]);
       expect(host.quickPicks).toEqual([]);
       expect(first.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
@@ -316,6 +316,18 @@ describe('the First run', () => {
       host.setViewVisible('ticketree.stories', true);
       await open({ context: reopened, referenceRepos: [] });
       expect(pickers().map(({ open: shown }) => shown)).toEqual([true]);
+    });
+
+    it('writes a line for each clone git could not be asked about, opens no picker, and goes on to the summary with 0 Reference repos', async () => {
+      const exampleGit = createExampleGit('/workspace');
+      const clones = SIX.map((name) => `/workspace/${name}`);
+      const failingGit: GitPort = { ...exampleGit, isWorktreeRoot: (path) => (clones.includes(path) ? Promise.resolve({ root: false, problem: 'spawn git ENOENT' }) : exampleGit.isWorktreeRoot(path)) };
+      host.setViewVisible('ticketree.stories', true);
+      const context = await open({ referenceRepos: [], git: failingGit });
+      expect(host.outputLines('Ticketree')).toEqual(expect.arrayContaining(clones.map((path) => `${path}: spawn git ENOENT`)));
+      expect(host.quickPicks).toEqual([]);
+      expect(summaries()).toEqual([{ text: 'Ticketree is ready: 3 Stories, 0 Reference repos.', buttons: ['Open settings'] }]);
+      expect(context.workspaceState.get('ticketree.firstRunDone')).toBe(true);
     });
 
     it('shows the error of the settings, writes its line and stops with no summary when the list cannot be saved', async () => {

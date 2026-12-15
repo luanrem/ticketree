@@ -36,16 +36,18 @@ interface Script {
 }
 
 /** An asker that answers as scripted and keeps what the flow showed and saved. */
-function scriptedAsker(script: Script = {}): FirstRunAsker & { shown: FirstRunSummary[]; pickers: ReferencePicker[]; saved: string[][]; errors: Warning[] } {
+function scriptedAsker(script: Script = {}): FirstRunAsker & { shown: FirstRunSummary[]; pickers: ReferencePicker[]; saved: string[][]; errors: Warning[]; lines: string[] } {
   const shown: FirstRunSummary[] = [];
   const pickers: ReferencePicker[] = [];
   const saved: string[][] = [];
   const errors: Warning[] = [];
+  const lines: string[] = [];
   return {
     shown,
     pickers,
     saved,
     errors,
+    lines,
     storyCount: () => Promise.resolve(script.storyCount ?? 3),
     showSummary: (summary) => {
       shown.push(summary);
@@ -61,6 +63,7 @@ function scriptedAsker(script: Script = {}): FirstRunAsker & { shown: FirstRunSu
       return Promise.resolve();
     },
     showError: (warning) => errors.push(warning),
+    writeOutput: (line) => lines.push(line),
   };
 }
 
@@ -159,6 +162,35 @@ describe('the First run with the Reference list empty', () => {
     expect(asker.shown).toEqual([]);
   });
 
+  it('writes the line of each folder git could not be asked about and goes on with the other clones', async () => {
+    const noGitFor = ['billing-api', 'web-app'].map((name) => `${ROOT}/${name}`);
+    const failingGit: GitPort = { ...SANDBOX_GIT, isWorktreeRoot: (path) => (noGitFor.includes(path) ? Promise.resolve({ root: false, problem: 'spawn git ENOENT' }) : SANDBOX_GIT.isWorktreeRoot(path)) };
+    const asker = scriptedAsker({ pick: ['docs-site'] });
+    expect(await run(asker, SANDBOX_FILES, failingGit)).toBe('summary');
+    expect(asker.lines).toEqual(['/workspace/billing-api: spawn git ENOENT', '/workspace/web-app: spawn git ENOENT']);
+    expect(asker.pickers.map((picker) => picker.repos)).toEqual([['admin-tools', 'docs-site', 'legacy-reports', 'shared-types']]);
+    expect(asker.shown.map((summary) => summary.text)).toEqual(['Ticketree is ready: 3 Stories, 1 Reference repo.']);
+  });
+
+  it('goes on to the summary with 0 Reference repos when git could not be asked about any folder, after a line for each', async () => {
+    const noGit: GitPort = { ...SANDBOX_GIT, isWorktreeRoot: () => Promise.resolve({ root: false, problem: 'spawn git ENOENT' }) };
+    const asker = scriptedAsker();
+    expect(await run(asker, SANDBOX_FILES, noGit)).toBe('summary');
+    expect(asker.lines).toEqual(SIX.map((name) => `/workspace/${name}: spawn git ENOENT`));
+    expect(asker.pickers).toEqual([]);
+    expect(asker.shown.map((summary) => summary.text)).toEqual(['Ticketree is ready: 3 Stories, 0 Reference repos.']);
+  });
+
+  it('writes the line of the workspace root and stops with no picker and no summary when the workspace root cannot be listed', async () => {
+    const disk = createMemoryDisk(SANDBOX_FILES);
+    const failingDisk: DiskPort = { ...disk, list: (path) => (path === ROOT ? Promise.reject(new Error('EACCES: permission denied\nmore')) : disk.list(path)) };
+    const asker = scriptedAsker();
+    expect(await runFirstRun({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: [], disk: failingDisk, claudeCli: cli(true), git: SANDBOX_GIT, asker })).toBe('stopped');
+    expect(asker.lines).toEqual(['Could not read /workspace: EACCES: permission denied']);
+    expect(asker.pickers).toEqual([]);
+    expect(asker.shown).toEqual([]);
+  });
+
   it('opens no picker when the list has a repo', async () => {
     const asker = scriptedAsker();
     await runFirstRun({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', referenceRepos: ['web-app'], disk: createMemoryDisk(SANDBOX_FILES), claudeCli: cli(true), git: SANDBOX_GIT, asker });
@@ -200,13 +232,13 @@ describe('the suggestion of Reference repos', () => {
       },
       [...SIX.slice().reverse(), 'web-app-hotfix', 'z-tickets/ACME-100/ACME-101/billing-api'],
     );
-    expect(await suggestReferenceRepos({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', disk, git })).toEqual([...SIX, 'web-app-hotfix']);
+    expect(await suggestReferenceRepos({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', disk, git })).toEqual({ repos: [...SIX, 'web-app-hotfix'], diagnostics: [] });
   });
 
   it('orders the names as the Explorer does, with no regard to capitals', async () => {
     const names = ['web-app', 'Billing-api', 'admin-tools'];
     const { disk, git } = workspace(Object.fromEntries(names.map((name) => [`${ROOT}/${name}/README.md`, ''])), names);
-    expect(await suggestReferenceRepos({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', disk, git })).toEqual(['admin-tools', 'Billing-api', 'web-app']);
+    expect(await suggestReferenceRepos({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', disk, git })).toEqual({ repos: ['admin-tools', 'Billing-api', 'web-app'], diagnostics: [] });
   });
 
   it.each([
@@ -214,12 +246,22 @@ describe('the suggestion of Reference repos', () => {
     { case: 'the folder of the first level contains the deeper Stories folder', storiesFolder: 'work/items', roots: ['billing-api', 'work'] },
   ])('leaves out the folder that is or contains the Stories folder when $case', async ({ storiesFolder, roots }) => {
     const { disk, git } = workspace({ [`${ROOT}/billing-api/README.md`]: '', [`${ROOT}/z-tickets/`]: '', [`${ROOT}/work/items/`]: '' }, roots);
-    expect(await suggestReferenceRepos({ workspaceRoot: ROOT, storiesFolder, disk, git })).toEqual(['billing-api']);
+    expect(await suggestReferenceRepos({ workspaceRoot: ROOT, storiesFolder, disk, git })).toEqual({ repos: ['billing-api'], diagnostics: [] });
   });
 
   it('gives nothing when the workspace root has no clone', async () => {
     const { disk, git } = workspace({ [`${ROOT}/z-tickets/`]: '', [`${ROOT}/notes/todo.md`]: '' }, []);
-    expect(await suggestReferenceRepos({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', disk, git })).toEqual([]);
+    expect(await suggestReferenceRepos({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', disk, git })).toEqual({ repos: [], diagnostics: [] });
+  });
+
+  it('writes a line for each folder git could not be asked about, the path and the problem, and counts the folder as no clone', async () => {
+    const { disk, git } = workspace(Object.fromEntries(SIX.map((name) => [`${ROOT}/${name}/README.md`, ''])), SIX);
+    const noGitFor = ['billing-api', 'web-app'].map((name) => `${ROOT}/${name}`);
+    const failingGit: GitPort = { ...git, isWorktreeRoot: (path) => (noGitFor.includes(path) ? Promise.resolve({ root: false, problem: 'spawn git ENOENT' }) : git.isWorktreeRoot(path)) };
+    expect(await suggestReferenceRepos({ workspaceRoot: ROOT, storiesFolder: 'z-tickets', disk, git: failingGit })).toEqual({
+      repos: ['admin-tools', 'docs-site', 'legacy-reports', 'shared-types'],
+      diagnostics: ['/workspace/billing-api: spawn git ENOENT', '/workspace/web-app: spawn git ENOENT'],
+    });
   });
 });
 
@@ -249,7 +291,11 @@ describe('the suggestion of Reference repos in the sandbox', () => {
   let folder: string;
   let sandbox: Sandbox;
   const git = createNodeGit({ env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
-  const suggest = (storiesFolder: string): Promise<string[]> => suggestReferenceRepos({ workspaceRoot: sandbox.workspace, storiesFolder, disk: createNodeDisk(), git });
+  const suggest = async (storiesFolder: string): Promise<string[]> => {
+    const { repos, diagnostics } = await suggestReferenceRepos({ workspaceRoot: sandbox.workspace, storiesFolder, disk: createNodeDisk(), git });
+    expect(diagnostics).toEqual([]);
+    return repos;
+  };
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'ticketree-first-run-'));

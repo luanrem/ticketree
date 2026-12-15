@@ -42,6 +42,11 @@ export function storiesFolderReadingFailureLine(storiesFolder: string, firstLine
   return `Could not read ${storiesFolder}: ${firstLine}`;
 }
 
+/** When the First run cannot list the workspace root for the picker of Reference repos: `Could not read /work: …`. */
+export function workspaceRootReadingFailureLine(workspaceRoot: string, firstLine: string): string {
+  return `Could not read ${workspaceRoot}: ${firstLine}`;
+}
+
 /** When the reading of the Reference repos fails as a whole. */
 export function referenceReposReadingFailureLine(firstLine: string): string {
   return `Could not read the Reference repos: ${firstLine}`;

@@ -1,6 +1,6 @@
 import { firstLineOfFailure } from './first-line.ts';
 import { compareNames } from './issue-key.ts';
-import { workspaceSettingsFailureLine } from './output-lines.ts';
+import { workspaceRootReadingFailureLine, workspaceSettingsFailureLine } from './output-lines.ts';
 import type { ClaudeCliPort, DiskPort, GitPort } from './ports.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
@@ -81,6 +81,8 @@ export interface FirstRunAsker {
   saveReferenceRepos(names: readonly string[]): Promise<void>;
   /** Shows an error notice and writes its line to the output channel. */
   showError(warning: Warning): void;
+  /** Writes a line to the output channel, with no notice. */
+  writeOutput(line: string): void;
 }
 
 /** What the First run starts from: the workspace root, the two settings as they were read, and what it asks of the outside world. */
@@ -103,12 +105,21 @@ export type FirstRunEnd = 'summary' | 'stopped';
 export const REFERENCE_PICKER = { title: 'Choose Reference repos', help: 'Checked repos get a lock and follow their default branch' } as const;
 
 /**
- * The step of the Reference list: with the list empty and clones to suggest, the picker, and the list it gives, saved. It answers the new list, or undefined when the user
- * closed the picker with Esc or the list could not be saved, after its error. With the list filled, or with no clone, the list stays as it is.
+ * The step of the Reference list: with the list empty and clones to suggest, the picker, and the list it gives, saved. It answers the new list, or undefined when the workspace
+ * root could not be listed, the user closed the picker with Esc or the list could not be saved, after its line or its error. With the list filled, or with no clone, the list
+ * stays as it is. A folder git could not be asked about is a line of the output channel, and the step goes on without it.
  */
 async function answerReferenceList(input: FirstRunInput): Promise<readonly string[] | undefined> {
   if (input.referenceRepos.length > 0) return input.referenceRepos;
-  const suggestion = await suggestReferenceRepos(input);
+  let suggested: ReferenceSuggestion;
+  try {
+    suggested = await suggestReferenceRepos(input);
+  } catch (error) {
+    input.asker.writeOutput(workspaceRootReadingFailureLine(input.workspaceRoot, firstLineOfFailure(error)));
+    return undefined;
+  }
+  for (const line of suggested.diagnostics) input.asker.writeOutput(line);
+  const suggestion = suggested.repos;
   if (suggestion.length === 0) return input.referenceRepos;
   const confirmed = await input.asker.pickReferenceRepos({ ...REFERENCE_PICKER, repos: suggestion, checked: checkedReferenceRepos(input.referenceRepos, suggestion) });
   if (confirmed === undefined) return undefined;
@@ -145,15 +156,35 @@ export interface SuggestionInput {
   git: GitPort;
 }
 
+/** The suggestion of Reference repos, and what could not be asked of git on the way. */
+export interface ReferenceSuggestion {
+  /** In the order of the Explorer. */
+  repos: string[];
+  /** Lines for the output channel, `{path}: {problem}`, one for each folder git could not be asked about, in the order of the Explorer. */
+  diagnostics: string[];
+}
+
 /**
  * The clones of the first level of the workspace root, in the order of the Explorer: the folders that git says are the root of a repo, as the Reference view tells a clone, a
- * loose worktree too. The folder that is or contains the Stories folder is left out, even when it is a repo.
+ * loose worktree too. The folder that is or contains the Stories folder is left out, even when it is a repo; a folder git could not be asked about counts as no clone, and has
+ * its line. A workspace root that cannot be listed is thrown.
  */
-export async function suggestReferenceRepos(input: SuggestionInput): Promise<string[]> {
+export async function suggestReferenceRepos(input: SuggestionInput): Promise<ReferenceSuggestion> {
   const [storiesTop] = input.storiesFolder.split('/');
-  const folders = (await input.disk.list(input.workspaceRoot)).filter((entry) => entry.kind === 'directory' && entry.name !== storiesTop).map((entry) => entry.name);
-  const roots = await Promise.all(folders.map(async (name) => ((await input.git.isWorktreeRoot(`${input.workspaceRoot}/${name}`)).root ? [name] : [])));
-  return roots.flat().sort(compareNames);
+  const folders = (await input.disk.list(input.workspaceRoot))
+    .filter((entry) => entry.kind === 'directory' && entry.name !== storiesTop)
+    .map((entry) => entry.name)
+    .sort(compareNames);
+  const readings = await Promise.all(
+    folders.map(async (name) => {
+      const path = `${input.workspaceRoot}/${name}`;
+      return { name, path, reading: await input.git.isWorktreeRoot(path) };
+    }),
+  );
+  return {
+    repos: readings.filter(({ reading }) => reading.root).map(({ name }) => name),
+    diagnostics: readings.flatMap(({ path, reading }) => (reading.problem === undefined ? [] : [`${path}: ${reading.problem}`])),
+  };
 }
 
 /** The repos the picker of Reference repos opens with checked: every suggested one when the list is empty, else the suggested ones the list has. */
