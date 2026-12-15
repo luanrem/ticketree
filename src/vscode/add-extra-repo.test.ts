@@ -136,7 +136,10 @@ describe('the steps of the Add extra repo', () => {
     host.answerQuickPicks('web-app');
     host.answerInputBoxes(undefined);
     await clickAdd('101 billing-api');
-    expect(host.quickPicks.map(({ title }) => title).every((title) => title === TITLE)).toBe(true);
+    expect(host.quickPicks.map(({ title, placeholder }) => ({ title, placeholder }))).toEqual([
+      { title: TITLE, placeholder: 'Pick the repo' },
+      { title: TITLE, placeholder: 'Looking for branches of ACME-101 on the remote…' },
+    ]);
     expect(host.inputBoxes.map(({ title, prompt }) => ({ title, prompt }))).toEqual([{ title: TITLE, prompt: 'Name the new branch, made from origin/main' }]);
   });
 

@@ -74,4 +74,17 @@ As partes 1 a 5 usam o jeito A ou o B de `docs/validation/README.md`, com o work
 | 28 | Abra um arquivo do principal e um do extra. | A aba do principal `{arquivo} · {shortKey}`, e a do extra `{arquivo} · {shortKey}/{repo}`, com a mesma sigla e a mesma cor. |
 | 29 | Num plan ticket da Sub-task, escreva o segundo repo na linha `**Repo:**`, abra uma sessão do Claude Code na Sub-task e peça a skill de implementação desse plan ticket. | A sessão trabalha no worktree do repo escrito no plan ticket, e não no principal. Anote o que ela fez. |
 
-O que anotar e onde: o passo, o que apareceu, e uma captura da tela.
+## Só dá para conferir aqui
+
+O que o simulador e os testes não provam. Tirado de "Decisões de teste" da spec da feature 22 e de `docs/reference/manual-checks.md`:
+
+- **O `Add extra repo…` no menu de verdade, logo depois do `Open in Jira`, nas duas linhas da Sub-task, fora da linha sem worktree e fora da paleta** (passos 2 a 4 e 13): os testes conferem o manifesto, que o VS Code desenha.
+- **Os passos com o título `Add extra repo to 101` e o seletor vazio `No other repo to add`** (passos 5, 7, 8, 14 e 15): os testes imitam o seletor e a caixa.
+- **A linha clicada girando com `adding web-app…`, e a linha nova aparecendo embaixo sem aviso** (passos 10 e 27): os testes imitam a árvore, e a captura congela o ícone.
+- **As abas de verdade, com a mesma sigla e a mesma cor nos dois temas, e o título da comparação** (passos 16 a 21 e 28): o simulador desenha as abas, mas não com as medidas do VS Code.
+- **Uma Sub-task real com dois repos, num remoto de verdade** (passos 27 e 28): os testes usam os remotos locais do sandbox.
+- **A skill de implementação no worktree certo, pelo repo escrito no plan ticket** (passo 29): nenhum teste roda o Claude Code.
+
+## Se algo estiver errado
+
+Anote o número do passo, o que apareceu no lugar do que devia aparecer, o tema em uso, e uma captura da tela. Cole também as linhas do canal `Ticketree` (View, Output), o conteúdo de `z-tickets/.ticketree/primary-repos.json` (ou que ele não existe), e a saída de `ls z-tickets/ACME-100/ACME-101`. Na parte 6, troque o caminho pelo da pasta da Sub-task de verdade.
