@@ -85,3 +85,12 @@ describe('workspace.getConfiguration', () => {
     expect(vscode.workspace.getConfiguration('demo').inspect('size')?.key).toBe('demo.size');
   });
 });
+
+describe('the command workbench.action.openSettings', () => {
+  beforeEach(() => host.reset());
+
+  it('is a command of VS Code itself: it is only recorded, with its filter, and no settings screen opens', async () => {
+    await expect(vscode.commands.executeCommand('workbench.action.openSettings', '@ext:demo.ext')).resolves.toBeUndefined();
+    expect(host.executedCommands).toEqual([{ command: 'workbench.action.openSettings', args: ['@ext:demo.ext'] }]);
+  });
+});

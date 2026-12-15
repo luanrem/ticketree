@@ -97,6 +97,7 @@ describe('the First run', () => {
     host.answer(host.messages[0]!, 'Open settings');
     await settle();
     expect(host.executedCommands).toContainEqual({ command: 'workbench.action.openSettings', args: ['@ext:luanrem.ticketree'] });
+    expect(host.outputLines('Ticketree')).toEqual([]);
   });
 
   it('opens nothing when the summary is closed without its button', async () => {
@@ -181,5 +182,29 @@ describe('the First run', () => {
     await open();
     expect(summaries()).toEqual([{ text: SUMMARY, buttons: ['Open settings'] }]);
     expect(host.outputLines('Ticketree')).toContain('ticketree.firstRunDone: EACCES: permission denied');
+  });
+
+  it('writes the line of the Stories folder to the output channel when it cannot be read, shows nothing, keeps nothing, and tries again in a new activation', async () => {
+    const exampleDisk = createExampleDisk('/workspace');
+    const failingDisk: DiskPort = { ...exampleDisk, isDirectory: (path) => (path === '/workspace/z-tickets' ? Promise.reject(new Error('EACCES: permission denied\nmore')) : exampleDisk.isDirectory(path)) };
+    host.setViewVisible('ticketree.stories', true);
+    const first = await open({ disk: failingDisk });
+    expect(host.outputLines('Ticketree')).toContain('Could not read z-tickets: EACCES: permission denied');
+    expect(host.messages).toEqual([]);
+    expect(first.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+
+    const reopened = closeWindow(first);
+    host.setViewVisible('ticketree.stories', true);
+    await open({ context: reopened });
+    expect(summaries()).toEqual([{ text: SUMMARY, buttons: ['Open settings'] }]);
+  });
+
+  it('writes the line of the notice to the output channel when the summary cannot be shown, and counts as done, since the summary was asked for', async () => {
+    host.setViewVisible('ticketree.stories', true);
+    host.failNotices('no notices here\nmore');
+    const context = await open();
+    expect(host.messages).toEqual([]);
+    expect(host.outputLines('Ticketree')).toContain('Could not show a notice: no notices here');
+    expect(context.workspaceState.get('ticketree.firstRunDone')).toBe(true);
   });
 });
