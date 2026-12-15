@@ -4,7 +4,7 @@ Validado pelo dono: não
 
 ## Preparar
 
-As partes 1 a 6 usam o jeito B de `docs/validation/README.md`, cada uma num exemplo novo, montado fora do repositório com `node scripts/sandbox.ts {pasta}`. O primeiro uso roda uma vez por workspace, e o VS Code lembra disso pela pasta: um exemplo já aberto antes não mostra mais nada. Por isso cada parte usa uma pasta que nunca foi aberta. A parte 7 precisa de algo de fora do exemplo: um Codespace com o pacote de teste instalado e os repos de verdade do time.
+As partes 1 a 6 usam o jeito B de `docs/validation/README.md`. As partes 1, 4 e 5 montam, cada uma, um exemplo novo fora do repositório com `node scripts/sandbox.ts {pasta}`. As partes 2 e 3 continuam no exemplo da parte 1. A parte 6 usa uma pasta simples, sem nenhum repo, criada com `mkdir`, sem o sandbox. O primeiro uso roda uma vez por workspace, e o VS Code lembra disso pela pasta: um exemplo já aberto antes não mostra mais nada. Por isso as partes 1, 4, 5 e 6 usam, cada uma, uma pasta que nunca foi aberta. A parte 7 precisa de algo de fora do exemplo: um Codespace com o pacote de teste instalado e os repos de verdade do time.
 
 - **Terminal:** os comandos partem da raiz do repositório `ticketree`, para montar o exemplo, e da raiz do workspace de exemplo (`~/ticketree-first-…/workspace`) para o resto. Abra por Terminal, New Terminal.
 - **O que o exemplo tem:** no workspace root, os seis repos `admin-tools`, `billing-api`, `docs-site`, `legacy-reports`, `shared-types` e `web-app`, e a pasta das Stories `z-tickets`, com as Stories `ACME-100`, `ACME-200` e `ACME-300`. O `.vscode/settings.json` do workspace já traz os seis em `ticketree.referenceRepos`.
@@ -30,7 +30,7 @@ As partes 1 a 6 usam o jeito B de `docs/validation/README.md`, cada uma num exem
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 6 | Abra a paleta e digite `setup`. | A entrada `Ticketree: Run setup again`. Nenhuma entrada `Choose repos…`. |
+| 6 | Abra a paleta e digite `Ticketree:`. | Na lista, a entrada `Ticketree: Run setup again`. Nenhuma entrada `Ticketree: Choose repos…`. |
 | 7 | Escolha `Ticketree: Run setup again`. | Nenhuma pergunta sobre a pasta das Stories. O seletor com o título `Choose Reference repos`, o texto de ajuda `Checked repos get a lock and follow their default branch` e seis itens, nesta ordem, cada um só com o nome e uma caixa de marcar: `admin-tools`, `billing-api`, `docs-site`, `legacy-reports`, `shared-types`, `web-app`. Os seis marcados. |
 | 8 | Clique fora do seletor, no editor. | O seletor continua aberto, com as mesmas marcações. |
 | 9 | Aperte Esc. | O seletor fecha. Nenhum aviso. O `.vscode/settings.json` continua com os seis. |
