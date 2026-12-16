@@ -18,7 +18,7 @@ import { host } from '../../sim/vscode/host.ts';
 import { CLICK_OUTSIDE } from '../../sim/vscode/quick-pick.ts';
 import type { ShownMessage } from '../../sim/vscode/state.ts';
 import { readView } from '../../sim/host/snapshot.ts';
-import type { DiskPort, GitPort } from '../core/ports.ts';
+import type { ClaudeCliPort, DiskPort, GitPort } from '../core/ports.ts';
 import { createNodeClaudeCli } from '../node/claude-cli.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
@@ -37,6 +37,7 @@ interface Opening {
   context?: vscode.ExtensionContext;
   trusted?: boolean;
   claudeCliFound?: boolean;
+  claudeCli?: ClaudeCliPort;
   referenceRepos?: readonly string[];
   disk?: DiskPort;
   git?: GitPort;
@@ -55,12 +56,15 @@ async function open(opening: Opening = {}): Promise<vscode.ExtensionContext> {
     git: opening.git ?? createExampleGit('/workspace'),
     gh: createExampleGh(),
     install: createMemoryInstall(),
-    claudeCli: createMemoryClaudeCli(opening.claudeCliFound ?? true),
+    claudeCli: opening.claudeCli ?? createMemoryClaudeCli(opening.claudeCliFound ?? true),
     clock: createManualClock(),
   });
   await settle();
   return context;
 }
+
+/** The updates of the Reference list the extension wrote, each with the target it asked for. */
+const listUpdates = () => host.configurationUpdates.filter(({ key }) => key === 'ticketree.referenceRepos');
 
 /** The notices of the First run: the summary is the only one this ticket has. */
 const summaries = (): { text: string; buttons: string[] }[] => host.messages.filter((message) => message.text.startsWith('Ticketree is ready:')).map(({ text, buttons }) => ({ text, buttons }));
@@ -472,6 +476,20 @@ describe('the First run', () => {
     expect(summaries()).toEqual([{ text: SUMMARY, buttons: ['Open settings'] }]);
   });
 
+  it('writes the line of a setup that could not finish when something else than the look at the Stories folder fails, shows nothing, keeps nothing, and tries again in a new activation', async () => {
+    host.setViewVisible('ticketree.stories', true);
+    const first = await open({ claudeCli: { isFound: () => Promise.reject(new Error('spawn claude EACCES\nmore')) } });
+    expect(host.outputLines('Ticketree')).toContain('Could not finish the setup: spawn claude EACCES');
+    expect(host.outputLines('Ticketree').filter((line) => line.startsWith('Could not read'))).toEqual([]);
+    expect(host.messages).toEqual([]);
+    expect(first.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
+
+    const reopened = closeWindow(first);
+    host.setViewVisible('ticketree.stories', true);
+    await open({ context: reopened });
+    expect(summaries()).toEqual([{ text: SUMMARY, buttons: ['Open settings'] }]);
+  });
+
   it('writes the line of the notice to the output channel when the summary cannot be shown, and counts as done, since the summary was asked for', async () => {
     host.setViewVisible('ticketree.stories', true);
     host.failNotices('no notices here\nmore');
@@ -523,6 +541,7 @@ describe('the First run', () => {
       const context = await open({ referenceRepos: [] });
       await settle();
       expect(savedList()).toEqual(FIVE);
+      expect(listUpdates()).toEqual([{ key: 'ticketree.referenceRepos', value: FIVE, target: vscode.ConfigurationTarget.Workspace }]);
       expect(summaries()).toEqual([{ text: 'Ticketree is ready: 3 Stories, 5 Reference repos.', buttons: ['Open settings'] }]);
       expect(context.workspaceState.get('ticketree.firstRunDone')).toBe(true);
       // Only then the five get their lock, from the reading of the Reference that the new list starts, a moment after it.
@@ -541,6 +560,7 @@ describe('the First run', () => {
       host.answerQuickPicks(undefined);
       const first = await open({ referenceRepos: [] });
       expect(savedList()).toEqual([]);
+      expect(listUpdates()).toEqual([]);
       expect(host.messages).toEqual([]);
       expect(first.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
       expect((await readView('ticketree.reference', manifest)).welcome[0]).toEqual({ text: 'No Reference repos configured.' });
@@ -697,6 +717,7 @@ describe('the First run', () => {
       await open({ referenceRepos: [] });
       await run('ticketree.chooseReferenceRepos');
       expect(savedList()).toEqual([]);
+      expect(listUpdates()).toEqual([]);
       expect(host.messages).toEqual([]);
       expect((await readView('ticketree.reference', manifest)).welcome[0]).toEqual({ text: 'No Reference repos configured.' });
     });

@@ -363,6 +363,7 @@ export const workspace = {
         const level = target === ConfigurationTarget.Global || target === true ? state.userConfiguration : state.configuration;
         if (value === undefined) level.delete(full);
         else level.set(full, value);
+        state.configurationUpdates.push({ key: full, value, target });
         fireConfigurationChanged([full]);
         state.changed.fire();
         return Promise.resolve();

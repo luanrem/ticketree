@@ -11,6 +11,7 @@ import {
   noticeFailureLine,
   progressFailureLine,
   referenceReposReadingFailureLine,
+  setupFailureLine,
   storiesFolderReadingFailureLine,
   syncProgressFailureLine,
   workspaceRootReadingFailureLine,
@@ -53,6 +54,10 @@ describe('the lines of failure of the output channel', () => {
 
   it('says which Stories folder could not be read, as in Could not read z-tickets', () => {
     expect(storiesFolderReadingFailureLine('z-tickets', DENIED)).toBe('Could not read z-tickets: EACCES: permission denied');
+  });
+
+  it('says the First run, Run setup again or Choose repos… could not finish', () => {
+    expect(setupFailureLine('spawn claude EACCES')).toBe('Could not finish the setup: spawn claude EACCES');
   });
 
   it('says the folder dialog could not be opened', () => {

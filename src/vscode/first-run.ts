@@ -14,7 +14,7 @@ import {
   type StoriesFolderNotice,
 } from '../core/first-run.ts';
 import { firstLineOfFailure } from '../core/first-line.ts';
-import { firstRunDoneStoringFailureLine, folderDialogFailureLine, noticeFailureLine, storiesFolderReadingFailureLine } from '../core/output-lines.ts';
+import { firstRunDoneStoringFailureLine, folderDialogFailureLine, noticeFailureLine, setupFailureLine } from '../core/output-lines.ts';
 import { referenceRepos } from '../core/reference-repos.ts';
 import type { IdentityReader } from './identity.ts';
 import type { Ports } from './start.ts';
@@ -107,11 +107,10 @@ export function registerFirstRun(
 
   const runFlow = (mode: FirstRunMode, workspaceRoot: string): void => {
     flowOpen = true;
-    const { storiesFolder } = currentSettings();
     runFirstRun({
       mode,
       workspaceRoot,
-      storiesFolder,
+      storiesFolder: currentSettings().storiesFolder,
       referenceRepos: referenceRepos(vscode.workspace.getConfiguration('ticketree').get<unknown>('referenceRepos')),
       disk: ports.disk,
       git: ports.git,
@@ -134,8 +133,8 @@ export function registerFirstRun(
         (end) => {
           if (end === 'summary') void context.workspaceState.update(FIRST_RUN_DONE_KEY, true).then(undefined, (error: unknown) => output.appendLine(firstRunDoneStoringFailureLine(firstLineOfFailure(error))));
         },
-        // The flow fails only on the disk, seeing whether the Stories folder is there: it stops there, and the First run tries again in the next activation.
-        (error: unknown) => output.appendLine(storiesFolderReadingFailureLine(storiesFolder, firstLineOfFailure(error))),
+        // Any failure the core does not expect: the flow stops there, and the First run tries again in the next activation.
+        (error: unknown) => output.appendLine(setupFailureLine(firstLineOfFailure(error))),
       )
       .finally(() => {
         flowOpen = false;
