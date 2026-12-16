@@ -1022,6 +1022,7 @@ describe('Sync this repo, with the real adapters and the sandbox', () => {
     let pushed: string;
     let before: { description: string; staged: string; contents: string[]; branch: string; head: string };
     let after: typeof before;
+    let messages: typeof host.messages;
     // The window of the Sync, on for all the tests below: the step at the end of each test of the group around them does not turn it off.
     const shared = createTurnedOn();
 
@@ -1044,6 +1045,8 @@ describe('Sync this repo, with the real adapters and the sandbox', () => {
       before = await stateOfAcme101();
       await press('101 billing-api');
       after = await stateOfAcme101();
+      // The cleaning before each test wipes the messages, so the tests read what the window showed here.
+      messages = [...host.messages];
     });
 
     afterAll(async () => {
@@ -1065,7 +1068,7 @@ describe('Sync this repo, with the real adapters and the sandbox', () => {
     });
 
     it('asks for no confirmation', () => {
-      expect(host.messages).toEqual([]);
+      expect(messages).toEqual([]);
     });
   });
 
