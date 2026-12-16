@@ -129,3 +129,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 21 Install and hooks | `docs/validation/21-install-and-hooks.md` | não |
 | 22 Extra repo | `docs/validation/22-extra-repo.md` | não |
 | 23 First run | `docs/validation/23-first-run.md` | não |
+| 24 As correções da rodada de validação | `docs/validation/24-validation-run-corrections.md` | não |
