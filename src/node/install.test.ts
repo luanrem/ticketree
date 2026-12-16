@@ -49,7 +49,9 @@ describe('what the install adapter does with a command', () => {
 
   it('gives each line of the output and of the error, with no end of line, and the last line even with no end of line', async () => {
     const { lines } = await run("echo one; echo two >&2; printf 'three'");
-    expect(lines).toEqual(['one', 'two', 'three']);
+    // The output and the error come by two pipes, so the line of the error may come before or after the others.
+    expect([...lines].sort()).toEqual(['one', 'three', 'two']);
+    expect(lines.indexOf('one')).toBeLessThan(lines.indexOf('three'));
   });
 
   it('gives each line as it comes, while the command still runs', async () => {
