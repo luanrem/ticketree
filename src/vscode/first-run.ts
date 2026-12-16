@@ -133,7 +133,7 @@ export function registerFirstRun(
         (end) => {
           if (end === 'summary') void context.workspaceState.update(FIRST_RUN_DONE_KEY, true).then(undefined, (error: unknown) => output.appendLine(firstRunDoneStoringFailureLine(firstLineOfFailure(error))));
         },
-        // A failure the core does not expect, the reading again, the count or the look for the Claude CLI: the flow stops there, and the First run tries again in the next activation.
+        // Any failure the core does not expect: the flow stops there, and the First run tries again in the next activation.
         (error: unknown) => output.appendLine(setupFailureLine(firstLineOfFailure(error))),
       )
       .finally(() => {

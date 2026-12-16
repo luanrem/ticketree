@@ -245,13 +245,6 @@ export interface ShownInputBox {
 }
 
 /** A dialog of `window.showOpenDialog`: the options it was given, the folder of `defaultUri` as a path, and the path that closed it. */
-/** An update of the configuration the imitation wrote: the whole key, the value, and the target the code asked for, undefined when it asked for none. */
-export interface ConfigurationUpdate {
-  key: string;
-  value: unknown;
-  target: ConfigurationTarget | boolean | undefined;
-}
-
 export interface ShownOpenDialog {
   title: string | undefined;
   openLabel: string | undefined;
@@ -326,6 +319,13 @@ export interface TabGroupsChange {
 export interface FakeTextEditor {
   readonly document: { readonly uri: Uri };
   readonly selection: Selection;
+}
+
+/** An update of the configuration the imitation wrote: the whole key, the value, and the target the code asked for, undefined when it asked for none. */
+export interface ConfigurationUpdate {
+  key: string;
+  value: unknown;
+  target: ConfigurationTarget | boolean | undefined;
 }
 
 export interface HostState {

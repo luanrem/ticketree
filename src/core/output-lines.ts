@@ -37,7 +37,7 @@ export function worktreesReadingFailureLine(firstLine: string): string {
   return `Could not read the worktrees: ${firstLine}`;
 }
 
-/** When the reading of the Stories folder fails as a whole, or the First run cannot see whether it is there, with the folder it looked at: `Could not read z-tickets: …`. */
+/** When the reading of the Stories folder fails as a whole, or the First run or Run setup again cannot see whether it is there, with the folder it looked at: `Could not read z-tickets: …`. */
 export function storiesFolderReadingFailureLine(storiesFolder: string, firstLine: string): string {
   return `Could not read ${storiesFolder}: ${firstLine}`;
 }
