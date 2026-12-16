@@ -11,6 +11,7 @@ Use o jeito A ou o B de `docs/validation/README.md`. Em qualquer um, o workspace
 - **O que o exemplo tem:** três worktrees. `ACME-101` (`billing-api`) está 3 commits atrás da `main` e tem 2 arquivos staged. `ACME-201` (`web-app`) está 5 commits atrás e tem 2 commits que o remoto não tem. `ACME-202` (`shared-types`) está em dia com a `main` e 4 commits atrás da própria branch no remoto. Os remotos ficam em `.sandbox/remotes`.
 - **Refazer o exemplo:** as partes 3 a 5 e 7 mudam os repos do exemplo. Para voltar ao começo, use o jeito A com **Ticketree on a fresh sandbox**.
 - **Quanto esperar:** a extensão relê um worktree depois de 1 segundo sem novo aviso dele. Os passos dizem "em cerca de 1 segundo"; conte até três antes de dar o passo por errado.
+- **Largura da sidebar:** na largura em que ela abre, a descrição de uma linha pode aparecer cortada no fim, com `…`. Antes do primeiro passo, alargue a sidebar, arrastando a borda dela, até a descrição de `201 web-app` aparecer inteira: `↓5 · conflict in 2 files ↑2`. Os passos esperam o texto inteiro.
 - **Arquivos:** abra com clique duplo no Explorer, para a aba não ser substituída pela próxima.
 
 ## Passos
