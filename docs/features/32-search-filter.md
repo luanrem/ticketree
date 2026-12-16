@@ -1,4 +1,4 @@
-# Search filter
+# 32: Search filter
 
 ## O que é
 
@@ -71,4 +71,4 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 - `01-stories-tree`: o modelo da Stories folder e a linha `story`.
 - `03-reference`: a lista de Reference, que nunca entra nas exclusões.
-- O menu "More…" da Story, que nasce com a primeira feature que puser um item nele (`update-picker.md` ou `remove-worktree.md`).
+- O menu "More…" da Story, que nasce com a primeira feature que puser um item nele (`26-update-picker` ou `29-remove-worktree`).

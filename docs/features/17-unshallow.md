@@ -206,7 +206,7 @@ Nada muda na tela no caso comum, nem quando a barra falha depois. O roteiro `doc
 - Trocar o jeito de clonar. Clonar com filtro de arquivos sob demanda é recomendação para o ambiente novo, não função da extensão.
 - Fazer Unshallow em segundo plano, automático ou em todos os repos de uma vez.
 - Avançar a Reference depois do Unshallow (o próximo Sync faz).
-- O Start em branch existente (`20-start-subtask`) e o Update (`update.md`), que só herdam o `shallow` falso da leitura.
+- O Start em branch existente (`20-start-subtask`) e o Update (`25-update`), que só herdam o `shallow` falso da leitura.
 - Mensagem de sucesso.
 - Teste num VS Code de verdade.
 

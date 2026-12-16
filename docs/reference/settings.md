@@ -16,8 +16,8 @@ Tudo o que é convenção do autor é configuração, com o valor dele como padr
 | `ticketree.plan.blockedByMarker` | texto | `**Blocked by:**` | A linha que diz o que trava o plan ticket. | `15-plan-progress` |
 | `ticketree.branchNameTemplate` | texto | `{key}-{slug}` | O nome de uma branch nova: `{key}` é a chave inteira da Sub-task, `{slug}` o começo do título. | `20-start-subtask` |
 | `ticketree.installCommands` | objeto de nome de repo para texto | `{}` | O comando de instalação de cada repo, pelo nome do repo, no lugar do que o arquivo de trava dá: `{ "billing-api": "yarn install --frozen-lockfile && yarn build" }`. O comando vazio, ou só com espaços, desliga a instalação do repo. Um valor que não é texto vale como se o repo não estivesse lá. Num repo com as dependências guardadas no git, nada instala, qualquer que seja o valor. | `21-install-and-hooks` |
-| `ticketree.commitMessageTemplate` | texto | `{subtaskKey}: {message}` | A mensagem de commit sugerida. | `commit.md` |
-| `ticketree.useOwnGitHubLogin` | sim ou não | não | As chamadas da própria extensão usam o login do usuário no `gh`, em vez do token do ambiente. | `own-github-login.md` |
+| `ticketree.commitMessageTemplate` | texto | `{subtaskKey}: {message}` | A mensagem de commit sugerida. | `27-commit` |
+| `ticketree.useOwnGitHubLogin` | sim ou não | não | As chamadas da própria extensão usam o login do usuário no `gh`, em vez do token do ambiente. | `33-own-github-login` |
 
 O layout das pastas (Story, Sub-task, repo) é fixo na primeira versão (ADR 0001). Torná-lo configurável fica para depois e ainda não tem documento.
 

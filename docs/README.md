@@ -30,13 +30,20 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/22-extra-repo.md`: um segundo repo na mesma Sub-task. Estado: entregue.
 - `docs/features/23-first-run.md`: o primeiro uso: achar a Stories folder, sugerir a lista de Reference e detectar o CLI. Estado: entregue.
 - `docs/features/24-validation-run-corrections.md`: corrigir o que a rodada dos roteiros 04, 05, 11 e 20 de 2026-12-16 achou: o rótulo da Sub-task que não troca de cor entre Atenção e Erro, a busca da abertura que não rodou no exemplo recém-montado, e quatro trechos de roteiro que pedem o que o produto não promete. Estado: em implementação.
+- `docs/features/25-update.md`: o Update de uma Sub-task com a default, com Abort, Finish e Undo. Estado: rascunho.
+- `docs/features/26-update-picker.md`: o "Update…" da Story, que deixa escolher quais worktrees atualizar. Estado: rascunho.
+- `docs/features/27-commit.md`: comitar o que está staged com a mensagem sugerida, ou copiar o comando. Estado: rascunho.
+- `docs/features/28-push-and-create-pr.md`: o Push, com aviso de versão alpha, e a criação do PR. Estado: rascunho.
+- `docs/features/29-remove-worktree.md`: remover o worktree de uma Sub-task e fechar uma Story. Estado: rascunho.
+- `docs/features/30-move-under-story.md`: levar uma pasta de "Other folders" para dentro de uma Story. Estado: rascunho.
+- `docs/features/31-adopt-reference.md`: o Adopt, que transforma uma Reference fora da default em worktree. Estado: rascunho.
+- `docs/features/32-search-filter.md`: o filtro opcional que restringe a busca a uma Story. Estado: rascunho.
+- `docs/features/33-own-github-login.md`: a configuração que faz as chamadas da extensão usarem o login do usuário no GitHub. Estado: rascunho.
 
 ## Backlog
 
 Na ordem em que entrariam na fila. Ao promover um, ele ganha o próximo número e vai para `docs/features/`.
 
-- `docs/backlog/update.md`: o Update de uma Sub-task com a default, com Abort, Finish e Undo.
-- `docs/backlog/update-picker.md`: o "Update…" da Story, que deixa escolher quais worktrees atualizar.
 - `docs/backlog/sessions-open.md`: abrir um Claude na pasta certa, numa aba de terminal na coluna da direita.
 - `docs/backlog/session-context.md`: o contexto que cada sessão recebe ao nascer.
 - `docs/backlog/session-state.md`: o hook de sessão e os cinco estados na árvore.
@@ -44,13 +51,6 @@ Na ordem em que entrariam na fila. Ao promover um, ele ganha o próximo número 
 - `docs/backlog/session-resume.md`: retomar uma sessão encerrada e renomear uma sessão.
 - `docs/backlog/fence.md`: a cerca, que limita o que cada sessão edita pela pasta em que nasceu.
 - `docs/backlog/shared-file-marker.md`: a marca "2 sessions" no arquivo que duas sessões tocaram.
-- `docs/backlog/commit.md`: comitar o que está staged com a mensagem sugerida, ou copiar o comando.
-- `docs/backlog/push-and-create-pr.md`: o Push, com aviso de versão alpha, e a criação do PR.
-- `docs/backlog/remove-worktree.md`: remover o worktree de uma Sub-task e fechar uma Story.
-- `docs/backlog/move-under-story.md`: levar uma pasta de "Other folders" para dentro de uma Story.
-- `docs/backlog/adopt-reference.md`: o Adopt, que transforma uma Reference fora da default em worktree.
-- `docs/backlog/search-filter.md`: o filtro opcional que restringe a busca a uma Story.
-- `docs/backlog/own-github-login.md`: a configuração que faz as chamadas da extensão usarem o login do usuário no GitHub.
 
 ## Fora da aplicação
 

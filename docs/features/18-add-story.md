@@ -185,7 +185,7 @@ Nada muda na tela. O roteiro `docs/validation/18-add-story.md` não muda e nenhu
 - Aceitar a URL da issue no lugar da chave.
 - Escolher a cor à mão ou trocar a cor de uma Story.
 - Registrar Sub-tasks (`19-add-existing-subtask`).
-- Levar uma pasta de "Other folders" para dentro de uma Story (`move-under-story.md`, no backlog).
+- Levar uma pasta de "Other folders" para dentro de uma Story (`30-move-under-story`, no backlog).
 - Apagar uma Story.
 - O que a view vazia oferece no primeiro uso (`23-first-run`).
 - Esconder o `sync` "Sync all repos" no Restricted Mode: o dono escolheu o aviso (correções SOF-452).

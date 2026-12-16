@@ -61,7 +61,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - **O cálculo (adaptador):** testado contra o sandbox, que traz um conflito armado em `ACME-201`. Confere também que nada mudou no worktree, que o que o cálculo escreve na pasta do git não é ouvido pelo vigia, o HEAD solto, o clone raso, o commit novo na `main` do remoto mais o Sync, e o tempo limite com um limite curto dado pelo teste.
 - **Linha, tooltip e canal de saída (camada fina):** testados com a imitação do `vscode`, com o sandbox ou o git imitado, inclusive a linha que muda uma vez só.
 - **Simulador:** o cenário `conflict-preview`, nas duas imagens de tema, com teste do cenário. É apoio a quem revisa.
-- **Não se testa:** o merge de verdade, que é do `update.md`, e nada dentro de um VS Code de verdade: o dono confirmou que cada critério é verificado onde o documento diz.
+- **Não se testa:** o merge de verdade, que é do `25-update`, e nada dentro de um VS Code de verdade: o dono confirmou que cada critério é verificado onde o documento diz.
 - **Só o dono testa à mão:** num clone feito com filtro de arquivos sob demanda (`--filter=blob:none`), o cálculo precisa de rede e de credencial. Medir o tempo nos repos de verdade e conferir que a falha de rede só tira a prévia da linha, sem aviso, com a linha no canal de saída. O roteiro está em `docs/validation/11-conflict-preview.md` e a pendência em `docs/reference/manual-checks.md`.
 
 ## Decisões do planejamento
@@ -71,7 +71,7 @@ O planejamento (SOF-108) respondeu os dois itens que estavam em aberto e as esco
 1. **Texto do tooltip:** o que o `DESIGN.md` já prevê: `5 commits behind main, conflict in 2 files:` e um caminho por linha; `3 commits behind main, no conflicts expected`; com um arquivo, `conflict in 1 file:`.
 2. **O caminho de cada arquivo:** o caminho inteiro dentro do repo, na ordem que o git dá.
 3. **Limite de arquivos no tooltip:** nenhum. Todos os arquivos em conflito aparecem.
-4. **O seletor "Update…" de uma Story:** segue a regra da linha. Sub-task com alteração local fica sem prévia, e não aparece com `no conflicts`. A decisão está registrada em `docs/backlog/update-picker.md`.
+4. **O seletor "Update…" de uma Story:** segue a regra da linha. Sub-task com alteração local fica sem prévia, e não aparece com `no conflicts`. A decisão está registrada em `docs/features/26-update-picker.md`.
 5. **HEAD solto:** um worktree limpo, atrás da default, em HEAD solto também mostra a prévia.
 6. **Quando a linha muda:** de uma vez só, com a prévia calculada na mesma leitura do worktree.
 7. **Lembrar o resultado:** a extensão lembra a prévia, na memória da janela, enquanto o commit da branch e o da `main` não mudam. Um cálculo que falhou não é lembrado.
@@ -142,8 +142,8 @@ Os dois itens do grill foram respondidos (ver "Decisões do planejamento"). Sobr
 
 ## Fora do escopo
 
-- O Update, o Abort e o Finish (`update.md`), e o pedaço `merging · conflict in {k} files`.
-- O seletor de vários worktrees (`update-picker.md`); só a regra dele ficou decidida aqui.
+- O Update, o Abort e o Finish (`25-update`), e o pedaço `merging · conflict in {k} files`.
+- O seletor de vários worktrees (`26-update-picker`); só a regra dele ficou decidida aqui.
 - Prever conflito do Pull, que só faz fast-forward.
 - Prever conflito entre duas Sub-tasks.
 - Prever conflito com alteração local (staged ou não).
