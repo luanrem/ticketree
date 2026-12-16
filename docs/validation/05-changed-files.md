@@ -10,7 +10,7 @@ Use o jeito A ou o B de `docs/validation/README.md`. Em qualquer um, o workspace
 - **O que o exemplo tem:** `ACME-101` (`billing-api`, pasta `z-tickets/ACME-100/ACME-101/billing-api`) tem 2 arquivos staged: `src/late-fee.ts` (alterado) e `src/late-fee.test.ts` (novo). Os outros arquivos do worktree são `README.md` e `package.json`, sem alteração. `ACME-202` (`shared-types`) não tem alteração local.
 - **Temas:** a parte 1 pede os dois. Troque em File, Preferences, Theme, Color Theme (ou `Ctrl+K Ctrl+T`): `Dark Modern` e `Light Modern`. Comece em `Dark Modern`.
 - **Refazer o exemplo:** as partes 3 a 5 mudam o worktree de `ACME-101`, e cada uma diz como desfazer. Se algo ficar fora do lugar, use o jeito A com **Ticketree on a fresh sandbox**.
-- **Quanto esperar:** a lista se atualiza depois de 1 segundo sem novo aviso do worktree. Os passos dizem "em cerca de 1 segundo"; conte até três antes de dar o passo por errado.
+- **Quanto esperar:** são duas esperas. A da linha e do contador: a lista se atualiza depois de 1 segundo sem novo aviso do worktree, sem clicar em nada. Os passos dizem "em cerca de 1 segundo"; conte até três antes de dar o passo por errado. A da letra do Git (`D`, `R`, `U`, `M`): a letra é do Git do VS Code, e não da extensão, e ele só relê o worktree com a janela do exemplo em foco. Os passos dizem "em até dez segundos, com a janela em foco": rode o comando no terminal integrado, que mantém a janela em foco, e conte até dez. A letra que não aparece em dez segundos com a janela em foco é falha do passo; anote como qualquer outra.
 - **Abas:** o diff abre como prévia (aba em itálico), e o próximo clique a substitui. É o que os passos conferem; não use clique duplo na aba.
 
 ## Passos
@@ -40,18 +40,18 @@ Use o jeito A ou o B de `docs/validation/README.md`. Em qualquer um, o workspace
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 12 | No terminal: `rm z-tickets/ACME-100/ACME-101/billing-api/README.md`. | Em cerca de 1 segundo, sem clicar em nada: a descrição de `101` passa para `↓3 ●3`, e entra a linha `README.md`, com a letra `D` do Git e a sigla `01`, antes das outras duas (ordem alfabética). |
+| 12 | No terminal: `rm z-tickets/ACME-100/ACME-101/billing-api/README.md`. | Em cerca de 1 segundo, sem clicar em nada: a descrição de `101` passa para `↓3 ●3`, e entra a linha `README.md`, com a sigla `01`, antes das outras duas (ordem alfabética). Em até dez segundos, com a janela em foco: a letra `D` do Git ao lado da sigla, `D, 01`. |
 | 13 | Clique em `README.md`. | Uma aba de diff chamada `README.md · 101 (last commit ↔ disk)`. À esquerda, o `README.md` do último commit (`# billing-api`); o lado direito vazio. |
-| 14 | No terminal: `git -C z-tickets/ACME-100/ACME-101/billing-api add README.md` (o apagado vai para o stage) e clique em `README.md` de novo. | A linha continua com o mesmo nome e `●3`, e o diff é o mesmo do passo 13: último commit à esquerda, direito vazio. |
+| 14 | No terminal: `git -C z-tickets/ACME-100/ACME-101/billing-api add README.md` (o apagado vai para o stage) e clique em `README.md` de novo. | Em cerca de 1 segundo: a linha continua com o mesmo nome e `●3`, e o diff é o mesmo do passo 13: último commit à esquerda, direito vazio. Em até dez segundos, com a janela em foco: a letra `D` do Git na linha, `D, 01`. |
 | 15 | Para desfazer: `git -C z-tickets/ACME-100/ACME-101/billing-api reset -q -- README.md` e `git -C z-tickets/ACME-100/ACME-101/billing-api checkout -- README.md`. | Em cerca de 1 segundo: a linha `README.md` some e a descrição volta a `↓3 ●2`. |
 
 ### Parte 4: um arquivo renomeado (tema `Dark Modern`)
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 16 | No terminal: `git -C z-tickets/ACME-100/ACME-101/billing-api mv package.json package.renamed.json`. | Em cerca de 1 segundo: `●3`, e **uma** linha nova, `package.renamed.json`, com a letra `R` do Git. Nenhuma linha `package.json`. |
+| 16 | No terminal: `git -C z-tickets/ACME-100/ACME-101/billing-api mv package.json package.renamed.json`. | Em cerca de 1 segundo: `●3`, e **uma** linha nova, `package.renamed.json`, com a sigla `01`. Nenhuma linha `package.json`. Em até dez segundos, com a janela em foco: a letra `R` do Git na linha nova, `R, 01`. |
 | 17 | Clique em `package.renamed.json`. | Uma aba de diff chamada `package.renamed.json · 101 (last commit ↔ disk)`. À esquerda, o `package.json` do último commit (`"name": "billing-api"`); à direita, o arquivo novo, com o mesmo conteúdo. |
-| 18 | Para desfazer: `git -C z-tickets/ACME-100/ACME-101/billing-api mv package.renamed.json package.json`. Depois renomeie **sem** o git: `mv z-tickets/ACME-100/ACME-101/billing-api/package.json z-tickets/ACME-100/ACME-101/billing-api/package.renamed.json`. | Em cerca de 1 segundo, duas linhas: `package.json` (apagado, letra `D`) e `package.renamed.json` (novo, letra `U`), e `●4`. O clique em `package.json` abre o diff com o lado direito vazio; o clique em `package.renamed.json`, o diff com o lado esquerdo vazio. |
+| 18 | Para desfazer: `git -C z-tickets/ACME-100/ACME-101/billing-api mv package.renamed.json package.json`. Depois renomeie **sem** o git: `mv z-tickets/ACME-100/ACME-101/billing-api/package.json z-tickets/ACME-100/ACME-101/billing-api/package.renamed.json`. | Em cerca de 1 segundo, duas linhas: `package.json` (apagado) e `package.renamed.json` (novo), e `●4`. Em até dez segundos, com a janela em foco: a letra `D` do Git em `package.json` e a `U` em `package.renamed.json`. O clique em `package.json` abre o diff com o lado direito vazio; o clique em `package.renamed.json`, o diff com o lado esquerdo vazio. |
 | 19 | Para desfazer: `mv z-tickets/ACME-100/ACME-101/billing-api/package.renamed.json z-tickets/ACME-100/ACME-101/billing-api/package.json`. | Em cerca de 1 segundo: as duas linhas somem, e a descrição volta a `↓3 ●2`. |
 
 ### Parte 5: um arquivo binário (tema `Dark Modern`)
@@ -60,7 +60,7 @@ Se o git pedir quem é você, acrescente `-c user.name=Ana -c user.email=ana@exa
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 20 | No terminal, crie e comite um binário, e depois altere o do disco: `head -c 600 /dev/urandom > z-tickets/ACME-100/ACME-101/billing-api/logo.bin`, `git -C z-tickets/ACME-100/ACME-101/billing-api add logo.bin`, `git -C z-tickets/ACME-100/ACME-101/billing-api commit -q -m "Add the logo" -- logo.bin` (só o `logo.bin` entra no commit; os dois arquivos staged continuam) e `head -c 80 /dev/urandom > z-tickets/ACME-100/ACME-101/billing-api/logo.bin`. | Em cerca de 1 segundo: a linha `logo.bin` entra, com a letra `M`; a descrição de `101` é `↓3 ↑1 ●3` (o commit feito agora é o `↑1`). |
+| 20 | No terminal, crie e comite um binário, e depois altere o do disco: `{ printf '\0'; head -c 599 /dev/urandom; } > z-tickets/ACME-100/ACME-101/billing-api/logo.bin`, `git -C z-tickets/ACME-100/ACME-101/billing-api add logo.bin`, `git -C z-tickets/ACME-100/ACME-101/billing-api commit -q -m "Add the logo" -- logo.bin` (só o `logo.bin` entra no commit; os dois arquivos staged continuam) e `{ printf '\0'; head -c 79 /dev/urandom; } > z-tickets/ACME-100/ACME-101/billing-api/logo.bin`. Os dois arquivos começam com um byte zero, que é o que faz o VS Code tratá-los como binários. | Em cerca de 1 segundo: a linha `logo.bin` entra; a descrição de `101` é `↓3 ↑1 ●3` (o commit feito agora é o `↑1`). Em até dez segundos, com a janela em foco: a letra `M` do Git na linha, `M, 01`. |
 | 21 | Clique em `logo.bin`. | Uma aba `logo.bin · 101 (last commit ↔ disk)`. O VS Code mostra o diff como mostra o de qualquer binário (um aviso de que o arquivo é binário, ou o visualizador dele), **sem** texto de caracteres embaralhados. |
 | 22 | Para desfazer: `git -C z-tickets/ACME-100/ACME-101/billing-api reset -q --soft HEAD~1` e `git -C z-tickets/ACME-100/ACME-101/billing-api rm -qf logo.bin`. | Em cerca de 1 segundo: a linha `logo.bin` some e a descrição volta a `↓3 ●2`. |
 
@@ -81,6 +81,7 @@ O que o simulador e os testes não provam. Tirado de "Só o dono testa à mão" 
 - **O diff de um arquivo novo, de um apagado, de um renomeado e de um binário** (passos 9, 13, 17 e 21): o editor de diff é do VS Code. Os testes provam o que a extensão pede a ele; como ele mostra um binário, não.
 - **`Open diff` fora da paleta** (passo 11).
 - **A lista se atualizar sozinha** (passos 12, 16, 18 e 20): o aviso do vigia de arquivos e a espera de 1 segundo, num VS Code de verdade (o mesmo vigia de `docs/validation/04-worktree-status.md`).
+- **A letra do Git nos arquivos alterados em até dez segundos, com a janela em foco** (passos 12, 14, 16, 18 e 20): ela é do Git do VS Code, que relê o worktree quando a janela tem o foco. Em 2026-12-16, com a janela quase sempre sem o foco e o terminal fora do VS Code, a letra faltou nos passos 12, 16 e 18 (`docs/features/24-validation-run-corrections.md`).
 
 ## Se algo estiver errado
 

@@ -9,6 +9,7 @@ As partes 1 a 5 usam o jeito A ou o B de `docs/validation/README.md`, com o work
 - **Terminal:** os comandos partem da raiz do workspace de exemplo (`.sandbox/workspace`, ou `~/ticketree-sandbox/workspace` no exemplo fora do repositório). Abra por Terminal, New Terminal. Os remotos ficam em `../remotes`, e os comandos abaixo valem sem mudar. O terminal das partes 2 a 4 é o **integrado do VS Code**.
 - **O que o exemplo tem:** `ACME-101` (`billing-api`) está 3 commits atrás da `main`, com 2 arquivos staged, e não conflita com a `main` depois de comitada. `ACME-201` (`web-app`) está 5 commits atrás, com 2 commits que o remoto não tem, e conflita com a `main` em `src/invoices/filters.tsx` e `src/invoices/list.tsx`. `ACME-202` (`shared-types`) não está atrás da `main`.
 - **Temas:** a parte 5 pede o `Light Modern`. Troque em File, Preferences, Theme, Color Theme (ou `Ctrl+K Ctrl+T`). Comece em `Dark Modern`.
+- **Largura da sidebar:** na largura em que ela abre, a descrição de uma linha pode aparecer cortada no fim, com `…`. Antes do primeiro passo, alargue a sidebar, arrastando a borda dela, até a descrição de `201 web-app` aparecer inteira: `↓5 · conflict in 2 files ↑2`. Os passos esperam o texto inteiro.
 - **O canal de saída:** View, Output, e escolha `Ticketree` na lista do canto.
 - **Para refazer:** as partes 2 a 4 mudam os repos do exemplo. Para voltar ao começo, use **Ticketree on a fresh sandbox** (jeito A) ou monte o exemplo de novo (`node scripts/sandbox.ts ~/ticketree-sandbox`).
 

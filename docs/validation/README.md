@@ -56,6 +56,13 @@ O `.sandbox/workspace` fica dentro do repositório `ticketree`, e o Git do VS Co
 2. Instale o pacote de teste, como no jeito B.
 3. Abra a pasta `workspace` dali (`~/ticketree-sandbox/workspace`), numa janela nova.
 
+### Montar o exemplo de novo
+
+Vale para o jeito A, para o `pnpm sandbox` e para o exemplo fora do repositório.
+
+- **Feche a janela do exemplo antes.** Montar o exemplo de novo com a janela dele aberta deixa a extensão com toda Sub-task em `no worktree` e a view `Reference` com `No Reference repos configured`, até a janela ser fechada e aberta de novo. No jeito A, **Ticketree on a fresh sandbox** monta o exemplo: feche antes a janela do exemplo da vez anterior.
+- **A aba `settings.json` com alteração não salva.** Se a janela do exemplo abrir com a aba `settings.json` com alteração não salva, e com o aviso `Could not save the workspace settings. Save .vscode/settings.json and Ticketree tries again.`: feche a aba com "Don't Save" e recarregue a janela (`Developer: Reload Window`, na paleta de comandos) antes do primeiro passo. Fica o arquivo do disco, que é o do exemplo novo. **Não salve a aba**: ela traz um conteúdo antigo, e salvar troca o arquivo do exemplo por ele.
+
 ## O roteiro de cada feature
 
 Cada feature entregue traz um roteiro em `docs/validation/NN-nome.md`. Quem implementa o último ticket da feature escreve o roteiro, no mesmo pull request.
