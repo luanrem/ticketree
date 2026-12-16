@@ -5,6 +5,7 @@
 // Product code never imports this file: it imports 'vscode', and the build maps the name.
 
 import type * as vs from 'vscode';
+import { keepDecorations } from './decorations.ts';
 import { isSaveOrRevertCommand, saveAllByWorkspace, saveByWorkspace, type FakeTextDocument } from './documents.ts';
 import { Disposable, EventEmitter } from './events.ts';
 import { FakeQuickPick } from './quick-pick.ts';
@@ -230,11 +231,10 @@ export const window = {
   },
 
   registerFileDecorationProvider(provider: vs.FileDecorationProvider): Disposable {
-    state.decorationProviders.add(provider);
-    provider.onDidChangeFileDecorations?.(() => state.changed.fire());
+    const takeOut = keepDecorations(provider);
     state.changed.fire();
     return new Disposable(() => {
-      state.decorationProviders.delete(provider);
+      takeOut();
       state.changed.fire();
     });
   },

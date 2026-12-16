@@ -339,7 +339,8 @@ export interface HostState {
   outputChannels: FakeOutputChannel[];
   /** The calls of `window.withProgress` in a view, in order, the ones that ended too. */
   progressRequests: ProgressRequest[];
-  decorationProviders: Set<vs.FileDecorationProvider>;
+  /** The providers of file decorations, each with what it gave, by address, and was not told to change since (sim/vscode/decorations.ts). */
+  decorationProviders: Map<vs.FileDecorationProvider, Map<string, Promise<vs.FileDecoration | null | undefined>>>;
   /** The providers of file systems, by the scheme of the addresses they answer for, with the options they were registered with. */
   fileSystemProviders: Map<string, { provider: vs.FileSystemProvider; options: { isCaseSensitive?: boolean; isReadonly?: boolean | vs.MarkdownString } }>;
   messages: ShownMessage[];
@@ -437,7 +438,7 @@ function createState(): HostState {
     statusBarItems: [],
     outputChannels: [],
     progressRequests: [],
-    decorationProviders: new Set(),
+    decorationProviders: new Map(),
     fileSystemProviders: new Map(),
     messages: [],
     inputBoxes: [],
