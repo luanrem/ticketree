@@ -95,4 +95,21 @@ suite('Ticketree inside VS Code', () => {
     );
     for (const worktree of worktrees) assert.ok(opened.includes(worktree), `no repository open in ${worktree}; open: ${opened.join(', ')}`);
   });
+
+  // The example of this window was just built, as the owner's was in the validation run: admin-tools, docs-site and legacy-reports were never fetched,
+  // so the fetch of the opening (feature 10) runs, and legacy-reports, whose remote is gone, gets no access (feature 09).
+  // docs/features/24-validation-run-corrections.md, "A busca da abertura".
+  test('fetches when it opens on the example just built, and legacy-reports gets no access', async () => {
+    const extension = vscode.extensions.getExtension<TestApi>('luanrem.ticketree');
+    assert.ok(extension, 'VS Code did not find the extension luanrem.ticketree');
+    const api = await extension.activate();
+    // The fetch runs real git on the six repos: it is waited for, never with no limit.
+    const limit = Date.now() + 45_000;
+    let repos = await api.noAccessRepos();
+    while (!repos.includes('legacy-reports') && Date.now() < limit) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      repos = await api.noAccessRepos();
+    }
+    assert.deepEqual(repos, ['legacy-reports'], 'the fetch of the opening did not give legacy-reports no access within 45 seconds');
+  });
 });
