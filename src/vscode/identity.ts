@@ -10,7 +10,7 @@ import { loadStoriesView, rowsOf, type StoriesView, type WorktreeStatuses } from
 import { createPrWatch, type PrReadings } from '../core/pr-watch.ts';
 import { branchWorktrees, worktreePaths } from '../core/stories.ts';
 import type { StoryColor } from '../core/story-colors.ts';
-import { readsStoriesAgain, storiesWatchPattern, storyFolderNames, type WatchedChange } from '../core/stories-watch.ts';
+import { readsStoriesAgain, storiesWatchPattern, storyFolderNames, storyNamesFor, type StoryNamesRead, type WatchedChange } from '../core/stories-watch.ts';
 import type { GitOpenRequests } from './git-open-requests.ts';
 import type { NoAccessStates } from './no-access.ts';
 import type { RunningStates } from './running.ts';
@@ -25,6 +25,9 @@ import type { WorkspaceSettings } from './workspace-settings.ts';
 
 /** The section of the settings of the plan: its folder and the markers a plan ticket is read by. */
 const PLAN_SETTINGS = 'ticketree.plan';
+
+/** The setting of the Stories folder. */
+const STORIES_FOLDER_SETTING = 'ticketree.storiesFolder';
 
 // A change comes in bursts: git writes many files to create a worktree. The Stories folder is read again once the burst is quiet.
 
@@ -63,10 +66,10 @@ export interface IdentityReader {
 
 /**
  * Says the Stories folder may have changed when something in it that the tree reads changes and when the window gets the focus back, once per burst.
- * `storyNames` hands the names of the Story folders of the last reading that gave a model, and nothing before the first one.
+ * `storyNames` hands the names of the Story folders of the last reading of `storiesFolder` that gave a model, and nothing before the first one.
  * Everything it creates goes to `context.subscriptions`.
  */
-function announceChanges(context: vscode.ExtensionContext, storyNames: () => readonly string[] | undefined, onChange: () => void): void {
+function announceChanges(context: vscode.ExtensionContext, storyNames: (storiesFolder: string) => readonly string[] | undefined, onChange: () => void): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const soon = (): void => {
     clearTimeout(timer);
@@ -83,19 +86,33 @@ function announceChanges(context: vscode.ExtensionContext, storyNames: () => rea
     }),
   );
 
-  // A new setting for the Stories folder is not watched until the window is loaded again; the reading already follows it at the next focus.
+  // The watcher hears the Stories folder of the settings: a new one takes the place of the watcher of the old one.
   // The plan folder is the one of the settings at each change the watcher hears, so a new one counts at once.
   const folder = vscode.workspace.workspaceFolders?.[0];
-  if (folder) {
+  if (!folder) return;
+  let watcher: vscode.Disposable | undefined;
+  const watch = (): void => {
+    watcher?.dispose();
     const { storiesFolder } = currentSettings();
-    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, storiesWatchPattern({ storiesFolder })));
+    const created = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, storiesWatchPattern({ storiesFolder })));
     const heard =
       (change: WatchedChange) =>
       (uri: vscode.Uri): void => {
-        if (readsStoriesAgain(folder.uri.path, uri.path, change, { storiesFolder, planFolder: currentSettings().planFolder }, storyNames())) soon();
+        if (readsStoriesAgain(folder.uri.path, uri.path, change, { storiesFolder, planFolder: currentSettings().planFolder }, storyNames(storiesFolder))) soon();
       };
-    context.subscriptions.push(watcher, watcher.onDidCreate(heard('created')), watcher.onDidChange(heard('changed')), watcher.onDidDelete(heard('deleted')));
-  }
+    watcher = vscode.Disposable.from(created, created.onDidCreate(heard('created')), created.onDidChange(heard('changed')), created.onDidDelete(heard('deleted')));
+  };
+  watch();
+  context.subscriptions.push(
+    {
+      dispose: () => {
+        watcher?.dispose();
+      },
+    },
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration(STORIES_FOLDER_SETTING)) watch();
+    }),
+  );
 }
 
 /**
@@ -153,15 +170,15 @@ export function createIdentityReader(
   let colorMemory: ReadonlyMap<string, StoryColor> = new Map();
   // Read when the extension turns on and at each change of the setting, and not at each reading, so that the line that says why it does not count goes out once per change.
   let issueUrlBase = applyIssueUrlBase(output);
-  // The Story folders of the last reading that gave a model, for the watcher: a reading that failed does not change them.
-  let storyNames: string[] | undefined;
+  // The Story folders of the last reading that gave a model, with the Stories folder it read, for the watcher: a reading that failed does not change them.
+  let storyNames: StoryNamesRead | undefined;
 
   const readOnce = async (): Promise<Reading> => {
     const settings = currentSettings();
     const loaded = await loadStoriesView(ports.disk, ports.git, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, settings, colorMemory, worktreesKnown(), issueUrlBase).then(
       (result) => {
         colorMemory = result.remembered;
-        storyNames = storyFolderNames(result.identity.model);
+        storyNames = { storiesFolder: settings.storiesFolder, names: storyFolderNames(result.identity.model) };
         // The worktrees are read without the view waiting for them: the rows show what was last read of each, and again when a reading arrives.
         const worktrees = worktreePaths(result.identity.model);
         gitOpenRequests.list(worktrees);
@@ -203,12 +220,12 @@ export function createIdentityReader(
       return next;
     });
   };
-  announceChanges(context, () => storyNames, readAgain);
-  // A new issue URL base, plan folder or marker of a plan ticket changes the rows at once: no quiet time, and no wait for the return of the focus.
+  announceChanges(context, (storiesFolder) => storyNamesFor(storyNames, storiesFolder), readAgain);
+  // A new Stories folder, issue URL base, plan folder or marker of a plan ticket changes the rows at once: no quiet time, and no wait for the return of the focus.
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((event) => {
       const issueUrlBaseChanged = event.affectsConfiguration(ISSUE_URL_BASE_SETTING);
-      if (!issueUrlBaseChanged && !event.affectsConfiguration(PLAN_SETTINGS)) return;
+      if (!issueUrlBaseChanged && !event.affectsConfiguration(PLAN_SETTINGS) && !event.affectsConfiguration(STORIES_FOLDER_SETTING)) return;
       if (issueUrlBaseChanged) issueUrlBase = applyIssueUrlBase(output);
       readAgain();
     }),

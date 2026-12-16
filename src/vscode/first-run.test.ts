@@ -303,6 +303,21 @@ describe('the First run', () => {
       expect(context.workspaceState.get('ticketree.firstRunDone')).toBe(true);
     });
 
+    it('watches the folder chosen: a Story made in it afterwards shows in the Stories view, with no return of the focus', async () => {
+      host.setViewVisible('ticketree.stories', true);
+      host.answerOpenDialogs('/workspace/work-items');
+      const disk = withoutStories({ '/workspace/work-items/ACME-500/': '' });
+      await open({ disk });
+      await answerNotice('Choose folder…');
+      expect(host.fireWatchers('created', '/workspace/z-tickets/ACME-400')).toBe(0);
+
+      await disk.createFolder('/workspace/work-items/ACME-400');
+      expect(host.fireWatchers('created', '/workspace/work-items/ACME-400')).toBe(1);
+      await new Promise((resolve) => setTimeout(resolve, QUIET_TIME_MS + 50));
+      await settle();
+      expect((await readView('ticketree.stories', manifest)).rows.map(({ label }) => label)).toEqual(['400', '500']);
+    });
+
     it('saves a deeper folder with / between the folders', async () => {
       host.setViewVisible('ticketree.stories', true);
       host.answerOpenDialogs('/workspace/work/items');
