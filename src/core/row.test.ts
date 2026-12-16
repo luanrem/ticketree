@@ -55,6 +55,21 @@ describe('the addresses whose label color changed between two readings', () => {
   it('names nothing when the same rows are in alert', () => {
     expect(paths([alert('billing-api'), upToDate('web-app')], [alert('billing-api'), upToDate('web-app')])).toEqual([]);
   });
+
+  describe('with rows whose label has one of two colors', () => {
+    type Colors = [id: string, labelColor: string | undefined][];
+    const [model] = buildReferenceView([alert('billing-api')]).rows;
+    const rowsOf = (colors: Colors): Row[] => (model ? colors.map(([id, labelColor]) => ({ ...model, id, labelColor })) : []);
+    const between = (before: Colors, after: Colors): string[] => changedLabelColors(rowsOf(before), rowsOf(after)).map((address) => address.path);
+
+    it('names the row whose label went from the attention color to the error color, and the one that went from the error color to the attention color', () => {
+      expect(between([['a', 'list.warningForeground'], ['b', 'list.errorForeground']], [['a', 'list.errorForeground'], ['b', 'list.warningForeground']])).toEqual(['/a', '/b']);
+    });
+
+    it('names the rows that got a color or lost it, and nothing for a row that kept its color', () => {
+      expect(between([['a', undefined], ['b', 'list.errorForeground'], ['c', 'list.warningForeground']], [['a', 'list.warningForeground'], ['b', undefined], ['c', 'list.warningForeground']])).toEqual(['/b', '/a']);
+    });
+  });
 });
 
 describe('the contextValue of a row', () => {
