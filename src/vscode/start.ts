@@ -35,6 +35,8 @@ export interface TestApi extends StoriesTestApi {
   referencesWritten(): Promise<void>;
   /** Resolves when every request to the VS Code Git, to open the repository of a worktree, made until now has its answer, granted or failed. */
   gitRequestsAnswered(): Promise<void>;
+  /** The names of the repos with no access now: what the Stories, the Reference and the status bar say. */
+  noAccessRepos(): Promise<string[]>;
   /** Resolves when every read and write of the disk, every `git` and every `gh` the extension started has ended. Once it is off, it starts no more. */
   workFinished(): Promise<void>;
 }
@@ -81,6 +83,7 @@ export function start(context: vscode.ExtensionContext, given: Ports): TestApi {
     statusesRead: async () => (await wired).statusesRead(),
     referencesWritten: async () => (await wired).referencesWritten(),
     gitRequestsAnswered: async () => (await wired).gitRequestsAnswered(),
+    noAccessRepos: async () => (await wired).noAccessRepos(),
     workFinished: () => work.finished(),
   };
 }
@@ -123,5 +126,10 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   registerAddSubtask(context, ports.disk, ports.gh, output, reader, stories.treeView);
   // After the views: it starts when the first of them becomes visible.
   registerFirstRun(context, ports, output, reader, [whereAmI.treeView, stories.treeView, references.treeView]);
-  return { ...stories.api, referencesWritten: references.written, gitRequestsAnswered: () => gitOpenRequests.answered() };
+  return {
+    ...stories.api,
+    referencesWritten: references.written,
+    gitRequestsAnswered: () => gitOpenRequests.answered(),
+    noAccessRepos: () => Promise.resolve([...noAccess.all().keys()]),
+  };
 }
