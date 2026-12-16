@@ -40,6 +40,7 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/32-search-filter.md`: o filtro opcional que restringe a busca a uma Story. Estado: rascunho.
 - `docs/features/33-own-github-login.md`: a configuração que faz as chamadas da extensão usarem o login do usuário no GitHub. Estado: rascunho.
 - `docs/features/34-start-on-existing-branch.md`: o Start numa branch que já existe no remoto e não tem a chave da Sub-task no nome, achado no primeiro uso num Codespace em 2026-12-16. Estado: rascunho.
+- `docs/features/35-set-title.md`: o "Set title…", que dá à Story ou à Sub-task um título digitado, sem depender do issue file. Estado: rascunho.
 
 ## Backlog
 
