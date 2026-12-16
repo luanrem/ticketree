@@ -4,7 +4,7 @@ Validado pelo dono: não
 
 ## Preparar
 
-As partes 1 a 6 e a 8 usam o jeito B de `docs/validation/README.md`. As partes 1, 4, 5 e 8 montam, cada uma, um exemplo novo fora do repositório com `node scripts/sandbox.ts {pasta}`. As partes 2 e 3 continuam no exemplo da parte 1. A parte 6 usa uma pasta simples, sem nenhum repo, criada com `mkdir`, sem o sandbox. O primeiro uso roda uma vez por workspace, e o VS Code lembra disso pela pasta: um exemplo já aberto antes não mostra mais nada. Por isso as partes 1, 4, 5, 6 e 8 usam, cada uma, uma pasta que nunca foi aberta. A parte 7 precisa de algo de fora do exemplo: um Codespace com o pacote de teste instalado e os repos de verdade do time.
+As partes 1 a 6, 8 e 9 usam o jeito B de `docs/validation/README.md`. As partes 1, 4, 5, 8 e 9 montam, cada uma, um exemplo novo fora do repositório com `node scripts/sandbox.ts {pasta}`. As partes 2 e 3 continuam no exemplo da parte 1. A parte 6 usa uma pasta simples, sem nenhum repo, criada com `mkdir`, sem o sandbox. O primeiro uso roda uma vez por workspace, e o VS Code lembra disso pela pasta: um exemplo já aberto antes não mostra mais nada. Por isso as partes 1, 4, 5, 6, 8 e 9 usam, cada uma, uma pasta que nunca foi aberta. A parte 7 precisa de algo de fora do exemplo: um Codespace com o pacote de teste instalado e os repos de verdade do time.
 
 - **Terminal:** os comandos partem da raiz do repositório `ticketree`, para montar o exemplo, e da raiz do workspace de exemplo (`~/ticketree-first-…/workspace`) para o resto. Abra por Terminal, New Terminal.
 - **O que o exemplo tem:** no workspace root, os seis repos `admin-tools`, `billing-api`, `docs-site`, `legacy-reports`, `shared-types` e `web-app`, e a pasta das Stories `z-tickets`, com as Stories `ACME-100`, `ACME-200` e `ACME-300`. O `.vscode/settings.json` do workspace já traz os seis em `ticketree.referenceRepos`.
@@ -100,6 +100,15 @@ As partes 1 a 6 e a 8 usam o jeito B de `docs/validation/README.md`. As partes 1
 | 43 | Feche a aba de `late-fee.ts` e abra o arquivo de novo. | A aba `late-fee.ts · REF/billing-api`, com o cadeado. |
 | 44 | No terminal: `ls -A z-tickets` e `ls -A z-tickets/.ticketree`. | `z-tickets` só com `.ticketree`, e `.ticketree` só com `vscode-settings.json`. |
 
+### Parte 9: trocar a pasta das Stories sem recarregar a janela (`~/ticketree-first-f`)
+
+| # | Faça | Deve aparecer |
+|---|---|---|
+| 45 | Na raiz do repositório: `node scripts/sandbox.ts ~/ticketree-first-f` e `mkdir -p ~/ticketree-first-f/workspace/work-items/ACME-500`. Abra `~/ticketree-first-f/workspace` numa janela nova, confie e clique no ícone do Ticketree. | A view `Stories` com as Stories `ACME-100`, `ACME-200` e `ACME-300` de `z-tickets`, e o resumo `Ticketree is ready: 3 Stories, 6 Reference repos.`. Feche o resumo. |
+| 46 | Em `.vscode/settings.json`, acrescente a linha `"ticketree.storiesFolder": "work-items",` e salve com `Ctrl+S`. Não clique fora da janela do VS Code até o fim da parte. | Logo depois de salvar, sem a janela perder o foco e sem recarregar, a view `Stories` mostra só a Story `ACME-500`. |
+| 47 | No terminal do VS Code: `mkdir work-items/ACME-400`. | Em cerca de 1 segundo, a Story `ACME-400` aparece na view `Stories`, antes de `ACME-500`. **Anote** quanto tempo levou. |
+| 48 | No terminal: `mkdir z-tickets/ACME-600`. Espere alguns segundos. | A view `Stories` continua com `ACME-400` e `ACME-500`: a pasta antiga não é mais a das Stories. |
+
 ## Só dá para conferir aqui
 
 O que o simulador e os testes não provam (a spec da feature 23, "Decisões de teste", e `docs/reference/manual-checks.md`):
@@ -112,6 +121,7 @@ O que o simulador e os testes não provam (a spec da feature 23, "Decisões de t
 - **A paleta de verdade** (passos 6, 31 e 32): `Ticketree: Run setup again` só com o workspace confiável, e `Choose repos…` nunca.
 - **O filtro do `Open settings`** (passo 3): `@ext:luanrem.ticketree`.
 - **A pasta das Stories que não nasce sozinha** (parte 8): com a lista preenchida, `z-tickets` não existe antes da resposta ao aviso, e o arquivo da Reference abre sem cadeado até o `Create z-tickets`, e com ele depois.
+- **A troca da pasta das Stories** (passos 46 e 47): a view relê a pasta nova sem a volta do foco, e o vigia de arquivos de verdade ouve a pasta nova sem recarregar a janela.
 
 ## Se algo estiver errado
 

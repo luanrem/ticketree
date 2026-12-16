@@ -848,19 +848,51 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     expect(host.fireWatchers('created', '/workspace/z-tickets/ACME-1')).toBe(0);
   });
 
-  it('does not react to a change of the Stories folder setting, and reads the new value at the next focus', async () => {
+  it('reads the new Stories folder at once when its setting changes, with no return of the focus', async () => {
     const files: Record<string, string> = { '/workspace/z-tickets/ACME-1/': '', '/workspace/work/ACME-5/': '' };
     openChanging(files);
     expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['1']);
 
     await vscode.workspace.getConfiguration('ticketree').update('storiesFolder', 'work');
-    const changes = countChanges();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(changes.count).toBe(0);
-
-    host.setWindowFocused(true);
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(0);
     expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['5']);
+  });
+
+  it('watches the new Stories folder, and no longer the old one, after its setting changes', async () => {
+    const files: Record<string, string> = { '/workspace/z-tickets/ACME-1/': '', '/workspace/work/ACME-5/': '' };
+    openChanging(files);
+    await vi.advanceTimersByTimeAsync(0);
+    await vscode.workspace.getConfiguration('ticketree').update('storiesFolder', 'work');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.fireWatchers('created', '/workspace/z-tickets/ACME-2')).toBe(0);
+
+    files['/workspace/work/ACME-6/'] = '';
+    expect(host.fireWatchers('created', '/workspace/work/ACME-6')).toBe(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['5', '6']);
+  });
+
+  it('takes, before the new Stories folder is read, every folder named as an issue in it as a Story, and not the Stories of the old one', async () => {
+    const files: Record<string, string> = { '/workspace/z-tickets/ACME-1/': '', '/workspace/work/ACME-5/': '' };
+    openChanging(files);
+    await vi.advanceTimersByTimeAsync(0);
+    const changes = countTreeChanges();
+    // The note is heard before the reading of the new folder ends.
+    const saved = vscode.workspace.getConfiguration('ticketree').update('storiesFolder', 'work');
+    expect(host.fireWatchers('created', '/workspace/work/ACME-5/notes/plan.md')).toBe(1);
+    await saved;
+    await vi.advanceTimersByTimeAsync(10_000);
+    // One reading for the change of the setting, and one for the note.
+    expect(changes.count).toBe(2);
+  });
+
+  it('lets go of the watcher of the new Stories folder when the extension is turned off', async () => {
+    const context = openChanging({ '/workspace/z-tickets/ACME-1/': '', '/workspace/work/ACME-5/': '' });
+    await vi.advanceTimersByTimeAsync(0);
+    await vscode.workspace.getConfiguration('ticketree').update('storiesFolder', 'work');
+    await vi.advanceTimersByTimeAsync(0);
+    for (const subscription of context.subscriptions) subscription.dispose();
+    expect(host.fireWatchers('created', '/workspace/work/ACME-6')).toBe(0);
   });
 
   it('lets go of the watcher and of the focus when the extension is turned off', async () => {

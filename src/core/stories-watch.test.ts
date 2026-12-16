@@ -4,7 +4,7 @@ import { DEFAULT_STORIES_SETTINGS } from './settings.ts';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { readStoriesFolder } from './stories.ts';
-import { readsStoriesAgain, storiesWatchPattern, storyFolderNames, type WatchedChange } from './stories-watch.ts';
+import { readsStoriesAgain, storiesWatchPattern, storyFolderNames, storyNamesFor, type WatchedChange } from './stories-watch.ts';
 
 const ROOT = '/workspace';
 
@@ -126,5 +126,21 @@ describe('the names of the Story folders', () => {
   it('are the last part of the folder of each Story the reading took, so OPS-7 of Other folders is not one', async () => {
     const model = await readStoriesFolder(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS);
     expect(storyFolderNames(model)).toEqual(STORY_NAMES);
+  });
+});
+
+describe('the names of the Story folders the watcher takes', () => {
+  const read = { storiesFolder: 'z-tickets', names: STORY_NAMES };
+
+  it('are the ones of the last reading when it read the Stories folder the watcher hears', () => {
+    expect(storyNamesFor(read, 'z-tickets')).toEqual(STORY_NAMES);
+  });
+
+  it('are none, as before the first reading, when the last reading read another Stories folder', () => {
+    expect(storyNamesFor(read, 'work-items')).toBeUndefined();
+  });
+
+  it('are none before the first reading', () => {
+    expect(storyNamesFor(undefined, 'z-tickets')).toBeUndefined();
   });
 });

@@ -59,3 +59,17 @@ export function readsStoriesAgain(
 export function storyFolderNames(model: StoriesModel): string[] {
   return model.stories.map((story) => story.folder.split('/').pop() ?? '');
 }
+
+/** The names of the Story folders a reading took (`storyFolderNames`), with the Stories folder it read. */
+export interface StoryNamesRead {
+  storiesFolder: string;
+  names: readonly string[];
+}
+
+/**
+ * The names of the Story folders for the watcher of `storiesFolder` (`readsStoriesAgain`): the ones of the last reading `read`, when it read that
+ * folder. When it read another, as when the setting just changed, there are none until the new folder is read, as before the first reading.
+ */
+export function storyNamesFor(read: StoryNamesRead | undefined, storiesFolder: string): readonly string[] | undefined {
+  return read?.storiesFolder === storiesFolder ? read.names : undefined;
+}

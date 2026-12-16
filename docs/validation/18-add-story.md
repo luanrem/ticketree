@@ -100,7 +100,7 @@ O que o simulador e os testes não provam. Tirado de "Decisões de teste" da spe
 - **O aviso no Restricted Mode** (passos 32 a 34): o desenho de verdade do aviso, pelo `sync` e pela paleta, e o botão `Manage Workspace Trust` abrindo a tela de confiança. Os testes usam a imitação da `showInformationMessage` e do comando `workbench.trust.manage`, que não abre tela nenhuma.
 - **A linha nova selecionada, com o foco** (passos 14 e 25), também pela paleta com a view fechada: os testes só conferem o pedido `TreeView.reveal` com `select` e `focus`.
 - **O título que chega depois** (passos 19, 26 e 39): os testes imitam o vigia de arquivos. Aqui é o vigia de verdade, e a skill de verdade no Codespace.
-- **A pasta das Stories que nasce pelo botão** (passos 35 a 37): o vigia segue a pasta da ativação, e só o VS Code de verdade diz se ele vê a pasta criada depois.
+- **A pasta das Stories que nasce pelo botão** (passos 35 a 37): o vigia segue a pasta das Stories da configuração, e só o VS Code de verdade diz se ele vê a pasta criada depois.
 - **A pasta criada no Codespace** (passo 38).
 
 ## Se algo estiver errado
