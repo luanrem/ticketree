@@ -285,7 +285,7 @@ describe('the First run without the Stories folder', () => {
     expect(asker.shown).toEqual([]);
   });
 
-  it('goes on when the folder was made by something else between the notice and the button, as the record of the Reference does', async () => {
+  it('goes on when the folder was made by something else between the notice and the button, as a terminal does', async () => {
     const disk = createMemoryDisk(CLONES);
     let checks = 0;
     // The folder is missing when the First run looks, and something makes it before the button is picked.
@@ -294,7 +294,7 @@ describe('the First run without the Stories folder', () => {
       isDirectory: async (path) => {
         checks += 1;
         if (checks === 1) {
-          await disk.writeText(`${ROOT}/z-tickets/.ticketree/vscode-settings.json`, '{}');
+          await disk.createFolder(`${ROOT}/z-tickets`);
           return false;
         }
         return disk.isDirectory(path);
