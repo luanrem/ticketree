@@ -16,6 +16,7 @@ Fatos de 2026-12-16, no primeiro uso do dono num Codespace de trabalho, com o pa
 - **Relato do dono.** Sem o PR, ele registrou a Sub-task pela chave e clicou em Start. A branch da Sub-task já existia no remoto, com um nome sem a chave.
 - **Captura de tela.** A caixa com o título `Start {número}`, o nome da branch digitado e, embaixo, em vermelho, `Branch {nome} already exists on the remote.`. O Enter não fecha a caixa.
 - **Leitura dos documentos.** É o que a `20-start-subtask` manda: sem branch com a chave no remoto, o passo da branch fecha e a caixa do nome abre direto (critério 12), e a caixa recusa um nome que já existe no remoto (critério 17). A branch sem a chave só vem no passo da branch quando há repo e branch guardados de um PR (critério 30).
+- **Leitura dos documentos.** A caixa do `Add existing Sub-task…` aceita uma chave ou o endereço de um PR. Uma branch que ainda não tem PR só entra pela chave, e o Start só a acha se o nome dela tiver a chave. O dono perguntou, no mesmo dia, se esse caso tinha sido pensado: a `19-add-existing-subtask` e a `20-start-subtask` não falam dele.
 - **Leitura dos documentos.** Registrar o PR depois também não resolve: o `Add existing Sub-task…` recusa uma chave que já está na Story (`ACME-101 is already in this Story.`).
 
 A saída que sobra é criar o worktree pelo git, dentro da pasta da Sub-task, fora da extensão. A árvore lê esse worktree, mas o Start promete que o usuário não digita caminho nem comando de git.
@@ -70,6 +71,7 @@ Escritos com a forma recomendada no item 1 de "Em aberto". Cada critério diz on
 3. **O nome que já existe no clone.** Hoje é recusado com `Branch {nome} already exists.`. Uma branch local que não está aberta em nenhum worktree podia ser usada. Recomendação: fora desta feature, para não misturar com a branch em que a Reference está, que é do Adopt (`31-adopt-reference`).
 4. **A default e a branch em que a Reference está.** O git recusa um segundo worktree na mesma branch. Recomendação: recusar embaixo da caixa, com o motivo, sem chamar o git.
 5. **Guardar o PR de uma Sub-task que já existe.** O `Add existing Sub-task…` recusa a chave que já está na Story, então quem registrou pela chave não consegue guardar depois o repo e a branch do PR. Recomendação: outra feature, depois da `33-own-github-login`, porque sem acesso a leitura do PR falha do mesmo jeito.
+6. **Nome de branch na caixa do `Add existing Sub-task…`.** Para quem tem a branch e ainda não tem o PR, a caixa podia aceitar também o nome da branch. Mas o nome não diz o repo, que o endereço do PR diz: a caixa teria de abrir o seletor de repo, que já é o primeiro passo do Start. Recomendação: não aceitar a branch ali. Com esta feature o caminho fica registrar pela chave e, no Start, escolher o repo e digitar a branch. O texto de ajuda da caixa pode apontar esse caminho.
 
 ## Fora do escopo
 
