@@ -194,7 +194,7 @@ Nada mudou na tela nem no código da extensão: sem `pnpm shot`, sem cenário no
 
 ## Correções da feature 21, terceira rodada (SOF-548)
 
-Dois achados da revisão da segunda rodada (SOF-544 e SOF-545) viraram a feature de correções SOF-548, que não tem documento próprio: o que ela mudou fica aqui. Spec e ticket estão nas issues SOF-548, SOF-549 (planejamento) e SOF-552 (PR #235). O dono decidiu em 2026-12-15, num cartão do planejamento (SOF-549). Nenhuma delas muda o que quem usa a extensão vê: são correções de testes e de um documento.
+Dois achados da revisão da segunda rodada (SOF-544 e SOF-545) viraram a feature de correções SOF-548, que não tem documento próprio: o que ela mudou fica aqui. Spec e ticket estão nas issues SOF-548, SOF-549 (planejamento) e SOF-552 (PR #235). O dono decidiu em 2026-12-15, num cartão do planejamento (SOF-549). Ela não muda o que quem usa a extensão vê: é uma correção de testes e de um documento.
 
 Do dono:
 
@@ -212,6 +212,29 @@ Do planejamento, por ser detalhe que não muda a tela:
 9. **Achado da spec, no backlog:** SOF-550 (nos dois grupos de janela compartilhada, a conferência de que não houve aviso roda depois da limpeza da imitação e nunca falha).
 
 Nada mudou na tela nem no código da extensão: sem `pnpm shot`, sem cenário novo, e `DESIGN.md`, `GLOSSARY.md`, `docs/validation/21-install-and-hooks.md`, `docs/reference/` e `fixtures/` ficaram como estavam. Mudou `sim/README.md`, só na descrição do desligamento. Nenhum termo novo no glossário.
+
+## Correções da feature 21, quarta rodada (SOF-556)
+
+Um achado da spec da terceira rodada (SOF-550) virou a feature de correções SOF-556, que não tem documento próprio: o que ela mudou fica aqui. Spec e ticket estão nas issues SOF-556, SOF-557 (planejamento) e SOF-558 (PR #242). O dono decidiu em 2026-12-15, num cartão do planejamento (SOF-557). Ela não muda o que quem usa a extensão vê: é uma correção de testes e de um documento.
+
+Do dono:
+
+1. **O preparo de cada grupo de janela compartilhada guarda o que a janela mostrou, e o teste confere o guardado** (SOF-550, SOF-558). Nos dois grupos em que uma janela aberta uma vez no sandbox serve a vários testes, o teste de "nenhum aviso" lia a imitação do VS Code depois de o `host.reset()` do `beforeEach` do topo do arquivo já a ter limpado, e por isso nunca falhava: um aviso indevido, o canal de saída aberto ou uma confirmação passariam sem nenhum teste ver. Agora o `beforeAll` do grupo guarda, logo depois do trabalho da janela, uma cópia dos avisos (`[...host.messages]`), e o teste confere a cópia. A cópia é de verdade, e não a referência ao arquivo de avisos, que a limpeza troca.
+   - **Busca automática** (`src/vscode/background-refresh.test.ts`, grupo "after a new commit on the main branch of the remote of billing-api and a cycle"): o preparo guarda também se o canal de saída `Ticketree` foi aberto (`host.outputShown('Ticketree')`). O teste "goes on past legacy-reports, which has no remote, and shows no message" confere `[]` e `false` guardados.
+   - **Sync de `billing-api`** (`src/vscode/sync.test.ts`, grupo "after a new commit on the main branch of the remote of billing-api"): o teste "asks for no confirmation" confere os avisos guardados, `[]`. Continua conferindo só os avisos, sem o canal de saída: isso seria uma promessa nova.
+2. **A cópia cobre desde a abertura da janela até o fim do ciclo ou do Sync.** O preparo limpa a imitação no começo, antes de abrir a janela, e tira a cópia no fim; um aviso mostrado na abertura conta.
+3. **A limpeza antes de cada teste continua como está**, nos dois arquivos, e cada teste do grupo lê só o que o preparo guardou, sem depender da ordem dos outros.
+4. **Se a extensão mostrasse de fato um aviso ali**, o ticket pararia e perguntaria ao dono, sem mudar a extensão nem o teste para aceitar o aviso. Não foi preciso: com a correção e sem estrago, os dois grupos passaram.
+5. **O `sim/README.md` diz a convenção** (SOF-558, no mesmo ticket): num grupo em que uma janela serve a vários testes, a limpeza da imitação antes de cada teste apaga os avisos e o canal de saída; por isso o preparo guarda o que o teste confere (uma cópia dos avisos e se o canal foi aberto), e o teste confere o que foi guardado.
+6. **Um ticket só**, porque as duas correções são a mesma mudança, em dois arquivos de teste, mais a frase do `sim/README.md`.
+
+Do planejamento, por ser fato e não escolha:
+
+7. **O resumo do primeiro uso (feature 23) não aparece nesses dois grupos:** na imitação as views começam escondidas, e nenhum dos grupos torna uma view visível. Conferido na `main` em `f39f31d` e de novo com a feature 23 inteira na `main`.
+8. **A prova foi estragar o defeito uma vez, sem commitar:** a porta do git de cada grupo embrulhada para mostrar um aviso numa busca (a de `legacy-reports` na busca automática, a de `billing-api` no Sync), e, para o canal de saída, um canal `Ticketree` criado antes da janela e mostrado na busca de `legacy-reports`. Sem a correção, com o estrago: os testes dos dois arquivos passaram (86 de 86), e o do canal também (24 de 24). Com a correção e o mesmo estrago: "asks for no confirmation" e "goes on past legacy-reports, which has no remote, and shows no message" falharam, com o aviso nos avisos recebidos; e com o canal aberto, o segundo falhou com `expected true to be false`. Com a correção e sem estrago, 86 de 86. Nenhum teste novo entrou.
+9. **Fora do escopo:** conferir o canal de saída no teste do Sync; tirar a limpeza antes de cada teste ou mover a conferência para dentro do preparo; um teste novo que prove a correção; qualquer mudança no código da extensão, no simulador, no `DESIGN.md` ou no roteiro de validação.
+
+Nada mudou na tela nem no código da extensão: sem `pnpm shot`, sem cenário novo, e `DESIGN.md`, `GLOSSARY.md`, `docs/validation/21-install-and-hooks.md`, `docs/reference/` e `fixtures/` ficaram como estavam. Mudou `sim/README.md`, só com a frase sobre o grupo de janela compartilhada. Nenhum termo novo no glossário.
 
 ## Notas
 
