@@ -219,7 +219,7 @@ async function answerStoriesFolder(input: FirstRunInput): Promise<string | undef
     try {
       await input.disk.createFolder(path);
     } catch (error) {
-      // Something may have made the folder since the First run looked, the record of the Reference in the state folder among them: the folder the button asks for is there.
+      // Something may have made the folder since the First run looked, a terminal for one: the folder the button asks for is there.
       const madeMeanwhile = await input.disk.isDirectory(path).catch(() => false);
       if (!madeMeanwhile) {
         asker.showError({ text: `Could not create ${storiesFolder}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${firstLineOfFailure(error)}` });

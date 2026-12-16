@@ -367,6 +367,42 @@ describe('the First run', () => {
       expect(host.quickPicks).toEqual([]);
       expect(context.workspaceState.keys()).not.toContain('ticketree.firstRunDone');
     });
+
+    describe('with the Reference list filled', () => {
+      const locks = (): Record<string, unknown> => vscode.workspace.getConfiguration('files').inspect<Record<string, unknown>>('readonlyInclude')?.workspaceValue ?? {};
+      const labels = (): Record<string, unknown> => vscode.workspace.getConfiguration('workbench.editor.customLabels').inspect<Record<string, unknown>>('patterns')?.workspaceValue ?? {};
+
+      it('shows the notice, and before the answer there is no z-tickets and no Reference repo has a lock or a tab label', async () => {
+        const disk = withoutStories();
+        host.setViewVisible('ticketree.stories', true);
+        await open({ disk });
+        await settle();
+        expect(folderNotices().map(({ open: shown }) => shown)).toEqual([true]);
+        expect(await disk.isDirectory('/workspace/z-tickets')).toBe(false);
+        expect([locks(), labels()]).toEqual([{}, {}]);
+      });
+
+      it('gives the Reference repos their locks and tab labels after Create z-tickets', async () => {
+        const disk = withoutStories();
+        host.setViewVisible('ticketree.stories', true);
+        await open({ disk });
+        await answerNotice('Create z-tickets');
+        await vi.waitFor(() => expect(locks()).toMatchObject({ 'billing-api/**': true, 'web-app/**': true }));
+        expect(labels()).toMatchObject({ 'workspace/billing-api/**': '${filename}.${extname} · REF/billing-api' });
+        expect(await disk.tryReadText('/workspace/z-tickets/.ticketree/vscode-settings.json')).toMatchObject({ kind: 'text' });
+      });
+
+      it('keeps the registry in work-items/.ticketree after Choose folder… with work-items, and there is no z-tickets', async () => {
+        const disk = withoutStories({ '/workspace/work-items/': '' });
+        host.setViewVisible('ticketree.stories', true);
+        host.answerOpenDialogs('/workspace/work-items');
+        await open({ disk });
+        await answerNotice('Choose folder…');
+        await vi.waitFor(() => expect(locks()).toMatchObject({ 'billing-api/**': true }));
+        expect(await disk.tryReadText('/workspace/work-items/.ticketree/vscode-settings.json')).toMatchObject({ kind: 'text' });
+        expect(await disk.isDirectory('/workspace/z-tickets')).toBe(false);
+      });
+    });
   });
 
   it('does not run with no folder open in VS Code', async () => {
@@ -406,6 +442,8 @@ describe('the First run', () => {
 
   it('writes the line of the Stories folder to the output channel when it cannot be read, shows nothing, keeps nothing, and tries again in a new activation', async () => {
     const exampleDisk = createExampleDisk('/workspace');
+    // With the registry there, the sync of the settings does not ask for the folder: only the First run meets the failure.
+    await exampleDisk.writeText('/workspace/z-tickets/.ticketree/vscode-settings.json', JSON.stringify({ version: 1, customLabels: {}, readonlyInclude: {} }));
     const failingDisk: DiskPort = { ...exampleDisk, isDirectory: (path) => (path === '/workspace/z-tickets' ? Promise.reject(new Error('EACCES: permission denied\nmore')) : exampleDisk.isDirectory(path)) };
     host.setViewVisible('ticketree.stories', true);
     const first = await open({ disk: failingDisk });

@@ -4,7 +4,7 @@ Validado pelo dono: não
 
 ## Preparar
 
-As partes 1 a 6 usam o jeito B de `docs/validation/README.md`. As partes 1, 4 e 5 montam, cada uma, um exemplo novo fora do repositório com `node scripts/sandbox.ts {pasta}`. As partes 2 e 3 continuam no exemplo da parte 1. A parte 6 usa uma pasta simples, sem nenhum repo, criada com `mkdir`, sem o sandbox. O primeiro uso roda uma vez por workspace, e o VS Code lembra disso pela pasta: um exemplo já aberto antes não mostra mais nada. Por isso as partes 1, 4, 5 e 6 usam, cada uma, uma pasta que nunca foi aberta. A parte 7 precisa de algo de fora do exemplo: um Codespace com o pacote de teste instalado e os repos de verdade do time.
+As partes 1 a 6 e a 8 usam o jeito B de `docs/validation/README.md`. As partes 1, 4, 5 e 8 montam, cada uma, um exemplo novo fora do repositório com `node scripts/sandbox.ts {pasta}`. As partes 2 e 3 continuam no exemplo da parte 1. A parte 6 usa uma pasta simples, sem nenhum repo, criada com `mkdir`, sem o sandbox. O primeiro uso roda uma vez por workspace, e o VS Code lembra disso pela pasta: um exemplo já aberto antes não mostra mais nada. Por isso as partes 1, 4, 5, 6 e 8 usam, cada uma, uma pasta que nunca foi aberta. A parte 7 precisa de algo de fora do exemplo: um Codespace com o pacote de teste instalado e os repos de verdade do time.
 
 - **Terminal:** os comandos partem da raiz do repositório `ticketree`, para montar o exemplo, e da raiz do workspace de exemplo (`~/ticketree-first-…/workspace`) para o resto. Abra por Terminal, New Terminal.
 - **O que o exemplo tem:** no workspace root, os seis repos `admin-tools`, `billing-api`, `docs-site`, `legacy-reports`, `shared-types` e `web-app`, e a pasta das Stories `z-tickets`, com as Stories `ACME-100`, `ACME-200` e `ACME-300`. O `.vscode/settings.json` do workspace já traz os seis em `ticketree.referenceRepos`.
@@ -88,6 +88,18 @@ As partes 1 a 6 usam o jeito B de `docs/validation/README.md`. As partes 1, 4 e 
 | 36 | Desmarque o repo que não é do time e clique em `OK`. | O resumo com o número de Stories da view `Stories` e o de repos marcados. Só os marcados ganham cadeado; o desmarcado não. |
 | 37 | Rode `Ticketree: Run setup again` pela paleta. | O seletor com os marcados como ficaram e o repo do passo 36 desmarcado. Aperte Esc. |
 
+### Parte 8: sem a pasta das Stories e com a lista preenchida (`~/ticketree-first-e`)
+
+| # | Faça | Deve aparecer |
+|---|---|---|
+| 38 | Na raiz do repositório: `node scripts/sandbox.ts ~/ticketree-first-e` e `mv ~/ticketree-first-e/workspace/z-tickets ~/ticketree-first-e/z-tickets-aside`. Deixe `ticketree.referenceRepos` como está, com os seis. Abra `~/ticketree-first-e/workspace` numa janela nova e confie. Não clique no ícone do Ticketree. Espere alguns segundos e, no terminal, rode `ls -A`. | Os seis repos e `.vscode`. Nenhum `z-tickets`. |
+| 39 | Mostre o Explorer e abra (clique duplo) `billing-api/src/late-fee.ts`. | A aba `late-fee.ts`, sem cadeado e sem `REF/billing-api`: sem a pasta das Stories, a extensão não grava os cadeados nem os rótulos. |
+| 40 | Clique no ícone do Ticketree. | O aviso azul `No Stories folder found in this workspace.`, com os botões `Create z-tickets` e `Choose folder…`, nessa ordem. |
+| 41 | Sem responder o aviso, rode `ls -A` no terminal. | Ainda nenhum `z-tickets`. |
+| 42 | Clique em `Create z-tickets`. | A view `Stories` mostra `No Stories found in z-tickets.` e o aviso `Ticketree is ready: 0 Stories, 6 Reference repos.`. |
+| 43 | Feche a aba de `late-fee.ts` e abra o arquivo de novo. | A aba `late-fee.ts · REF/billing-api`, com o cadeado. |
+| 44 | No terminal: `ls -A z-tickets` e `ls -A z-tickets/.ticketree`. | `z-tickets` só com `.ticketree`, e `.ticketree` só com `vscode-settings.json`. |
+
 ## Só dá para conferir aqui
 
 O que o simulador e os testes não provam (a spec da feature 23, "Decisões de teste", e `docs/reference/manual-checks.md`):
@@ -99,6 +111,7 @@ O que o simulador e os testes não provam (a spec da feature 23, "Decisões de t
 - **A memória do workspace** (passos 5 e 29): a janela recarregada não pergunta de novo.
 - **A paleta de verdade** (passos 6, 31 e 32): `Ticketree: Run setup again` só com o workspace confiável, e `Choose repos…` nunca.
 - **O filtro do `Open settings`** (passo 3): `@ext:luanrem.ticketree`.
+- **A pasta das Stories que não nasce sozinha** (parte 8): com a lista preenchida, `z-tickets` não existe antes da resposta ao aviso, e o arquivo da Reference abre sem cadeado até o `Create z-tickets`, e com ele depois.
 
 ## Se algo estiver errado
 

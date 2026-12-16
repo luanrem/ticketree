@@ -68,8 +68,10 @@ const notSavedLocks = (what: string, error: unknown): Warning => ({ text: 'Could
  * gone. The registry of the state folder (`storiesRoot/.ticketree`) holds both and is saved first, once, and the settings after, one
  * at a time, through `save`: if a setting fails, the next reading finds its entry registered and missing, and writes it again.
  * Nothing is written when it would not change. A registry the extension cannot read is left as it is, and so are both settings,
- * because it cannot tell which entries are its own. A side that was not read keeps the entries it had. With no Stories folder, the
- * state folder is created for the registry. It never rejects: what fails comes back as notices.
+ * because it cannot tell which entries are its own. A side that was not read keeps the entries it had. With no Stories folder (missing,
+ * or a file with its name) nothing is written, neither the state folder nor the settings, so the first run asks before the folder is
+ * there; the settings keep what they hold, because without the registry it cannot tell which entries are its own. It never rejects:
+ * what fails comes back as notices.
  *
  * A setting that is refused while the settings file of the workspace is open with unsaved changes is not a failure of its own: it is one
  * notice for both settings, the other setting is not tried, and the result says to wait for the file to be saved.
@@ -84,6 +86,8 @@ export async function syncWorkspaceSettings(disk: DiskPort, storiesRoot: string,
     if (reading.kind === 'failed') return { warnings: notRead(path, reading.detail), waitsForSave: false };
     const file = reading.kind === 'text' ? parseVscodeSettings(reading.text) : { kind: 'readable' as const, customLabels: new Map<string, string>(), readonlyInclude: new Map<string, boolean>() };
     if (file.kind === 'unreadable') return { warnings: notRead(path, file.detail), waitsForSave: false };
+    // The Stories folder can only be missing when the registry is.
+    if (reading.kind === 'missing' && !(await disk.isDirectory(storiesRoot))) return { warnings: [], waitsForSave: false };
 
     const labels = planTabLabels({
       model: input.stories,

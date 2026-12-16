@@ -219,7 +219,7 @@ O repo principal de cada Sub-task ("Primary repo" no `GLOSSARY.md`), por chave i
 
 #### `vscode-settings.json`
 
-O que a extensão gravou nas configurações do VS Code do workspace, por configuração, para saber quais entradas são dela. A pasta `.ticketree` e o arquivo só são criados quando há uma entrada para registrar. Num workspace sem a pasta das Stories (`ticketree.storiesFolder`), a extensão cria `{ticketree.storiesFolder}/.ticketree/` para guardar o registro das Reference: a view `Stories` continua dizendo `No Stories found in {pasta}.`, e `.ticketree` não aparece em "Other folders".
+O que a extensão gravou nas configurações do VS Code do workspace, por configuração, para saber quais entradas são dela. A pasta `.ticketree` e o arquivo só são criados quando há uma entrada para registrar. Num workspace sem a pasta das Stories (`ticketree.storiesFolder`), ou com um arquivo com o nome dela, nada é gravado: nem a pasta `.ticketree`, nem o arquivo, nem as duas configurações, e as entradas que elas já têm ficam como estão, porque sem o arquivo a extensão não sabe quais são dela. A leitura seguinte depois de a pasta existir (pelo `Create {pasta}` ou pelo `Choose folder…` do primeiro uso, ou pelo terminal) grava como sempre.
 
 ```json
 {
