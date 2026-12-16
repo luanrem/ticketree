@@ -40,7 +40,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - [x] Com um arquivo da Reference `billing-api` ativo, o item Arquivo tem o texto `$(lock) REF · billing-api · main · read-only` e nenhuma cor. (teste da camada fina)
 - [x] Depois que o vigia de arquivos avisa de mudança numa Reference, a view anuncia a mudança e a leitura seguinte já traz o estado novo, sem comando do usuário. (teste da camada fina, com o vigia imitado)
 - [x] O contador da view é `1` com os dados do sandbox, com o tooltip `1 needs action`, e não existe quando nenhuma Reference está em alerta. (teste da camada fina)
-- [x] Com `ticketree.referenceRepos` vazia, a view não tem linhas, e o manifesto declara para ela o texto `No Reference repos configured.` e o botão `Open settings`. (teste da camada fina)
+- [x] Com `ticketree.referenceRepos` vazia, a view não tem linhas, e o manifesto declara para ela o texto `No Reference repos configured.` e o botão `Open settings`. (teste da camada fina) Registro da decisão da época: desde a feature 23 o botão é `Choose repos…`, que chama o comando `ticketree.chooseReferenceRepos` e abre o seletor `Choose Reference repos`.
 - [x] Um nome da lista que não é pasta do workspace root, ou não é um repo git, não derruba a view: ele aparece no topo como alerta, com a descrição `not a git repo`. (teste do adaptador)
 - [x] O simulador tem o cenário `reference-basic`, e `pnpm shot` grava as duas imagens dele, com o alerta, o grupo aberto e uma aba de Reference. (captura do simulador)
 
@@ -85,7 +85,7 @@ Outras escolhas do planejamento, que o dono pode pedir para trocar:
 - **Os avisos do registro dos cadeados:** `Could not read the Reference locks.` e `Could not save the Reference locks.`, no molde dos avisos de cores e de rótulos da feature 02. O registro dos dois fica no mesmo arquivo (`vscode-settings.json`), então um arquivo ilegível dá os dois avisos de leitura.
 - **Decisão 1, o evento:** `onStartupFinished`, que liga depois que o VS Code termina de abrir, sem atrasar a abertura da janela.
 - **Sem default e branch com issue key:** `on a Sub-task branch` continua valendo, porque a regra do `DESIGN.md` só olha o nome da branch; `not on {defaultBranch}` não existe sem default.
-- **O botão `Open settings`:** abre a tela de configurações do VS Code na configuração `ticketree.referenceRepos`, pelo comando de configurações do próprio VS Code, sem comando novo da extensão.
+- **O botão `Open settings`:** abre a tela de configurações do VS Code na configuração `ticketree.referenceRepos`, pelo comando de configurações do próprio VS Code, sem comando novo da extensão. Registro da decisão da época: desde a feature 23 o botão é `Choose repos…`, que chama o comando `ticketree.chooseReferenceRepos` (`DESIGN.md`, C10).
 - **O vigia:** tudo dentro das pastas da lista, refeito quando a lista muda; a mesma espera de 300 ms do vigia da Stories folder. A leitura não escreve no repo, para não acordar o próprio vigia.
 - **Cabeçalho e contador com a lista vazia:** nenhum dos dois.
 - **Forma do cadeado e do rótulo:** a entrada de cadeado é `{repo}/**`, relativa à pasta do workspace, com `true`, em `files.readonlyInclude`; a de rótulo é `{pasta do workspace}/{repo}/**`, com `${filename}.${extname} · REF/{repo}`. As duas ficam no nível do workspace e no mesmo registro da state folder (campos em `docs/reference/file-formats.md`).
