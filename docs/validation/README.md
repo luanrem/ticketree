@@ -43,7 +43,7 @@ Para tirar: "Extensions", Ticketree, "Uninstall". O pacote de teste não é uma 
 
 ### Exemplo fora do repositório
 
-Só o roteiro `docs/validation/08-git-letter-in-worktrees.md` usa este jeito de preparar. Os outros ficam como estão, em `.sandbox/`, e o F5 e o `pnpm sandbox` não mudam.
+Cada roteiro diz, no começo, se usa este jeito de preparar. O F5 e o `pnpm sandbox` não mudam.
 
 O `.sandbox/workspace` fica dentro do repositório `ticketree`, e o Git do VS Code trata o repositório pai como dono de todo arquivo do exemplo. Num Codespace a pasta do workspace não está dentro de outro repositório. Para ver o que se vê lá, monte o exemplo numa pasta fora do repositório:
 
