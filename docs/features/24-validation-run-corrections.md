@@ -13,7 +13,7 @@ Sobraram um defeito de código, um comportamento a investigar e quatro trechos d
 5. **Roteiro.** Na largura padrão da sidebar, a descrição de `201 web-app` aparece cortada, e os roteiros esperam o texto inteiro.
 6. **Roteiro.** O `docs/validation/README.md` não diz que o exemplo só pode ser montado de novo com a janela fechada, nem o que fazer quando o `settings.json` volta com alteração não salva.
 
-Depois desta feature, a cor do rótulo acompanha a gravidade sem recarregar a janela, a busca da abertura roda como os roteiros dizem (ou os roteiros dizem quando ela não roda), e os quatro trechos de roteiro pedem o que o produto faz.
+Depois desta feature, a cor do rótulo acompanha a gravidade sem recarregar a janela, a busca da abertura roda como os roteiros dizem (e eles dizem o que fazer quando ela não roda), e os quatro trechos de roteiro pedem o que o produto faz.
 
 ### O que foi visto
 
@@ -77,32 +77,32 @@ Nenhum commit entre `88c30ce` e `c06f2cb` toca no que está aqui. Nenhuma issue 
 
 ## Como deve ser
 
-Supõe as recomendações de "Em aberto".
+Com as decisões do planejamento (abaixo).
 
 - Uma linha da view `Stories` que muda de gravidade muda de cor na hora, nos dois sentidos, sem recarregar a janela: de Atenção a Erro quando surge o conflito, de Erro a Atenção quando a alteração local esconde a prévia, e de volta.
 - Uma troca de cor que o VS Code de verdade não mostraria também não sai certa no simulador nem nos testes: o defeito deste tipo deixa de passar.
-- A busca da abertura roda numa janela aberta num exemplo recém-montado, e `legacy-reports` aparece com `no access` na `Reference` e no seletor do Start, com ou sem o `settings.json` pendente. Se a investigação mostrar que ela não devia rodar naquele caso, os roteiros 09, 11 e 20 passam a dizer quando roda e o que fazer antes do primeiro passo.
+- A busca da abertura roda numa janela aberta num exemplo recém-montado, e `legacy-reports` aparece com `no access` na `Reference` e no seletor do Start, com ou sem o `settings.json` pendente. A investigação não reproduziu o problema (ver "O que valeu da busca da abertura"): os roteiros 09, 11 e 20 dizem o que fazer quando ela não roda.
 - O roteiro 05 separa duas esperas: a da linha e do contador (cerca de 1 segundo) e a da letra do Git (até dez segundos, com a janela em foco).
 - O binário do roteiro 05 tem um byte zero no começo, na versão do commit e na do disco.
 - Os roteiros que leem a descrição inteira de uma linha dizem para alargar a sidebar antes.
-- O `docs/validation/README.md` diz que o exemplo só é montado de novo com a janela dele fechada, e que uma aba `settings.json` pendente se salva antes de começar.
+- O `docs/validation/README.md` diz que o exemplo só é montado de novo com a janela dele fechada, e que uma aba `settings.json` pendente se descarta antes de começar: fechar a aba com "Don't Save" e recarregar a janela (`Developer: Reload Window`). A aba traz um conteúdo antigo, e salvá-la trocaria o arquivo do exemplo novo, que está no disco, por ele.
 - O texto das linhas, dos avisos e dos botões não muda.
 
 ## Critérios de aceitação
 
 Cada critério diz onde é verificado.
 
-- [ ] `changedLabelColors` devolve o endereço de uma linha cuja cor mudou de Atenção para Erro, e o de uma que mudou de Erro para Atenção, além dos que ganharam ou perderam cor. (teste do núcleo)
-- [ ] Na camada fina, com o exemplo: depois de um commit novo na default que conflita com `ACME-101` e de um Sync, o evento de troca de decoração traz o endereço da linha `101`, e a decoração pedida para ele tem a cor de Erro. (teste da camada fina, com o sandbox)
-- [ ] O mesmo no sentido contrário: uma alteração local em `ACME-201` faz o evento trazer o endereço da linha `201`, e a decoração pedida tem a cor de Atenção. (teste da camada fina, com o sandbox)
-- [ ] O simulador só pede de novo a decoração dos endereços que o evento trouxe. Um cenário que troca `101` de Atenção para Erro mostra o rótulo na cor de Erro. Com a correção de `changedLabelColors` desfeita, esse teste falha. (teste do simulador)
-- [ ] Numa janela aberta no exemplo recém-montado, a busca da abertura roda: o canal de saída recebe a linha do erro de `legacy-reports`, a `Reference` ganha a linha `legacy-reports` com `no access`, e o seletor de repo do Start mostra `no access` ao lado dele. (teste da camada fina, com o sandbox)
-- [ ] O mesmo com a gravação das configurações do workspace recusada pelo VS Code. (teste da camada fina)
-- [ ] `docs/validation/05-changed-files.md`: os passos 12, 14, 16, 18 e 20 separam a espera da linha da espera da letra, e o "Preparar" diz que a letra pede a janela em foco. (revisão do documento)
-- [ ] `docs/validation/05-changed-files.md`: os comandos do passo 20 criam e alteram um arquivo com um byte zero nos primeiros 512 bytes. (revisão do documento, e o comando conferido no sandbox)
-- [ ] `docs/validation/04-worktree-status.md`, `11-conflict-preview.md` e `20-start-subtask.md`: o "Preparar" manda alargar a sidebar até a descrição de `201 web-app` aparecer inteira. (revisão do documento)
-- [ ] `docs/validation/README.md` diz que o exemplo só é montado de novo com a janela fechada, e o que fazer com a aba `settings.json` pendente. (revisão do documento)
-- [ ] `pnpm test`, `pnpm lint` e `pnpm shot` passam, e nenhuma captura do simulador muda. (verificação do GitHub)
+- [x] `changedLabelColors` devolve o endereço de uma linha cuja cor mudou de Atenção para Erro, e o de uma que mudou de Erro para Atenção, além dos que ganharam ou perderam cor. (teste do núcleo)
+- [x] Na camada fina, com o exemplo: depois de um commit novo na default que conflita com `ACME-101` e de um Sync, o evento de troca de decoração traz o endereço da linha `101`, e a decoração pedida para ele tem a cor de Erro. (teste da camada fina, com o sandbox)
+- [x] O mesmo no sentido contrário: uma alteração local em `ACME-201` faz o evento trazer o endereço da linha `201`, e a decoração pedida tem a cor de Atenção. (teste da camada fina, com o sandbox)
+- [x] O simulador só pede de novo a decoração dos endereços que o evento trouxe. Um cenário que troca `101` de Atenção para Erro mostra o rótulo na cor de Erro. Com a correção de `changedLabelColors` desfeita, esse teste falha. (teste do simulador)
+- [x] Numa janela aberta no exemplo recém-montado, a busca da abertura roda: o canal de saída recebe a linha do erro de `legacy-reports`, a `Reference` ganha a linha `legacy-reports` com `no access`, e o seletor de repo do Start mostra `no access` ao lado dele. (teste da camada fina, com o sandbox)
+- [x] O mesmo com a gravação das configurações do workspace recusada pelo VS Code. (teste da camada fina)
+- [x] `docs/validation/05-changed-files.md`: os passos 12, 14, 16, 18 e 20 separam a espera da linha da espera da letra, e o "Preparar" diz que a letra pede a janela em foco. (revisão do documento)
+- [x] `docs/validation/05-changed-files.md`: os comandos do passo 20 criam e alteram um arquivo com um byte zero nos primeiros 512 bytes. (revisão do documento, e o comando conferido no sandbox)
+- [x] `docs/validation/04-worktree-status.md`, `11-conflict-preview.md` e `20-start-subtask.md`: o "Preparar" manda alargar a sidebar até a descrição de `201 web-app` aparecer inteira. (revisão do documento)
+- [x] `docs/validation/README.md` diz que o exemplo só é montado de novo com a janela fechada, e que a aba `settings.json` pendente se fecha com "Don't Save", seguido de recarregar a janela, sem salvar a aba. (revisão do documento)
+- [x] `pnpm test`, `pnpm lint` e `pnpm shot` passam, e nenhuma captura do simulador muda. (verificação do GitHub)
 
 ## Decisões já tomadas
 
@@ -121,14 +121,40 @@ Cada critério diz onde é verificado.
 - **Não se testa:** o desenho da letra do Git, o editor de diff do VS Code e a largura da sidebar.
 - **Só o dono testa à mão:** no VS Code de verdade, com a janela em foco: os passos 16 e 20 do roteiro 11 (a cor troca sem recarregar), os passos 12, 16 e 18 do roteiro 05 (a letra aparece em até dez segundos) e o passo 21 (o aviso de binário).
 
-## Em aberto (para o grill)
+## Decisões do planejamento
 
-1. **Como avisar a troca de cor.** `changedLabelColors` passa a comparar a cor de cada endereço, ou o endereço da linha passa a levar a cor. Recomendação: comparar a cor. Mudar o endereço muda o id que o VS Code usa para lembrar a linha aberta e selecionada.
-2. **O simulador guarda a decoração.** Hoje ele pede tudo de novo a cada captura, e por isso este defeito passou em todos os testes. Recomendação: guardar por endereço e só pedir de novo o que o evento trouxe. Fato a verificar: quantos cenários dependem de pedir tudo de novo.
-3. **Por que a busca da abertura não rodou.** Três suspeitas, nenhuma confirmada: a gravação das configurações que falhou vem antes e interrompe a abertura; os três repos "nunca buscados" do exemplo não contam como tal; ou a busca espera a janela ter o foco. Recomendação: reproduzir num teste com o exemplo recém-montado, com e sem a gravação recusada, e só então decidir se muda o código ou os roteiros.
-4. **A busca da abertura depende da gravação das configurações?** Se a suspeita 1 se confirmar. Recomendação: não depende. Uma gravação recusada avisa, como hoje, e o resto da abertura segue.
-5. **A descrição cortada.** Mandar alargar a sidebar nos roteiros, ou encurtar o texto da prévia. Recomendação: só os roteiros. O tooltip e a status bar já trazem o texto inteiro, e a ordem dos pedaços é decisão das features 04 e 11.
-6. **O comando do binário.** Recomendação: `{ printf '\0'; head -c 599 /dev/urandom; }` para criar e `{ printf '\0'; head -c 79 /dev/urandom; }` para alterar. Fato a verificar no sandbox: o VS Code abre os dois como binário.
+O dono decidiu num cartão do planejamento (SOF-580), em 2026-12-16. Onde o cartão contraria o documento, vale o cartão.
+
+1. **Como avisar a troca de cor.** `changedLabelColors` compara a cor de cada endereço nas duas leituras e devolve todo endereço cuja cor não é a mesma. O endereço da linha (`ticketree:/{id da linha}`) não leva a cor: o VS Code usa o id para lembrar a linha aberta e selecionada.
+2. **O simulador** guarda a decoração por endereço, como o VS Code, e só pergunta de novo o que o evento de troca trouxe (ou tudo, quando o evento vem sem endereço). Uma troca não avisada sai errada na captura e no teste.
+3. **A busca da abertura com a gravação recusada** roda assim mesmo: a gravação recusada avisa, como hoje, e o resto da abertura segue.
+4. **A busca da abertura começa por uma reprodução**, também num VS Code de verdade na verificação do GitHub (só o exemplo recém-montado; a gravação recusada fica na camada fina). Para cada resultado, o dono decidiu antes o que se faz:
+   - defeito: corrige direto, e os roteiros 09, 11 e 20 não mudam;
+   - comportamento previsto (a regra da feature 10 não devia buscar): os roteiros 09, 11 e 20 mandam clicar em `Sync all repos` na view `Stories` antes do primeiro passo, e a regra não muda;
+   - não reproduzido: o teste fica como guarda, e os roteiros 09, 11 e 20 dizem "se `legacy-reports` não aparecer com `no access` em até um minuto depois de abrir a janela, anote e clique em `Sync all repos`". A conferência entra em `docs/reference/manual-checks.md`.
+5. **A descrição cortada:** só os roteiros mudam, com a ordem de alargar a sidebar. A tela fica igual.
+6. **O binário do roteiro 05:** um byte zero no começo das duas versões, com `{ printf '\0'; head -c 599 /dev/urandom; }` para criar e `{ printf '\0'; head -c 79 /dev/urandom; }` para alterar.
+7. **A letra do Git que falta em dez segundos com a janela em foco** é falha do passo, anotada como qualquer outra. O roteiro 05 separa a espera da linha e do contador (cerca de 1 segundo) da espera da letra (até dez segundos).
+8. **A aba `settings.json` pendente:** fechar com "Don't Save" e recarregar a janela. **Contraria o que este documento dizia** ("se salva antes de começar"): a aba traz o conteúdo antigo, e salvar troca o arquivo novo do disco por ele.
+9. **Onde testar:** o núcleo sem interface, a camada fina com o sandbox, o simulador pela captura, e o VS Code de verdade só no teste que já existe na verificação do GitHub.
+
+## O que valeu da busca da abertura (SOF-585 e SOF-588)
+
+**Caso: não reproduzido.** A busca da abertura roda nos três testes que o ticket 3 (SOF-585, PR #251) escreveu: na camada fina com o exemplo recém-montado (`src/vscode/opening-fetch.test.ts`), na camada fina com a gravação das configurações recusada, e num VS Code de verdade com o exemplo recém-montado (`test-in-vscode/stories.test.ts`). Eles conferem a linha do erro de `legacy-reports` no canal de saída, `legacy-reports` com `no access` na `Reference` e no seletor de repo do Start. As três suspeitas, descartadas: a gravação recusada não interrompe a abertura (o aviso sai e a busca roda); os repos "nunca buscados" do exemplo contam como tais; a busca não espera o foco da janela. O diagnóstico está no documento `diagnostico` da SOF-585.
+
+O que a rodada de 2026-12-16 viu não tem causa conhecida. Fica sem verificar o que a janela do dono tinha de diferente do exemplo dos testes: a versão do pacote, o tempo entre montar e abrir, ou a janela aberta antes de o comando de montar terminar. O código não mudou. Os testes ficam como guarda. A PR #254 (SOF-588) fez o que o caso pede: os roteiros 09, 11 e 20 dizem o que fazer quando `legacy-reports` não aparece com `no access` em até um minuto, a conferência entrou em `docs/reference/manual-checks.md`, e o roteiro da feature (`docs/validation/24-validation-run-corrections.md`) foi escrito.
+
+## Entregue
+
+Cinco tickets, todos feitos com a verificação do GitHub verde:
+
+- SOF-584 (PR #252): `changedLabelColors` devolve também a linha que trocou de uma cor para outra. Testes do núcleo (`src/core/row.test.ts`) e da camada fina com o sandbox (`src/vscode/label-color.test.ts`), nos dois sentidos.
+- SOF-587 (PR #253): o simulador guarda a decoração por endereço (`sim/vscode/decorations.ts`), com teste e com o cenário da prévia de conflito que troca `101` de Atenção para Erro. `sim/README.md` diz o que a imitação guarda. Nenhuma captura mudou.
+- SOF-585 (PR #251): a reprodução da busca da abertura, e a API de teste ganhou `noAccessRepos()` (`src/vscode/start.ts`).
+- SOF-588 (PR #254): o caso "não reproduzido", como acima, e o roteiro da feature, com a linha em `docs/validation/README.md` (validado pelo dono: não).
+- SOF-586 (PR #250): os roteiros 04, 05, 11 e 20 e o `docs/validation/README.md`: as duas esperas do 05, o binário com byte zero, a sidebar alargada e o exemplo montado de novo com a janela fechada.
+
+Nenhum texto, ícone, cor ou medida de tela mudou, e o `DESIGN.md` e o `GLOSSARY.md` ficam como estão.
 
 ## Fora do escopo
 
