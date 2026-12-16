@@ -449,7 +449,7 @@ export const host = {
   },
 
   get decorationProviders(): vs.FileDecorationProvider[] {
-    return [...state.decorationProviders];
+    return [...state.decorationProviders.keys()];
   },
 
   /** The provider of the file system registered for the scheme, with its options; undefined when there is none. */

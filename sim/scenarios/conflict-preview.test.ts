@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import * as vscode from 'vscode';
 import manifest from '../../package.json';
-import { collectWorkbench, findRow, type RowSnapshot } from '../host/snapshot.ts';
+import type { ConflictPreviewResult, CommitPair, WorktreeStatus } from '../../src/core/ports.ts';
+import { SYNC_SUBTASK } from '../../src/core/sync-repos.ts';
+import { collectWorkbench, findRow, treeRow, type RowSnapshot } from '../host/snapshot.ts';
 import { host } from '../vscode/host.ts';
-import { conflictPreview } from './conflict-preview.ts';
+import { ACME_101, conflictPreview, conflictPreviewGit, startConflictPreview } from './conflict-preview.ts';
 import { scenarios } from './index.ts';
 
 describe('the conflict-preview scenario', () => {
@@ -49,5 +52,32 @@ describe('the conflict-preview scenario', () => {
     await conflictPreview.setup();
     const row = findRow(await stories(), '101 billing-api');
     expect(row?.children.map((child) => child.label)).toEqual(['ACME-101-late-fee', 'PR #220', 'Plan']);
+  });
+
+  it('shows the label of 101 in the color of error after a Sync brings a commit of main in conflict with it, though the window keeps the decoration it asked before', async () => {
+    // After the Sync, main has one more commit, and merging it conflicts with ACME-101 in one file.
+    let conflicted = false;
+    const example = conflictPreviewGit();
+    const git = {
+      ...example,
+      async readWorktreeStatus(path: string): Promise<WorktreeStatus> {
+        const status = await example.readWorktreeStatus(path);
+        if (!conflicted || path !== ACME_101 || status.kind !== 'read') return status;
+        return { ...status, defaultCommit: `f${status.defaultCommit?.slice(1) ?? ""}`, behindDefault: status.behindDefault + 1 };
+      },
+      async previewConflicts(folder: string, pair: CommitPair): Promise<ConflictPreviewResult> {
+        if (conflicted && folder === ACME_101) return { kind: 'conflict', files: ['src/fees/rate.ts'] };
+        return example.previewConflicts(folder, pair);
+      },
+    };
+    await startConflictPreview(git);
+    const before = findRow(await stories(), '101 billing-api');
+    expect([before?.description, before?.labelColor]).toEqual(['↓3 · no conflicts ↑1', 'list.warningForeground']);
+
+    conflicted = true;
+    await vscode.commands.executeCommand(SYNC_SUBTASK.command, await treeRow('ticketree.stories', '101 billing-api'));
+
+    const after = findRow(await stories(), '101 billing-api');
+    expect([after?.description, after?.labelColor]).toEqual(['↓4 · conflict in 1 file ↑1', 'list.errorForeground']);
   });
 });

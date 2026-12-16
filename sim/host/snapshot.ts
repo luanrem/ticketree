@@ -1,8 +1,8 @@
 // Turns what the extension registered in the imitation into plain data: the same data a test
 // asserts on and the page draws. If it is not in the snapshot, it is not on the screen.
 
-import type * as vs from 'vscode';
 import type { Row } from '../../src/core/row.ts';
+import { decorationOf } from '../vscode/decorations.ts';
 import { isReadonlyPath } from '../vscode/readonly.ts';
 import { contextKeyValues, state, viewInProgress, type FakeTreeView } from '../vscode/state.ts';
 import {
@@ -135,11 +135,6 @@ export interface SnapshotOptions {
   expandAll?: boolean;
 }
 
-const noCancellation = {
-  isCancellationRequested: false,
-  onCancellationRequested: () => ({ dispose: () => undefined }),
-} as unknown as vs.CancellationToken;
-
 function basename(path: string): string {
   return path.split('/').filter(Boolean).pop() ?? path;
 }
@@ -163,13 +158,10 @@ function fileOfTab(input: unknown): Uri | undefined {
   return undefined;
 }
 
-async function decorationOf(uri: Uri | undefined): Promise<{ labelColor: string; badge: string }> {
-  if (!uri) return { labelColor: '', badge: '' };
-  for (const provider of state.decorationProviders) {
-    const decoration = await provider.provideFileDecoration(uri, noCancellation);
-    if (decoration) return { labelColor: colorId(decoration.color), badge: decoration.badge ?? '' };
-  }
-  return { labelColor: '', badge: '' };
+/** The decoration the window keeps for the address: a change the provider did not tell does not show, as in VS Code. */
+async function decorationShown(uri: Uri | undefined): Promise<{ labelColor: string; badge: string }> {
+  const decoration = uri && (await decorationOf(uri));
+  return decoration ? { labelColor: colorId(decoration.color), badge: decoration.badge ?? '' } : { labelColor: '', badge: '' };
 }
 
 /** The ids of the TreeItems of the selected elements of the view. */
@@ -224,7 +216,7 @@ async function collectRows(
       icon: icon.id,
       iconSpin: icon.spin,
       iconColor,
-      ...(await decorationOf(uri)),
+      ...(await decorationShown(uri)),
       resource: uri?.toString() ?? '',
       tooltip: tooltipText(item.tooltip),
       contextValue,
@@ -309,7 +301,7 @@ export async function collectWorkbench(manifest: Manifest, options: SnapshotOpti
   for (const group of state.tabGroups) {
     for (const tab of group.tabs) {
       const uri = fileOfTab(tab.input);
-      tabs.push({ path: uri?.path ?? '', label: tab.label, ...(await decorationOf(uri)), locked: uri !== undefined && isReadonlyPath(uri.path), active: tab.isActive });
+      tabs.push({ path: uri?.path ?? '', label: tab.label, ...(await decorationShown(uri)), locked: uri !== undefined && isReadonlyPath(uri.path), active: tab.isActive });
     }
   }
 
