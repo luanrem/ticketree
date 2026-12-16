@@ -237,15 +237,11 @@ describe('the Reference locks and the REF/ tab labels, with the example workspac
     expect(Object.keys(workspaceLabels() as object)).not.toContain('workspace/billing-api/**');
   });
 
-  it('creates z-tickets/.ticketree/vscode-settings.json with the entries of the Reference in a workspace with no Stories folder, and the Stories view still says No Stories found in z-tickets.', async () => {
-    const disk = createMemoryDisk({ '/workspace/billing-api/README.md': '' });
-    await open(['billing-api'], disk);
-    expect(await registry(disk)).toEqual({
-      version: 1,
-      customLabels: { 'workspace/billing-api/**': '${filename}.${extname} · REF/billing-api' },
-      readonlyInclude: { 'billing-api/**': true },
-    });
-    expect(workspaceLocks()).toEqual({ 'billing-api/**': true });
+  it('writes neither the registry nor the settings in a workspace with no Stories folder, creates no z-tickets, and the Stories view still says No Stories found in z-tickets.', async () => {
+    const counted = countWrites(createMemoryDisk({ '/workspace/billing-api/README.md': '' }));
+    await open(['billing-api'], counted.disk);
+    expect([counted.paths, counted.settings, workspaceLocks(), workspaceLabels()]).toEqual([[], [], undefined, undefined]);
+    expect(await counted.disk.isDirectory('/workspace/z-tickets')).toBe(false);
     const stories = await readView(STORIES_VIEW, manifest);
     expect(stories.rows).toEqual([]);
     expect(stories.message).toBe('No Stories found in z-tickets.');

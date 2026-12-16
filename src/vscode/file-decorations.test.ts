@@ -182,14 +182,17 @@ describe('the decoration of the files of a worktree', () => {
   });
 
   it('gives no decoration, and says why in the output channel, when the disk cannot tell whether the path is a folder', async () => {
-    const disk: DiskPort = { ...createExampleDisk('/workspace'), isDirectory: () => Promise.reject(new Error('EACCES: permission denied')) };
+    // Only the path of the file fails: the sync of the settings asks the disk for the Stories folder too.
+    const base = createExampleDisk('/workspace');
+    const disk: DiskPort = { ...base, isDirectory: (path) => (path === STORIES ? base.isDirectory(path) : Promise.reject(new Error('EACCES: permission denied'))) };
     open(disk);
     expect(await decorationOf(`${ACME_101}/src/late-fee.ts`)).toBeUndefined();
     expect(host.outputLines('Ticketree')).toEqual([`Could not decorate ${ACME_101}/src/late-fee.ts: EACCES: permission denied`]);
   });
 
   it('writes one line with no user and no password, and no second line, when the disk fails with an error of two lines', async () => {
-    const disk: DiskPort = { ...createExampleDisk('/workspace'), isDirectory: () => Promise.reject(new Error("fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address")) };
+    const base = createExampleDisk('/workspace');
+    const disk: DiskPort = { ...base, isDirectory: (path) => (path === STORIES ? base.isDirectory(path) : Promise.reject(new Error("fatal: unable to access 'https://user:token@example.test/web-app.git/'\nhint: check the address"))) };
     open(disk);
     expect(await decorationOf(`${ACME_101}/src/late-fee.ts`)).toBeUndefined();
     expect(host.outputLines('Ticketree')).toEqual([`Could not decorate ${ACME_101}/src/late-fee.ts: fatal: unable to access 'https://example.test/web-app.git/'`]);

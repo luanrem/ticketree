@@ -154,7 +154,8 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
   - o aviso `No Stories folder found in this workspace.` com `Create z-tickets` e `Choose folder…`, nessa ordem, num workspace sem a pasta;
   - a janela de pasta de verdade: aberta no workspace root, com o título `Choose the Stories folder` (que o macOS pode não mostrar) e o botão `Use as Stories folder`, escolhendo só pastas, uma só;
   - escolhido o workspace root ou uma pasta fora dele, o aviso `Choose a folder inside the workspace.` e a janela abrindo de novo na hora;
-  - escolhida uma pasta, a view `Stories` mostrando as Stories dela, e se a view ouve, sem recarregar a janela, uma Story criada depois nessa pasta: o vigia de arquivos segue a pasta da ativação.
+  - escolhida uma pasta, a view `Stories` mostrando as Stories dela, e se a view ouve, sem recarregar a janela, uma Story criada depois nessa pasta: o vigia de arquivos segue a pasta da ativação;
+  - num workspace com `ticketree.referenceRepos` preenchida e sem `z-tickets`, o aviso aparecendo, `ls -A` sem `z-tickets` antes da resposta, um arquivo de `billing-api` abrindo sem cadeado e, depois do `Create z-tickets`, com cadeado (`docs/validation/23-first-run.md`, parte 8).
 - O primeiro uso no Codespace (a spec da feature 23, "Decisões de teste", e `docs/validation/23-first-run.md`). Não há teste no VS Code de verdade, por decisão do dono:
   - abrir a extensão pela primeira vez no workspace, com a barra do Ticketree visível, e ver o resumo `Ticketree is ready: …` uma vez, e nada na reabertura da janela;
   - a sugestão do seletor `Choose Reference repos` contra os repos reais do workspace root;

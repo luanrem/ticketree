@@ -37,9 +37,9 @@ const NO_STORIES: StoriesModel = { stories: [], otherFolders: [], diagnostics: [
 const registryText = (labels: Record<string, string>, locks: Record<string, boolean>): string => JSON.stringify({ version: 1, customLabels: labels, readonlyInclude: locks });
 const readRegistry = async (disk: DiskPort): Promise<unknown> => JSON.parse((await disk.readText(REGISTRY)) ?? 'null');
 
-/** A disk with the example workspace on it, and the calls that write recorded in order. */
-function recordingDisk(extra: Record<string, string> = {}, failOn?: string): { disk: DiskPort; calls: string[] } {
-  const inner = createMemoryDisk({ ...extra });
+/** A disk with the Stories folder on it, unless `storiesFolder` is false, and the calls that write recorded in order. */
+function recordingDisk(extra: Record<string, string> = {}, failOn?: string, storiesFolder = true): { disk: DiskPort; calls: string[] } {
+  const inner = createMemoryDisk({ ...(storiesFolder ? { [`${STORIES}/`]: '' } : {}), ...extra });
   const calls: string[] = [];
   const disk: DiskPort = {
     ...inner,
@@ -106,15 +106,60 @@ describe('syncWorkspaceSettings', () => {
     expect([warnings, calls, saver.saved]).toEqual([[], [], { labels: [], locks: [] }]);
   });
 
-  it('creates the state folder and the file in a workspace with no Stories folder, and gives the Reference their entries', async () => {
-    const { disk, calls } = recordingDisk({ [`${ROOT}/billing-api/README.md`]: '' });
-    expect(await disk.list(STORIES)).toEqual([]);
+  it('writes nothing and asks nothing of the settings in a workspace with no Stories folder, on a reading of the Stories folder and on one of the Reference', async () => {
+    const { disk, calls } = recordingDisk({ [`${ROOT}/billing-api/README.md`]: '' }, undefined, false);
     const saver = recordingSaver();
+    const afterStories = await syncResult(disk, saver, { stories: NO_STORIES });
+    const afterReference = await syncResult(disk, saver, { stories: undefined });
+    expect([afterStories, afterReference]).toEqual([{ warnings: [], waitsForSave: false }, { warnings: [], waitsForSave: false }]);
+    expect([calls, saver.saved]).toEqual([[], { labels: [], locks: [] }]);
+    expect(await disk.isDirectory(STORIES)).toBe(false);
+  });
+
+  it('counts a file with the name of the Stories folder as no Stories folder, and writes nothing', async () => {
+    const { disk, calls } = recordingDisk({ [STORIES]: 'not a folder' }, undefined, false);
+    const saver = recordingSaver();
+    const warnings = await sync(disk, saver, { stories: NO_STORIES });
+    expect([warnings, calls, saver.saved]).toEqual([[], [], { labels: [], locks: [] }]);
+  });
+
+  it('leaves the entries the settings already hold as they are with no Stories folder, because without the registry it cannot tell which are its own', async () => {
+    const { disk, calls } = recordingDisk({}, undefined, false);
+    const saver = recordingSaver();
+    const warnings = await sync(disk, saver, { stories: NO_STORIES, labels: { [P101]: V101, 'old/**': 'mine' }, locks: { 'gone/**': true } });
+    expect([warnings, calls, saver.saved]).toEqual([[], [], { labels: [], locks: [] }]);
+  });
+
+  it('writes as before once the Stories folder is there, with the registry in it', async () => {
+    const { disk, calls } = recordingDisk({}, undefined, false);
+    const saver = recordingSaver();
+    await sync(disk, saver, { stories: NO_STORIES });
+    await disk.createFolder(STORIES);
     const warnings = await sync(disk, saver, { stories: NO_STORIES });
     expect(warnings).toEqual([]);
     expect(calls).toEqual([`disk:${REGISTRY}`]);
     expect(await readRegistry(disk)).toEqual({ version: 1, customLabels: REF_LABELS, readonlyInclude: LOCKS });
     expect(saver.saved).toEqual({ labels: [REF_LABELS], locks: [LOCKS] });
+  });
+
+  it('does not ask the disk for the Stories folder when the registry is there', async () => {
+    const { disk } = recordingDisk({ [REGISTRY]: registryText(LABELS, LOCKS) });
+    const asked: string[] = [];
+    const watched: DiskPort = { ...disk, isDirectory: (path) => (asked.push(path), disk.isDirectory(path)) };
+    await sync(watched, recordingSaver(), { labels: { ...LABELS }, locks: { ...LOCKS } });
+    expect(asked).toEqual([]);
+  });
+
+  it('gives the notices of what it did not expect when the disk cannot tell whether the Stories folder is there', async () => {
+    const { disk, calls } = recordingDisk({}, undefined, false);
+    const broken: DiskPort = { ...disk, isDirectory: () => Promise.reject(new Error('EACCES: permission denied\nmore')) };
+    const saver = recordingSaver();
+    const warnings = await sync(broken, saver, { stories: NO_STORIES });
+    expect(warnings).toEqual([
+      { text: 'Could not save the tab labels.', button: 'Show output', outputLine: `${REGISTRY}: EACCES: permission denied` },
+      { text: 'Could not save the Reference locks.', button: 'Show output', outputLine: `${REGISTRY}: EACCES: permission denied` },
+    ]);
+    expect([calls, saver.saved]).toEqual([[], { labels: [], locks: [] }]);
   });
 
   it('creates neither the state folder nor the file when there is no worktree and no Reference, and does not touch the settings', async () => {
