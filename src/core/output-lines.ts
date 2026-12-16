@@ -37,7 +37,7 @@ export function worktreesReadingFailureLine(firstLine: string): string {
   return `Could not read the worktrees: ${firstLine}`;
 }
 
-/** When the reading of the Stories folder fails as a whole: `Could not read z-tickets: …`. */
+/** When the reading of the Stories folder fails as a whole, or the First run cannot see whether it is there, with the folder it looked at: `Could not read z-tickets: …`. */
 export function storiesFolderReadingFailureLine(storiesFolder: string, firstLine: string): string {
   return `Could not read ${storiesFolder}: ${firstLine}`;
 }
@@ -55,6 +55,11 @@ export function referenceReposReadingFailureLine(firstLine: string): string {
 /** When VS Code does not show a notice. */
 export function noticeFailureLine(firstLine: string): string {
   return `Could not show a notice: ${firstLine}`;
+}
+
+/** When the First run, Run setup again or `Choose repos…` fails in a way it does not expect, outside the look at the Stories folder: it stops there. */
+export function setupFailureLine(firstLine: string): string {
+  return `Could not finish the setup: ${firstLine}`;
 }
 
 /** When VS Code does not open the folder dialog of `Choose folder…` in the First run: it stops there, as with the dialog cancelled. */

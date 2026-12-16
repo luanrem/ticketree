@@ -34,6 +34,32 @@ describe('workspace.getConfiguration', () => {
     expect(vscode.workspace.getConfiguration('demo').inspect('size')).toMatchObject({ workspaceValue: 5, globalValue: 7 });
   });
 
+  it('notes each update it writes, in order: the whole key, the value and the target asked for, or none, and the update with no target still goes to the workspace', async () => {
+    await vscode.workspace.getConfiguration('demo').update('size', 5, vscode.ConfigurationTarget.Workspace);
+    await vscode.workspace.getConfiguration(LABELS).update('patterns', { 'a/**': 'x' }, vscode.ConfigurationTarget.Global);
+    await vscode.workspace.getConfiguration('demo').update('size', undefined);
+    await vscode.workspace.getConfiguration('demo').update('color', 'red');
+    expect(host.configurationUpdates).toEqual([
+      { key: 'demo.size', value: 5, target: vscode.ConfigurationTarget.Workspace },
+      { key: `${LABELS}.patterns`, value: { 'a/**': 'x' }, target: vscode.ConfigurationTarget.Global },
+      { key: 'demo.size', value: undefined, target: undefined },
+      { key: 'demo.color', value: 'red', target: undefined },
+    ]);
+    expect(vscode.workspace.getConfiguration('demo').inspect('color')?.workspaceValue).toBe('red');
+  });
+
+  it('notes no update the host fails, nor a setting the stage sets, and forgets the notes with the reset', async () => {
+    host.setConfiguration({ 'demo.size': 5 });
+    host.failConfigurationUpdates('EACCES: settings.json is read-only');
+    await expect(vscode.workspace.getConfiguration('demo').update('size', 6, vscode.ConfigurationTarget.Workspace)).rejects.toThrow('EACCES');
+    expect(host.configurationUpdates).toEqual([]);
+    host.failConfigurationUpdates(undefined);
+    await vscode.workspace.getConfiguration('demo').update('size', 6, vscode.ConfigurationTarget.Workspace);
+    expect(host.configurationUpdates).toHaveLength(1);
+    host.reset();
+    expect(host.configurationUpdates).toEqual([]);
+  });
+
   it('removes the value of the level when it is updated to undefined', async () => {
     host.setConfiguration({ 'demo.size': 5 });
     await vscode.workspace.getConfiguration('demo').update('size', undefined, vscode.ConfigurationTarget.Workspace);

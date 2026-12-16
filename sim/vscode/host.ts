@@ -5,7 +5,7 @@ import type * as vs from 'vscode';
 import { closeDocument, openDocument, saveDocument, setDocumentDirty } from './documents.ts';
 import type { Disposable } from './events.ts';
 import { globMatches } from './glob.ts';
-import { contextKeyValues, fireConfigurationChanged, resetState, state, viewInProgress, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownInputBox, type ShownMessage, type ShownOpenDialog } from './state.ts';
+import { contextKeyValues, fireConfigurationChanged, resetState, state, viewInProgress, type ConfigurationUpdate, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownInputBox, type ShownMessage, type ShownOpenDialog } from './state.ts';
 import type { QuickPickAnswer, ShownQuickPick } from './quick-pick.ts';
 import { activateTab, closeTab, openTab, type OpenTabOptions } from './tabs.ts';
 import { ExtensionMode, Selection, Uri } from './types.ts';
@@ -98,6 +98,11 @@ export const host = {
   failConfigurationUpdates(message: string | undefined, setting?: string): void {
     state.configurationUpdateError = message === undefined ? undefined : new Error(message);
     state.configurationUpdateErrorKey = message === undefined ? undefined : setting;
+  },
+
+  /** The updates of the configuration the extension wrote, in order, each with the target it asked for or none: not the ones that failed, nor the settings the stage set. */
+  get configurationUpdates(): ConfigurationUpdate[] {
+    return state.configurationUpdates;
   },
 
   /** Makes `inspect` of a configuration throw this message, as when VS Code cannot read the settings; `get` and `update` go on working. Undefined stops it. */

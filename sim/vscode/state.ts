@@ -2,7 +2,7 @@ import type * as vs from 'vscode';
 import type { FakeTextDocument } from './documents.ts';
 import { EventEmitter } from './events.ts';
 import type { QuickPickAnswer, ShownQuickPick } from './quick-pick.ts';
-import type { Selection, StatusBarAlignment, ThemeColor, Uri } from './types.ts';
+import type { ConfigurationTarget, Selection, StatusBarAlignment, ThemeColor, Uri } from './types.ts';
 
 // Everything the imitation knows. One object, reset between tests and between scenarios.
 
@@ -245,6 +245,13 @@ export interface ShownInputBox {
 }
 
 /** A dialog of `window.showOpenDialog`: the options it was given, the folder of `defaultUri` as a path, and the path that closed it. */
+/** An update of the configuration the imitation wrote: the whole key, the value, and the target the code asked for, undefined when it asked for none. */
+export interface ConfigurationUpdate {
+  key: string;
+  value: unknown;
+  target: ConfigurationTarget | boolean | undefined;
+}
+
 export interface ShownOpenDialog {
   title: string | undefined;
   openLabel: string | undefined;
@@ -353,6 +360,8 @@ export interface HostState {
   configuration: Map<string, unknown>;
   /** The values of the user level. */
   userConfiguration: Map<string, unknown>;
+  /** The updates of the configuration the extension wrote, in order: not the ones that failed, nor the settings the stage set. */
+  configurationUpdates: ConfigurationUpdate[];
   /** When set, every update of the configuration is rejected with this error. */
   configurationUpdateError: Error | undefined;
   /** The only setting whose updates fail with `configurationUpdateError`; undefined fails all of them. */
@@ -440,6 +449,7 @@ function createState(): HostState {
     quickPickAnswers: [],
     configuration: new Map(),
     userConfiguration: new Map(),
+    configurationUpdates: [],
     configurationUpdateError: undefined,
     configurationUpdateErrorKey: undefined,
     configurationInspectError: undefined,

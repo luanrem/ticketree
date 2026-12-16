@@ -1,6 +1,6 @@
 import { firstLineOfFailure } from './first-line.ts';
 import { compareNames } from './issue-key.ts';
-import { workspaceRootReadingFailureLine, workspaceSettingsFailureLine } from './output-lines.ts';
+import { storiesFolderReadingFailureLine, workspaceRootReadingFailureLine, workspaceSettingsFailureLine } from './output-lines.ts';
 import type { ClaudeCliPort, DiskPort, GitPort } from './ports.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
@@ -207,12 +207,20 @@ async function answerReferenceList(input: FirstRunInput): Promise<readonly strin
 /**
  * The step of the Stories folder: the folder of `ticketree.storiesFolder` when it is there; else the notice, and the folder created with its first button, or the one chosen in
  * the folder dialog with the second, saved. It answers the value of the setting the Stories folder has now, or undefined when the notice was closed, the dialog cancelled, or the
- * folder could not be created or saved, after its error. A folder chosen that is the workspace root or outside it gets its notice, and the dialog opens again at once.
+ * folder could not be created or saved, after its error. When it cannot see whether the folder is there, it writes the line of the folder it looked at, asks nothing and
+ * answers undefined. A folder chosen that is the workspace root or outside it gets its notice, and the dialog opens again at once.
  */
 async function answerStoriesFolder(input: FirstRunInput): Promise<string | undefined> {
   const { workspaceRoot, storiesFolder, asker } = input;
   const path = `${workspaceRoot}/${storiesFolder}`;
-  if (await input.disk.isDirectory(path)) return storiesFolder;
+  let there: boolean;
+  try {
+    there = await input.disk.isDirectory(path);
+  } catch (error) {
+    asker.writeOutput(storiesFolderReadingFailureLine(storiesFolder, firstLineOfFailure(error)));
+    return undefined;
+  }
+  if (there) return storiesFolder;
   const notice = storiesFolderNotice(storiesFolder);
   const button = await asker.askStoriesFolder(notice);
   if (button === notice.create) {

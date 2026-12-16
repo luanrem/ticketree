@@ -7,7 +7,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
-import { checkedReferenceRepos, chosenStoriesFolder, firstRunStarts, firstRunSummary, newReferenceList, runFirstRun, setupCommandRuns, suggestReferenceRepos, type FirstRunAsker, type FirstRunSummary, type FolderDialog, type ReferencePicker, type StoriesFolderNotice } from './first-run.ts';
+import { checkedReferenceRepos, chosenStoriesFolder, firstRunStarts, firstRunSummary, newReferenceList, runFirstRun, setupCommandRuns, suggestReferenceRepos, type FirstRunAsker, type FirstRunMode, type FirstRunSummary, type FolderDialog, type ReferencePicker, type StoriesFolderNotice } from './first-run.ts';
 import type { ClaudeCliPort, DiskPort, GitPort } from './ports.ts';
 import type { Warning } from './warning.ts';
 
@@ -153,6 +153,19 @@ describe('the First run', () => {
     expect(asker.shown).toEqual([]);
     expect(asker.savedFolders).toEqual([]);
     expect(await disk.isDirectory(`${ROOT}/z-tickets`)).toBe(false);
+  });
+
+  it.each<FirstRunMode>(['firstRun', 'runSetupAgain'])('in %s, writes the line of the folder it looked at and stops with nothing else when it cannot see whether the Stories folder is there', async (mode) => {
+    const disk = createMemoryDisk(SANDBOX_FILES);
+    const failing: DiskPort = { ...disk, isDirectory: () => Promise.reject(new Error('EACCES: permission denied, stat\nmore')) };
+    const asker = scriptedAsker({ pick: FIVE });
+    expect(await runFirstRun({ mode, workspaceRoot: ROOT, storiesFolder: 'work/items', referenceRepos: [], disk: failing, claudeCli: cli(true), git: SANDBOX_GIT, asker })).toBe('stopped');
+    expect(asker.lines).toEqual(['Could not read work/items: EACCES: permission denied, stat']);
+    expect(asker.errors).toEqual([]);
+    expect(asker.notices).toEqual([]);
+    expect(asker.folderNotices).toEqual([]);
+    expect(asker.pickers).toEqual([]);
+    expect(asker.shown).toEqual([]);
   });
 
   it('looks for the Stories folder below the workspace root, with the folders of a deeper value', async () => {
