@@ -430,6 +430,8 @@ describe('the automatic fetch, with the real adapters and the sandbox', () => {
     let before: Awaited<ReturnType<typeof stateOf>>;
     let after: typeof before;
     let fetched: string[];
+    let messages: typeof host.messages;
+    let outputShown: boolean;
     // The window of the cycle, on for all the tests below: the step at the end of each test of the group around them does not turn it off.
     const shared = createTurnedOn();
 
@@ -450,6 +452,9 @@ describe('the automatic fetch, with the real adapters and the sandbox', () => {
         expect(fetchItem().text).toMatch(/^fetched /);
       }, { timeout: 30_000, interval: 100 });
       after = await stateOf();
+      // The cleaning before each test wipes the messages and the output channel, so the tests read what the window showed here.
+      messages = [...host.messages];
+      outputShown = host.outputShown('Ticketree');
     });
 
     afterAll(async () => {
@@ -483,8 +488,8 @@ describe('the automatic fetch, with the real adapters and the sandbox', () => {
 
     it('goes on past legacy-reports, which has no remote, and shows no message', () => {
       expect(fetched).toContain(sandbox.reference('legacy-reports'));
-      expect(host.messages).toEqual([]);
-      expect(host.outputShown('Ticketree')).toBe(false);
+      expect(messages).toEqual([]);
+      expect(outputShown).toBe(false);
     });
   });
 });
