@@ -171,14 +171,14 @@ Nada.
 
 ## Fora do escopo
 
-- Criar o PR e o botão "Create PR" (é do `push-and-create-pr.md`).
+- Criar o PR e o botão "Create PR" (é do `28-push-and-create-pr`).
 - Comentar, revisar, aprovar, editar ou mesclar.
 - O PR de outra pessoa, inclusive o de um fork com a mesma branch.
 - O detalhe de cada checagem e aviso quando o CI muda de estado.
 - O PR de uma Sub-task sem worktree, e o de um worktree em HEAD solto.
 - Reconhecer pelo texto o erro do `gh` (remoto que não é do GitHub, branch sem PR): toda falha é `no access`.
 - Um "carregando" na linha de PR.
-- Usar o login do usuário no lugar do token do ambiente (é do `own-github-login.md`).
+- Usar o login do usuário no lugar do token do ambiente (é do `33-own-github-login`).
 
 ## Depende de
 

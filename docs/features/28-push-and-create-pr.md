@@ -1,4 +1,4 @@
-# Push and create PR
+# 28: Push and create PR
 
 ## O que é
 
@@ -77,4 +77,4 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - `01-stories-tree`: a linha `subtask`.
 - `04-worktree-status`: `↑{n}` e `local only`.
 - `16-pr-status`: a linha `pr` e o estado "sem PR".
-- `commit.md` não é obrigatória, mas é de onde vêm os commits no fluxo normal.
+- `27-commit` não é obrigatória, mas é de onde vêm os commits no fluxo normal.

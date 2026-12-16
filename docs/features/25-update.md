@@ -1,4 +1,4 @@
-# Update
+# 25: Update
 
 ## O que é
 
@@ -64,7 +64,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 ## Fora do escopo
 
-- Escolher vários worktrees de uma vez (`update-picker.md`).
+- Escolher vários worktrees de uma vez (`26-update-picker`).
 - Resolver conflito automaticamente.
 - Fazer Pull antes do Update, ou enviar depois dele.
 - Atualizar em segundo plano.

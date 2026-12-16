@@ -1,4 +1,4 @@
-# Update picker
+# 26: Update picker
 
 ## O que é
 
@@ -13,7 +13,7 @@ Numa Story com várias Sub-tasks atrasadas, "Update…" abre uma lista para voc�
 - As sem conflito já vêm marcadas. As com conflito vêm desmarcadas, e você pode marcar sabendo o que vem.
 - Sem nenhuma Sub-task para atualizar, o seletor mostra `Nothing to update.`
 - Depois do OK vem uma confirmação só (C13), com uma linha por worktree escolhido.
-- Os Updates rodam um por vez, cada um como no `update.md`. Se um parar em conflito, ele fica com "Abort" e "Finish", e os outros seguem.
+- Os Updates rodam um por vez, cada um como no `25-update`. Se um parar em conflito, ele fica com "Abort" e "Finish", e os outros seguem.
 - Não existe "update all" de um clique: o seletor sempre abre, mesmo com um item só.
 
 ## Critérios de aceitação
@@ -61,13 +61,13 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 ## Fora do escopo
 
-- O Update de uma Sub-task só, com Abort, Finish e Undo (`update.md`).
+- O Update de uma Sub-task só, com Abort, Finish e Undo (`25-update`).
 - Escolher Sub-tasks de Stories diferentes numa lista só.
 - As outras entradas do menu "More…": o filtro de busca e o Close Story.
 - Atualizar em segundo plano.
 
 ## Depende de
 
-- `update.md`: o Update de cada worktree.
+- `25-update`: o Update de cada worktree.
 - `11-conflict-preview`: a prévia que marca os itens.
 - `01-stories-tree`: a linha `story`.

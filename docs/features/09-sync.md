@@ -136,7 +136,7 @@ Os três itens do grill foram respondidos (ver "Decisões do planejamento"). Sob
 - A busca automática e o texto `fetched {n} min ago` (`10-background-refresh`).
 - A prévia de conflito e o estado do PR, que se penduram neste recálculo (`11-conflict-preview`, `16-pr-status`).
 - Pull e Update, que mexem em worktree.
-- Trocar as chamadas da extensão para o login do usuário (`own-github-login.md`).
+- Trocar as chamadas da extensão para o login do usuário (`33-own-github-login`).
 - Completar clone raso (`17-unshallow`).
 - Mostrar no Diagnose a conta que o ambiente usa.
 - Um botão "View diff" em `local commits`, ou qualquer conserto da Reference.

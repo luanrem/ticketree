@@ -90,12 +90,12 @@ Escolhas que o dono pode pedir para trocar:
 
 Os quatro itens do grill foram respondidos (ver "Decisões do planejamento"). Sobrou uma dúvida, achada na implementação:
 
-1. **Arquivo copiado (`C` no `git status`): abre diff, e de que lado?** A tabela do diff tem quatro casos (alterado, novo, apagado, renomeado) e o planejamento não falou de cópia. Dá para ler de duas formas: como renomeado (esquerdo é o último commit pelo caminho de origem da cópia, direito é o arquivo novo no disco), ou como novo posto no stage (esquerdo vazio, direito é o arquivo no disco). Hoje `C` não tem diff, nem o arquivo em conflito (que é de `update.md`). Ninguém decidiu sobre a cópia; é o dono quem decide, e só vira ticket se ele pedir.
+1. **Arquivo copiado (`C` no `git status`): abre diff, e de que lado?** A tabela do diff tem quatro casos (alterado, novo, apagado, renomeado) e o planejamento não falou de cópia. Dá para ler de duas formas: como renomeado (esquerdo é o último commit pelo caminho de origem da cópia, direito é o arquivo novo no disco), ou como novo posto no stage (esquerdo vazio, direito é o arquivo no disco). Hoje `C` não tem diff, nem o arquivo em conflito (que é de `25-update`). Ninguém decidiu sobre a cópia; é o dono quem decide, e só vira ticket se ele pedir.
 
 ## Fora do escopo
 
 - A marca `2 sessions` na descrição (`shared-file-marker.md`).
-- Os arquivos em conflito durante um Update (`update.md`).
+- Os arquivos em conflito durante um Update (`25-update`).
 - Pôr e tirar arquivo do stage, descartar alteração e comitar.
 - Limitar a lista quando houver centenas de arquivos.
 

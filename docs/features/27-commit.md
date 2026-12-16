@@ -1,4 +1,4 @@
-# Commit
+# 27: Commit
 
 ## O que é
 
@@ -65,9 +65,9 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 ## Fora do escopo
 
 - Fazer stage ou tirar arquivos do stage.
-- Push e criação do PR (`push-and-create-pr.md`).
+- Push e criação do PR (`28-push-and-create-pr`).
 - Instalar os hooks: o botão do aviso chama `21-install-and-hooks`.
-- Concluir um merge em andamento (`update.md`).
+- Concluir um merge em andamento (`25-update`).
 - Emendar ou desfazer um commit.
 - Escrever ou alterar a linha de feito do plano.
 

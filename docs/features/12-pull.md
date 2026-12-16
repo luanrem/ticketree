@@ -167,10 +167,10 @@ Os quatro itens do grill foram respondidos (ver "Decisões do planejamento"). So
 
 ## Fora do escopo
 
-- Trazer a default para a branch (`update.md`).
+- Trazer a default para a branch (`25-update`).
 - Buscar no remoto (`09-sync`), inclusive antes do Pull.
 - Resolver divergência entre a branch local e a do remoto: nada de merge, rebase ou oferta de um deles.
-- Enviar commits (`push-and-create-pr.md`).
+- Enviar commits (`28-push-and-create-pr`).
 - O Pull de várias Sub-tasks de uma vez, ou da Story.
 - Esconder o botão com uma sessão trabalhando: só a regra ficou escrita, para a feature das sessões (`session-state.md`).
 - Aviso de sucesso.
