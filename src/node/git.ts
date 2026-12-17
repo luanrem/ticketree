@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { conflictedFiles } from '../core/conflicted-file.ts';
 import { GIT_FAILED } from '../core/first-line.ts';
 import { LOCKFILE_COMMANDS } from '../core/install.ts';
-import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UndoMergeResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, CommitResult, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UndoMergeResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -399,6 +399,16 @@ export function createNodeGit(
       const answer = await guarded(folder, ['commit', '--no-edit']);
       if (answer.kind === 'done') return { kind: 'finished' };
       return { kind: 'failed', output: describeFailureInFull(answer.error) };
+    },
+
+    async commit(folder, message): Promise<CommitResult> {
+      // What is staged and nothing else: no `-a`, no path, and no `--no-verify`, so that the hooks of the repo run as they do in a terminal. As in the Pull, git never stops to ask for a user
+      // or a password, and there is no limit of time: a hook may take long, and a commit cut in the middle would leave the stage and the index in doubt. The message goes as one argument, as typed,
+      // and no shell reads it; the cleaning of the end of the message is the one `-m` does. A refusal with nothing on stderr, as git says that nothing is staged, says it on stdout.
+      const answer = await guarded(folder, ['commit', '-m', message]);
+      if (answer.kind === 'done') return { kind: 'committed' };
+      const failure = answer.error as GitFailure & { stdout?: string };
+      return { kind: 'failed', output: describeFailureInFull(failure) || (failure.stdout ?? '').trim() };
     },
 
     async undoMerge(folder, { branch, before, merge }): Promise<UndoMergeResult> {

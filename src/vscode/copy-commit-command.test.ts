@@ -13,7 +13,7 @@ import type { MemoryGit } from '../../sim/ports/memory-git.ts';
 import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 import { createMemoryInstall, type MemoryInstall } from '../../sim/ports/memory-install.ts';
 import { host } from '../../sim/vscode/host.ts';
-import { COPY_COMMIT_COMMAND } from '../core/commit.ts';
+import { COMMIT, COPY_COMMIT_COMMAND } from '../core/commit.ts';
 import type { GitPort, WorktreeStatus } from '../core/ports.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { start } from './start.ts';
@@ -78,6 +78,7 @@ describe('the button Copy command, with the example data', () => {
     await openWith();
     expect(await snapshot('101 billing-api')).toMatchObject({ contextValue: 'subtask.commit', description: '↓3 ●2' });
     expect(await buttonsOf('101 billing-api')).toEqual([
+      [COMMIT.command, 'Commit', 'git-commit'],
       [COPY_COMMIT_COMMAND.command, 'Copy command', 'copy'],
       [SYNC_SUBTASK.command, 'Sync this repo', 'sync'],
     ]);
@@ -100,7 +101,7 @@ describe('the button Copy command, with the example data', () => {
   it('keeps the button on the row when the hooks are missing, with the marks .commit and .install together', async () => {
     await openWith(HOOKS_MISSING);
     expect(await snapshot('101 billing-api')).toMatchObject({ contextValue: 'subtask.commit.install', description: '↓3 ●2 hooks missing' });
-    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual(['ticketree.install', COPY_COMMIT_COMMAND.command, SYNC_SUBTASK.command]);
+    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual(['ticketree.install', COMMIT.command, COPY_COMMIT_COMMAND.command, SYNC_SUBTASK.command]);
   });
 
   it('takes the button off the row of a detached HEAD with a file staged, and says why in its tooltip', async () => {

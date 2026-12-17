@@ -15,7 +15,7 @@ import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
 import type { FinishMergeResult, GitPort, WorktreeStatus } from '../core/ports.ts';
 import { PULL } from '../core/pull.ts';
-import { COPY_COMMIT_COMMAND } from '../core/commit.ts';
+import { COMMIT, COPY_COMMIT_COMMAND } from '../core/commit.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { UNSHALLOW } from '../core/unshallow.ts';
 import { ABORT_UPDATE, FINISH_UPDATE } from '../core/update.ts';
@@ -332,6 +332,7 @@ describe('the row of the Sub-task while its Finish update runs', () => {
     expect(await snapshot('101 web-app')).toMatchObject({ icon: 'loading', description: 'updating…', contextValue: 'subtask.running' });
     expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', description: '↓3 ●2' });
     expect(await buttonsOf('101 billing-api')).toEqual([
+      [COMMIT.command, 'Commit', 'git-commit'],
       [COPY_COMMIT_COMMAND.command, 'Copy command', 'copy'],
       [SYNC_SUBTASK.command, 'Sync this repo', 'sync'],
     ]);

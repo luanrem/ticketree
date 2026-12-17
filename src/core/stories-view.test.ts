@@ -2412,6 +2412,19 @@ describe('buildStoriesView, the Commit on the row of a Sub-task', () => {
     }
   });
 
+  it('gives the row of ACME-101 the icon loading~spin, the description committing…, the kind with no buttons and nothing for the Commit to take while its Commit runs, and keeps its label, color, tooltip and children', async () => {
+    const before = rowOf(await rowsWith([[acme101, exampleOf(acme101)]]), '101 billing-api');
+    const running = rowOf(await rowsWith([[acme101, exampleOf(acme101)]], { running: 'commit' }), '101 billing-api');
+    expect(running).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'committing…', commit: undefined, pull: undefined, update: undefined });
+    expect(running).toMatchObject({ label: before?.label, labelColor: before?.labelColor, tooltip: before?.tooltip, id: before?.id });
+    expect(running?.children).toEqual(before?.children);
+  });
+
+  it('keeps the row in committing… when the reading no longer has a file staged, so that it leaves only when the Commit is over', async () => {
+    const committed = { ...exampleOf(acme101), localChanges: [] };
+    expect(rowOf(await rowsWith([[acme101, committed]], { running: 'commit' }), '101 billing-api')).toMatchObject({ kind: 'subtask.running', description: 'committing…' });
+  });
+
   it('keeps the Commit on the row when the hooks are missing and when the repo has no access', async () => {
     const hooksMissing = { ...exampleOf(acme101), huskyCommitted: true, huskyGenerated: false };
     expect(rowOf(await rowsWith([[acme101, hooksMissing]]), '101 billing-api')?.commit).toBeDefined();

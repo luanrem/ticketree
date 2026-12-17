@@ -28,7 +28,7 @@ export type RowKind =
   | 'subtask.behindRemote'
   /** A Sub-task whose worktree is read in a shallow clone, with no action running (`unshallowAppliesToSubtask`): the item "Unshallow" of its menu can only be put on it by the `contextValue`, and it keeps "Sync this repo". */
   | 'subtask.shallow'
-  /** A Sub-task on which an action is running (`pulling…`, `updating…`, `installing…`, `unshallowing…`, `adding {repo}…`, and `starting…`, which runs on one with no worktree, as `installing…` may): it has no button at all, and only the `contextValue` can take them off. */
+  /** A Sub-task on which an action is running (`pulling…`, `updating…`, `committing…`, `installing…`, `unshallowing…`, `adding {repo}…`, and `starting…`, which runs on one with no worktree, as `installing…` may): it has no button at all, and only the `contextValue` can take them off. */
   | 'subtask.running'
   | 'branch'
   /** The row of the pull request of the branch of a Sub-task, which a click and its button `Open` open in the browser. */

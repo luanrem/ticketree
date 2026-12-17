@@ -23,6 +23,13 @@ describe('the box of window.showInputBox', () => {
     ]);
   });
 
+  it('keeps the selection the box was given, as the two offsets of its value, and nothing when it was given none', async () => {
+    host.answerInputBoxes('ACME-101: add it', 'a');
+    await vscode.window.showInputBox({ title: 'Commit 101 in billing-api', value: 'ACME-101: ', valueSelection: [10, 10] });
+    await vscode.window.showInputBox({ title: 'Commit 101 in web-app', value: 'ACME-101: ' });
+    expect(host.inputBoxes.map((box) => box.valueSelection)).toEqual([[10, 10], undefined]);
+  });
+
   it('answers undefined for Esc', async () => {
     host.answerInputBoxes(undefined);
     await expect(vscode.window.showInputBox(ADDRESS_BOX)).resolves.toBeUndefined();
