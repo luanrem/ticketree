@@ -551,14 +551,15 @@ describe('the Commit, in order', () => {
     expect(done).toEqual(['claim', 'busy', 'read', 'ask Commit 101 in billing-api [ACME-101: ] 10,10', 'confirm Commit 2 files in billing-api?', 'release']);
   });
 
-  it('commits nothing when the worktree became busy while the confirmation was open, or could not be put in running', async () => {
-    for (const options of [{ busy: [false, true] }, { start: false }]) {
-      const { ports, done } = imitated(options);
-      expect(await commit(ports, TARGET)).toEqual({ kind: 'skipped' });
-      expect(done.some((line) => line.startsWith('commit '))).toBe(false);
-      expect(done).not.toContain('finish');
-      expect(done.at(-1)).toBe('release');
-    }
+  it.each([
+    ['became busy while the confirmation was open', { busy: [false, true] }],
+    ['could not be put in running', { start: false }],
+  ])('commits nothing when the worktree %s', async (_name, options) => {
+    const { ports, done } = imitated(options);
+    expect(await commit(ports, TARGET)).toEqual({ kind: 'skipped' });
+    expect(done.some((line) => line.startsWith('commit '))).toBe(false);
+    expect(done).not.toContain('finish');
+    expect(done.at(-1)).toBe('release');
   });
 
   it('gives the error notice of a refusal after reading the worktree again, and takes it out of running', async () => {

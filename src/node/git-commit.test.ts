@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
-import { commitRefused } from '../core/commit.ts';
+import { commit, commitRefused, type CommitPorts, type CommitTarget } from '../core/commit.ts';
 import { indicatorsOf } from '../core/indicators.ts';
 import { fakeGit } from './fake-git.ts';
 import { createNodeGit } from './git.ts';
@@ -162,7 +162,41 @@ describe('what the git adapter does to commit what is staged in a worktree', () 
     expect(await createNodeGit({ env }).commit(worktree, 'ACME-101: two words')).toEqual({ kind: 'failed', output: 'prompt=0 cwd=billing-api count=3 first=commit second=-m third=ACME-101: two words' });
   });
 
-  it('fails with the message of the system when the folder is not a worktree, and commits nothing', async () => {
+  describe('the Commit of the core over this git, when the person gives up', () => {
+    /** The ports of the Commit with the real git and the reading of the worktree, the box and the modal answering as the test says. */
+    const portsOf = (worktree: string, answers: { typed: string | undefined; confirmed: boolean }): CommitPorts => ({
+      git,
+      read: async () => ({ status: await git.readWorktreeStatus(worktree), preview: undefined }),
+      claim: () => true,
+      release: () => undefined,
+      busy: () => false,
+      installCommands: () => ({}),
+      template: () => undefined,
+      ask: () => Promise.resolve(answers.typed),
+      confirm: () => Promise.resolve(answers.confirmed),
+      start: () => true,
+      finish: () => undefined,
+    });
+    const target = (worktree: string): CommitTarget => ({ worktree, repo: 'billing-api', shortKey: '101', subtaskKey: 'ACME-101', doneLines: [] });
+
+    it('commits nothing and leaves the 2 files staged when the box is closed with Esc', async () => {
+      const worktree = acme101();
+      const before = await headOf(worktree);
+      expect(await commit(portsOf(worktree, { typed: undefined, confirmed: true }), target(worktree))).toEqual({ kind: 'skipped' });
+      expect(await headOf(worktree)).toBe(before);
+      expect(await statusOf(worktree)).toEqual(['A  src/late-fee.test.ts', 'M  src/late-fee.ts']);
+    });
+
+    it('commits nothing and leaves the 2 files staged when the confirmation is cancelled', async () => {
+      const worktree = acme101();
+      const before = await headOf(worktree);
+      expect(await commit(portsOf(worktree, { typed: 'ACME-101: calculate the late fee', confirmed: false }), target(worktree))).toEqual({ kind: 'skipped' });
+      expect(await headOf(worktree)).toBe(before);
+      expect(await statusOf(worktree)).toEqual(['A  src/late-fee.test.ts', 'M  src/late-fee.ts']);
+    });
+  });
+
+  it('fails when the folder is not a worktree', async () => {
     const refusal = await git.commit(join(folder, 'not-a-folder'), 'ACME-101: x');
     expect(refusal.kind).toBe('failed');
   });

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import manifest from '../../package.json';
 import { REFERENCE_REPOS } from '../../scripts/sandbox.ts';
@@ -7,16 +7,19 @@ import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/sna
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
-import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101, type ExampleWorktree } from '../../sim/ports/example-worktrees.ts';
+import { afterCommit, EXAMPLE_WORKTREES, EXTRA_WORKTREE_101, type ExampleWorktree } from '../../sim/ports/example-worktrees.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 import { createMemoryInstall, type MemoryInstall } from '../../sim/ports/memory-install.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
 import { COMMIT, COPY_COMMIT_COMMAND } from '../core/commit.ts';
-import type { CommitResult, GitPort, WorktreeStatus } from '../core/ports.ts';
+import type { CommitResult, GhPort, GitPort, PrListReading, WorktreeStatus } from '../core/ports.ts';
+import { PR_REREAD_INTERVAL_MS } from '../core/pr-watch.ts';
+import { PULL } from '../core/pull.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { UNSHALLOW } from '../core/unshallow.ts';
+import { UPDATE } from '../core/update.ts';
 import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
@@ -90,10 +93,10 @@ beforeEach(() => {
   host.loadConfigurationDefaults(manifest);
 });
 
-async function open(git: GitPort, install: MemoryInstall = createMemoryInstall(), files: Record<string, string> = {}): Promise<void> {
+async function open(git: GitPort, install: MemoryInstall = createMemoryInstall(), files: Record<string, string> = {}, gh: GhPort = createExampleGh(), clock = createManualClock()): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
   host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-  const api = start(host.createContext(), { disk: createExampleDisk('/workspace', files), git, gh: createExampleGh(), install, claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
+  const api = start(host.createContext(), { disk: createExampleDisk('/workspace', files), git, gh, install, claudeCli: createMemoryClaudeCli(), clock });
   await api.statusesRead();
   await api.referencesWritten();
 }
@@ -139,11 +142,12 @@ describe('the button Commit, with the example data', () => {
     expect(paletteCommands(manifest, host.contextKeyValues()).map(({ command }) => command)).not.toContain(COMMIT.command);
   });
 
-  it('keeps the button on the row when the hooks are missing, before Copy command, and takes it off a detached HEAD', async () => {
+  it('keeps the button on the row when the hooks are missing, before Copy command', async () => {
     await open(createExampleGit('/workspace', HOOKS_MISSING));
     expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual(['ticketree.install', COMMIT.command, COPY_COMMIT_COMMAND.command, SYNC_SUBTASK.command]);
-    host.reset();
-    host.loadConfigurationDefaults(manifest);
+  });
+
+  it('takes the button off a row on a detached HEAD', async () => {
     await open(createExampleGit('/workspace', changed('ACME-101/billing-api', { branch: { kind: 'detachedHead' } })));
     expect((await buttonsOf('101 billing-api')).map(([command]) => command)).not.toContain(COMMIT.command);
   });
@@ -506,6 +510,33 @@ describe('the row of the Sub-task while its Commit runs', () => {
     expect(after).not.toContain('●');
   });
 
+  it('changes the piece of the pull request of the file item while the commit runs, as the row pr does, though the rest of the item keeps what it was at the click', async () => {
+    const commit = stalled();
+    const recorded = await createExampleGh().listBranchPrs(ACME_101, 'ACME-101-late-fee');
+    if (recorded.kind !== 'list') throw new Error('no recorded list for ACME-101');
+    let answer: PrListReading = recorded;
+    const gh: GhPort = { ...createExampleGh(), listBranchPrs: (worktree, branch) => (worktree === ACME_101 ? Promise.resolve(answer) : createExampleGh().listBranchPrs(worktree, branch)) };
+    const clock = createManualClock();
+    host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_101}/src/late-fee.ts`)));
+    await open(commit.git, createMemoryInstall(), {}, gh, clock);
+    const fileItemText = async (): Promise<string | undefined> => {
+      await settle();
+      return host.statusBarItems.find((item) => item.visible && item.alignment === StatusBarAlignment.Left)?.text;
+    };
+    expect(await fileItemText()).toBe('$(circle-filled) 101 · billing-api · ↓3 ●2 · PR #220 open');
+    const { done } = await confirmed();
+
+    answer = { kind: 'list', prs: recorded.prs.map((pr) => ({ ...pr, isDraft: true })) };
+    await clock.advance(PR_REREAD_INTERVAL_MS);
+    expect(await fileItemText()).toBe('$(circle-filled) 101 · billing-api · ↓3 ●2 · PR #220 draft');
+
+    commit.finish();
+    await done;
+    const after = await fileItemText();
+    expect(after).toContain('PR #220 draft');
+    expect(after).not.toContain('●');
+  });
+
   it('puts only the row of the extra in committing… while its Commit runs, and leaves the row of the primary with its buttons', async () => {
     const commit = stalled([...EXAMPLE_WORKTREES, EXTRA_STAGED]);
     await open(commit.git, createMemoryInstall(), { [`${EXTRA}/${EXTRA_WORKTREE_101.file}`]: '' });
@@ -559,5 +590,90 @@ describe('the button Commit while the Unshallow of its repo waits in the queue b
     expect(host.messages).toEqual([]);
     expect(spy.committed).toEqual([]);
     expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'unshallowing…', contextValue: 'subtask.running' });
+  });
+});
+
+describe('the button Commit with the row of before, while another action has its worktree', () => {
+  const EXTRA_FILE = `${EXTRA}/${EXTRA_WORKTREE_101.file}`;
+  const COMMITTED = EXAMPLE_WORKTREES.map((worktree) => (worktree.path.endsWith('/ACME-101/billing-api') && worktree.status.kind === 'read' ? { ...worktree, status: afterCommit(worktree.status) } : worktree));
+
+  // The reading the watcher asks for comes after a wait, which the clock of the test moves.
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const wait = async (): Promise<void> => void (await vi.advanceTimersByTimeAsync(1000));
+
+  /** The reading of the worktree of web-app in ACME-101, with nothing staged, as the test changes it. */
+  const unstaged = (changes: Partial<Read>): WorktreeStatus => ({ ...(EXTRA_WORKTREE_101.status as Read), ...changes });
+
+  /**
+   * A git with the worktree of web-app in ACME-101 with one file staged, until the test says `reading.now`, whose Pull and Update never end, and that tells which worktrees were committed and read.
+   * The Commit of the row of web-app is the click that comes after the row of before.
+   */
+  function busy(): { git: GitPort; reading: { now: WorktreeStatus | undefined }; spy: ReturnType<typeof spyOn> } {
+    const inner = createExampleGit('/workspace', [...COMMITTED, EXTRA_STAGED]);
+    const reading: { now: WorktreeStatus | undefined } = { now: undefined };
+    const stalled: GitPort = {
+      ...inner,
+      readWorktreeStatus: (path) => (path === EXTRA && reading.now ? Promise.resolve(reading.now) : inner.readWorktreeStatus(path)),
+      pull: () => new Promise(() => undefined),
+      mergeDefault: () => new Promise(() => undefined),
+    };
+    const spy = spyOn(stalled);
+    return { git: spy.git, reading, spy };
+  }
+
+  /** Opens the window with the row of web-app having the button Commit, and gives that row; then the worktree reads as `now` and the test is ready to ask for the other action. */
+  async function staleRowThenRead(held: ReturnType<typeof busy>, now: WorktreeStatus): Promise<unknown> {
+    await open(held.git, createMemoryInstall(), { [EXTRA_FILE]: '' });
+    await wait();
+    expect((await buttonsOf('101 web-app')).map(([command]) => command)).toContain(COMMIT.command);
+    const stale = await treeRow(VIEW, '101 web-app');
+    held.reading.now = now;
+    host.fireWatchers('changed', EXTRA_FILE);
+    await wait();
+    return stale;
+  }
+
+  /** Presses the button of the other action on the row, and answers its modal with `choice` when it has one. */
+  async function startOther(command: string, label: string, choice?: string): Promise<void> {
+    void vscode.commands.executeCommand(command, await treeRow(VIEW, label));
+    await wait();
+    if (choice !== undefined) answerModal(choice);
+    await wait();
+  }
+
+  async function expectNothingDone(held: ReturnType<typeof busy>, stale: unknown, description: string): Promise<void> {
+    const messages = host.messages.length;
+    held.spy.read.length = 0;
+    await vscode.commands.executeCommand(COMMIT.command, stale);
+    expect(held.spy.read).toEqual([]);
+    expect(host.inputBoxes).toEqual([]);
+    expect(host.messages).toHaveLength(messages);
+    expect(held.spy.committed).toEqual([]);
+    expect(await snapshot('101 web-app')).toMatchObject({ icon: 'loading', iconSpin: true, description, contextValue: 'subtask.running' });
+  }
+
+  it('does nothing for a click while a Pull runs on the worktree: no reading, no box, no notice, no commit, and the row stays in pulling…', async () => {
+    const held = busy();
+    const stale = await staleRowThenRead(held, unstaged({ behindRemote: 2 }));
+    await startOther(PULL.command, '101 web-app');
+    expect(await snapshot('101 web-app')).toMatchObject({ description: 'pulling…' });
+    await expectNothingDone(held, stale, 'pulling…');
+  });
+
+  it('does nothing for a click while the Update of the worktree waits in the queue behind the Update of another: no reading, no box, no notice, no commit, and the row stays in updating…', async () => {
+    const held = busy();
+    const stale = await staleRowThenRead(held, unstaged({ behindDefault: 2 }));
+    // The Update of billing-api never ends and holds the queue; the one of web-app waits behind it.
+    await startOther(UPDATE.command, '101 billing-api', 'Update');
+    await startOther(UPDATE.command, '101 web-app', 'Update');
+    expect(await snapshot('101 web-app')).toMatchObject({ description: 'updating…' });
+    await expectNothingDone(held, stale, 'updating…');
   });
 });
