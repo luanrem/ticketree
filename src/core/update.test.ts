@@ -298,7 +298,6 @@ describe('when the Update applies to a worktree, and the lines of why it does no
 
   it.each<[string, WorktreeStatus | undefined, boolean, string[]]>([
     ['a clean worktree on its branch, behind the default', status(), true, []],
-    ['a clean worktree behind the default with no access, which counts with what the last fetch left', status(), true, []],
     ['ACME-101 with two files staged', status({ behindDefault: 3, localChanges: STAGED }), false, ['Update unavailable: local changes']],
     ['a detached HEAD behind the default by 3', status({ behindDefault: 3, branch: { kind: 'detachedHead' } }), false, ['Update unavailable: detached HEAD']],
     ['a detached HEAD with local changes, both lines in this order', status({ branch: { kind: 'detachedHead' }, localChanges: STAGED }), false, ['Update unavailable: detached HEAD', 'Update unavailable: local changes']],
@@ -446,6 +445,20 @@ describe('the Update, in order', () => {
     expect(warning?.text).toBe('Update failed in web-app (201). commit-msg: the message must start with a key');
     expect(warning?.moreOutputLines).toHaveLength(2);
     expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', MERGE, `abort ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
+  });
+
+  it('undoes nothing, and gives the notice with all of the output for the channel, when the reading of what the merge left failed', async () => {
+    const unknown: MergeDefaultResult[] = [
+      { kind: 'failed', output: 'CONFLICT (content): Merge conflict in src/invoices/list.tsx\nfatal: index file corrupt', merging: true, conflicted: undefined },
+      { kind: 'failed', output: 'CONFLICT (content): Merge conflict in src/invoices/list.tsx\nfatal: index file corrupt', merging: undefined, conflicted: undefined },
+    ];
+    for (const merge of unknown) {
+      const { ports, done } = imitatedUpdate({ merge });
+      const warning = await update(ports, PRIMARY);
+      expect(warning?.text).toBe('Update failed in web-app (201). CONFLICT (content): Merge conflict in src/invoices/list.tsx');
+      expect(warning?.moreOutputLines).toEqual(['CONFLICT (content): Merge conflict in src/invoices/list.tsx', 'fatal: index file corrupt']);
+      expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', MERGE, 'read', 'finish', 'release']);
+    }
   });
 
   it('writes the failure of the undoing to the channel, under the error of the merge, when the abort fails too', async () => {

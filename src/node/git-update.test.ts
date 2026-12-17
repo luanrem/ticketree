@@ -402,9 +402,27 @@ describe('what the git adapter does to update a worktree with the default branch
     expect(await createNodeGit({ env, fetchTimeoutMs: 200 }).mergeDefault(acme201(), 'main')).toEqual({ kind: 'merged' });
   });
 
-  it('fails, and does not throw, when git cannot run at all, with no merge in progress', async () => {
+  it('fails, and does not throw, when git cannot run at all, with whether a merge is in progress unknown', async () => {
     const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
     const result = await without.mergeDefault(acme201(), 'main');
-    expect(result).toMatchObject({ kind: 'failed', merging: false, conflicted: false, output: expect.stringMatching(/\S/) as string });
+    expect(result).toMatchObject({ kind: 'failed', merging: undefined, conflicted: undefined, output: expect.stringMatching(/\S/) as string });
+  });
+
+  it('leaves unknown what a reading that failed after the merge was to say, and adds what git said of it to the output', async () => {
+    const merge = 'if [ "$1" = merge ]; then echo "CONFLICT (content): Merge conflict in src/invoices/list.tsx" >&2; exit 1; fi;';
+    const statusFails = await fakeGit(folder, `${merge} if [ "$1" = rev-parse ]; then exit 0; fi; echo "fatal: index file corrupt" >&2; exit 128`, hermetic);
+    expect(await createNodeGit({ env: statusFails }).mergeDefault(acme201(), 'main')).toEqual({
+      kind: 'failed',
+      output: 'CONFLICT (content): Merge conflict in src/invoices/list.tsx\nfatal: index file corrupt',
+      merging: true,
+      conflicted: undefined,
+    });
+    const revParseFails = await fakeGit(folder, `${merge} exit 128`, hermetic);
+    expect(await createNodeGit({ env: revParseFails }).mergeDefault(acme201(), 'main')).toEqual({
+      kind: 'failed',
+      output: 'CONFLICT (content): Merge conflict in src/invoices/list.tsx\ngit failed',
+      merging: undefined,
+      conflicted: undefined,
+    });
   });
 });

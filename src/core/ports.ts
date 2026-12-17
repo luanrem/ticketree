@@ -263,8 +263,9 @@ export type MergeDefaultResult =
    * `git` did not run, refused, or stopped: `output` is all of its error, as git said it, and empty when git ran and said nothing. The line to show of it is chosen by the core
    * (`firstLineOfRefusal`). `merging` says whether the worktree was left with a merge in progress, read again after git stopped, and `conflicted` whether it has a file in
    * conflict: a merge stopped in conflict is both, and a merge whose commit a hook refused is only `merging`. A refusal with no change, as with a file in the way, is neither.
+   * Either is undefined when its reading failed, and what git said of that reading ends `output`; `conflicted` is also undefined when `merging` is.
    */
-  | { kind: 'failed'; output: string; merging: boolean; conflicted: boolean };
+  | { kind: 'failed'; output: string; merging: boolean | undefined; conflicted: boolean | undefined };
 
 /** What `git` says about the branches of a clone. */
 export type LocalBranchesReading =

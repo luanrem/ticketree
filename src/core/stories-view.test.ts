@@ -9,7 +9,7 @@ import { changedFiles } from '../../sim/ports/changed-files.ts';
 import { unreadableDiff } from './file-diff.ts';
 import type { BranchReading, ChangedFile, ConflictPreview, DiskPort, GitPort, PullRequest, WorktreeStatus } from './ports.ts';
 import type { PrReading } from './pr-watch.ts';
-import type { Row } from './row.ts';
+import { contextValueOf, type Row } from './row.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
 import { buildStoriesView, loadStoriesView, storyRowOf, subtaskRowOf, type RunningAction, type StoriesView, type StoriesWorktrees } from './stories-view.ts';
 import type { WorktreeState } from './worktree-state.ts';
@@ -2292,6 +2292,19 @@ describe('buildStoriesView, the Update on the row of a Sub-task', () => {
       noAccess: new Map([['billing-api', { detail: 'fatal: Authentication failed', folder: '/workspace/billing-api', output: 'fatal: Authentication failed' }]]),
     });
     expect(subtaskRows(view, 0)[0]?.tooltip?.split('\n').slice(-2)).toEqual(['Update unavailable: local changes', 'fatal: Authentication failed']);
+  });
+
+  it('gives the row of ACME-201, clean and ↓5, the Update when its repo has no access, which counts with what the last fetch left, and the tooltip no line of why', async () => {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
+      statuses: withoutPreviews([[acme201, exampleOf(acme201)]]),
+      noAccess: new Map([['web-app', { detail: 'fatal: Authentication failed', folder: '/workspace/web-app', output: 'fatal: Authentication failed' }]]),
+    });
+    const row = rowOf(subtaskRows(view, 1), '201 web-app');
+    expect(row?.update).toEqual({ worktree: acme201, repo: 'web-app', shortKey: '201', extra: false });
+    expect(row && contextValueOf(row)).toMatch(/\.update/);
+    expect(row?.tooltip?.split('\n').at(-1)).toBe('fatal: Authentication failed');
+    expect(row?.tooltip).not.toContain('Update unavailable');
   });
 
   it('gives the Update nothing to take while an action runs on the row or its repo is in unshallowing…, and keeps the tooltip of the reading', async () => {

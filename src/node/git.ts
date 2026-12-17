@@ -372,19 +372,19 @@ export function createNodeGit(
       // back, a local change that came after the reading of the click, when the autostash of the user's git is on: git refuses it instead.
       const answer = await guarded(folder, ['merge', '--no-edit', '--no-autostash', `origin/${defaultBranch}`]);
       if (answer.kind === 'done') return { kind: 'merged' };
-      const output = describeFailureInFull(answer.error);
-      // What git left is read again: a merge stopped in conflict, one whose commit a hook refused, or none. A reading that fails counts as none.
-      const merging = await gitOrExit1(folder, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').then(
-        (head) => head !== undefined,
-        () => false,
-      );
-      const conflicted =
-        merging &&
-        (await git(folder, '--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=no').then(
-          (status) => conflictedFiles(parseChangedFiles(status)).length > 0,
-          () => false,
-        ));
-      return { kind: 'failed', output, merging, conflicted };
+      const output = [describeFailureInFull(answer.error)];
+      // What git left is read again: a merge stopped in conflict, one whose commit a hook refused, or none. A reading that fails leaves it unknown, and what git said of it goes
+      // to the end of `output`, so that it reaches the channel.
+      const reading = <T>(promise: Promise<T>): Promise<T | undefined> =>
+        promise.catch((error: unknown) => {
+          output.push(describeFailureInFull(error) || GIT_FAILED);
+          return undefined;
+        });
+      const merging = await reading(gitOrExit1(folder, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').then((head) => head !== undefined));
+      const conflicted = merging
+        ? await reading(git(folder, '--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=no').then((status) => conflictedFiles(parseChangedFiles(status)).length > 0))
+        : merging;
+      return { kind: 'failed', output: output.filter((text) => text !== '').join('\n'), merging, conflicted };
     },
 
     async abortMerge(folder): Promise<AbortMergeResult> {

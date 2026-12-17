@@ -55,7 +55,7 @@ function startOf(window: UpdateWindow, target: UpdateTarget, state: WorktreeStat
  */
 export function registerUpdate(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, running: RunningStates, noAccess: NoAccessStates, unshallowing: UnshallowingStates): void {
   const window: UpdateWindow = { reader, running, noAccess, unshallowing };
-  // The worktrees with a click of each button not over yet, the modal of the Abort included.
+  // The worktrees with a click of each button not over yet, the modals of the Abort and of the Update included.
   const updating = new Set<string>();
   const aborting = new Set<string>();
   const finishing = new Set<string>();

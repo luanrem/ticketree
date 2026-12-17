@@ -234,9 +234,9 @@ export interface UpdatePorts extends UpdateClickPorts {
  * The Update of the target, in this order: a worktree that another click of the Update has, or that is busy, stops before anything; it reads the worktree and its preview again,
  * with no fetch, because the row may be old, and when the Update no longer applies it stops with no question, and the row shows that reading; it asks the confirmation, made with
  * that reading, and a cancel stops; then, if the worktree is still not busy, it puts it in `running` and merges `origin/{default}`. A merge that stops in conflict stays, with no
- * notice: the row shows it. A merge that stops with no file in conflict is one whose commit a hook refused: it is undone with the Abort, so nothing is left half done. Whether it
- * worked or not, it reads the worktree again before taking it out of `running`. Gives the error notice of a refusal or of a hook, and nothing when it stopped, worked or is in
- * conflict.
+ * notice: the row shows it. A merge that stops with no file in conflict is one whose commit a hook refused: it is undone with the Abort, so nothing is left half done. A merge
+ * whose stop could not be read again is not undone, as it may be in conflict, and gives the error notice. Whether it worked or not, it reads the worktree again before taking it
+ * out of `running`. Gives the error notice of a refusal or of a hook, and nothing when it stopped, worked or is in conflict.
  */
 export async function update(ports: UpdatePorts, target: UpdateTarget): Promise<Warning | undefined> {
   if (!ports.claim()) return undefined;
@@ -251,11 +251,10 @@ export async function update(ports: UpdatePorts, target: UpdateTarget): Promise<
     try {
       const result = await ports.git.mergeDefault(target.worktree, defaultBranch);
       let warning: Warning | undefined;
-      if (result.kind === 'failed' && !result.merging) warning = updateRefused(target, result);
-      else if (result.kind === 'failed' && !result.conflicted) {
+      if (result.kind === 'failed' && result.merging === true && result.conflicted === false) {
         const undone = await ports.git.abortMerge(target.worktree);
         warning = updateRefused(target, result, undone.kind === 'failed' ? undone : undefined);
-      }
+      } else if (result.kind === 'failed' && result.conflicted !== true) warning = updateRefused(target, result);
       await ports.read();
       return warning;
     } finally {
