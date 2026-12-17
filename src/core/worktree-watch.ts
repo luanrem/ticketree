@@ -17,12 +17,12 @@ export interface WatchTarget {
   pattern: string;
 }
 
-/** What of the own folder of git a commit, a switch or a stage writes. The rest of it is not the state of the worktree. */
-const OWN_GIT_ENTRIES = ['HEAD', 'index', 'logs'];
+/** What of the own folder of git a commit, a switch, a stage or a merge that stops writes. The rest of it is not the state of the worktree. */
+const OWN_GIT_ENTRIES = ['HEAD', 'index', 'MERGE_HEAD', 'logs'];
 /** What of the shared folder of git a commit, a push or a fetch writes. The objects stay out: they change in every one of them and say nothing the refs do not. */
 const SHARED_GIT_ENTRIES = ['refs', 'packed-refs'];
 
-const OWN_GIT_PATTERN = `{HEAD,index,logs/**}`;
+const OWN_GIT_PATTERN = `{HEAD,index,MERGE_HEAD,logs/**}`;
 const SHARED_GIT_PATTERN = `{refs/**,packed-refs}`;
 
 /** The first entry of `path` below `folder`, or undefined when `path` is not below it (the folder itself is not below it). */
@@ -47,7 +47,7 @@ export function worktreesOfFile(changed: string, known: readonly WorktreeFolders
  * The worktrees to read again for a notice of the watcher on `changed`, in the order of `known`:
  *
  * - inside a worktree: that worktree;
- * - in the own folder of git of a worktree (its `HEAD`, index and log): that worktree;
+ * - in the own folder of git of a worktree (its `HEAD`, index, `MERGE_HEAD` and log): that worktree;
  * - in the refs the clone shares (`refs`, `packed-refs`): every worktree of that clone;
  * - anywhere else, the objects of git among it: none.
  */

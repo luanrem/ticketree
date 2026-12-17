@@ -21,6 +21,7 @@ function status(changes: Partial<Read> = {}): WorktreeStatus {
     localOnly: false,
     localChanges: [],
     shallow: false,
+    merging: false,
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
@@ -355,6 +356,77 @@ describe('the indicators of a worktree', () => {
 
     it('writes nothing of the preview for a shallow clone, where it would be wrong', () => {
       expect(indicatorsOf(status({ shallow: true, behindDefault: 3 }), WORKTREE, undefined, clean).description).toBe('shallow');
+    });
+  });
+
+  describe('a merge in progress', () => {
+    const noAccess = { detail: "fatal: '/sandbox/remotes/missing.git' does not appear to be a git repository" };
+    const brought = { path: 'docs/CHANGELOG.md', oldPath: undefined, code: 'A ' };
+    const conflicted = (path: string, code = 'UU') => ({ path, oldPath: undefined, code });
+    /** ACME-201 after a merge of main stopped in conflict in its two files: main brought one more file, which is staged. */
+    const merging201 = (changes: Partial<Read> = {}): WorktreeStatus =>
+      status({ merging: true, behindDefault: 5, unpushed: 2, localChanges: [brought, conflicted('src/invoices/filters.tsx'), conflicted('src/invoices/list.tsx')], ...changes });
+
+    it('writes merging · conflict in 2 files ↑2 in error for ACME-201, with no ↓, no preview and no ●, and the files in conflict in the tooltip', () => {
+      expect(indicatorsOf(merging201(), WORKTREE, undefined, { kind: 'conflict', files: ['src/invoices/filters.tsx', 'src/invoices/list.tsx'] })).toEqual({
+        description: 'merging · conflict in 2 files ↑2',
+        severity: 'error',
+        tooltip: ['Update in progress: 2 files in conflict', 'src/invoices/filters.tsx', 'src/invoices/list.tsx', '2 commits not pushed'],
+      });
+    });
+
+    it('writes the singular for one file in conflict, merging · conflict in 1 file, and Update in progress: 1 file in conflict', () => {
+      const indicators = indicatorsOf(merging201({ localChanges: [brought, conflicted('src/invoices/list.tsx')] }), WORKTREE);
+      expect(indicators.description).toBe('merging · conflict in 1 file ↑2');
+      expect(indicators.tooltip).toEqual(['Update in progress: 1 file in conflict', 'src/invoices/list.tsx', '2 commits not pushed']);
+    });
+
+    it('writes no ⇣, even behind its own remote branch', () => {
+      expect(indicatorsOf(merging201({ behindRemote: 4 }), WORKTREE).description).toBe('merging · conflict in 2 files ↑2');
+    });
+
+    it('writes merging · ready to finish ↑2 in attention when every file in conflict is staged, with Update in progress: ready to finish in the tooltip', () => {
+      const staged = [brought, { path: 'src/invoices/filters.tsx', oldPath: undefined, code: 'M ' }, { path: 'src/invoices/list.tsx', oldPath: undefined, code: 'M ' }];
+      expect(indicatorsOf(merging201({ localChanges: staged }), WORKTREE)).toEqual({
+        description: 'merging · ready to finish ↑2',
+        severity: 'attention',
+        tooltip: ['Update in progress: ready to finish', '2 commits not pushed'],
+      });
+    });
+
+    it('keeps a file saved with no markers and not staged in conflict, as git does', () => {
+      const saved = [brought, { path: 'src/invoices/filters.tsx', oldPath: undefined, code: 'M ' }, conflicted('src/invoices/list.tsx')];
+      expect(indicatorsOf(merging201({ localChanges: saved }), WORKTREE).description).toBe('merging · conflict in 1 file ↑2');
+    });
+
+    it.each(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'])('counts a file that status gives as %s in conflict', (code) => {
+      expect(indicatorsOf(merging201({ localChanges: [brought, conflicted('src/invoices/list.tsx', code)] }), WORKTREE).description).toBe('merging · conflict in 1 file ↑2');
+    });
+
+    it.each(['M ', ' M', 'A ', 'D ', '??', 'R '])('does not count a file that status gives as %s in conflict', (code) => {
+      expect(indicatorsOf(merging201({ localChanges: [{ path: 'src/invoices/list.tsx', oldPath: undefined, code }] }), WORKTREE).description).toBe('merging · ready to finish ↑2');
+    });
+
+    it('writes local only in the place of the ↑ on a branch that the remote has not got', () => {
+      expect(indicatorsOf(merging201({ localOnly: true }), WORKTREE).description).toBe('merging · conflict in 2 files local only');
+    });
+
+    it('keeps hooks missing and no access after it, with the label in error', () => {
+      const indicators = indicatorsOf(merging201({ huskyCommitted: true, huskyGenerated: false, hooksPath: '.husky/_' }), WORKTREE, noAccess);
+      expect([indicators.description, indicators.severity]).toEqual(['merging · conflict in 2 files ↑2 hooks missing no access', 'error']);
+    });
+
+    it('keeps shallow in a shallow clone, with no ↑, as merging · conflict in 2 files shallow', () => {
+      expect(indicatorsOf(merging201({ shallow: true }), WORKTREE).description).toBe('merging · conflict in 2 files shallow');
+    });
+
+    it('says no line about an unknown default, which stands in the place of the ↓ line that the merge takes out', () => {
+      expect(indicatorsOf(merging201({ defaultBranch: undefined, behindDefault: 0 }), WORKTREE).tooltip).toEqual([
+        'Update in progress: 2 files in conflict',
+        'src/invoices/filters.tsx',
+        'src/invoices/list.tsx',
+        '2 commits not pushed',
+      ]);
     });
   });
 });

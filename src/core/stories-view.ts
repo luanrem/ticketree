@@ -1,6 +1,7 @@
 import type { AddExtraRepoTarget } from './add-extra-repo.ts';
 import { branchPrOf, type BranchPr, type PrState } from './branch-pr.ts';
 import { docLinkDescription, readDocLinks, type DocLink, type DocLinks } from './doc-links.ts';
+import { conflictedFiles } from './conflicted-file.ts';
 import { copyNameOf } from './copy-name.ts';
 import { fileDiffOf } from './file-diff.ts';
 import { firstLineOfFailure } from './first-line.ts';
@@ -206,16 +207,18 @@ export type WorktreeStatuses = ReadonlyMap<string, WorktreeState>;
 
 /**
  * One row for each file that the `●{n}` counts, in the order of the Explorer on the whole path. They come from the same reading as the `●`,
- * so a worktree with no status read, or whose reading failed, has none.
+ * so a worktree with no status read, or whose reading failed, has none. During a merge in progress, only the files still in conflict have a row, which a click
+ * opens in the editor: what the merge brought is not the work of the branch, and a file in conflict has no diff to open.
  */
 function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | undefined, status: WorktreeStatus | undefined): Row[] {
   if (status?.kind !== 'read' || worktree === undefined) return [];
   const { path, name: repo } = worktree;
-  return [...status.localChanges]
+  const { merging } = status;
+  return [...(merging ? conflictedFiles(status.localChanges) : status.localChanges)]
     .sort((a, b) => compareNames(a.path, b.path))
     .map((changed) => ({
       id: `changedFile:${rowKey}/${changed.path}`,
-      kind: 'changedFile',
+      kind: merging ? 'changedFile.conflicted' : 'changedFile',
       label: changed.path,
       highlights: [],
       description: '',
@@ -223,7 +226,7 @@ function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | 
       iconColor: undefined,
       labelColor: undefined,
       file: `${path}/${changed.path}`,
-      diff: fileDiffOf({ worktree: path, shortKey: subtask.key.shortKey, name: copyNameOf(subtask, worktree), repo }, changed),
+      diff: merging ? undefined : fileDiffOf({ worktree: path, shortKey: subtask.key.shortKey, name: copyNameOf(subtask, worktree), repo }, changed),
       copy: undefined,
       sync: undefined,
       pull: undefined,
@@ -235,7 +238,7 @@ function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | 
       jira: undefined,
       docLinkStory: undefined,
       addSubtaskStory: undefined,
-      fileClick: undefined,
+      fileClick: merging ? { file: `${path}/${changed.path}`, column: 'active', preview: true } : undefined,
       tooltip: undefined,
       initialState: 'none',
       children: [],

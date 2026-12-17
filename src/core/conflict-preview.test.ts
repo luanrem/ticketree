@@ -19,6 +19,7 @@ function behind(changes: Partial<Read> = {}): WorktreeStatus {
     localOnly: false,
     localChanges: [],
     shallow: false,
+    merging: false,
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
@@ -48,6 +49,10 @@ describe('when a worktree asks for the preview of a conflict', () => {
 
   it('does not ask for a worktree of a shallow clone, where the preview fails', () => {
     expect(needsConflictPreview(behind({ shallow: true }))).toBe(false);
+  });
+
+  it('does not ask for a worktree with a merge in progress, whose line shows the merge and not the preview', () => {
+    expect(needsConflictPreview(behind({ merging: true }))).toBe(false);
   });
 
   it('does not ask for a worktree that is not behind the default branch', () => {

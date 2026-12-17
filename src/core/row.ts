@@ -37,6 +37,8 @@ export type RowKind =
   /** The row Plan of a Sub-task with a plan, which says how many plan tickets are done and which is the next released. */
   | 'plan'
   | 'changedFile'
+  /** A file still in conflict during a merge in progress, which a click opens in the editor: it has no diff, and the button `Open diff` can only be left out of it by the `contextValue`. */
+  | 'changedFile.conflicted'
   | 'otherFolders'
   | 'otherFolder'
   | 'referenceAlert'
@@ -68,7 +70,7 @@ export interface Row {
   /** A theme colour id for the whole label, given by a file decoration at the address of the row (DESIGN.md principle 6); undefined for the default colour. */
   labelColor: string | undefined;
   /**
-   * The absolute path of the file that the row stands for, in a row that points to a file (`changedFile`, `activeFile`, `noteFile`); undefined for any other. The row then
+   * The absolute path of the file that the row stands for, in a row that points to a file (`changedFile`, `changedFile.conflicted`, `activeFile`, `noteFile`); undefined for any other. The row then
    * gets the icon of the file from the theme, and the decorations of that address (the git letter, the badge and the color of the Story).
    */
   file: string | undefined;
@@ -102,7 +104,7 @@ export interface Row {
   docLinkStory: string | undefined;
   /** The whole key of the Story the button `Add existing Sub-task…` of the row registers a Sub-task in, in a `story` row; undefined for any other. */
   addSubtaskStory: string | undefined;
-  /** The file a click on the row opens, in a `noteFile` row and in a `plan` row; undefined for any other. The thin layer then gives the row the command `OPEN_FILE`. */
+  /** The file a click on the row opens, in a `noteFile` row, in a `plan` row and in a `changedFile.conflicted` row; undefined for any other. The thin layer then gives the row the command `OPEN_FILE`. */
   fileClick: FileClick | undefined;
   /** Undefined for no tooltip. */
   tooltip: string | undefined;

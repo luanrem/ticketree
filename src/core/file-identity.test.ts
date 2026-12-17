@@ -270,6 +270,7 @@ describe('fileItemOf, with the status of the worktree', () => {
     localOnly: false,
     localChanges: [],
     shallow: false,
+    merging: false,
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
@@ -322,6 +323,7 @@ describe('fileItemOf, with the preview of a conflict', () => {
     localOnly: false,
     localChanges: [],
     shallow: false,
+    merging: false,
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
@@ -348,6 +350,33 @@ describe('fileItemOf, with the preview of a conflict', () => {
   });
 });
 
+describe('fileItemOf, for a worktree with a merge in progress', () => {
+  it('shows the same pieces as the row of ACME-201 stopped in conflict in two files: merging · conflict in 2 files ↑2', async () => {
+    const conflicted = (path: string) => ({ path, oldPath: undefined, code: 'UU' });
+    const merging: WorktreeStatus = {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-201-invoice-filters' },
+      defaultBranch: 'main',
+      commit: '2b1f6c8d4e0a5b9f7c3d1e8a6b4f0c2d9e5a7b31',
+      defaultCommit: '8d2e4f6a1b3c5d7e9f0a2b4c6d8e1f3a5b7c9d91',
+      behindDefault: 5,
+      behindRemote: 0,
+      unpushed: 2,
+      localOnly: false,
+      localChanges: [{ path: 'docs/CHANGELOG.md', oldPath: undefined, code: 'A ' }, conflicted('src/invoices/filters.tsx'), conflicted('src/invoices/list.tsx')],
+      shallow: false,
+      merging: true,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
+      lockfiles: [],
+      dependenciesCommitted: false,
+    };
+    const item = fileItemOf(await exampleIdentity(), file(`${ACME_201}/src/invoices/filters.tsx`), [], new Map([[ACME_201, { status: merging, preview: undefined }]]));
+    expect(item?.text).toBe('$(circle-filled) 201 · web-app · merging · conflict in 2 files ↑2');
+  });
+});
+
 describe('fileItemOf, for a repo with no access', () => {
   const read = (changes: Partial<Extract<WorktreeStatus, { kind: 'read' }>> = {}): WorktreeStatus => ({
     kind: 'read',
@@ -361,6 +390,7 @@ describe('fileItemOf, for a repo with no access', () => {
     localOnly: false,
     localChanges: [],
     shallow: false,
+    merging: false,
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
@@ -502,6 +532,7 @@ describe('fileItemOf, for a worktree whose Pull is running', () => {
     localOnly: false,
     localChanges: [],
     shallow: false,
+    merging: false,
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
@@ -592,6 +623,7 @@ describe('fileItemOf, with the pull request of the branch', () => {
     localOnly: false,
     localChanges: [],
     shallow: false,
+    merging: false,
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,

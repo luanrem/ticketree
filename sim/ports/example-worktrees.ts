@@ -12,7 +12,7 @@ const HOOKS_INSTALLED: Pick<Read, 'huskyCommitted' | 'huskyGenerated' | 'hooksPa
  * with each build of the sandbox, and src/node/worktree-status.test.ts checks that the real ones are two whole commits, as these are, and that they differ as these do.
  */
 export function status(branch: string, commits: Pick<Read, 'commit' | 'defaultCommit'>, counts: Partial<Read>): WorktreeStatus {
-  return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', ...commits, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [], dependenciesCommitted: false, ...counts };
+  return { kind: 'read', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', ...commits, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, merging: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [], dependenciesCommitted: false, ...counts };
 }
 
 export type ExampleWorktree = { path: string; branch: BranchReading; status: WorktreeStatus; file: string; gitFolders: { gitDir: string; commonDir: string }; committed: Record<string, string>; preview: ConflictPreview };
@@ -81,4 +81,20 @@ export function afterCommit(status: Read): Read {
   // The new commit is made up from the old one by changing its first digit, which is what makes it another commit and nothing else.
   const first = status.commit.startsWith('f') ? '0' : 'f';
   return { ...status, commit: first + status.commit.slice(1), localChanges: [], unpushed: status.unpushed + 1 };
+}
+
+/**
+ * What git says about a worktree once a merge of `main` stops in conflict in it, as src/node/worktree-status.test.ts checks with the real git for ACME-201: the merge in progress, the file
+ * that `main` brought staged, and the two files of the preview not merged. The branch stays where it was, so the counts do not change.
+ */
+export function mergingInConflict(status: Read): Read {
+  return {
+    ...status,
+    merging: true,
+    localChanges: [
+      { path: 'docs/CHANGELOG.md', oldPath: undefined, code: 'A ' },
+      { path: 'src/invoices/filters.tsx', oldPath: undefined, code: 'UU' },
+      { path: 'src/invoices/list.tsx', oldPath: undefined, code: 'UU' },
+    ],
+  };
 }
