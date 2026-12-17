@@ -255,6 +255,15 @@ export type FinishMergeResult =
    */
   | { kind: 'failed'; output: string };
 
+/** What `git` says about committing what is staged in a worktree: one commit, with the message the user typed. */
+export type CommitResult =
+  | { kind: 'committed' }
+  /**
+   * `git` did not run, or refused, as when a hook of the repo stops the commit or nothing is staged: `output` is all of its error, as git said it, and empty when git ran and said
+   * nothing. No commit was made and the stage is as it was. The line to show of it is chosen by the core (`firstLineOfRefusal`).
+   */
+  | { kind: 'failed'; output: string };
+
 /** What `git` says about taking the branch of a worktree back from the commit of the merge of an Update to the commit of before, which is the Undo update. */
 export type UndoMergeResult =
   | { kind: 'undone' }
@@ -374,6 +383,12 @@ export interface GitPort {
    * merge in progress with what was resolved, and is a result, not an exception.
    */
   finishMerge(folder: string): Promise<FinishMergeResult>;
+  /**
+   * Commits what is staged in the worktree in this folder, with `message` as the user typed it: `git commit -m`, with no path, with the hooks of the repo and with none of the options that
+   * skip them or that stage something. It never waits for a password and has no limit of time. A refusal, as that of a hook, leaves no commit and the stage as it was, and is a result,
+   * not an exception.
+   */
+  commit(folder: string, message: string): Promise<CommitResult>;
   /**
    * Takes the branch `point.branch` of the worktree in this folder back from the commit of the merge, `point.merge`, to the commit of before, `point.before`, with every change not
    * committed as it was, staged or not: the files the merge brought go, and those it did not touch stay. git refuses, with no change, a change not committed in a file the merge

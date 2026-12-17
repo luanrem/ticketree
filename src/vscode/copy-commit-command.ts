@@ -9,8 +9,8 @@ import type { InstallClick } from './install.ts';
 import { currentCommitMessageTemplate, currentInstallCommands } from './stories-settings.ts';
 import { showNotice } from './warning.ts';
 
-/** Shows the error notice of the hooks missing, with the button `Install` when the core gives an install, and runs the install of the button of the row when it is picked. Not awaited: the notice stays until the user answers, and the click is over when it is shown. */
-function showHooksNotice({ text, install }: CommitHooksNotice, output: vscode.OutputChannel, installClick: InstallClick): void {
+/** Shows the error notice of the hooks missing, of the Commit and of Copy command, with the button `Install` when the core gives an install, and runs the install of the button of the row when it is picked. Not awaited: the notice stays until the user answers, and the click is over when it is shown. */
+export function showHooksNotice({ text, install }: CommitHooksNotice, output: vscode.OutputChannel, installClick: InstallClick): void {
   const buttons = install === undefined ? [] : [INSTALL.title];
   void (async () => {
     try {

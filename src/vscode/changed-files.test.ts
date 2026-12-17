@@ -222,6 +222,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
       'ticketree.addExtraRepo',
       'ticketree.addStory',
       'ticketree.chooseReferenceRepos',
+      'ticketree.commit',
       'ticketree.compareCopy',
       'ticketree.compareWithReference',
       'ticketree.copyCommitCommand',

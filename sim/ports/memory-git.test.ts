@@ -397,6 +397,14 @@ describe('the in-memory git', () => {
       expect(await git.abortMerge('/ws/a/web-app')).toEqual({ kind: 'aborted' });
     });
 
+    it('commits, with no effect on what the port says, in a worktree it was given, and refuses a folder that is no worktree', async () => {
+      const staged: WorktreeStatus = { ...level, localChanges: [{ path: 'src/late-fee.ts', oldPath: undefined, code: 'A ' }] };
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': staged });
+      expect(await git.commit('/ws/a/web-app', 'ACME-1: add it')).toEqual({ kind: 'committed' });
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual(staged);
+      expect(await git.commit('/ws/a', 'ACME-1: add it')).toEqual({ kind: 'failed', output: 'fatal: not a git repository (or any of the parent directories): .git' });
+    });
+
     it('changes nothing in a worktree that has a merge in progress, one that failed to be read, or a folder that is no worktree', async () => {
       const merging: WorktreeStatus = { ...level, merging: true };
       const failed: WorktreeStatus = { kind: 'failed', detail: 'fatal: index file corrupt' };

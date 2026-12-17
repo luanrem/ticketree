@@ -251,9 +251,9 @@ export const window = {
     return showMessage('error', message, rest);
   },
 
-  /** Only `title`, `prompt`, `placeHolder`, `value` and a `validateInput` that answers with a text; Esc answers undefined. */
+  /** Only `title`, `prompt`, `placeHolder`, `value`, `valueSelection` and a `validateInput` that answers with a text; Esc answers undefined. */
   showInputBox(options: vs.InputBoxOptions = {}): Promise<string | undefined> {
-    const box: ShownInputBox = { title: options.title, prompt: options.prompt, placeHolder: options.placeHolder, value: options.value, rejected: [], answer: undefined, open: true };
+    const box: ShownInputBox = { title: options.title, prompt: options.prompt, placeHolder: options.placeHolder, value: options.value, valueSelection: options.valueSelection, rejected: [], answer: undefined, open: true };
     state.inputBoxes.push(box);
     state.changed.fire();
     return answerInputBox(box, (value) => options.validateInput?.(value));

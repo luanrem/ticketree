@@ -1,9 +1,14 @@
-import { firstLineOfFailure } from './first-line.ts';
+import type { Confirmation } from './confirmation.ts';
+import { firstLineOfFailure, firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
 import { isConflicted } from './conflicted-file.ts';
 import { installOfHooks, type InstallTarget } from './install.ts';
 import { splitDoneText } from './plan-ticket.ts';
-import type { ChangedFile, WorktreeStatus } from './ports.ts';
-import type { Notice } from './warning.ts';
+import type { ChangedFile, GitPort, WorktreeStatus } from './ports.ts';
+import { SHOW_OUTPUT, type Notice, type Warning } from './warning.ts';
+import type { WorktreeState } from './worktree-state.ts';
+
+/** The command of the button `Commit`, on the row whose kind has the mark `.commit`; it takes the row, whose `commit` says which worktree (DESIGN.md C4). */
+export const COMMIT = { command: 'ticketree.commit', title: 'Commit' } as const;
 
 /** The command of the button `Copy command`, on the row whose kind has the mark `.commit`; it takes the row, whose `commit` says which worktree (DESIGN.md C4). */
 export const COPY_COMMIT_COMMAND = { command: 'ticketree.copyCommitCommand', title: 'Copy command' } as const;
@@ -153,4 +158,120 @@ export async function copyCommitCommand(ports: CopyCommitPorts, target: CommitTa
     return { kind: 'copyFailed', outputLine: `Could not copy the commit command: ${firstLineOfFailure(error)}` };
   }
   return { kind: 'copied', notice: { text: 'Commit command copied.' } };
+}
+
+/** How many staged files the confirmation of the Commit lists; the rest is counted (`and 130 more files.`). */
+const MAX_LISTED_FILES = 20;
+
+function plural(count: number, one: string, other: string): string {
+  return count === 1 ? `1 ${one}` : `${count} ${other}`;
+}
+
+/** The box where the message of the Commit is typed (DESIGN.md C12), as plain data: the thin layer hands it to `window.showInputBox`. */
+export interface CommitInputBox {
+  title: string;
+  /** The help text of the box. */
+  prompt: string;
+  /** The suggested message. */
+  value: string;
+  /** The two offsets of the value to select: both at its end, which is the cursor, with nothing selected. */
+  valueSelection: [number, number];
+}
+
+/** The box of the Commit of the target, with the suggestion as the value and the cursor at the end of it, so that `ACME-101: ` is completed and the key is not deleted. */
+export function commitInputBox(target: Pick<CommitTarget, 'shortKey' | 'repo'>, suggestion: string): CommitInputBox {
+  return { title: `Commit ${target.shortKey} in ${target.repo}`, prompt: 'Commit message', value: suggestion, valueSelection: [suggestion.length, suggestion.length] };
+}
+
+/** What the box of the Commit says under a message it does not accept, which is one with no text, or only spaces; undefined when it accepts it. A message that is only the key (`ACME-101:`) has text, and passes. */
+export function commitMessageProblem(text: string): string | undefined {
+  return text.trim() === '' ? 'Type a commit message.' : undefined;
+}
+
+/**
+ * The confirmation of the Commit (DESIGN.md C13), asked with the reading the click made of the worktree and the message typed: the title with how many files are staged, and the detail with the
+ * message on the first line, then each staged file on its own, in the order git gave them and by the new name of a renamed one, up to 20, then how many are left (`and 130 more files.`),
+ * and, last, how many files have changes out of the stage and so are not included.
+ */
+export function commitConfirmation(target: Pick<CommitTarget, 'repo'>, status: WorktreeStatus | undefined, message: string): Confirmation {
+  const changes = status?.kind === 'read' ? status.localChanges : [];
+  const staged = stagedFiles(changes);
+  const rest = staged.length - MAX_LISTED_FILES;
+  const outOfStage = filesOutOfStage(changes).length;
+  const lines = [
+    message,
+    ...staged.slice(0, MAX_LISTED_FILES).map(({ path }) => path),
+    ...(rest > 0 ? [`and ${plural(rest, 'more file', 'more files')}.`] : []),
+    ...(outOfStage > 0 ? [`${plural(outOfStage, 'file', 'files')} with unstaged changes ${outOfStage === 1 ? 'is' : 'are'} not included.`] : []),
+  ];
+  return { title: `Commit ${plural(staged.length, 'file', 'files')} in ${target.repo}?`, detail: lines.join('\n'), button: COMMIT.title };
+}
+
+/**
+ * The error notice (DESIGN.md C11) of a Commit that git refused, as when a hook of the repo stops it, or that did not run: `Commit failed in {repo} ({shortKey}). {line}`, with the output channel
+ * as in the Pull (`pullRefused`): `{folder}: {line}` and then the whole error, with no `hint:` line.
+ */
+export function commitRefused(target: Pick<CommitTarget, 'worktree' | 'repo' | 'shortKey'>, failure: { output: string }): Warning {
+  const line = firstLineOfRefusal(failure.output);
+  return { text: `Commit failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
+}
+
+/** What the Commit needs: git, the reading of the worktree, the settings, the box and the modal, and the guards of the worktree. */
+export interface CommitPorts {
+  git: Pick<GitPort, 'commit'>;
+  /** Reads the worktree of the target again and gives the reading the rows are made with; undefined when it has none. */
+  read(): Promise<WorktreeState | undefined>;
+  /** Takes the worktree for this click until `release`: false when another click of the Commit on it is not over, from its click to its end, which includes the box and the modal. */
+  claim(): boolean;
+  /** Lets go of what `claim` took. */
+  release(): void;
+  /** Whether the worktree cannot be touched now: an action already runs on it, it waits in the queue of the Updates, or its repo is in `unshallowing`. */
+  busy(): boolean;
+  /** The value of `ticketree.installCommands` as it is now. */
+  installCommands(): unknown;
+  /** The value of `ticketree.commitMessageTemplate` as it is now. */
+  template(): unknown;
+  /** Opens the box of the message: the text typed and confirmed, or undefined for Esc. */
+  ask(box: CommitInputBox): Promise<string | undefined>;
+  /** Asks the confirmation: true only when the user picks its button. */
+  confirm(confirmation: Confirmation): Promise<boolean>;
+  /** Puts the worktree in `running` with the Commit, keeping `state`, the reading of the click, for the file item; false, and nothing runs, when it could not. */
+  start(state: WorktreeState | undefined): boolean;
+  /** Takes the worktree out of `running`. */
+  finish(): void;
+}
+
+/** What the Commit did: nothing, because it was stopped or no longer applies; stopped at the hooks missing; committed; or was refused by git, with its error notice. */
+export type CommitOutcome = { kind: 'skipped' } | { kind: 'hooksMissing'; notice: CommitHooksNotice } | { kind: 'refused'; warning: Warning } | { kind: 'done' };
+
+/**
+ * The Commit of the target, in this order: a worktree that another click of the Commit has, or that is busy, stops before anything; it reads the worktree again, because the row may be
+ * old, and with the Commit no longer applying it stops with nothing said, and with the hooks missing it stops with their notice, since a commit without them would go with no check; it asks
+ * the message, with the suggested one as its value, and Esc stops; it asks the confirmation, with the files of that reading, and a cancel stops; then, if the worktree is still not busy, it puts
+ * it in `running` with the reading of the click and commits what is staged, with the message as typed and the hooks of the repo, and, whether it worked or not, reads the worktree again
+ * before taking it out of `running`, so its row never shows the files of before. Gives the notice of a refusal, and nothing more when it worked, because the row already shows the result.
+ */
+export async function commit(ports: CommitPorts, target: CommitTarget): Promise<CommitOutcome> {
+  if (!ports.claim()) return { kind: 'skipped' };
+  try {
+    if (ports.busy()) return { kind: 'skipped' };
+    const state = await ports.read();
+    if (!commitApplies(state?.status)) return { kind: 'skipped' };
+    const notice = commitHooksNotice(target, state?.status, ports.installCommands());
+    if (notice !== undefined) return { kind: 'hooksMissing', notice };
+    const suggestion = suggestedCommitMessage({ doneLines: target.doneLines, repo: target.repo, subtaskKey: target.subtaskKey, template: ports.template() });
+    const message = await ports.ask(commitInputBox(target, suggestion));
+    if (message === undefined || !(await ports.confirm(commitConfirmation(target, state?.status, message)))) return { kind: 'skipped' };
+    // The box and the modal may have been open for long: an Unshallow or another action may have started on the worktree meanwhile.
+    if (ports.busy() || !ports.start(state)) return { kind: 'skipped' };
+    try {
+      const result = await ports.git.commit(target.worktree, message);
+      await ports.read();
+      return result.kind === 'failed' ? { kind: 'refused', warning: commitRefused(target, result) } : { kind: 'done' };
+    } finally {
+      ports.finish();
+    }
+  } finally {
+    ports.release();
+  }
 }

@@ -275,8 +275,8 @@ function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | 
 /** The repos whose last fetch failed, by name: the repo of a worktree is the name of its folder. */
 export type NoAccessByRepo = ReadonlyMap<string, NoAccess>;
 
-/** An action of a button or of the menu of the row of a Sub-task, which the row shows while it runs: `update` is any of the Update, the Abort, the Finish and the Undo; the Add extra repo with the repo it adds. */
-export type RunningAction = 'pull' | 'start' | 'install' | 'update' | { add: string };
+/** An action of a button or of the menu of the row of a Sub-task, which the row shows while it runs: `commit` is the Commit, `update` is any of the Update, the Abort, the Finish and the Undo; the Add extra repo with the repo it adds. */
+export type RunningAction = 'pull' | 'start' | 'install' | 'update' | 'commit' | { add: string };
 
 /**
  * The worktrees on which an action is running, by the path of their folder, with the action. The Start runs on the worktree it creates, by the path it will have, in the folder of
@@ -297,7 +297,7 @@ export function runningActionOf(running: RunningActions | undefined, folder: str
 }
 
 /** What the row of a Sub-task says while each action runs (DESIGN.md C3). */
-const RUNNING_DESCRIPTIONS = { pull: 'pulling…', start: 'starting…', install: 'installing…', update: 'updating…' } as const;
+const RUNNING_DESCRIPTIONS = { pull: 'pulling…', start: 'starting…', install: 'installing…', update: 'updating…', commit: 'committing…' } as const;
 
 function runningDescription(action: RunningAction): string {
   return typeof action === 'string' ? RUNNING_DESCRIPTIONS[action] : `adding ${action.add}…`;
@@ -367,7 +367,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
   const status = state?.status;
   const indicators = state && worktree ? indicatorsOf(state.status, worktree.path, worktrees.noAccess?.get(worktree.name), state.preview) : undefined;
   const tooltip = tooltipOf(subtask.key.key, subtask.issue);
-  // A row stays in `pulling…`, `installing…`, `updating…` or `starting…` until its worktree leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the action asked for.
+  // A row stays in `pulling…`, `installing…`, `updating…`, `committing…` or `starting…` until its worktree leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the action asked for.
   // Only the row of that worktree is in it: the other rows of the Sub-task keep their buttons. The Start runs on a Sub-task with none, which has one by the reading of its end, and
   // so does the install that the Start goes on with, until the reading finds the new worktree, so the row turns from `starting…` straight to `installing…`.
   // Every Sub-task with a worktree of a repo whose Unshallow runs or waits stays in `unshallowing…` the same way, until the repo leaves the set.

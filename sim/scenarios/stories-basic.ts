@@ -1,5 +1,5 @@
 // The Stories view with the example data: three Stories with their Sub-tasks, the indicators of their worktrees and their branches and, at the end, Other folders, closed.
-// The mouse is over the Story 100 and the Sub-tasks 101 and 102, which show their buttons Sync this Story, Copy command and Sync this repo, and Start.
+// The mouse is over the Story 100 and the Sub-tasks 101 and 102, which show their buttons Sync this Story, Commit, Copy command and Sync this repo, and Start.
 
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';

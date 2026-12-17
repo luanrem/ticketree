@@ -13,7 +13,7 @@ import type { MemoryGit } from '../../sim/ports/memory-git.ts';
 import { createMemoryInstall, type MemoryInstall } from '../../sim/ports/memory-install.ts';
 import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 import { host } from '../../sim/vscode/host.ts';
-import { COPY_COMMIT_COMMAND } from '../core/commit.ts';
+import { COMMIT, COPY_COMMIT_COMMAND } from '../core/commit.ts';
 import { INSTALL } from '../core/install.ts';
 import type { GitPort, WorktreeStatus } from '../core/ports.ts';
 import { PULL } from '../core/pull.ts';
@@ -105,6 +105,7 @@ describe('the button Install', () => {
     expect(await snapshot('101 billing-api')).toMatchObject({ description: '↓3 ●2 hooks missing', labelColor: 'list.warningForeground', contextValue: 'subtask.commit.install' });
     expect(await buttonsOf('101 billing-api')).toEqual([
       [INSTALL.command, 'Install', 'desktop-download'],
+      [COMMIT.command, 'Commit', 'git-commit'],
       [COPY_COMMIT_COMMAND.command, 'Copy command', 'copy'],
       [SYNC_SUBTASK.command, 'Sync this repo', 'sync'],
     ]);
@@ -130,7 +131,7 @@ describe('the button Install', () => {
   it('gives a row of a shallow clone with hooks missing the kind subtask.shallow.install, the button Install and Sync this repo', async () => {
     await openWith(changed('ACME-101/billing-api', { huskyGenerated: false, shallow: true }));
     expect(await snapshot('101 billing-api')).toMatchObject({ description: '●2 shallow hooks missing', contextValue: 'subtask.shallow.commit.install' });
-    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([INSTALL.command, COPY_COMMIT_COMMAND.command, SYNC_SUBTASK.command]);
+    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([INSTALL.command, COMMIT.command, COPY_COMMIT_COMMAND.command, SYNC_SUBTASK.command]);
   });
 
   it('keeps the button Install, before Abort update, on a row with a merge in progress, hooks missing and no access, and shows the three pieces in its description', async () => {
@@ -156,7 +157,7 @@ describe('the button Install', () => {
   it('gives a row with hooks missing and no install command no button Install, and says why in its tooltip, under the line of the indicator', async () => {
     await openWith(changed('ACME-101/billing-api', { huskyGenerated: false, lockfiles: [] }));
     expect((await snapshot('101 billing-api')).contextValue).toBe('subtask.commit');
-    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([COPY_COMMIT_COMMAND.command, SYNC_SUBTASK.command]);
+    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([COMMIT.command, COPY_COMMIT_COMMAND.command, SYNC_SUBTASK.command]);
     expect((await snapshot('101 billing-api')).tooltip.split('\n').slice(-3)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: no install command for billing-api', 'Update unavailable: local changes']);
   });
 
@@ -164,7 +165,7 @@ describe('the button Install', () => {
     host.setConfiguration({ 'ticketree.installCommands': { 'billing-api': '' } });
     await openWith();
     expect(await snapshot('101 billing-api')).toMatchObject({ description: '↓3 ●2 hooks missing', contextValue: 'subtask.commit' });
-    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([COPY_COMMIT_COMMAND.command, SYNC_SUBTASK.command]);
+    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([COMMIT.command, COPY_COMMIT_COMMAND.command, SYNC_SUBTASK.command]);
     expect((await snapshot('101 billing-api')).tooltip.split('\n').slice(-3)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: no install command for billing-api', 'Update unavailable: local changes']);
   });
 
@@ -172,7 +173,7 @@ describe('the button Install', () => {
     host.setConfiguration({ 'ticketree.installCommands': { 'billing-api': 'make deps' } });
     await openWith(changed('ACME-101/billing-api', { huskyGenerated: false, dependenciesCommitted: true }));
     expect((await snapshot('101 billing-api')).contextValue).toBe('subtask.commit');
-    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([COPY_COMMIT_COMMAND.command, SYNC_SUBTASK.command]);
+    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([COMMIT.command, COPY_COMMIT_COMMAND.command, SYNC_SUBTASK.command]);
     expect((await snapshot('101 billing-api')).tooltip.split('\n').slice(-3)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: dependencies are committed', 'Update unavailable: local changes']);
   });
 
@@ -199,6 +200,7 @@ describe('a click on the button Install', () => {
     expect(install.runs).toEqual([{ folder: ACME_101, command: 'yarn install --frozen-lockfile' }]);
     expect(await snapshot('101 billing-api')).toMatchObject({ description: '↓3 ●2', contextValue: 'subtask.commit', icon: 'repo' });
     expect(await buttonsOf('101 billing-api')).toEqual([
+      [COMMIT.command, 'Commit', 'git-commit'],
       [COPY_COMMIT_COMMAND.command, 'Copy command', 'copy'],
       [SYNC_SUBTASK.command, 'Sync this repo', 'sync'],
     ]);

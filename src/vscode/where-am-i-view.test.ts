@@ -836,6 +836,7 @@ describe('the buttons and the click of the copies', () => {
       'ticketree.addExtraRepo',
       'ticketree.addStory',
       'ticketree.chooseReferenceRepos',
+      'ticketree.commit',
       'ticketree.compareCopy',
       'ticketree.compareWithReference',
       'ticketree.copyCommitCommand',

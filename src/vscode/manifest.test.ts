@@ -6,7 +6,7 @@ import { evaluateWhen } from '../../sim/host/when.ts';
 import { ADD_STORY } from '../core/add-story.ts';
 import { ADD_EXISTING_SUBTASK } from '../core/add-subtask.ts';
 import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY } from '../core/copy-target.ts';
-import { COPY_COMMIT_COMMAND, DEFAULT_COMMIT_MESSAGE_TEMPLATE } from '../core/commit.ts';
+import { COMMIT, COPY_COMMIT_COMMAND, DEFAULT_COMMIT_MESSAGE_TEMPLATE } from '../core/commit.ts';
 import { SET_DOC_LINK } from '../core/doc-links.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
 import { CHOOSE_REFERENCE_REPOS, RUN_SETUP_AGAIN } from '../core/first-run.ts';
@@ -277,6 +277,7 @@ describe('the manifest', () => {
       { command: 'ticketree.undoUpdate', title: 'Undo update', icon: '$(discard)', category: 'Ticketree' },
       { command: 'ticketree.pull', title: 'Pull', icon: '$(repo-pull)', category: 'Ticketree' },
       { command: 'ticketree.update', title: 'Update', icon: '$(git-merge)', category: 'Ticketree' },
+      { command: 'ticketree.commit', title: 'Commit', icon: '$(git-commit)', category: 'Ticketree' },
       { command: 'ticketree.copyCommitCommand', title: 'Copy command', icon: '$(copy)', category: 'Ticketree' },
       { command: 'ticketree.updateStory', title: 'Update…', category: 'Ticketree' },
       { command: 'ticketree.storyMore', title: 'More…', icon: '$(ellipsis)', category: 'Ticketree' },
@@ -304,7 +305,7 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, COPY_COMMIT_COMMAND, UPDATE_STORY, STORY_MORE, UNSHALLOW, ADD_EXTRA_REPO, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK, RUN_SETUP_AGAIN, CHOOSE_REFERENCE_REPOS].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, COMMIT, COPY_COMMIT_COMMAND, UPDATE_STORY, STORY_MORE, UNSHALLOW, ADD_EXTRA_REPO, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK, RUN_SETUP_AGAIN, CHOOSE_REFERENCE_REPOS].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -370,7 +371,18 @@ describe('the manifest', () => {
     expect(group('ticketree.update')).toBeLessThan(group('ticketree.syncSubtask'));
   });
 
-  it('puts Copy command as the button of a row with the mark .commit, with or without the other marks, in the Stories view, after Update and before Sync this repo, and keeps it out of the command palette', () => {
+  it('puts Commit as the button of a row with the mark .commit, with or without the other marks, in the Stories view, after Update and before Copy command, and keeps it out of the command palette', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.commit')).toEqual([
+      { command: 'ticketree.commit', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?\\.commit(\\.install)?$/', group: 'inline@8' },
+    ]);
+    const group = (command: string): number => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]);
+    expect(group('ticketree.update')).toBeLessThan(group('ticketree.commit'));
+    expect(group('ticketree.commit')).toBeLessThan(group('ticketree.copyCommitCommand'));
+    const menus = (manifest.contributes as { menus: Record<string, { command: string; when?: string }[]> }).menus;
+    expect(menus.commandPalette?.filter((item) => item.command === 'ticketree.commit')).toEqual([{ command: 'ticketree.commit', when: 'false' }]);
+  });
+
+  it('puts Copy command as the button of a row with the mark .commit, with or without the other marks, in the Stories view, after Commit and before Sync this repo, and keeps it out of the command palette', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.copyCommitCommand')).toEqual([
       { command: 'ticketree.copyCommitCommand', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?\\.commit(\\.install)?$/', group: 'inline@9' },
     ]);
@@ -381,8 +393,8 @@ describe('the manifest', () => {
     expect(menus.commandPalette?.filter((item) => item.command === 'ticketree.copyCommitCommand')).toEqual([{ command: 'ticketree.copyCommitCommand', when: 'false' }]);
   });
 
-  it('orders the buttons of a Sub-task as the table C4: Install, Abort update, Finish update, Undo update, Pull, Update, Copy command, Sync this repo', () => {
-    const order = [INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, COPY_COMMIT_COMMAND, SYNC_SUBTASK].map(({ command }) => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]));
+  it('orders the buttons of a Sub-task as the table C4: Install, Abort update, Finish update, Undo update, Pull, Update, Commit, Copy command, Sync this repo', () => {
+    const order = [INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, COMMIT, COPY_COMMIT_COMMAND, SYNC_SUBTASK].map(({ command }) => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(new Set(order).size).toBe(order.length);
   });
@@ -405,6 +417,7 @@ describe('the manifest', () => {
       [FINISH_UPDATE.command, 'every kind with a worktree and the mark .finish', WITH_WORKTREE.filter((kind) => kind.includes('.finish'))],
       [UNDO_UPDATE.command, 'every kind with a worktree and the mark .undo', WITH_WORKTREE.filter((kind) => kind.includes('.undo'))],
       [UPDATE.command, 'every kind with a worktree and the mark .update', WITH_WORKTREE.filter((kind) => kind.includes('.update'))],
+      [COMMIT.command, 'every kind with a worktree and the mark .commit', WITH_WORKTREE.filter((kind) => kind.includes('.commit'))],
       [COPY_COMMIT_COMMAND.command, 'every kind with a worktree and the mark .commit', WITH_WORKTREE.filter((kind) => kind.includes('.commit'))],
       [PULL.command, 'subtask.behindRemote with any marks', marked('subtask.behindRemote')],
       [SYNC_SUBTASK.command, 'every kind with a worktree and no action running, with any marks', WITH_WORKTREE],
@@ -554,6 +567,7 @@ describe('the manifest', () => {
       { command: 'ticketree.undoUpdate', when: 'false' },
       { command: 'ticketree.pull', when: 'false' },
       { command: 'ticketree.update', when: 'false' },
+      { command: 'ticketree.commit', when: 'false' },
       { command: 'ticketree.copyCommitCommand', when: 'false' },
       { command: 'ticketree.updateStory', when: 'false' },
       { command: 'ticketree.storyMore', when: 'false' },

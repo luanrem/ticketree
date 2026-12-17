@@ -295,6 +295,7 @@ describe('loading the Reference view', () => {
       pull: () => Promise.reject(new Error('not asked')),
       abortMerge: () => Promise.reject(new Error('not asked')),
       finishMerge: () => Promise.reject(new Error('not asked')),
+      commit: () => Promise.reject(new Error('not asked')),
       undoMerge: () => Promise.reject(new Error('not asked')),
       mergeDefault: () => Promise.reject(new Error('not asked')),
       unshallow: () => Promise.reject(new Error('not asked')),

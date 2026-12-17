@@ -129,6 +129,12 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.commit",
+        "title": "Commit",
+        "icon": "$(git-commit)",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.copyCommitCommand",
         "title": "Copy command",
         "icon": "$(copy)",
@@ -273,6 +279,11 @@
           "group": "inline@7"
         },
         {
+          "command": "ticketree.commit",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?\\.commit(\\.install)?$/",
+          "group": "inline@8"
+        },
+        {
           "command": "ticketree.copyCommitCommand",
           "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?\\.commit(\\.install)?$/",
           "group": "inline@9"
@@ -389,6 +400,10 @@
         },
         {
           "command": "ticketree.update",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.commit",
           "when": "false"
         },
         {

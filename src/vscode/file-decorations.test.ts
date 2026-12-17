@@ -78,6 +78,7 @@ function changing(files: Record<string, string>, worktrees: Record<string, Branc
     pull: (folder) => createMemoryGit(worktrees).pull(folder),
     abortMerge: (folder) => createMemoryGit(worktrees).abortMerge(folder),
     finishMerge: (folder) => createMemoryGit(worktrees).finishMerge(folder),
+    commit: (folder, message) => createMemoryGit(worktrees).commit(folder, message),
     undoMerge: (folder, point) => createMemoryGit(worktrees).undoMerge(folder, point),
     mergeDefault: (folder, defaultBranch) => createMemoryGit(worktrees).mergeDefault(folder, defaultBranch),
     unshallow: (folder) => createMemoryGit(worktrees).unshallow(folder),
