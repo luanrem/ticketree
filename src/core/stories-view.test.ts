@@ -92,6 +92,16 @@ describe('buildStoriesView, with the example data', () => {
     ]);
   });
 
+  it('gives each Story row its whole key and short key for Update…, and no other row of the tree', async () => {
+    const all = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...all(row.children)]);
+    const marked = all((await exampleView()).rows).filter((row) => row.updateStory !== undefined);
+    expect(marked.map((row) => [row.kind, row.updateStory])).toEqual([
+      ['story', { story: 'ACME-100', shortKey: '100' }],
+      ['story', { story: 'ACME-200', shortKey: '200' }],
+      ['story', { story: 'ACME-300', shortKey: '300' }],
+    ]);
+  });
+
   it('gives the Story ACME-100 a tooltip with the whole key and title, then the status and the date of the fetch', async () => {
     expect((await exampleView()).rows[0]?.tooltip).toBe('ACME-100 Late fees on invoices\nIn Progress, as of 2026-11-20');
   });
@@ -1565,6 +1575,7 @@ describe('buildStoriesView, the doc link of a Story', () => {
       link: undefined,
       docLinkStory: 'ACME-100',
       addSubtaskStory: undefined,
+      updateStory: undefined,
       fileClick: undefined,
       initialState: 'none',
       children: [],
@@ -1586,6 +1597,7 @@ describe('buildStoriesView, the doc link of a Story', () => {
       link: 'https://docs.example/late-fees',
       docLinkStory: 'ACME-100',
       addSubtaskStory: undefined,
+      updateStory: undefined,
       fileClick: undefined,
     });
     expect(rows[1]?.children[0]).toMatchObject({ kind: 'docLink', description: 'not set', tooltip: undefined, link: undefined, docLinkStory: 'ACME-200' });
@@ -1715,6 +1727,7 @@ describe('buildStoriesView, the row Notes of a Story', () => {
       jira: undefined,
       docLinkStory: undefined,
       addSubtaskStory: undefined,
+      updateStory: undefined,
       fileClick: { file: `${STORY}/docs/adr/0001-round-late-fees-per-invoice.md`, column: 'active', preview: true },
       tooltip: undefined,
       initialState: 'none',
@@ -1819,6 +1832,7 @@ describe('buildStoriesView, the row Plan of a Sub-task', () => {
       jira: undefined,
       docLinkStory: undefined,
       addSubtaskStory: undefined,
+      updateStory: undefined,
       fileClick: { file: `${plan('ACME-101')}/01-calculate-late-fee.md`, column: 'active', preview: true },
       tooltip: '01: Calculate the late fee of an overdue invoice',
       initialState: 'none',
@@ -1903,6 +1917,7 @@ describe('buildStoriesView, the row of the pull request of a Sub-task', () => {
       jira: undefined,
       docLinkStory: undefined,
       addSubtaskStory: undefined,
+      updateStory: undefined,
       fileClick: undefined,
       tooltip: 'ACME-101: add late fee calculation',
       initialState: 'none',

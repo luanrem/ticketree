@@ -42,13 +42,20 @@ function highest(pieces: readonly Piece[]): Severity | undefined {
   return pieces.some((piece) => piece.severity === 'attention') ? 'attention' : undefined;
 }
 
+/** What the ↓ piece says in the description of a row, with the preview of a conflict when there is one: `↓5`, `↓3 · no conflicts`, `↓5 · conflict in 2 files`. */
+export function behindDescription(behind: number, preview: ConflictPreview | undefined): string {
+  if (preview === undefined) return `↓${behind}`;
+  if (preview.kind === 'clean') return `↓${behind} · no conflicts`;
+  return `↓${behind} · conflict in ${plural(preview.files.length, 'file', 'files')}`;
+}
+
 /** The ↓ piece, with the preview of a conflict when there is one: what merging the default branch would do. */
 function behindPiece(behind: number, defaultBranch: string, preview: ConflictPreview | undefined): Piece {
   const behindText = `${plural(behind, 'commit', 'commits')} behind ${defaultBranch}`;
-  if (preview === undefined) return { text: `↓${behind}`, tooltip: behindText, severity: 'attention' };
-  if (preview.kind === 'clean') return { text: `↓${behind} · no conflicts`, tooltip: `${behindText}, no conflicts expected`, severity: 'attention' };
-  const conflict = `conflict in ${plural(preview.files.length, 'file', 'files')}`;
-  return { text: `↓${behind} · ${conflict}`, tooltip: `${behindText}, ${conflict}:`, files: preview.files, severity: 'error' };
+  const text = behindDescription(behind, preview);
+  if (preview === undefined) return { text, tooltip: behindText, severity: 'attention' };
+  if (preview.kind === 'clean') return { text, tooltip: `${behindText}, no conflicts expected`, severity: 'attention' };
+  return { text, tooltip: `${behindText}, conflict in ${plural(preview.files.length, 'file', 'files')}:`, files: preview.files, severity: 'error' };
 }
 
 /** The piece of a merge stopped in the worktree: the files still in conflict, or ready to finish when none is left. */
