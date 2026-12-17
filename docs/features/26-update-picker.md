@@ -6,32 +6,50 @@ Numa Story com várias Sub-tasks atrasadas, "Update…" abre uma lista para voc�
 
 ## Como deve ser
 
-- O menu da linha `story` (o botão `ellipsis` "More…" e o menu de contexto) ganha a entrada `Update…`.
-- Ela abre um seletor (C12) de múltipla escolha, com o título `Update {shortKey da Story} with the default branch` e o texto de ajuda `Pick worktrees`.
-- A lista só traz Sub-tasks daquela Story, com worktree e atrás da default, em ordem de número.
+- O menu da linha `story` (o botão `ellipsis` "More…" e o menu de contexto) ganha a entrada `Update…`, a primeira do menu de contexto. O "More…" é criado por esta feature, com ela como único item.
+- Ela abre um seletor (C12) de múltipla escolha, com o título `Update {shortKey da Story} with the default branch` e o texto de ajuda `Pick worktrees`. O seletor abre na hora, ocupado, e relê os worktrees da Story e a prévia, sem buscar na rede, antes de listar.
+- A lista só traz worktrees de Sub-tasks daquela Story que estão atrás da default, em ordem de número e, dentro de cada Sub-task, o principal e depois os extras em ordem alfabética.
 - Cada item tem o rótulo da linha da árvore (`101 billing-api`) e, na descrição, o pedaço `↓` com a prévia (`↓3 · no conflicts`).
-- As sem conflito já vêm marcadas. As com conflito vêm desmarcadas, e você pode marcar sabendo o que vem.
-- Sem nenhuma Sub-task para atualizar, o seletor mostra `Nothing to update.`
-- Depois do OK vem uma confirmação só (C13), com uma linha por worktree escolhido.
-- Os Updates rodam um por vez, cada um como no `25-update`. Se um parar em conflito, ele fica com "Abort" e "Finish", e os outros seguem.
+- As sem conflito já vêm marcadas. As com conflito, e as sem prévia, vêm desmarcadas, e você pode marcar sabendo o que vem.
+- O worktree atrasado que não pode ser atualizado agora (HEAD solto, alteração local, clone raso, merge em andamento, ocupado) fica fora da lista, e o texto de ajuda conta quantos e por quê: `Pick worktrees · 1 not available (local changes)`.
+- Sem nenhum worktree para atualizar, o seletor mostra `Nothing to update.`, ou `Nothing to update · 1 not available (local changes)`.
+- OK sem nada marcado, Esc e clicar fora não fazem nada. Com itens marcados, a confirmação: a do Update da linha para um só, e uma só, `Update {n} worktrees?` (C13), com uma linha por worktree, para vários.
+- Confirmado, todos os escolhidos ficam em `updating…` e rodam um por vez, na ordem da lista, cada um como no `25-update`, por uma fila só para todo Update da janela. Se um parar em conflito, ele fica com "Abort update" e "Finish update", e os outros seguem. Um que falha por erro não para os outros. Um que ganhou um motivo de ficar fora antes da vez é pulado, com um aviso. Cada um tem o próprio "Undo update". Não há aviso de resumo.
 - Não existe "update all" de um clique: o seletor sempre abre, mesmo com um item só.
 
 ## Critérios de aceitação
 
-Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada critério é verificado por teste, do núcleo ou da camada fina, com os dados de exemplo. A captura do simulador serve de apoio a quem revisa.
+Tudo aqui é peça nativa do VS Code: não verificável por captura, a não ser os cenários. Cada critério é verificado pelo teste que diz, com os dados de exemplo; a captura do simulador serve de apoio a quem revisa. A lista é a da spec (SOF-597), que refinou a deste documento com as decisões do planejamento. "Sandbox" é o exemplo de `pnpm sandbox`, montado pelo teste; o teste desfaz o que fez, e o sandbox não muda.
 
-- [ ] O menu da linha `story` tem a entrada `Update…`, com as reticências em U+2026. (teste da camada fina)
-- [ ] Na Story 200 do sandbox, o seletor tem o título `Update 200 with the default branch`, o texto de ajuda `Pick worktrees` e aceita mais de uma escolha. (teste da camada fina)
-- [ ] Na Story 200, a lista tem um item só: rótulo `201 web-app`, descrição `↓5 · conflict in 2 files`, desmarcado. A Sub-task `ACME-202`, que não está atrás da default, não aparece. (teste da camada fina, com o sandbox)
-- [ ] Numa Story com duas Sub-tasks limpas e atrasadas, uma sem conflito e uma com, a sem conflito vem marcada, a com conflito vem desmarcada, e as duas aparecem em ordem crescente de número. (teste do núcleo)
-- [ ] Nenhum item do seletor de uma Story é Sub-task de outra Story. (teste do núcleo)
-- [ ] Numa Story sem Sub-task atrasada, o seletor mostra `Nothing to update.` e nenhuma confirmação aparece. (teste da camada fina)
-- [ ] Fechar o seletor sem dar OK não muda nada e não abre confirmação. (teste da camada fina)
-- [ ] Com dois itens escolhidos, aparece exatamente uma confirmação antes de qualquer merge, com uma linha de detalhe por worktree. Cancelar não muda nada. (teste da camada fina)
-- [ ] Confirmando com dois itens, os dois worktrees são atualizados, e em nenhum momento há dois merges rodando. (teste do núcleo, com o port de git imitado)
-- [ ] Se o primeiro para em conflito, o segundo é atualizado mesmo assim, e o primeiro fica com o merge em andamento. (teste do adaptador, com o sandbox)
-- [ ] O manifesto não tem nenhum comando que atualize todas as Sub-tasks de uma Story sem abrir o seletor. (teste da camada fina)
-- [ ] O simulador desenha o seletor, tem o cenário `update-picker`, e `pnpm shot` grava as duas imagens dele, como no desenho do seletor no `DESIGN.md`. (captura do simulador)
+- [x] O menu da linha `story` tem a entrada `Update…`, com as reticências em U+2026. (teste da camada fina)
+- [x] Na Story 200 do sandbox, o seletor tem o título `Update 200 with the default branch`, o texto de ajuda `Pick worktrees` e aceita mais de uma escolha. (teste da camada fina)
+- [x] Na Story 200, a lista tem um item só: rótulo `201 web-app`, descrição `↓5 · conflict in 2 files`, desmarcado. `ACME-202` não aparece. (teste da camada fina, com o sandbox)
+- [x] Numa Story com duas Sub-tasks limpas e atrasadas, uma sem conflito e uma com, a sem conflito vem marcada, a com conflito desmarcada, em ordem crescente de número. (teste do núcleo)
+- [x] Nenhum item do seletor de uma Story é Sub-task de outra Story. (teste do núcleo)
+- [x] Numa Story sem Sub-task atrasada, o seletor mostra `Nothing to update.` e nenhuma confirmação aparece. (teste da camada fina)
+- [x] Fechar o seletor sem dar OK não muda nada e não abre confirmação. (teste da camada fina)
+- [x] Com dois itens escolhidos, exatamente uma confirmação antes de qualquer merge, com uma linha de detalhe por worktree. Cancelar não muda nada. (teste da camada fina)
+- [x] Confirmando com dois itens, os dois worktrees são atualizados, e em nenhum momento há dois merges rodando. (teste do núcleo, port imitado)
+- [x] Se o primeiro para em conflito, o segundo é atualizado mesmo assim, e o primeiro fica com o merge em andamento. (teste do adaptador, com o sandbox)
+- [x] O manifesto não tem comando que atualize todas as Sub-tasks de uma Story sem abrir o seletor. (teste da camada fina)
+- [x] O simulador desenha o seletor, tem os cenários `update-picker` e `update-picker-empty`, e `pnpm shot` grava as duas imagens de cada, como nos desenhos do `DESIGN.md`. (captura do simulador)
+
+Os das decisões do planejamento:
+
+- [x] Na Story 100, a 101 com arquivos no stage fica fora e o texto é `Nothing to update · 1 not available (local changes)`. (teste da camada fina, com o sandbox)
+- [x] Os motivos `merging` e `busy`, e vários motivos juntos, saem contados e na ordem. (teste do núcleo)
+- [x] Um worktree de clone raso conta como `shallow clone` mesmo sem `↓`; um com merge em andamento conta como `merging` mesmo sem `↓`; um HEAD solto atrasado fica fora e conta como `detached HEAD`, o primeiro na ordem. (teste do núcleo)
+- [x] Item sem prévia: descrição `↓5`, desmarcado; na confirmação, `conflicts not checked`. (teste do núcleo)
+- [x] Uma Sub-task com dois worktrees atrasados dá dois itens, o principal primeiro. (teste do núcleo)
+- [x] OK sem marcados, Esc e clicar fora não abrem confirmação nem mudam nada. (teste da camada fina)
+- [x] O seletor abre ocupado e só mostra os itens depois da releitura. (teste da camada fina)
+- [x] Com um item escolhido, a confirmação é a do Update da linha. (teste da camada fina)
+- [x] Desde a confirmação, todos os escolhidos mostram `updating…`, e cada um sai quando o seu termina. (teste da camada fina)
+- [x] Um worktree que ganha alteração local antes da vez é pulado com `Update skipped in {repo} ({shortKey}): local changes.`, e os outros seguem. (teste do núcleo)
+- [x] Um Update que falha por erro não para os outros. (teste do núcleo)
+- [x] O Update da linha pedido durante uma sequência espera na mesma fila. (teste do núcleo)
+- [x] Cada worktree atualizado pelo seletor tem o próprio "Undo update": a fila guarda o ponto de cada um, como o Update da linha. (teste do núcleo)
+- [x] O "More…" da Story 200 abre o seletor com o título `200 Invoice list filters`, sem texto de ajuda, e o item `Update…`; escolhê-lo abre o seletor do Update. (teste da camada fina)
 
 ## Decisões já tomadas
 
@@ -45,19 +63,56 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 
 ## Testing Decisions
 
-- **Itens do seletor (núcleo):** função pura que recebe a Story, o estado de cada worktree e a prévia, e devolve os itens em ordem, com o marcado de cada um. Testada por tabela.
-- **A sequência de Updates (núcleo):** recebe os escolhidos e um port de git, e garante um por vez e a continuação depois de um conflito. Testada com port imitado.
-- **Seletor e confirmação (camada fina):** testados com a imitação do `vscode`, com as respostas do usuário roteirizadas: OK, cancelar e escolha vazia.
-- **Dois worktrees de verdade (adaptador):** um teste contra o sandbox, com um caso limpo e o conflito armado de `ACME-201`.
-- **O simulador:** ganha o desenho do seletor, que a base não tem.
-- **Não se testa:** o seletor nativo do VS Code.
-- **Só o dono testa à mão:** abrir o "Update…" numa Story de verdade com três repos e conferir a lista contra o terminal.
+- **Itens do seletor (núcleo):** função pura (`updatePickerOf`) que recebe a Story, a leitura de cada worktree com a prévia e os worktrees ocupados, e devolve os itens em ordem, com o marcado de cada um e o texto de ajuda. Testada por tabela.
+- **Textos da confirmação (núcleo):** `updatePickerConfirmation`, por tabela, com o singular e o plural.
+- **A fila (núcleo):** `createUpdateQueue`, com port de git imitado: um por vez, a ordem, a continuação depois de conflito e de erro, o pulo com aviso, o pulo calado, o Update da linha na mesma fila.
+- **Seletor, "More…", menu e confirmação (camada fina):** com a imitação do `vscode` e as respostas roteirizadas: OK, Esc, clicar fora, OK sem marcados, cancelar a confirmação, um escolhido e dois. O manifesto: o `Update…` no menu da `story`, o `ellipsis`, os dois fora da paleta, e nenhum comando de atualizar tudo.
+- **Dois worktrees de verdade (adaptador, sandbox):** a fila com `ACME-201`, de conflito armado, e `ACME-101`, limpa depois de o teste comitar os dois arquivos, em `src/node/git-update.test.ts`.
+- **O simulador:** ganhou o desenho do seletor e dois cenários, `update-picker` (a 202 posta 2 commits atrás da `main` só no simulador) e `update-picker-empty`.
+- **Não se testa:** o seletor nativo do VS Code e o menu de contexto desenhado por ele.
+- **Só o dono testa à mão:** abrir o `Update…` numa Story de verdade com três repos e conferir a lista contra o terminal (`docs/validation/26-update-picker.md`, parte 7).
 
-## Em aberto (para o grill)
+## Decisões do planejamento
 
-1. **Como aparece a Sub-task que está atrasada, mas não pode ser atualizada agora (alteração local, sessão trabalhando, clone raso)?** O seletor nativo não desabilita item. Recomendação: ela não entra na lista, e o texto de ajuda avisa quantas ficaram de fora e por quê, como em `Pick worktrees · 1 not available (local changes)`.
-2. **Texto da confirmação com vários worktrees.** O `DESIGN.md` só traz o caso de um. Recomendação: título `Update 2 worktrees?` e uma linha por worktree, como `101 billing-api: 3 commits from origin/main, no conflicts expected.`
-3. **Quem cria o menu "More…" da Story?** Várias features põem entradas nele. Recomendação: a primeira que chegar cria o menu, e as outras só acrescentam.
+O planejamento (SOF-606) respondeu os itens que estavam em aberto e as escolhas que o documento não fazia. O dono decidiu em 2026-12-17, em dois cartões: as decisões 1 a 19 no primeiro, e as 20 a 22 no segundo, de retomada, depois da feature 25. A spec (SOF-597) tem o texto completo.
+
+1. **O worktree atrasado que não pode ser atualizado** fica fora da lista, e o texto de ajuda conta quantos e por quê, com os motivos na ordem do tooltip da linha, separados por vírgula, e `merging` para o que está no meio de um Update. (Item 1 de "Em aberto"; a recomendação foi aceita.)
+2. **Vazio:** `Nothing to update.`, com a contagem dos que ficaram fora quando há.
+3. **OK sem nenhum marcado** é igual a cancelar.
+4. **Clicar fora do seletor** fecha e cancela.
+5. **Um item por worktree**, inclusive o repo extra: o principal e depois os extras em ordem alfabética.
+6. **Sem prévia, desmarcado.**
+7. **O seletor relê** os worktrees e a prévia ao abrir, sem buscar na rede, com o indicador de ocupado.
+8. **Confirmação de vários:** o texto do guia visual, `Update 2 worktrees?` e uma linha curta por worktree: `101 billing-api: 3 commits, no conflicts`, e não o `3 commits from origin/main, no conflicts expected.` que a recomendação sugeria. (Item 2 de "Em aberto".)
+9. **Com um escolhido,** a confirmação do botão Update da linha.
+10. **O worktree que muda antes da vez** (ganha alteração local) é pulado com aviso, e os outros seguem.
+11. **Todos os escolhidos em `updating…`** desde a confirmação, na ordem da lista, até cada um terminar.
+12. **Um Update que falha por erro** não para os outros.
+13. **Sem aviso de resumo** no fim.
+14. **Uma fila só** para todo Update da janela; o que está na fila ou ocupado fica fora de um novo seletor, como `busy`.
+15. **Um "Undo update" por worktree.**
+16. **Esta feature cria o botão "More…" da Story,** com uma entrada. (Item 3 de "Em aberto"; a recomendação foi aceita: as próximas features só acrescentam itens.)
+17. **O seletor do "More…"** tem o rótulo da Story como título, sem texto de ajuda.
+18. **Duas imagens no simulador,** a lista com dois itens e a vazia; o desenho do guia visual passa para a ordem de número.
+19. **Os testes ficam onde o documento da feature diz,** e as decisões nos mesmos meios.
+20. **O worktree de um clone raso** conta sempre como `shallow clone` entre os que ficaram fora, mesmo sem se saber se está atrasado.
+21. **O worktree com merge em andamento** conta sempre como `merging`, mesmo com a linha dele sem o `↓`.
+22. **O worktree atrasado num HEAD solto** fica fora e conta como `detached HEAD`, o primeiro na ordem dos motivos, como no tooltip.
+
+Decisões técnicas, decorrentes das respostas:
+
+- **Os motivos** usam o texto da linha da feature 25 depois de `Update unavailable: `, e um worktree com mais de um motivo conta uma vez, pelo primeiro; `busy` vem por último, depois de `merging`.
+- **O aviso do pulo** é um aviso comum de C11, sem botão: `Update skipped in {repo} ({shortKey}): {motivo}.`. O worktree que deixou de estar atrás da default antes da vez é pulado sem aviso.
+- **A fila é do Update da linha também:** o `update` da feature 25 foi reorganizado para a fila confirmar antes e rodar depois (`runUpdate`); a linha fica em `updating…` desde a confirmação, também esperando a vez.
+- **A releitura do seletor** é a mesma da árvore, então as linhas da Story também mudam com ela.
+- **O título do "More…"** sem título no issue file é só o `shortKey`, como o rótulo da linha.
+
+## Notas
+
+- **O que o dono confere:** `docs/validation/26-update-picker.md`, partes 1 a 6 no sandbox e parte 7 numa Story de verdade com três repos. A feature só passa a "validada" na tabela de `docs/validation/README.md` quando o dono marcar.
+- **O sandbox não mudou:** o teste do adaptador monta o que precisa (o commit de `ACME-101`) e desfaz no fim; a 202 atrás da `main` existe só no simulador (`fixtures/README.md`).
+- **Nenhum comando de git novo** entrou: a fila usa o `merge` e o `merge --abort` da feature 25, já em `docs/reference/git-commands.md`. A fila vive na memória da janela, então o ADR 0009 não ganha emenda.
+- **A sessão trabalhando** continua fora dos motivos de ficar fora, como no Update da linha: é de `session-state.md`.
 
 ## Fora do escopo
 
