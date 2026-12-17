@@ -1199,15 +1199,23 @@ describe('buildStoriesView, the Abort update on the row of a Sub-task', () => {
     return subtaskRows(view, 1)[0];
   }
 
-  it('gives the row of ACME-201 in conflict what the Abort update takes: the folder of the worktree, the repo, the short key and that it is the primary; and no Pull', async () => {
+  it('gives the row of ACME-201 in conflict what the Abort update takes: the folder of the worktree, the repo, the short key and that it is the primary; and no Pull and no Finish update', async () => {
     const row = await row201({ status: inConflict });
-    expect(row).toMatchObject({ kind: 'subtask', description: 'merging · conflict in 2 files ↑2', pull: undefined });
+    expect(row).toMatchObject({ kind: 'subtask', description: 'merging · conflict in 2 files ↑2', pull: undefined, finishUpdate: undefined });
     expect(row?.abortUpdate).toEqual({ worktree: webApp, repo: 'web-app', shortKey: '201', extra: false });
   });
 
-  it('gives the Abort update to the row of ACME-201 ready to finish too', async () => {
+  it('gives the Abort update and the Finish update to the row of ACME-201 ready to finish, with the same worktree', async () => {
     const row = await row201({ status: readyToFinish });
     expect([row?.description, row?.abortUpdate?.worktree]).toEqual(['merging · ready to finish ↑2', webApp]);
+    expect(row?.finishUpdate).toEqual({ worktree: webApp, repo: 'web-app', shortKey: '201', extra: false });
+  });
+
+  it('gives the Finish update nothing to take with one of the two files still in conflict, or while an action runs on the row', async () => {
+    const one: WorktreeStatus = { ...inConflict, localChanges: inConflict.localChanges.map((change) => (change.path.endsWith('list.tsx') ? { ...change, code: 'M ' } : change)) };
+    expect(await row201({ status: one })).toMatchObject({ description: 'merging · conflict in 1 file ↑2', finishUpdate: undefined });
+    expect(await row201({ status: readyToFinish, running: 'update' })).toMatchObject({ kind: 'subtask.running', finishUpdate: undefined });
+    expect(await row201({ status: readyToFinish, unshallowing: true })).toMatchObject({ kind: 'subtask.running', finishUpdate: undefined });
   });
 
   it('gives the Abort update to a merge in progress behind its own remote branch, which has no Pull', async () => {

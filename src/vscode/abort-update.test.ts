@@ -110,7 +110,7 @@ describe('the button Abort update, with the example data', () => {
 
   it('gives ACME-201 ready to finish the button Abort update too', async () => {
     await open(createExampleGit('/workspace', withMerge(resolved)));
-    expect(await snapshot('201 web-app')).toMatchObject({ contextValue: 'subtask.merging', description: 'merging · ready to finish ↑2' });
+    expect(await snapshot('201 web-app')).toMatchObject({ contextValue: 'subtask.merging.finish', description: 'merging · ready to finish ↑2' });
     expect((await buttonsOf('201 web-app'))[0]).toEqual([ABORT_UPDATE.command, 'Abort update', 'close']);
   });
 

@@ -8,6 +8,7 @@ import type {
   CommittedFileReading,
   ConflictPreviewResult,
   FetchResult,
+  FinishMergeResult,
   GitPort,
   LastFetchReading,
   LocalBranchesReading,
@@ -23,7 +24,7 @@ import type {
 } from '../../src/core/ports.ts';
 
 /**
- * A git that answers every folder as git does when it cannot run: no folder is a worktree root, and every reading, fetch, advance, pull, abort of a merge, Unshallow, listing of branches of the clone or of the remote, preparation of a branch of the remote, creation of a worktree, removal of a worktree and deletion of a branch fails with `detail`. A folder is no repo for
+ * A git that answers every folder as git does when it cannot run: no folder is a worktree root, and every reading, fetch, advance, pull, abort and finish of a merge, Unshallow, listing of branches of the clone or of the remote, preparation of a branch of the remote, creation of a worktree, removal of a worktree and deletion of a branch fails with `detail`. A folder is no repo for
  * `readReference`, which is how the Reference list goes on without git. Each answer is written with the type of the port, so that the typecheck fails when a type gets a property it
  * does not have, as it did when a copy of this in a test went on with the old one.
  */
@@ -38,6 +39,7 @@ export function createFailingGit(detail: string): GitPort {
   const advanced: AdvanceResult = { kind: 'failed', output: detail };
   const pulled: PullResult = { kind: 'failed', output: detail };
   const aborted: AbortMergeResult = { kind: 'failed', output: detail };
+  const finished: FinishMergeResult = { kind: 'failed', output: detail };
   const unshallowed: UnshallowResult = { kind: 'failed', detail, output: detail };
   const preview: ConflictPreviewResult = { kind: 'failed', detail };
   const lastFetch: LastFetchReading = { kind: 'unreadable', detail };
@@ -57,6 +59,7 @@ export function createFailingGit(detail: string): GitPort {
     advanceReference: () => Promise.resolve(advanced),
     pull: () => Promise.resolve(pulled),
     abortMerge: () => Promise.resolve(aborted),
+    finishMerge: () => Promise.resolve(finished),
     unshallow: () => Promise.resolve(unshallowed),
     previewConflicts: () => Promise.resolve(preview),
     readLastFetch: () => Promise.resolve(lastFetch),

@@ -361,6 +361,61 @@ describe('the in-memory git', () => {
     });
   });
 
+  describe('the finish of a merge in a worktree', () => {
+    const worktrees = { '/ws/a/web-app': { kind: 'branch', name: 'ACME-2-work' } } as const;
+    const level: WorktreeStatus = {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-2-work' },
+      defaultBranch: 'main',
+      commit: '2b9c4e7a1d3f5b8c0e2a4d6f8b1c3e5a7d9f0b21',
+      defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02',
+      behindDefault: 5,
+      behindRemote: 0,
+      unpushed: 2,
+      localOnly: false,
+      localChanges: [{ path: 'notes.md', oldPath: undefined, code: '??' }, { path: 'src/app.ts', oldPath: undefined, code: ' M' }],
+      shallow: false,
+      merging: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
+      lockfiles: [],
+      dependenciesCommitted: false,
+    };
+    // The merge staged what main brought and both files in conflict were resolved and staged; the changes that were not staged before it are still there.
+    const ready: WorktreeStatus = {
+      ...level,
+      merging: true,
+      localChanges: [...level.localChanges, { path: 'docs/CHANGELOG.md', oldPath: undefined, code: 'A ' }, { path: 'src/filters.tsx', oldPath: undefined, code: 'M ' }],
+    };
+
+    it('commits a merge ready to finish, as git commit --no-edit does: no merge, on a new commit level with the default, one more commit not pushed, and only the changes that were not staged', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': ready });
+      expect(await git.finishMerge('/ws/a/web-app')).toEqual({ kind: 'finished' });
+      const after = await git.readWorktreeStatus('/ws/a/web-app');
+      expect(after).toMatchObject({ merging: false, behindDefault: 0, unpushed: 3, localChanges: level.localChanges });
+      expect(after.kind === 'read' && after.commit).not.toBe(level.kind === 'read' && level.commit);
+    });
+
+    it('refuses a merge with a file in conflict, with the error of git, and changes nothing', async () => {
+      const conflict: WorktreeStatus = { ...ready, localChanges: [...level.localChanges, { path: 'src/filters.tsx', oldPath: undefined, code: 'UU' }] };
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': conflict });
+      const result = await git.finishMerge('/ws/a/web-app');
+      expect(result).toMatchObject({ kind: 'failed', output: expect.stringMatching(/^error: Committing is not possible because you have unmerged files\./) as string });
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual(conflict);
+    });
+
+    it('refuses a worktree with no merge in progress, as git does when it has no message to use, and changes nothing', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': level });
+      expect(await git.finishMerge('/ws/a/web-app')).toEqual({ kind: 'failed', output: 'Aborting commit due to empty commit message.' });
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual(level);
+    });
+
+    it('says it failed, as git does, for a folder that is no worktree', async () => {
+      expect(await createMemoryGit({}).finishMerge('/ws/missing')).toEqual({ kind: 'failed', output: 'fatal: not a git repository (or any of the parent directories): .git' });
+    });
+  });
+
   describe('the last fetch', () => {
     const clone: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
     const reading = createMemoryGit({}, { '/ws/billing-api': clone, '/ws/web-app': clone }, {}, {}, {}, {}, { '/ws/web-app/': { kind: 'never' } });

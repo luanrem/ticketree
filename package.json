@@ -105,6 +105,12 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.finishUpdate",
+        "title": "Finish update",
+        "icon": "$(check)",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.pull",
         "title": "Pull",
         "icon": "$(repo-pull)",
@@ -218,6 +224,11 @@
           "group": "inline@3"
         },
         {
+          "command": "ticketree.finishUpdate",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?\\.finish(\\.undo)?(\\.update)?(\\.install)?$/",
+          "group": "inline@4"
+        },
+        {
           "command": "ticketree.pull",
           "when": "view == ticketree.stories && viewItem =~ /^subtask\\.behindRemote(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.install)?$/",
           "group": "inline@6"
@@ -308,6 +319,10 @@
         },
         {
           "command": "ticketree.abortUpdate",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.finishUpdate",
           "when": "false"
         },
         {

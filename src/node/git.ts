@@ -3,7 +3,7 @@ import { readdir, realpath, rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { GIT_FAILED } from '../core/first-line.ts';
 import { LOCKFILE_COMMANDS } from '../core/install.ts';
-import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, LocalBranchesReading, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -370,6 +370,13 @@ export function createNodeGit(
       // As in the Pull, git never stops to ask for a user or a password, and there is no limit of time: an abort cut in the middle would leave files half written.
       const answer = await guarded(folder, ['merge', '--abort']);
       if (answer.kind === 'done') return { kind: 'aborted' };
+      return { kind: 'failed', output: describeFailureInFull(answer.error) };
+    },
+
+    async finishMerge(folder): Promise<FinishMergeResult> {
+      // The message is the one the merge left; the hooks of the repo run, as in the Pull, with no password asked and no limit of time.
+      const answer = await guarded(folder, ['commit', '--no-edit']);
+      if (answer.kind === 'done') return { kind: 'finished' };
       return { kind: 'failed', output: describeFailureInFull(answer.error) };
     },
 
