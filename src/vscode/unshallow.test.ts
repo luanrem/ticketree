@@ -537,7 +537,7 @@ describe('the button Unshallow, with the port imitated', () => {
       await done;
       expect(host.messages).toEqual([]);
       expect(await snapshot('102 web-app', STORIES)).toMatchObject({ contextValue: 'subtask', icon: 'repo', description: '' });
-      expect(await snapshot('201 web-app', STORIES)).toMatchObject({ contextValue: 'subtask', icon: 'repo', description: '↓5 · conflict in 2 files ↑2' });
+      expect(await snapshot('201 web-app', STORIES)).toMatchObject({ contextValue: 'subtask.update', icon: 'repo', description: '↓5 · conflict in 2 files ↑2' });
       expect(await menuOf('201 web-app')).toEqual(['Open in Jira', 'Add extra repo…']);
     });
 
@@ -558,8 +558,8 @@ describe('the button Unshallow, with the port imitated', () => {
       unshallow.finish();
       await done;
       expect(await snapshot('102 web-app', STORIES)).toMatchObject({ contextValue: 'subtask', icon: 'repo', iconSpin: false, description: '' });
-      expect(await snapshot('201 web-app', STORIES)).toMatchObject({ contextValue: 'subtask', icon: 'repo', iconSpin: false, description: '↓5 · conflict in 2 files ↑2' });
-      expect(await subtaskButtonsOf('201 web-app')).toEqual(['Sync this repo']);
+      expect(await snapshot('201 web-app', STORIES)).toMatchObject({ contextValue: 'subtask.update', icon: 'repo', iconSpin: false, description: '↓5 · conflict in 2 files ↑2' });
+      expect(await subtaskButtonsOf('201 web-app')).toEqual(['Update', 'Sync this repo']);
     });
 
     it('does not call git again for the item of the menu while the Unshallow asked by the button of the Reference runs', async () => {

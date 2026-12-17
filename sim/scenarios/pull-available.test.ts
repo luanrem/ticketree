@@ -29,13 +29,13 @@ describe('the pull-available scenario', () => {
     expect(findRow(rows, '202 shared-types')).toMatchObject({ description: '⇣4 from remote', labelColor: 'list.warningForeground' });
   });
 
-  it('gives the row 202 the buttons Pull and Sync this repo, in that order, and the row 201, which has no ⇣, only Sync this repo', async () => {
+  it('gives the row 202 the buttons Pull and Sync this repo, in that order, and the row 201, which has no ⇣ and is behind main, only Update and Sync this repo', async () => {
     await pullAvailable.setup();
     const rows = await stories();
     expect(findRow(rows, '202 shared-types')?.actions.map(({ title, icon }) => [title, icon])).toEqual([
       ['Pull', 'repo-pull'],
       ['Sync this repo', 'sync'],
     ]);
-    expect(findRow(rows, '201 web-app')?.actions.map(({ title }) => title)).toEqual(['Sync this repo']);
+    expect(findRow(rows, '201 web-app')?.actions.map(({ title }) => title)).toEqual(['Update', 'Sync this repo']);
   });
 });

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
-import { ABORT_UPDATE, abortUpdate, FINISH_UPDATE, finishUpdate, type UpdateClickPorts, type UpdateTarget } from '../core/update.ts';
+import { ABORT_UPDATE, abortUpdate, FINISH_UPDATE, finishUpdate, UPDATE, update, type UpdateClickPorts, type UpdateTarget } from '../core/update.ts';
 import type { WorktreeState } from '../core/worktree-state.ts';
 import { confirm } from './confirmation.ts';
 import type { IdentityReader } from './identity.ts';
@@ -47,18 +47,31 @@ function startOf(window: UpdateWindow, target: UpdateTarget, state: WorktreeStat
 }
 
 /**
- * Registers the commands of the buttons `Abort update` and `Finish update`, which hand the core the reading of the window, the modal of the Abort, and the worktrees on which an
- * action runs, and show the error notice it gives. They decide nothing. The worktree is in `running`, with the Update, from the confirmed modal of the Abort, or the click of the
- * Finish, to after the reading of the end, so its row, and no other row of the Sub-task, says `updating…` all that time; the file item of a file of the worktree keeps what the
+ * Registers the commands of the buttons `Update`, `Abort update` and `Finish update`, which hand the core the reading of the window, the modals of the Update and of the Abort, and
+ * the worktrees on which an action runs, and show the error notice it gives. They decide nothing. The worktree is in `running`, with the Update, from the confirmed modal of the
+ * Update or of the Abort, or the click of the Finish, to after the reading of the end, so its row, and no other row of the Sub-task, says `updating…` all that time; the file item of a file of the worktree keeps what the
  * worktree had read at the click, and the `no access` its repo had, for as long. A second click of a button on the worktree, from its first click to its end, does nothing.
  * Everything it creates goes to `context.subscriptions`.
  */
 export function registerUpdate(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, running: RunningStates, noAccess: NoAccessStates, unshallowing: UnshallowingStates): void {
   const window: UpdateWindow = { reader, running, noAccess, unshallowing };
   // The worktrees with a click of each button not over yet, the modal of the Abort included.
+  const updating = new Set<string>();
   const aborting = new Set<string>();
   const finishing = new Set<string>();
   context.subscriptions.push(
+    // A row on which the Update does not apply, or no row, does nothing.
+    vscode.commands.registerCommand(UPDATE.command, async (row?: Row) => {
+      if (row?.update === undefined) return;
+      const target = row.update;
+      const warning = await update(
+        { ...portsOf(window, target, updating), git: ports.git, confirm: (confirmation) => confirm(confirmation, output), start: (state) => startOf(window, target, state) },
+        target,
+      );
+      if (warning !== undefined) showWarning(warning, output);
+      // The click is over when the screen says what happened.
+      await reader.latest();
+    }),
     // A row with no merge in progress, or no row, does nothing.
     vscode.commands.registerCommand(ABORT_UPDATE.command, async (row?: Row) => {
       if (row?.abortUpdate === undefined) return;

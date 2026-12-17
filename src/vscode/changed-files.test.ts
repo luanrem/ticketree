@@ -240,6 +240,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
       'ticketree.syncStory',
       'ticketree.syncSubtask',
       'ticketree.unshallow',
+      'ticketree.update',
     ]);
   });
 

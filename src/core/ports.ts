@@ -255,6 +255,17 @@ export type FinishMergeResult =
    */
   | { kind: 'failed'; output: string };
 
+/** What `git` says about merging `origin/<default>` into the branch of a worktree, which is the Update. */
+export type MergeDefaultResult =
+  /** The commit of the merge was made, with the default message of git and two parents. */
+  | { kind: 'merged' }
+  /**
+   * `git` did not run, refused, or stopped: `output` is all of its error, as git said it, and empty when git ran and said nothing. The line to show of it is chosen by the core
+   * (`firstLineOfRefusal`). `merging` says whether the worktree was left with a merge in progress, read again after git stopped, and `conflicted` whether it has a file in
+   * conflict: a merge stopped in conflict is both, and a merge whose commit a hook refused is only `merging`. A refusal with no change, as with a file in the way, is neither.
+   */
+  | { kind: 'failed'; output: string; merging: boolean; conflicted: boolean };
+
 /** What `git` says about the branches of a clone. */
 export type LocalBranchesReading =
   /** The names of the branches of the clone (`refs/heads/`), as git lists them; the branches of its worktrees are among them, as they share the refs. */
@@ -336,6 +347,12 @@ export interface GitPort {
    * a result, not an exception.
    */
   pull(folder: string): Promise<PullResult>;
+  /**
+   * Merges `origin/<defaultBranch>`, as the last fetch left it, into the branch of the worktree in this folder, with the default message of git: it never rebases and never asks the
+   * remote. It never takes a local change along (no autostash): git refuses, with no change, one in the way. It never waits for a password, has no limit of time and runs the hooks
+   * of the repo. A merge that stops, in conflict or because a hook refused its commit, is left in progress, and the result says so. A refusal is a result, not an exception.
+   */
+  mergeDefault(folder: string, defaultBranch: string): Promise<MergeDefaultResult>;
   /**
    * Aborts the merge in progress in the worktree in this folder, started by the Update or anywhere else: the worktree goes back to the commit it was on, with no merge in progress,
    * and the files the merge brought or left in conflict, resolved or not, are discarded. It never waits for a password and has no limit of time. A refusal is a result, not an exception.

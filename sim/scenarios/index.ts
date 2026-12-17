@@ -25,10 +25,11 @@ import { syncProgress } from './sync-progress.ts';
 import { testCard } from './test-card.ts';
 import type { Scenario } from './types.ts';
 import { unshallowRunning } from './unshallow-running.ts';
+import { updateConfirm } from './update-confirm.ts';
 import { updateConflict } from './update-conflict.ts';
 import { whereAmI } from './where-am-i.ts';
 import { worktreeStatus } from './worktree-status.ts';
 
 // Every scenario here gets a button in the simulator and two images from `pnpm shot`.
 // A feature that shows something adds its scenarios to this list, after the test card.
-export const scenarios: Scenario[] = [testCard, storiesBasic, fileIdentity, referenceBasic, worktreeStatus, changedFiles, whereAmI, restrictedMode, syncProgress, syncNoAccess, statusBarFetched, conflictPreview, pullAvailable, pullRunning, storyLinks, planProgress, prStatus, referenceShallow, unshallowRunning, addStoryNew, addSubtaskFromPr, startPickRepo, startPickBranch, restrictedModeSync, subtaskHooksMissing, subtaskInstalling, extraRepoTree, firstRunReferencePick, updateConflict];
+export const scenarios: Scenario[] = [testCard, storiesBasic, fileIdentity, referenceBasic, worktreeStatus, changedFiles, whereAmI, restrictedMode, syncProgress, syncNoAccess, statusBarFetched, conflictPreview, pullAvailable, pullRunning, storyLinks, planProgress, prStatus, referenceShallow, unshallowRunning, addStoryNew, addSubtaskFromPr, startPickRepo, startPickBranch, restrictedModeSync, subtaskHooksMissing, subtaskInstalling, extraRepoTree, firstRunReferencePick, updateConflict, updateConfirm];

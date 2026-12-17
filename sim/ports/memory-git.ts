@@ -11,6 +11,7 @@ import type {
   GitPort,
   LastFetchReading,
   LocalBranchesReading,
+  MergeDefaultResult,
   PrepareBranchResult,
   PullResult,
   ReferenceReading,
@@ -33,6 +34,13 @@ const ONE_COMMIT = '0123456789abcdef0123456789abcdef01234567';
 
 /** What `git merge --abort` says in a worktree with no merge in progress, as the sandbox gives it. */
 const NO_MERGE_TO_ABORT = 'fatal: There is no merge to abort (MERGE_HEAD missing).';
+
+/** What `git merge` says in a worktree with a merge in progress, as git gives it. */
+const MERGE_NOT_CONCLUDED = 'fatal: You have not concluded your merge (MERGE_HEAD exists).';
+
+/** What `git merge` says when a change of the worktree is in the way of the merge, as the sandbox gives it, with the files one per line, as git lists them. */
+const localChangesInTheWay = (paths: readonly string[]): string =>
+  ['error: Your local changes to the following files would be overwritten by merge:', ...paths.map((path) => `\t${path}`), 'Please commit your changes or stash them before you merge.', 'Aborting'].join('\n');
 
 /** What `git commit --no-edit` says in a worktree with no merge in progress and something staged, which has no message to use, as the sandbox gives it. */
 const NO_MESSAGE = 'Aborting commit due to empty commit message.';
@@ -86,6 +94,9 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `pull` changes what the port says about the worktree afterwards, as the one thing in it that is not data: a worktree behind its remote branch is then level with it, on another commit, with its local changes as they were. A worktree that is behind its remote branch and also has a commit the remote does not have is refused, as git refuses it, with the whole error and no change.
  * `abortMerge` changes what the port says afterwards too: a worktree with a merge in progress then has none, on the same commit, with only the changes that were not staged, which
  * git lets a merge start with; one with no merge is refused, as git refuses it, with no change.
+ * `mergeDefault` changes what the port says afterwards too: a worktree whose preview (`previews`) is clean is then level with the default, on a new commit, with one more commit not
+ * pushed; one whose preview is in conflict then has a merge in progress, on the same commit, with the files of the preview not merged (`UU`). One with any local change is refused,
+ * as git refuses one in the way, and one with a merge in progress, as git refuses it, with no change.
  * `finishMerge` changes what the port says afterwards too: a worktree with a merge in progress and no file in conflict then has none, on a new commit level with the default, with one
  * more commit not pushed and only the changes that were not staged; one with a file in conflict, or with no merge, is refused, as git refuses it, with no change.
  * `unshallow` changes what the port says afterwards too: the Reference and the worktrees of the repo of the folder, which are those whose folders of git share its folder (`<clone>/.git` for
@@ -225,6 +236,25 @@ export function createMemoryGit(
         told.set(root, { ...status, behindRemote: 0, commit: (status.commit.startsWith('f') ? '0' : 'f') + status.commit.slice(1) });
       }
       return Promise.resolve({ kind: 'pulled' });
+    },
+    mergeDefault(folder): Promise<MergeDefaultResult> {
+      const root = normalize(folder);
+      if (!known.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO, merging: false, conflicted: false });
+      const status = told.get(root);
+      if (status?.kind === 'read' && status.merging) return Promise.resolve({ kind: 'failed', output: MERGE_NOT_CONCLUDED, merging: true, conflicted: conflictedFiles(status.localChanges).length > 0 });
+      if (status?.kind === 'read' && status.localChanges.length > 0) {
+        return Promise.resolve({ kind: 'failed', output: localChangesInTheWay(status.localChanges.map(({ path }) => path)), merging: false, conflicted: false });
+      }
+      const preview = previewed.get(root);
+      if (status?.kind === 'read' && preview?.kind === 'conflict') {
+        // The merge stops with the files of the preview not merged, and nothing else, as the example of ACME-201 has nothing else main brings in conflict.
+        told.set(root, { ...status, merging: true, localChanges: preview.files.map((path) => ({ path, oldPath: undefined, code: 'UU' })) });
+        return Promise.resolve({ kind: 'failed', output: '', merging: true, conflicted: true });
+      }
+      // The commit of the merge has the default as a parent: the worktree is level with it, with the commit not pushed yet. It is made up from the old one by changing its first
+      // digit, as in the Pull.
+      if (status?.kind === 'read') told.set(root, { ...status, commit: (status.commit.startsWith('f') ? '0' : 'f') + status.commit.slice(1), behindDefault: 0, unpushed: status.unpushed + 1 });
+      return Promise.resolve({ kind: 'merged' });
     },
     abortMerge(folder): Promise<AbortMergeResult> {
       const root = normalize(folder);

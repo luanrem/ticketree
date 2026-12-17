@@ -134,7 +134,7 @@ describe('the button Install', () => {
     await openWith(changed('ACME-101/billing-api', { huskyGenerated: false, lockfiles: [] }));
     expect((await snapshot('101 billing-api')).contextValue).toBe('subtask');
     expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([SYNC_SUBTASK.command]);
-    expect((await snapshot('101 billing-api')).tooltip.split('\n').slice(-2)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: no install command for billing-api']);
+    expect((await snapshot('101 billing-api')).tooltip.split('\n').slice(-3)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: no install command for billing-api', 'Update unavailable: local changes']);
   });
 
   it('gives a row with hooks missing no button Install when ticketree.installCommands has the command of its repo empty, and says why in its tooltip', async () => {
@@ -142,7 +142,7 @@ describe('the button Install', () => {
     await openWith();
     expect(await snapshot('101 billing-api')).toMatchObject({ description: '↓3 ●2 hooks missing', contextValue: 'subtask' });
     expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([SYNC_SUBTASK.command]);
-    expect((await snapshot('101 billing-api')).tooltip.split('\n').slice(-2)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: no install command for billing-api']);
+    expect((await snapshot('101 billing-api')).tooltip.split('\n').slice(-3)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: no install command for billing-api', 'Update unavailable: local changes']);
   });
 
   it('gives a row with hooks missing in a repo whose dependencies are committed no button Install, even with a command in ticketree.installCommands, and says why in its tooltip', async () => {
@@ -150,7 +150,7 @@ describe('the button Install', () => {
     await openWith(changed('ACME-101/billing-api', { huskyGenerated: false, dependenciesCommitted: true }));
     expect((await snapshot('101 billing-api')).contextValue).toBe('subtask');
     expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([SYNC_SUBTASK.command]);
-    expect((await snapshot('101 billing-api')).tooltip.split('\n').slice(-2)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: dependencies are committed']);
+    expect((await snapshot('101 billing-api')).tooltip.split('\n').slice(-3)).toEqual(['Commit hooks are not installed in this worktree', 'Install unavailable: dependencies are committed', 'Update unavailable: local changes']);
   });
 
   it('takes the button Install off at once when ticketree.installCommands turns the install of the repo off, and puts it back when it turns it on', async () => {

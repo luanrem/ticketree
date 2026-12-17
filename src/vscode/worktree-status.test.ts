@@ -123,7 +123,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
     expect(await subtask('101 billing-api')).toMatchObject({ description: '↑2 ●1', labelColor: '' });
   });
 
-  it('gives the tooltip of ACME-101 the lines 3 commits behind main and 2 files with local changes, in that order, after the status', async () => {
+  it('gives the tooltip of ACME-101 the lines 3 commits behind main and 2 files with local changes, in that order, after the status, and then why the Update does not apply', async () => {
     open(createExampleGit('/workspace'));
     await settle();
     expect((await subtask('101 billing-api'))?.tooltip.split('\n')).toEqual([
@@ -131,6 +131,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       'In Progress, as of 2026-11-20',
       '3 commits behind main',
       '2 files with local changes',
+      'Update unavailable: local changes',
     ]);
   });
 
@@ -302,20 +303,20 @@ describe('the indicators on the rows of the Sub-tasks', () => {
   });
 
   describe('the cases that the sandbox does not have', () => {
-    it('shows ●1 shallow on the row of a shallow clone, with the label in the attention color and the shallow line in the tooltip', async () => {
+    it('shows ●1 shallow on the row of a shallow clone, with the label in the attention color, and the shallow line and why the Update does not apply in the tooltip', async () => {
       open(gitWith({ [ACME_101]: read({ shallow: true, behindDefault: 3, unpushed: 2, localOnly: true, localChanges: changedFiles(1) }) }));
       await settle();
       const row = await subtask('101 billing-api');
       expect(row).toMatchObject({ description: '●1 shallow', labelColor: 'list.warningForeground' });
-      expect(row?.tooltip.split('\n').slice(2)).toEqual(['1 file with local changes', 'Shallow clone: behind counts unavailable']);
+      expect(row?.tooltip.split('\n').slice(2)).toEqual(['1 file with local changes', 'Shallow clone: behind counts unavailable', 'Update unavailable: shallow clone']);
     });
 
-    it('shows ↓3 ●2 hooks missing on the row of ACME-101 without its hooks installed, with the label in the attention color and the hooks line last in the tooltip', async () => {
+    it('shows ↓3 ●2 hooks missing on the row of ACME-101 without its hooks installed, with the label in the attention color and the hooks line last of the indicators in the tooltip', async () => {
       open(gitWith({ [ACME_101]: read({ behindDefault: 3, localChanges: changedFiles(2), huskyCommitted: true, huskyGenerated: false, hooksPath: '.husky/_', lockfiles: ['yarn.lock'] }) }));
       await settle();
       const row = await subtask('101 billing-api');
       expect(row).toMatchObject({ description: '↓3 ●2 hooks missing', labelColor: 'list.warningForeground' });
-      expect(row?.tooltip.split('\n').slice(2)).toEqual(['3 commits behind main', '2 files with local changes', 'Commit hooks are not installed in this worktree']);
+      expect(row?.tooltip.split('\n').slice(2)).toEqual(['3 commits behind main', '2 files with local changes', 'Commit hooks are not installed in this worktree', 'Update unavailable: local changes']);
     });
 
     it('shows local only with no ↑ and no color on the row of a branch that was never pushed', async () => {

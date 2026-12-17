@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AbortMergeResult, FinishMergeResult, WorktreeStatus } from './ports.ts';
+import type { AbortMergeResult, ConflictPreview, FinishMergeResult, MergeDefaultResult, WorktreeStatus } from './ports.ts';
 import {
   abortUpdate,
   abortUpdateApplies,
@@ -10,7 +10,13 @@ import {
   finishUpdateRefused,
   type AbortUpdatePorts,
   type FinishUpdatePorts,
+  type UpdatePorts,
   type UpdateTarget,
+  update,
+  updateApplies,
+  updateConfirmation,
+  updateRefused,
+  updateUnavailableLines,
 } from './update.ts';
 
 type Read = Extract<WorktreeStatus, { kind: 'read' }>;
@@ -280,6 +286,195 @@ describe('the Finish update, in order', () => {
     const { ports, done } = imitatedFinish();
     ports.git.finishMerge = () => Promise.reject(new Error('spawn git ENOENT'));
     await expect(finishUpdate(ports, PRIMARY)).rejects.toThrow('ENOENT');
+    expect(done.slice(-2)).toEqual(['finish', 'release']);
+  });
+});
+
+describe('when the Update applies to a worktree, and the lines of why it does not', () => {
+  const STAGED = [
+    { path: 'src/late-fee.test.ts', oldPath: undefined, code: 'A ' },
+    { path: 'src/late-fee.ts', oldPath: undefined, code: 'M ' },
+  ];
+
+  it.each<[string, WorktreeStatus | undefined, boolean, string[]]>([
+    ['a clean worktree on its branch, behind the default', status(), true, []],
+    ['a clean worktree behind the default with no access, which counts with what the last fetch left', status(), true, []],
+    ['ACME-101 with two files staged', status({ behindDefault: 3, localChanges: STAGED }), false, ['Update unavailable: local changes']],
+    ['a detached HEAD behind the default by 3', status({ behindDefault: 3, branch: { kind: 'detachedHead' } }), false, ['Update unavailable: detached HEAD']],
+    ['a detached HEAD with local changes, both lines in this order', status({ branch: { kind: 'detachedHead' }, localChanges: STAGED }), false, ['Update unavailable: detached HEAD', 'Update unavailable: local changes']],
+    ['a worktree of the shallow docs-site, with no ↓, as a shallow clone does not count it', status({ shallow: true, behindDefault: 0 }), false, ['Update unavailable: shallow clone']],
+    ['a worktree of a shallow clone with local changes on a detached HEAD, which shows no ↓ whatever git counts', status({ shallow: true, branch: { kind: 'detachedHead' }, localChanges: STAGED }), false, ['Update unavailable: shallow clone']],
+    ['a clean worktree level with the default, with no ↓', status({ behindDefault: 0 }), false, []],
+    ['a worktree with no ↓ and local changes, on a detached HEAD', status({ behindDefault: 0, branch: { kind: 'detachedHead' }, localChanges: STAGED }), false, []],
+    ['a worktree whose default is unknown', status({ defaultBranch: undefined, defaultCommit: undefined, behindDefault: 0, localChanges: STAGED }), false, []],
+    ['a merge in progress, whose line is the merge itself', status({ merging: true, localChanges: CONFLICTED }), false, []],
+    ['a reading that failed', { kind: 'failed', detail: 'fatal: not a git repository' }, false, []],
+    ['a reading that did not arrive yet, or a Sub-task with no worktree', undefined, false, []],
+  ])('is decided for %s', (_name, reading, applies, lines) => {
+    expect(updateApplies(reading)).toBe(applies);
+    expect(updateUnavailableLines(reading)).toEqual(lines);
+  });
+});
+
+describe('the confirmation of the Update', () => {
+  const ACME_101: UpdateTarget = { worktree: '/workspace/z-tickets/ACME-100/ACME-101/billing-api', repo: 'billing-api', shortKey: '101', extra: false };
+  /** ACME-101 with its two files committed: 3 commits behind main, nothing local. */
+  const committed = status({ branch: { kind: 'branch', name: 'ACME-101-late-fee' }, behindDefault: 3, unpushed: 1 });
+
+  it('asks Update 101 with main?, with how many commits come in, that no conflicts are expected and the button Update, for ACME-101 committed', () => {
+    expect(updateConfirmation(ACME_101, { status: committed, preview: { kind: 'clean' } })).toEqual({
+      title: 'Update 101 with main?',
+      detail: 'Merges 3 commits from origin/main into ACME-101-late-fee.\nNo conflicts expected.',
+      button: 'Update',
+    });
+  });
+
+  it('says Merges 1 commit with one commit behind', () => {
+    expect(updateConfirmation(ACME_101, { status: { ...committed, behindDefault: 1 } as WorktreeStatus, preview: { kind: 'clean' } })?.detail).toBe('Merges 1 commit from origin/main into ACME-101-late-fee.\nNo conflicts expected.');
+  });
+
+  it('lists the files of the preview of ACME-201 in conflict, one per line, with the singular for one file', () => {
+    const files = ['src/invoices/filters.tsx', 'src/invoices/list.tsx'];
+    expect(updateConfirmation(PRIMARY, { status: status(), preview: { kind: 'conflict', files } })?.detail).toBe(
+      'Merges 5 commits from origin/main into ACME-201-invoice-filters.\nConflicts expected in 2 files:\nsrc/invoices/filters.tsx\nsrc/invoices/list.tsx',
+    );
+    expect(updateConfirmation(PRIMARY, { status: status(), preview: { kind: 'conflict', files: ['src/invoices/list.tsx'] } })?.detail).toBe(
+      'Merges 5 commits from origin/main into ACME-201-invoice-filters.\nConflicts expected in 1 file:\nsrc/invoices/list.tsx',
+    );
+  });
+
+  it('says Conflicts could not be checked. when the preview failed', () => {
+    expect(updateConfirmation(PRIMARY, { status: status(), preview: undefined })?.detail).toBe('Merges 5 commits from origin/main into ACME-201-invoice-filters.\nConflicts could not be checked.');
+  });
+
+  it('puts the repo in the title for an extra worktree, Update 101 web-app with main?, and keeps the primary with its short key alone', () => {
+    expect(updateConfirmation(EXTRA, { status: status({ branch: { kind: 'branch', name: 'ACME-101-invoice-late-fee' } }), preview: { kind: 'clean' } })?.title).toBe('Update 101 web-app with main?');
+    expect(updateConfirmation(PRIMARY, { status: status(), preview: { kind: 'clean' } })?.title).toBe('Update 201 with main?');
+  });
+
+  it('asks nothing when the reading of the click says the Update no longer applies, or there is none', () => {
+    expect(updateConfirmation(PRIMARY, { status: status({ localChanges: CONFLICTED.map((change) => ({ ...change, code: 'A ' })) }), preview: undefined })).toBeUndefined();
+    expect(updateConfirmation(PRIMARY, { status: status({ behindDefault: 0 }), preview: undefined })).toBeUndefined();
+    expect(updateConfirmation(PRIMARY, undefined)).toBeUndefined();
+  });
+});
+
+describe('the error notice of an Update that git refused', () => {
+  const UNTRACKED = 'error: The following untracked working tree files would be overwritten by merge:\n\tdocs/CHANGELOG.md\nPlease move or remove them before you merge.\nAborting\nMerge with strategy ort failed.';
+
+  it('says Update failed in {repo} ({shortKey}) with the first line of the error, the button Show output, and the whole error with no hint in the channel, as the Pull', () => {
+    const target: UpdateTarget = { worktree: '/workspace/z-tickets/ACME-100/ACME-101/billing-api', repo: 'billing-api', shortKey: '101', extra: false };
+    expect(updateRefused(target, { output: `hint: a hint\n${UNTRACKED}` })).toEqual({
+      text: 'Update failed in billing-api (101). error: The following untracked working tree files would be overwritten by merge:',
+      button: 'Show output',
+      outputLine: `${target.worktree}: error: The following untracked working tree files would be overwritten by merge:`,
+      moreOutputLines: UNTRACKED.split('\n'),
+    });
+  });
+
+  it('writes one more line to the channel, the folder and the first line of its error, when the undoing of a merge a hook stopped failed too', () => {
+    const warning = updateRefused(PRIMARY, { output: "commit-msg: the message must start with a key\nNot committing merge; use 'git commit' to complete the merge." }, { output: 'fatal: could not reset index file' });
+    expect(warning.text).toBe('Update failed in web-app (201). commit-msg: the message must start with a key');
+    expect(warning.moreOutputLines).toEqual(['commit-msg: the message must start with a key', "Not committing merge; use 'git commit' to complete the merge.", `${PRIMARY.worktree}: fatal: could not reset index file`]);
+  });
+
+  it('says git failed for an error of nothing but hints or of nothing at all', () => {
+    expect(updateRefused(EXTRA, { output: '' })).toEqual({ text: 'Update failed in web-app (101). git failed', button: 'Show output', outputLine: `${EXTRA.worktree}: git failed`, moreOutputLines: [] });
+  });
+});
+
+/** The Update with git, the reading, the modal and the guards imitated: each thing it does goes to `done`, in order. */
+function imitatedUpdate(
+  options: { readings?: WorktreeStatus[]; preview?: ConflictPreview; confirm?: boolean; busy?: boolean[]; claimed?: boolean; start?: boolean; merge?: MergeDefaultResult; abort?: AbortMergeResult } = {},
+): { ports: UpdatePorts; done: string[] } {
+  const done: string[] = [];
+  const readings = [...(options.readings ?? [status(), status({ behindDefault: 0, unpushed: 3 })])];
+  const busy = [...(options.busy ?? [])];
+  const ports: UpdatePorts = {
+    git: {
+      mergeDefault: (folder, defaultBranch) => (done.push(`merge origin/${defaultBranch} into ${folder}`), Promise.resolve(options.merge ?? { kind: 'merged' })),
+      abortMerge: (folder) => (done.push(`abort ${folder}`), Promise.resolve(options.abort ?? { kind: 'aborted' })),
+    },
+    read: () => (done.push('read'), Promise.resolve(readings.length > 0 ? { status: readings.shift() as WorktreeStatus, preview: options.preview ?? { kind: 'clean' } } : undefined)),
+    claim: () => (done.push('claim'), !(options.claimed ?? false)),
+    release: () => void done.push('release'),
+    confirm: (confirmation) => (done.push(`confirm ${confirmation.title}`), Promise.resolve(options.confirm ?? true)),
+    busy: () => busy.shift() ?? false,
+    start: (state) => (done.push(`start ${state?.status.kind === 'read' ? `↓${state.status.behindDefault}` : 'other'}`), options.start ?? true),
+    finish: () => void done.push('finish'),
+  };
+  return { ports, done };
+}
+
+describe('the Update, in order', () => {
+  const MERGE = `merge origin/main into ${PRIMARY.worktree}`;
+
+  it('reads the worktree, asks, puts it in running with the reading of the click, merges origin/{default}, reads it again, and takes it out of running, with no notice', async () => {
+    const { ports, done } = imitatedUpdate();
+    expect(await update(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', MERGE, 'read', 'finish', 'release']);
+  });
+
+  it('stops after the reading, with no question and no merge, when the Update no longer applies by the click', async () => {
+    const { ports, done } = imitatedUpdate({ readings: [status({ localChanges: [{ path: 'docs/note.md', oldPath: undefined, code: 'A ' }] })] });
+    expect(await update(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'read', 'release']);
+  });
+
+  it('stops after the question, with no merge and nothing in running, when the modal is cancelled', async () => {
+    const { ports, done } = imitatedUpdate({ confirm: false });
+    expect(await update(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'release']);
+  });
+
+  it('gives the error notice of a merge git refused with no merge in progress, after reading the worktree again', async () => {
+    const { ports, done } = imitatedUpdate({ merge: { kind: 'failed', output: 'error: nope', merging: false, conflicted: false } });
+    expect((await update(ports, PRIMARY))?.text).toBe('Update failed in web-app (201). error: nope');
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', MERGE, 'read', 'finish', 'release']);
+  });
+
+  it('gives no notice and undoes nothing when the merge stops in conflict: the row shows it', async () => {
+    const { ports, done } = imitatedUpdate({ merge: { kind: 'failed', output: 'CONFLICT (content): Merge conflict in src/invoices/list.tsx', merging: true, conflicted: true } });
+    expect(await update(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', MERGE, 'read', 'finish', 'release']);
+  });
+
+  it('aborts the merge a hook stopped, with no file in conflict, and gives the notice with the first line of the merge', async () => {
+    const refused: MergeDefaultResult = { kind: 'failed', output: "commit-msg: the message must start with a key\nNot committing merge; use 'git commit' to complete the merge.", merging: true, conflicted: false };
+    const { ports, done } = imitatedUpdate({ merge: refused });
+    const warning = await update(ports, PRIMARY);
+    expect(warning?.text).toBe('Update failed in web-app (201). commit-msg: the message must start with a key');
+    expect(warning?.moreOutputLines).toHaveLength(2);
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', MERGE, `abort ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
+  });
+
+  it('writes the failure of the undoing to the channel, under the error of the merge, when the abort fails too', async () => {
+    const { ports } = imitatedUpdate({ merge: { kind: 'failed', output: 'commit-msg: no', merging: true, conflicted: false }, abort: { kind: 'failed', output: 'fatal: could not reset index file' } });
+    expect((await update(ports, PRIMARY))?.moreOutputLines).toEqual(['commit-msg: no', `${PRIMARY.worktree}: fatal: could not reset index file`]);
+  });
+
+  it('does nothing, not even a reading, for a click while another click of the Update on the worktree is not over, or on a worktree that is busy', async () => {
+    for (const options of [{ claimed: true }, { busy: [true] }]) {
+      const { ports, done } = imitatedUpdate(options);
+      expect(await update(ports, PRIMARY)).toBeUndefined();
+      expect(done).not.toContain('read');
+    }
+  });
+
+  it('merges nothing when the worktree became busy while the modal was open, or could not be put in running', async () => {
+    for (const options of [{ busy: [false, true] }, { start: false }]) {
+      const { ports, done } = imitatedUpdate(options);
+      expect(await update(ports, PRIMARY)).toBeUndefined();
+      expect(done).not.toContain(MERGE);
+      expect(done).not.toContain('finish');
+      expect(done.at(-1)).toBe('release');
+    }
+  });
+
+  it('takes the worktree out of running and lets go of the click when git throws', async () => {
+    const { ports, done } = imitatedUpdate();
+    ports.git.mergeDefault = () => Promise.reject(new Error('spawn git ENOENT'));
+    await expect(update(ports, PRIMARY)).rejects.toThrow('ENOENT');
     expect(done.slice(-2)).toEqual(['finish', 'release']);
   });
 });

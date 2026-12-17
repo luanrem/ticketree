@@ -117,6 +117,12 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.update",
+        "title": "Update",
+        "icon": "$(git-merge)",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.unshallow",
         "title": "Unshallow",
         "icon": "$(cloud-download)",
@@ -234,6 +240,11 @@
           "group": "inline@6"
         },
         {
+          "command": "ticketree.update",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?\\.update(\\.install)?$/",
+          "group": "inline@7"
+        },
+        {
           "command": "ticketree.syncSubtask",
           "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.install)?$/",
           "group": "inline@11"
@@ -327,6 +338,10 @@
         },
         {
           "command": "ticketree.pull",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.update",
           "when": "false"
         },
         {

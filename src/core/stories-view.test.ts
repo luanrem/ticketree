@@ -561,13 +561,14 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
     expect(subtaskRows(view, 1)[0]).toMatchObject({ description: '↑2 ●1', labelColor: undefined });
   });
 
-  it('puts the indicators, one for each line, after the line of the status in the tooltip, 3 commits behind main first and 2 files with local changes next', async () => {
+  it('puts the indicators, one for each line, after the line of the status in the tooltip, 3 commits behind main first and 2 files with local changes next, and the line of why the Update does not apply last', async () => {
     const view = await withStatuses([[billing, read({ behindDefault: 3, localChanges: changedFiles(2) })]]);
     expect(subtaskRows(view)[0]?.tooltip?.split('\n')).toEqual([
       'ACME-101 [billing-api] Calculate late fees',
       'In Progress, as of 2026-11-20',
       '3 commits behind main',
       '2 files with local changes',
+      'Update unavailable: local changes',
     ]);
   });
 
@@ -2105,7 +2106,7 @@ describe('loadStoriesView, a Sub-task with an extra worktree', () => {
     ]);
     const [primary, row] = subtaskRows(await withExtras({}, { statuses }));
     expect(primary).toMatchObject({ description: '↓3 ●2', labelColor: 'list.warningForeground' });
-    expect(primary?.tooltip?.split('\n')).toEqual(['ACME-101 [billing-api] Calculate late fees', 'In Progress, as of 2026-11-20', '3 commits behind main', '2 files with local changes']);
+    expect(primary?.tooltip?.split('\n')).toEqual(['ACME-101 [billing-api] Calculate late fees', 'In Progress, as of 2026-11-20', '3 commits behind main', '2 files with local changes', 'Update unavailable: local changes']);
     expect(row).toMatchObject({ description: '', labelColor: undefined });
     expect(row?.tooltip?.split('\n')).toEqual(['ACME-101 [billing-api] Calculate late fees', 'In Progress, as of 2026-11-20']);
   });
@@ -2253,5 +2254,50 @@ describe('loadStoriesView, a Sub-task with an extra worktree', () => {
     const { view } = await loadStoriesView(disk, createExampleGit(ROOT, [...rest, EXTRA_WORKTREE_101]), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
     expect(labelsAndIds(view).slice(0, 1)).toEqual([['101 web-app', 'subtask:ACME-100/ACME-101']]);
     expect(subtaskRows(await withExtras(saved)).map((row) => row.label)).toEqual(['101 billing-api', '101 web-app', '102 web-app']);
+  });
+});
+
+describe('buildStoriesView, the Update on the row of a Sub-task', () => {
+  const acme101 = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const acme201 = `${ROOT}/z-tickets/ACME-200/ACME-201/web-app`;
+  const exampleOf = (path: string): Extract<WorktreeStatus, { kind: 'read' }> => EXAMPLE_WORKTREES.find((worktree) => path.endsWith(worktree.path))?.status as Extract<WorktreeStatus, { kind: 'read' }>;
+
+  async function rowsWith(statuses: [string, WorktreeStatus][], given: { running?: RunningAction; unshallowing?: boolean } = {}): Promise<Row[]> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
+      statuses: withoutPreviews(statuses),
+      ...(given.running && { running: new Map(statuses.map(([path]) => [path, given.running as RunningAction])) }),
+      ...(given.unshallowing && { unshallowing: new Set(['web-app', 'billing-api']) }),
+    });
+    return [...subtaskRows(view, 0), ...subtaskRows(view, 1)];
+  }
+  const rowOf = (rows: Row[], label: string): Row | undefined => rows.find((row) => row.label === label);
+
+  it('gives the row of ACME-201, clean and ↓5, what the Update takes, and the tooltip no line of why', async () => {
+    const rows = await rowsWith([[acme201, exampleOf(acme201)]]);
+    expect(rowOf(rows, '201 web-app')?.update).toEqual({ worktree: acme201, repo: 'web-app', shortKey: '201', extra: false });
+    expect(rowOf(rows, '201 web-app')?.tooltip).not.toContain('Update unavailable');
+  });
+
+  it('gives the row of ACME-101, with two files staged, no Update, and the line Update unavailable: local changes at the end of its tooltip', async () => {
+    const row = rowOf(await rowsWith([[acme101, exampleOf(acme101)]]), '101 billing-api');
+    expect(row).toMatchObject({ description: '↓3 ●2', update: undefined });
+    expect(row?.tooltip?.split('\n').at(-1)).toBe('Update unavailable: local changes');
+  });
+
+  it('puts the line of why the Update does not apply before the line of no access, which stays the last of the tooltip', async () => {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
+      statuses: withoutPreviews([[acme101, exampleOf(acme101)]]),
+      noAccess: new Map([['billing-api', { detail: 'fatal: Authentication failed', folder: '/workspace/billing-api', output: 'fatal: Authentication failed' }]]),
+    });
+    expect(subtaskRows(view, 0)[0]?.tooltip?.split('\n').slice(-2)).toEqual(['Update unavailable: local changes', 'fatal: Authentication failed']);
+  });
+
+  it('gives the Update nothing to take while an action runs on the row or its repo is in unshallowing…, and keeps the tooltip of the reading', async () => {
+    for (const given of [{ running: 'pull' as const }, { unshallowing: true }]) {
+      const row = rowOf(await rowsWith([[acme201, exampleOf(acme201)]], given), '201 web-app');
+      expect(row).toMatchObject({ kind: 'subtask.running', update: undefined });
+    }
   });
 });

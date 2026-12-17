@@ -361,6 +361,66 @@ describe('the in-memory git', () => {
     });
   });
 
+  describe('the merge of the default branch into a worktree, which is the Update', () => {
+    const worktrees = { '/ws/a/web-app': { kind: 'branch', name: 'ACME-2-work' } } as const;
+    const behind: WorktreeStatus = {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-2-work' },
+      defaultBranch: 'main',
+      commit: '2b9c4e7a1d3f5b8c0e2a4d6f8b1c3e5a7d9f0b21',
+      defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02',
+      behindDefault: 5,
+      behindRemote: 0,
+      unpushed: 2,
+      localOnly: false,
+      localChanges: [],
+      shallow: false,
+      merging: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
+      lockfiles: [],
+      dependenciesCommitted: false,
+    };
+
+    it('merges a worktree whose preview is clean, as git merge does: on a new commit level with the default, with one more commit not pushed', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': behind });
+      expect(await git.mergeDefault('/ws/a/web-app', 'main')).toEqual({ kind: 'merged' });
+      const after = await git.readWorktreeStatus('/ws/a/web-app');
+      expect(after).toMatchObject({ merging: false, behindDefault: 0, unpushed: 3, localChanges: [] });
+      expect(after.kind === 'read' && after.commit).not.toBe(behind.kind === 'read' && behind.commit);
+    });
+
+    it('stops a worktree whose preview is in conflict with the merge in progress, the files of the preview not merged, and the branch where it was', async () => {
+      const files = ['src/filters.tsx', 'src/list.tsx'];
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': behind }, {}, {}, {}, {}, { '/ws/a/web-app': { kind: 'conflict', files } });
+      expect(await git.mergeDefault('/ws/a/web-app', 'main')).toMatchObject({ kind: 'failed', merging: true, conflicted: true });
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual({ ...behind, merging: true, localChanges: files.map((path) => ({ path, oldPath: undefined, code: 'UU' })) });
+    });
+
+    it('refuses a worktree with a local change, as git refuses one in the way, and changes nothing', async () => {
+      const dirty: WorktreeStatus = { ...behind, localChanges: [{ path: 'src/app.ts', oldPath: undefined, code: 'M ' }] };
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': dirty });
+      expect(await git.mergeDefault('/ws/a/web-app', 'main')).toEqual({
+        kind: 'failed',
+        output: 'error: Your local changes to the following files would be overwritten by merge:\n\tsrc/app.ts\nPlease commit your changes or stash them before you merge.\nAborting',
+        merging: false,
+        conflicted: false,
+      });
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual(dirty);
+    });
+
+    it('refuses a worktree with a merge in progress, as git does, and says it is still there', async () => {
+      const merging: WorktreeStatus = { ...behind, merging: true };
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': merging });
+      expect(await git.mergeDefault('/ws/a/web-app', 'main')).toEqual({ kind: 'failed', output: 'fatal: You have not concluded your merge (MERGE_HEAD exists).', merging: true, conflicted: false });
+    });
+
+    it('says it failed, as git does, for a folder that is no worktree', async () => {
+      expect(await createMemoryGit({}).mergeDefault('/ws/missing', 'main')).toEqual({ kind: 'failed', output: 'fatal: not a git repository (or any of the parent directories): .git', merging: false, conflicted: false });
+    });
+  });
+
   describe('the finish of a merge in a worktree', () => {
     const worktrees = { '/ws/a/web-app': { kind: 'branch', name: 'ACME-2-work' } } as const;
     const level: WorktreeStatus = {
