@@ -853,6 +853,7 @@ describe('the buttons and the click of the copies', () => {
       'ticketree.syncAll',
       'ticketree.syncStory',
       'ticketree.syncSubtask',
+      'ticketree.undoUpdate',
       'ticketree.unshallow',
       'ticketree.update',
     ]);
