@@ -5,6 +5,7 @@ import {
   editorButtonsContextFailureLine,
   fileItemFailureLine,
   firstRunDoneStoringFailureLine,
+  ownedEntriesFolderStoringFailureLine,
   folderDialogFailureLine,
   issueLinkContextFailureLine,
   lastFetchStoringFailureLine,
@@ -108,6 +109,10 @@ describe('the lines of failure of the output channel', () => {
 
   it('says that the First run could not be kept as done, under the key of the workspace state', () => {
     expect(firstRunDoneStoringFailureLine('disk full')).toBe('ticketree.firstRunDone: disk full');
+  });
+
+  it('says the Stories folder of the registry could not be kept, under the key of the workspace state', () => {
+    expect(ownedEntriesFolderStoringFailureLine('disk full')).toBe('ticketree.ownedEntriesFolder: disk full');
   });
 
   it('says the time of the last fetch could not be stored, under the key of the workspace state', () => {

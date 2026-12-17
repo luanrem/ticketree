@@ -63,3 +63,7 @@ A decisão acima não muda. O quarto lugar guarda, além da hora da última busc
 O botão `Create {pasta}` do aviso `No Stories folder found in this workspace.` cria, a pedido do usuário, a Stories folder vazia no workspace root (`z-tickets`), com as pastas de cima que faltam quando o valor de `ticketree.storiesFolder` tem `/`. Ela não é um quinto lugar: é o que o usuário pediu, como a pasta das Stories que o "Add a Story…" cria na emenda da feature 18. O `Choose folder…` não cria nada: grava a pasta escolhida em `ticketree.storiesFolder`, nas configurações do workspace, o segundo lugar.
 
 Como a decisão não muda, emendar não fere a regra do índice ("para mudar uma decisão, escreva uma nova").
+
+## Emenda (correções da feature 23): a pasta da anotação em uso
+
+A decisão acima não muda. O quarto lugar guarda também `ticketree.ownedEntriesFolder`, no `workspaceState`: a pasta das Stories cujo `vscode-settings.json` (a anotação das owned entries) a extensão está usando, com o valor de `ticketree.storiesFolder` como era. É algo que a extensão mesma calcula, por workspace, e perdê-lo só faz a troca seguinte da pasta das Stories passar sem levar a anotação. A frase "Hoje só a hora da última busca vai nele", acima, passa a valer com essa chave também.

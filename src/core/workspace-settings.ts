@@ -4,7 +4,7 @@ import { planReferenceLocks, READONLY_INCLUDE_SETTING } from './reference-locks.
 import type { ReferenceFindings } from './reference-repos.ts';
 import { stateDir, type StoriesModel } from './stories.ts';
 import { LABEL_PATTERNS_SETTING, planTabLabels } from './tab-labels.ts';
-import { formatVscodeSettings, parseVscodeSettings, VSCODE_SETTINGS_FILE } from './vscode-settings-file.ts';
+import { formatVscodeSettings, parseVscodeSettings, VSCODE_SETTINGS_FILE, type VscodeSettingsReading } from './vscode-settings-file.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 /** What the plan of the two settings starts from: the last reading of each side, and what the settings hold now. */
@@ -15,8 +15,10 @@ export interface WorkspaceSettingsInput {
   references: ReferenceFindings | undefined;
   /** The name of the first folder of the workspace, which a relative pattern starts with. */
   workspaceName: string;
-  /** The value of `ticketree.storiesFolder`. */
+  /** The value of `ticketree.storiesFolder`, relative to the root of the workspace. */
   storiesFolder: string;
+  /** The Stories folder whose registry the extension used last, as `storiesFolder` was then; undefined when it never kept one. */
+  ownedEntriesFolder: string | undefined;
   /** The value of `workbench.editor.customLabels.patterns` at the level of the workspace, as it is. */
   labels: unknown;
   /** The value of `files.readonlyInclude` at the level of the workspace, as it is. */
@@ -34,11 +36,15 @@ export interface SettingsSaver {
   unsavedSettingsFile(): string | undefined;
 }
 
-/** What a run of the sync did: the notices, and whether the extension must now wait for the settings file to be saved. */
+/** What a run of the sync did: the notices, whether the extension must now wait for the settings file to be saved, and the folder of the registry to keep from now on. */
 export interface SettingsSync {
   warnings: Warning[];
   waitsForSave: boolean;
+  ownedEntriesFolder: string | undefined;
 }
+
+/** The key of the `workspaceState` that keeps the Stories folder whose registry the extension uses. */
+export const OWNED_ENTRIES_FOLDER_KEY = 'ticketree.ownedEntriesFolder';
 
 /** What asks for a write of the settings: a reading of the Stories folder or of the Reference, or the save of the settings file. */
 export type SettingsTrigger = 'reading' | 'file saved';
@@ -63,9 +69,21 @@ const unsavedSettings = (file: string): Warning => ({ text: 'Could not save the 
 const notSavedLabels = (what: string, error: unknown): Warning => ({ text: 'Could not save the tab labels.', button: SHOW_OUTPUT, outputLine: `${what}: ${firstLineOf(error)}` });
 const notSavedLocks = (what: string, error: unknown): Warning => ({ text: 'Could not save the Reference locks.', button: SHOW_OUTPUT, outputLine: `${what}: ${firstLineOf(error)}` });
 
+/** The registry of a folder as it is on the disk: what it holds, missing, or why it cannot be read (one line). */
+type RegistryReading = VscodeSettingsReading | { kind: 'missing' };
+
+async function readRegistry(disk: DiskPort, path: string): Promise<RegistryReading> {
+  const reading = await disk.tryReadText(path);
+  if (reading.kind === 'failed') return { kind: 'unreadable', detail: reading.detail };
+  if (reading.kind === 'missing') return { kind: 'missing' };
+  return parseVscodeSettings(reading.text);
+}
+
+const registryPath = (folder: string): string => `${folder}/${stateDir}/${VSCODE_SETTINGS_FILE}`;
+
 /**
  * Gives each worktree and each Reference its entries in the two settings (tab labels and locks) and takes out the entries of what is
- * gone. The registry of the state folder (`storiesRoot/.ticketree`) holds both and is saved first, once, and the settings after, one
+ * gone. The registry of the state folder (`{Stories folder}/.ticketree`) holds both and is saved first, once, and the settings after, one
  * at a time, through `save`: if a setting fails, the next reading finds its entry registered and missing, and writes it again.
  * Nothing is written when it would not change. A registry the extension cannot read is left as it is, and so are both settings,
  * because it cannot tell which entries are its own. A side that was not read keeps the entries it had. With no Stories folder (missing,
@@ -73,21 +91,44 @@ const notSavedLocks = (what: string, error: unknown): Warning => ({ text: 'Could
  * there; the settings keep what they hold, because without the registry it cannot tell which entries are its own. It never rejects:
  * what fails comes back as notices.
  *
+ * The registry follows the Stories folder. When the folder the extension kept (`ownedEntriesFolder`) is another than the Stories folder
+ * now, the registry of the kept folder is joined to the one of the folder now, the kept one winning where both have the same pattern, and
+ * the join is saved in the folder now even when the plan does not change it; the file of the kept folder is never written. The folder
+ * to keep from now on becomes the folder now only once its registry is right: saved, or with nothing to save. Carrying the registry is
+ * quiet; only what fails gives notices.
+ *
  * A setting that is refused while the settings file of the workspace is open with unsaved changes is not a failure of its own: it is one
  * notice for both settings, the other setting is not tried, and the result says to wait for the file to be saved.
  */
-export async function syncWorkspaceSettings(disk: DiskPort, storiesRoot: string, input: WorkspaceSettingsInput, save: SettingsSaver): Promise<SettingsSync> {
+export async function syncWorkspaceSettings(disk: DiskPort, workspaceRoot: string, input: WorkspaceSettingsInput, save: SettingsSaver): Promise<SettingsSync> {
+  const kept = input.ownedEntriesFolder;
+  const unchanged = (warnings: Warning[]): SettingsSync => ({ warnings, waitsForSave: false, ownedEntriesFolder: kept });
   // With nothing read, every entry stays as it is: there is nothing to plan, and the file need not be read.
-  if (input.stories === undefined && input.references === undefined) return { warnings: [], waitsForSave: false };
-  const path = `${storiesRoot}/${stateDir}/${VSCODE_SETTINGS_FILE}`;
+  if (input.stories === undefined && input.references === undefined) return unchanged([]);
+  const storiesRoot = `${workspaceRoot}/${input.storiesFolder}`;
+  const path = registryPath(storiesRoot);
 
   try {
-    const reading = await disk.tryReadText(path);
-    if (reading.kind === 'failed') return { warnings: notRead(path, reading.detail), waitsForSave: false };
-    const file = reading.kind === 'text' ? parseVscodeSettings(reading.text) : { kind: 'readable' as const, customLabels: new Map<string, string>(), readonlyInclude: new Map<string, boolean>() };
-    if (file.kind === 'unreadable') return { warnings: notRead(path, file.detail), waitsForSave: false };
+    const reading = await readRegistry(disk, path);
+    if (reading.kind === 'unreadable') return unchanged(notRead(path, reading.detail));
     // The Stories folder can only be missing when the registry is.
-    if (reading.kind === 'missing' && !(await disk.isDirectory(storiesRoot))) return { warnings: [], waitsForSave: false };
+    if (reading.kind === 'missing' && !(await disk.isDirectory(storiesRoot))) return unchanged([]);
+    let file = reading.kind === 'readable' ? reading : { customLabels: new Map<string, string>(), readonlyInclude: new Map<string, boolean>() };
+
+    // With nothing kept there is nothing to carry: what a change before this one left behind is not looked for.
+    let carried = false;
+    if (kept !== undefined && kept !== input.storiesFolder) {
+      const previousPath = registryPath(`${workspaceRoot}/${kept}`);
+      const previous = await readRegistry(disk, previousPath);
+      if (previous.kind === 'unreadable') return unchanged(notRead(previousPath, previous.detail));
+      if (previous.kind === 'readable') {
+        file = {
+          customLabels: new Map([...file.customLabels, ...previous.customLabels]),
+          readonlyInclude: new Map([...file.readonlyInclude, ...previous.readonlyInclude]),
+        };
+        carried = true;
+      }
+    }
 
     const labels = planTabLabels({
       model: input.stories,
@@ -103,15 +144,18 @@ export async function syncWorkspaceSettings(disk: DiskPort, storiesRoot: string,
     // Without the registry, an entry written to a setting would count as the user's at the next reading.
     let saveLabels = labels.settingsChanged;
     let saveLocks = locks.settingsChanged;
-    if (labels.registryChanged || locks.registryChanged) {
+    let ownedEntriesFolder: string | undefined = input.storiesFolder;
+    if (carried || labels.registryChanged || locks.registryChanged) {
       try {
         await disk.writeText(path, formatVscodeSettings(labels.registry, locks.registry));
       } catch (error) {
-        if (labels.registryChanged) {
+        // The next reading carries the registry again.
+        ownedEntriesFolder = kept;
+        if (carried || labels.registryChanged) {
           warnings.push(notSavedLabels(path, error));
           saveLabels = false;
         }
-        if (locks.registryChanged) {
+        if (carried || locks.registryChanged) {
           warnings.push(notSavedLocks(path, error));
           saveLocks = false;
         }
@@ -123,7 +167,7 @@ export async function syncWorkspaceSettings(disk: DiskPort, storiesRoot: string,
         await save.saveLabels(labels.patterns);
       } catch (error) {
         const unsaved = save.unsavedSettingsFile();
-        if (unsaved !== undefined) return { warnings: [...warnings, unsavedSettings(unsaved)], waitsForSave: true };
+        if (unsaved !== undefined) return { warnings: [...warnings, unsavedSettings(unsaved)], waitsForSave: true, ownedEntriesFolder };
         warnings.push(notSavedLabels(LABEL_PATTERNS_SETTING, error));
       }
     }
@@ -132,13 +176,13 @@ export async function syncWorkspaceSettings(disk: DiskPort, storiesRoot: string,
         await save.saveLocks(locks.readonlyInclude);
       } catch (error) {
         const unsaved = save.unsavedSettingsFile();
-        if (unsaved !== undefined) return { warnings: [...warnings, unsavedSettings(unsaved)], waitsForSave: true };
+        if (unsaved !== undefined) return { warnings: [...warnings, unsavedSettings(unsaved)], waitsForSave: true, ownedEntriesFolder };
         warnings.push(notSavedLocks(READONLY_INCLUDE_SETTING, error));
       }
     }
-    return { warnings, waitsForSave: false };
+    return { warnings, waitsForSave: false, ownedEntriesFolder };
   } catch (error) {
     // Nothing above is expected to throw; if it does, the user hears of it instead of the reading going down with it.
-    return { warnings: [notSavedLabels(path, error), notSavedLocks(path, error)], waitsForSave: false };
+    return unchanged([notSavedLabels(path, error), notSavedLocks(path, error)]);
   }
 }

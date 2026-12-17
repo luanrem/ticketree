@@ -1,9 +1,9 @@
 import * as vscode from 'vscode';
 import { firstLineOfFailure } from '../core/first-line.ts';
-import { workspaceSettingsFailureLine } from '../core/output-lines.ts';
+import { ownedEntriesFolderStoringFailureLine, workspaceSettingsFailureLine } from '../core/output-lines.ts';
 import type { ReferenceFindings } from '../core/reference-repos.ts';
 import type { StoriesModel } from '../core/stories.ts';
-import { shouldWriteSettings, syncWorkspaceSettings, type SettingsTrigger } from '../core/workspace-settings.ts';
+import { OWNED_ENTRIES_FOLDER_KEY, shouldWriteSettings, syncWorkspaceSettings, type SettingsTrigger } from '../core/workspace-settings.ts';
 import { currentSettings } from './stories-settings.ts';
 import type { Ports } from './start.ts';
 import { showWarning } from './warning.ts';
@@ -27,7 +27,9 @@ const settingsFilePath = (folder: vscode.WorkspaceFolder): string => `${folder.u
  * what changed. The writes of two readings come one after the other, and the two settings are written one at a time, so that no two
  * writes of the settings file are ever in flight. A side that has not been read yet keeps its entries. A write does not start a reading.
  * When VS Code refuses a write because the settings file is open with unsaved changes, nothing is written until the file is saved, and the save
- * writes again with the last reading of each side; the extension never saves or reverts a document. Everything it creates goes to
+ * writes again with the last reading of each side; the extension never saves or reverts a document. The Stories folder whose registry
+ * is in use is kept in the `workspaceState`, read once at the start and handed to the core at each write, which says what to keep from
+ * then on: the registry follows a change of the folder made with the window open or closed. Everything it creates goes to
  * `context.subscriptions`.
  */
 export function createWorkspaceSettings(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel): WorkspaceSettings {
@@ -36,6 +38,8 @@ export function createWorkspaceSettings(context: vscode.ExtensionContext, ports:
   let disposed = false;
   // Whether the last write was refused with the settings file unsaved, and the next one waits for it to be saved. The core says when.
   let waiting = false;
+  // The value of the window, which goes on when the workspaceState refuses it: only the next opening carries the registry again.
+  let ownedEntriesFolder = context.workspaceState.get<string>(OWNED_ENTRIES_FOLDER_KEY);
   context.subscriptions.push({ dispose: () => (disposed = true) });
 
   /** The path of the settings file of the workspace when a document of it is open with unsaved changes. */
@@ -55,12 +59,13 @@ export function createWorkspaceSettings(context: vscode.ExtensionContext, ports:
       const files = vscode.workspace.getConfiguration('files');
       const result = await syncWorkspaceSettings(
         ports.disk,
-        `${folder.uri.fsPath}/${storiesFolder}`,
+        folder.uri.fsPath,
         {
           stories,
           references,
           workspaceName: folder.name,
           storiesFolder,
+          ownedEntriesFolder,
           // The value of the workspace level, never the merged one: an entry of the user settings must not be copied into the workspace.
           labels: labels.inspect<unknown>('patterns')?.workspaceValue,
           locks: files.inspect<unknown>('readonlyInclude')?.workspaceValue,
@@ -72,6 +77,10 @@ export function createWorkspaceSettings(context: vscode.ExtensionContext, ports:
         },
       );
       waiting = result.waitsForSave;
+      if (result.ownedEntriesFolder !== ownedEntriesFolder) {
+        ownedEntriesFolder = result.ownedEntriesFolder;
+        void context.workspaceState.update(OWNED_ENTRIES_FOLDER_KEY, ownedEntriesFolder).then(undefined, (error: unknown) => output.appendLine(ownedEntriesFolderStoringFailureLine(firstLineOfFailure(error))));
+      }
       for (const warning of result.warnings) showWarning(warning, output);
     } catch (error) {
       // The core hands back what it expects to fail; this is what it did not expect, and the reading must go on.
