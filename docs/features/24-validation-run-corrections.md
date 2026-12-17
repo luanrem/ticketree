@@ -81,7 +81,7 @@ Com as decisões do planejamento (abaixo).
 
 - Uma linha da view `Stories` que muda de gravidade muda de cor na hora, nos dois sentidos, sem recarregar a janela: de Atenção a Erro quando surge o conflito, de Erro a Atenção quando a alteração local esconde a prévia, e de volta.
 - Uma troca de cor que o VS Code de verdade não mostraria também não sai certa no simulador nem nos testes: o defeito deste tipo deixa de passar.
-- A busca da abertura roda numa janela aberta num exemplo recém-montado, e `legacy-reports` aparece com `no access` na `Reference` e no seletor do Start, com ou sem o `settings.json` pendente. A investigação não reproduziu o problema (ver "O que valeu da busca da abertura"): os roteiros 09, 11 e 20 dizem o que fazer quando ela não roda.
+- A busca da abertura roda numa janela aberta num exemplo recém-montado, e `legacy-reports` aparece com `no access` na `Reference` e no seletor do Start, com ou sem o `settings.json` pendente. A investigação não reproduziu o problema numa janela sozinha; a segunda rodada de correções achou a causa: outra janela já ter buscado o exemplo há menos de 15 minutos (ver "O que valeu da busca da abertura"). Os roteiros 09, 11 e 20 dizem a causa e o que fazer quando ela não roda.
 - O roteiro 05 separa duas esperas: a da linha e do contador (cerca de 1 segundo) e a da letra do Git (até dez segundos, com a janela em foco).
 - O binário do roteiro 05 tem um byte zero no começo, na versão do commit e na do disco.
 - Os roteiros que leem a descrição inteira de uma linha dizem para alargar a sidebar antes.
@@ -140,9 +140,13 @@ O dono decidiu num cartão do planejamento (SOF-580), em 2026-12-16. Onde o cart
 
 ## O que valeu da busca da abertura (SOF-585 e SOF-588)
 
-**Caso: não reproduzido.** A busca da abertura roda nos três testes que o ticket 3 (SOF-585, PR #251) escreveu: na camada fina com o exemplo recém-montado (`src/vscode/opening-fetch.test.ts`), na camada fina com a gravação das configurações recusada, e num VS Code de verdade com o exemplo recém-montado (`test-in-vscode/stories.test.ts`). Eles conferem a linha do erro de `legacy-reports` no canal de saída, `legacy-reports` com `no access` na `Reference` e no seletor de repo do Start. As três suspeitas, descartadas: a gravação recusada não interrompe a abertura (o aviso sai e a busca roda); os repos "nunca buscados" do exemplo contam como tais; a busca não espera o foco da janela. O diagnóstico está no documento `diagnostico` da SOF-585.
+**Caso: não reproduzido numa janela sozinha; causa achada na segunda rodada de correções (SOF-608).** A busca da abertura roda nos três testes que o ticket 3 (SOF-585, PR #251) escreveu: na camada fina com o exemplo recém-montado (`src/vscode/opening-fetch.test.ts`), na camada fina com a gravação das configurações recusada, e num VS Code de verdade com o exemplo recém-montado (`test-in-vscode/stories.test.ts`). Eles conferem a linha do erro de `legacy-reports` no canal de saída, `legacy-reports` com `no access` na `Reference` e no seletor de repo do Start. As três suspeitas, descartadas: a gravação recusada não interrompe a abertura (o aviso sai e a busca roda); os repos "nunca buscados" do exemplo contam como tais; a busca não espera o foco da janela. O diagnóstico está no documento `diagnostico` da SOF-585.
 
-O que a rodada de 2026-12-16 viu não tem causa conhecida. Fica sem verificar o que a janela do dono tinha de diferente do exemplo dos testes: a versão do pacote, o tempo entre montar e abrir, ou a janela aberta antes de o comando de montar terminar. O código não mudou. Os testes ficam como guarda. A PR #254 (SOF-588) fez o que o caso pede: os roteiros 09, 11 e 20 dizem o que fazer quando `legacy-reports` não aparece com `no access` em até um minuto, a conferência entrou em `docs/reference/manual-checks.md`, e o roteiro da feature (`docs/validation/24-validation-run-corrections.md`) foi escrito.
+Na primeira rodada, o que a rodada de 2026-12-16 viu ficou sem causa: os testes só cobriam uma janela sozinha num exemplo nunca buscado. A PR #254 (SOF-588) fez o que o caso "não reproduzido" pedia: os roteiros 09, 11 e 20 diziam o que fazer quando `legacy-reports` não aparecia com `no access` em até um minuto, a conferência entrou em `docs/reference/manual-checks.md`, e o roteiro da feature (`docs/validation/24-validation-run-corrections.md`) foi escrito.
+
+**A hipótese das duas janelas: confirmada** (SOF-591, SOF-617, PR #262). O exemplo foi montado de novo com a janela anterior aberta, e ela buscou os repos. Na janela seguinte, os cinco repos que respondem foram buscados há segundos, `legacy-reports` fica fora da conta (a busca dele falhou, e o registro dela fica vazio), a última busca é `fetched just now`, a busca da abertura não roda (pela regra da feature 10), e o `no access`, que só vive na memória da janela, não aparece. O teste novo (`src/vscode/opening-fetch.test.ts`) abre uma primeira janela no exemplo recém-montado, espera o fim da busca dela e a desliga; abre uma segunda janela no mesmo exemplo, sem montar de novo, com o `workspaceState` da primeira. Resultado na segunda janela: o item da status bar nunca mostra `Syncing` e vai direto para `fetched just now`, o canal `Ticketree` não recebe a linha do erro de `legacy-reports`, e a `Reference` mostra `legacy-reports` sem `no access`. A guarda morde: com a regra mudada para buscar ao abrir mesmo com a última busca em dia (sem commitar), o teste falha com `Syncing 1 of 6` a `Syncing 6 of 6`. O resultado completo está numa seção nova do documento `diagnostico` da SOF-585.
+
+O que o teste mostra e o que não mostra: o mecanismo explica tudo o que a rodada de 2026-12-16 viu, e é a regra da feature 10 com o registro de busca vazio, e não um defeito. Que havia outra janela que tinha buscado o exemplo naquela hora não foi provado. A regra da busca não mudou. A busca da abertura nos dois testes de antes passou a esperar também o item da status bar de volta ao repouso (`fetched just now`), como o comentário deles já prometia (SOF-592). Os roteiros 09, 11, 20 e 24 e `docs/reference/manual-checks.md` dizem a causa, sem pedir para anotar; o passo continua "clique em `Sync all repos` na view `Stories`". O `workspaceState` guarda o registro da busca mesmo depois de a janela fechar, então a causa vale com a outra janela aberta ou já fechada.
 
 ## Entregue
 
@@ -155,6 +159,39 @@ Cinco tickets, todos feitos com a verificação do GitHub verde:
 - SOF-586 (PR #250): os roteiros 04, 05, 11 e 20 e o `docs/validation/README.md`: as duas esperas do 05, o binário com byte zero, a sidebar alargada e o exemplo montado de novo com a janela fechada.
 
 Nenhum texto, ícone, cor ou medida de tela mudou, e o `DESIGN.md` e o `GLOSSARY.md` ficam como estão.
+
+## Correções da feature 24 (SOF-608)
+
+Cinco achados da entrega (SOF-594, SOF-591, SOF-590, SOF-593 e SOF-592), aprovados na triagem SOF-607, viraram a feature de correções SOF-608, que não tem documento próprio: o que ela mudou fica aqui. Spec e tickets estão nas issues SOF-608, SOF-609 (planejamento), SOF-616 (PR #261) e SOF-617 (PR #262); o fechamento é a SOF-618. O dono decidiu tudo em 2026-12-17, num cartão do planejamento (SOF-609).
+
+Os achados:
+
+- **SOF-594.** O simulador guardava a falha de uma provedora de decoração e a repetia em toda captura seguinte do endereço, até um aviso de troca. O VS Code não guarda um erro como decoração.
+- **SOF-590.** Cinco testes da camada fina montavam, cada um, o mesmo sinal de "não cancelar" e a mesma volta pelas provedoras para pedir a decoração de um endereço; dois juntavam do mesmo jeito os endereços do aviso de troca.
+- **SOF-593.** O teste do simulador da prévia de conflito fingia um commit novo na `main` de `billing-api` com um truque sem explicação, e dava `src/fees/rate.ts` como o arquivo em conflito de `ACME-101`, quando o catálogo diz `src/late-fee.ts`.
+- **SOF-591.** A hipótese que o diagnóstico da SOF-585 não testou: outra janela ter buscado o exemplo antes (ver "O que valeu da busca da abertura").
+- **SOF-592.** O teste da busca da abertura prometia esperar o item da status bar de volta ao repouso e só esperava o `no access`.
+
+Do dono:
+
+1. **A falha não fica guardada.** Quando a provedora lança erro ou rejeita, o simulador esquece a falha e pergunta de novo na captura seguinte (SOF-616).
+2. **Uma peça comum substitui as cópias que o achado lista, e nada além.** Ela pergunta na hora, como os testes faziam, sem passar pelo que o simulador guarda, e mora na imitação, junto da decoração guardada.
+3. **No teste da prévia de conflito**, o commit novo da `main` é um código fixo numa constante com nome, e o arquivo em conflito é `src/late-fee.ts`.
+4. **A hipótese de outra janela ter buscado o exemplo é testada com duas janelas seguidas no mesmo exemplo** (SOF-617). Se confirmar, os roteiros e a lista do que só o dono testa explicam a causa, o passo continua "clique em `Sync all repos`", sem mandar anotar, e a regra da busca não muda. Se descartar, o teste ficaria como guarda e os roteiros não mudariam. Foi confirmada.
+5. **O resultado vai para o diagnóstico da SOF-585**, para a lista do que só o dono testa e os roteiros, e, no fechamento, para este documento.
+6. **O teste da busca da abertura espera de verdade o item da status bar voltar ao repouso.**
+7. **Dois tickets, em paralelo; nada novo para o dono validar; cada correção é provada onde o problema está, sem rede e sem VS Code.**
+
+Do planejamento, por ser fato ou consequência das respostas: a falha trata a provedora como "sem decoração" e segue para a próxima, e duas capturas ao mesmo tempo do mesmo endereço dividem a mesma pergunta; o aviso de troca sem endereço não acrescenta endereço na juntada; o roteiro 24 entrou entre os textos que mudam, porque também dizia que a causa não era conhecida; a segunda janela abre com o `workspaceState` da primeira, como o VS Code dá a uma janela nova no mesmo workspace; o fim da abertura da segunda janela é lido do trabalho dela terminado e do item em repouso, numa espera com limite, sem espera fixa.
+
+Fora do escopo, por decisão do dono: mudar a regra da busca da abertura (por exemplo, buscar tudo ao abrir quando a última busca de um repo falhou); a peça comum nos testes das views Reference e Where Am I e no sinal de "não cancelar" da barra de progresso; fazer os testes da camada fina passarem pelo que o simulador guarda; juntar as decorações de várias provedoras de um endereço na imitação; o teste das duas janelas num VS Code de verdade; um roteiro de validação novo.
+
+Mudou:
+
+- **SOF-616 (PR #261):** `sim/vscode/decorations.ts` (a falha não fica guardada, e `askDecorations` e `listenToChangedAddresses`, com teste em `sim/vscode/decorations.test.ts`), `sim/README.md`, `sim/scenarios/conflict-preview.test.ts` (`MAIN_AFTER_SYNC` e `src/late-fee.ts`) e os cinco testes da camada fina que perderam a cópia. Nenhum teste mudou o que confere. As 56 imagens de `pnpm shot` ficaram idênticas às da `main`.
+- **SOF-617 (PR #262):** `src/vscode/opening-fetch.test.ts` (a espera do repouso e o teste das duas janelas), os roteiros 09, 11, 20 e 24 e `docs/reference/manual-checks.md`, que dizem a causa, e o `diagnostico` da SOF-585, com a seção nova.
+
+Nada na extensão (`src/core`, `src/node` e o código da camada fina fora dos testes) mudou. Nenhuma tela, texto, ícone, cor ou medida mudou: `DESIGN.md`, `GLOSSARY.md`, `fixtures/` e o `sim/scenarios` ficaram como estavam (só o teste do cenário da prévia de conflito mudou), e nenhum termo novo entrou no glossário. O roteiro `docs/validation/24-validation-run-corrections.md` continua com "Validado pelo dono: não" e sem passo novo.
 
 ## Fora do escopo
 
