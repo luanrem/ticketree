@@ -68,7 +68,7 @@ O simulador e os testes não provam, e só o VS Code de verdade com a janela em 
 - A cor do rótulo trocando sem recarregar a janela, nos dois sentidos (passos 20 a 24; passos 16 e 20 de `docs/validation/11-conflict-preview.md`). Os testes conferem o evento de troca de decoração e a cor pedida depois dele; que o VS Code redesenha o rótulo com esse evento só se vê nele.
 - A letra do Git em até dez segundos num arquivo apagado, num renomeado com `git mv` e num renomeado sem o git (passos 8, 10 e 11; passos 12, 16 e 18 de `docs/validation/05-changed-files.md`). A letra é do Git do VS Code.
 - O aviso de binário no diff de `logo.bin` (passo 15; passo 21 de `docs/validation/05-changed-files.md`). Quem decide o que é binário é o VS Code.
-- A busca da abertura numa janela aberta no exemplo recém-montado, com `legacy-reports` em `no access` (passos 1 a 5). Em 2026-12-16 ela não rodou na janela do dono; os testes, na camada fina e num VS Code de verdade na verificação do GitHub, não repetiram isso. Os roteiros 09, 11 e 20 dizem o que fazer se ela não rodar.
+- A busca da abertura numa janela aberta no exemplo recém-montado, com `legacy-reports` em `no access` (passos 1 a 5). Em 2026-12-16 ela não rodou na janela do dono porque outra janela já tinha buscado o exemplo há menos de 15 minutos: os outros cinco repos estavam em dia, `legacy-reports` fica fora da conta porque a busca dele falhou, e o `no access` só existe na janela que fez a busca. Os roteiros 09, 11 e 20 dizem o que fazer se ela não rodar.
 
 ## Se algo estiver errado
 
