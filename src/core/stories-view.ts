@@ -25,7 +25,8 @@ import type { StoriesSettings } from './settings.ts';
 import { readStoriesFolder, worktreesOf, type OtherFolder, type StoriesModel, type Story, type Subtask, type Worktree } from './stories.ts';
 import { resolveStoryColors, storyColorId, type StoryColor } from './story-colors.ts';
 import { unshallowAppliesToSubtask } from './unshallow.ts';
-import { abortUpdateApplies, finishUpdateApplies, updateApplies, updateUnavailableLines } from './update.ts';
+import type { UpdatePoints } from './update-point.ts';
+import { abortUpdateApplies, finishUpdateApplies, undoUpdateApplies, updateApplies, updateUnavailableLines } from './update.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 export type { Warning };
@@ -96,6 +97,7 @@ function branchRow(rowKey: string, worktree: Worktree | undefined): Row | undefi
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    undoUpdate: undefined,
     update: undefined,
     addExtraRepo: undefined,
     link: undefined,
@@ -162,6 +164,7 @@ function prRow(rowKey: string, worktree: Worktree | undefined, prs: PrReadings |
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    undoUpdate: undefined,
     update: undefined,
     addExtraRepo: undefined,
     link: look.link,
@@ -198,6 +201,7 @@ function planRow(storyKey: string, subtask: Subtask): Row | undefined {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    undoUpdate: undefined,
     update: undefined,
     addExtraRepo: undefined,
     link: undefined,
@@ -245,6 +249,7 @@ function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | 
       install: undefined,
       abortUpdate: undefined,
       finishUpdate: undefined,
+      undoUpdate: undefined,
       update: undefined,
       addExtraRepo: undefined,
       link: undefined,
@@ -310,6 +315,8 @@ export interface StoriesWorktrees {
   prs?: PrReadings;
   /** The value of the setting `ticketree.installCommands`, as it was read, whatever its type: the install command of a repo with `hooks missing` comes from it first. */
   installCommands?: unknown;
+  /** The Update points the workspaceState keeps, by the path of the folder of their worktree: the Undo update of a row comes from them. */
+  updatePoints?: UpdatePoints;
 }
 
 /** What the item `Add extra repo…` of the row of a worktree of the Sub-task needs. */
@@ -362,6 +369,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
   const updateTarget = !running && worktree ? { worktree: worktree.path, repo, shortKey, extra: extraOf(subtask, worktree) !== undefined } : undefined;
   const abortUpdate = abortUpdateApplies(status) ? updateTarget : undefined;
   const finishUpdate = abortUpdate !== undefined && finishUpdateApplies(status) ? abortUpdate : undefined;
+  const undoUpdate = worktree && undoUpdateApplies(status, worktrees.updatePoints?.get(worktree.path)) ? updateTarget : undefined;
   const update = updateApplies(status) ? updateTarget : undefined;
   // With no install command, the line of why goes under the line of `hooks missing`, whatever else the tooltip says.
   const unavailable = hooks?.kind === 'unavailable' ? installUnavailableLine(hooks.reason, repo) : undefined;
@@ -387,6 +395,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
     install,
     abortUpdate,
     finishUpdate,
+    undoUpdate,
     update,
     addExtraRepo,
     link: undefined,
@@ -424,6 +433,7 @@ function issueLinkRow(story: Story, issueUrlBase: string): Row {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    undoUpdate: undefined,
     update: undefined,
     addExtraRepo: undefined,
     link: address,
@@ -459,6 +469,7 @@ function docLinkRow(story: Story, docLinks: DocLinks): Row {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    undoUpdate: undefined,
     update: undefined,
     addExtraRepo: undefined,
     link: link?.url,
@@ -493,6 +504,7 @@ function noteFileRow(story: Story, path: string): Row {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    undoUpdate: undefined,
     update: undefined,
     addExtraRepo: undefined,
     link: undefined,
@@ -527,6 +539,7 @@ function notesRow(story: Story, notes: Notes): Row {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    undoUpdate: undefined,
     update: undefined,
     addExtraRepo: undefined,
     link: undefined,
@@ -574,6 +587,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    undoUpdate: undefined,
     update: undefined,
     addExtraRepo: undefined,
     link: undefined,
@@ -624,6 +638,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    undoUpdate: undefined,
     update: undefined,
     addExtraRepo: undefined,
     link: undefined,
@@ -657,6 +672,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    undoUpdate: undefined,
     update: undefined,
     addExtraRepo: undefined,
     link: undefined,

@@ -255,6 +255,15 @@ export type FinishMergeResult =
    */
   | { kind: 'failed'; output: string };
 
+/** What `git` says about taking the branch of a worktree back from the commit of the merge of an Update to the commit of before, which is the Undo update. */
+export type UndoMergeResult =
+  | { kind: 'undone' }
+  /**
+   * `git` did not run, or refused, as with a change not committed in a file the merge touched, or with the branch moved since: `output` is all of its error, as git said it, and
+   * empty when git ran and said nothing, with what git said of putting the files back after it when that failed too. The line to show of it is chosen by the core (`firstLineOfRefusal`).
+   */
+  | { kind: 'failed'; output: string };
+
 /** What `git` says about merging `origin/<default>` into the branch of a worktree, which is the Update. */
 export type MergeDefaultResult =
   /** The commit of the merge was made, with the default message of git and two parents. */
@@ -365,6 +374,12 @@ export interface GitPort {
    * merge in progress with what was resolved, and is a result, not an exception.
    */
   finishMerge(folder: string): Promise<FinishMergeResult>;
+  /**
+   * Takes the branch `point.branch` of the worktree in this folder back from the commit of the merge, `point.merge`, to the commit of before, `point.before`, with every change not
+   * committed as it was, staged or not: the files the merge brought go, and those it did not touch stay. git refuses, with no change, a change not committed in a file the merge
+   * touched, and a branch no longer on the commit of the merge. It never waits for a password and has no limit of time. A refusal is a result, not an exception.
+   */
+  undoMerge(folder: string, point: { branch: string; before: string; merge: string }): Promise<UndoMergeResult>;
   /**
    * Completes the clone of the repo in this folder, a clone or a worktree of it: the whole history, and every branch of the remote fetched. A clone that is no longer shallow
    * only gets the branches, so that an Unshallow that failed in the middle is finished by the next. It never waits for a password, never moves the branch of the folder, and is

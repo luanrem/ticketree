@@ -98,6 +98,11 @@ export function ownedEntriesFolderStoringFailureLine(firstLine: string): string 
   return `${OWNED_ENTRIES_FOLDER_KEY}: ${firstLine}`;
 }
 
+/** When the Update point of a worktree cannot be kept, or taken away, in the workspace state: `{folder of the worktree}: {first line}` (DESIGN.md C11). */
+export function updatePointStoringFailureLine(worktree: string, firstLine: string): string {
+  return `${worktree}: ${firstLine}`;
+}
+
 /** When the time of the last fetch cannot be stored in the workspace state. */
 export function lastFetchStoringFailureLine(firstLine: string): string {
   return `${LAST_FETCH_KEY}: ${firstLine}`;

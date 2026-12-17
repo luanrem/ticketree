@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AbortMergeResult, ConflictPreview, FinishMergeResult, MergeDefaultResult, WorktreeStatus } from './ports.ts';
+import type { AbortMergeResult, ConflictPreview, FinishMergeResult, MergeDefaultResult, UndoMergeResult, WorktreeStatus } from './ports.ts';
+import type { UpdatePoint } from './update-point.ts';
 import {
   abortUpdate,
   abortUpdateApplies,
@@ -10,8 +11,13 @@ import {
   finishUpdateRefused,
   type AbortUpdatePorts,
   type FinishUpdatePorts,
+  type UndoUpdatePorts,
   type UpdatePorts,
   type UpdateTarget,
+  undoUpdate,
+  undoUpdateApplies,
+  undoUpdateConfirmation,
+  undoUpdateRefused,
   update,
   updateApplies,
   updateConfirmation,
@@ -21,13 +27,21 @@ import {
 
 type Read = Extract<WorktreeStatus, { kind: 'read' }>;
 
+/** The commit of `status()`, which the Update starts from, and that of the merge an Update made on top of it. */
+const BEFORE = '2b9c4e7a1d3f5b8c0e2a4d6f8b1c3e5a7d9f0b21';
+const MERGE_COMMIT = '5d7f9b1c3e5a7c9e1b3d5f7a9c1e3b5d7f9a1c32';
+
+/** The Update point of ACME-201 kept before its merge ran, which waits for the commit of the merge; and the one of the Update that made it. */
+const WAITING: UpdatePoint = { branch: 'ACME-201-invoice-filters', before: BEFORE, merge: undefined };
+const DONE: UpdatePoint = { ...WAITING, merge: MERGE_COMMIT };
+
 /** The worktree of ACME-201, on its branch, 5 commits behind the default with 2 commits not pushed, and no merge in progress. */
 function status(changes: Partial<Read> = {}): WorktreeStatus {
   return {
     kind: 'read',
     branch: { kind: 'branch', name: 'ACME-201-invoice-filters' },
     defaultBranch: 'main',
-    commit: '2b9c4e7a1d3f5b8c0e2a4d6f8b1c3e5a7d9f0b21',
+    commit: BEFORE,
     defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02',
     behindDefault: 5,
     behindRemote: 0,
@@ -49,6 +63,11 @@ const CONFLICTED = [
   { path: 'src/invoices/filters.tsx', oldPath: undefined, code: 'UU' },
   { path: 'src/invoices/list.tsx', oldPath: undefined, code: 'UU' },
 ];
+
+/** What an imitation writes to `done` when the point of the worktree is kept, `point {before}..{merge}`, or taken away, `point gone`. */
+function pointDone(point: UpdatePoint | undefined): string {
+  return point === undefined ? 'point gone' : `point ${point.branch} ${point.before.slice(0, 7)}..${point.merge?.slice(0, 7) ?? ''}`;
+}
 
 const PRIMARY: UpdateTarget = { worktree: '/workspace/z-tickets/ACME-200/ACME-201/web-app', repo: 'web-app', shortKey: '201', extra: false };
 const EXTRA: UpdateTarget = { worktree: '/workspace/z-tickets/ACME-100/ACME-101/web-app', repo: 'web-app', shortKey: '101', extra: true };
@@ -116,7 +135,7 @@ describe('the error notice of an Abort update that git refused', () => {
 });
 
 /** The Abort with git, the reading, the modal and the guards imitated: each thing it does goes to `done`, in order. */
-function imitated(options: { readings?: WorktreeStatus[]; confirm?: boolean; busy?: boolean[]; claimed?: boolean; start?: boolean; abort?: AbortMergeResult } = {}): { ports: AbortUpdatePorts; done: string[] } {
+function imitated(options: { readings?: WorktreeStatus[]; confirm?: boolean; busy?: boolean[]; claimed?: boolean; start?: boolean; abort?: AbortMergeResult; point?: UpdatePoint } = {}): { ports: AbortUpdatePorts; done: string[] } {
   const done: string[] = [];
   const readings = [...(options.readings ?? [status({ merging: true, localChanges: CONFLICTED }), status()])];
   const busy = [...(options.busy ?? [])];
@@ -129,15 +148,17 @@ function imitated(options: { readings?: WorktreeStatus[]; confirm?: boolean; bus
     busy: () => busy.shift() ?? false,
     start: (state) => (done.push(`start ${state?.status.kind === 'read' && state.status.merging ? 'merging' : 'other'}`), options.start ?? true),
     finish: () => void done.push('finish'),
+    point: () => options.point,
+    keepPoint: (point) => (done.push(pointDone(point)), Promise.resolve()),
   };
   return { ports, done };
 }
 
 describe('the Abort update, in order', () => {
-  it('reads the worktree, asks, puts it in running with the reading of the click, aborts, reads it again, and takes it out of running, with no notice', async () => {
-    const { ports, done } = imitated();
+  it('reads the worktree, asks, puts it in running with the reading of the click, aborts, takes the Update point away, reads it again, and takes it out of running, with no notice', async () => {
+    const { ports, done } = imitated({ point: WAITING });
     expect(await abortUpdate(ports, PRIMARY)).toBeUndefined();
-    expect(done).toEqual(['claim', 'read', 'confirm Abort the update of 201?', 'start merging', `abort ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
+    expect(done).toEqual(['claim', 'read', 'confirm Abort the update of 201?', 'start merging', `abort ${PRIMARY.worktree}`, 'point gone', 'read', 'finish', 'release']);
   });
 
   it('stops after the reading, with no question and no abort, when the merge was over by the click', async () => {
@@ -152,7 +173,7 @@ describe('the Abort update, in order', () => {
     expect(done).toEqual(['claim', 'read', 'confirm Abort the update of 201?', 'release']);
   });
 
-  it('gives the error notice of the refusal after reading the worktree again, and takes it out of running', async () => {
+  it('gives the error notice of the refusal after reading the worktree again, keeps the Update point, and takes it out of running', async () => {
     const { ports, done } = imitated({ readings: [status({ merging: true }), status({ merging: true })], abort: { kind: 'failed', output: 'fatal: nope' } });
     expect((await abortUpdate(ports, PRIMARY))?.text).toBe('Abort failed in web-app (201). fatal: nope');
     expect(done).toEqual(['claim', 'read', 'confirm Abort the update of 201?', 'start merging', `abort ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
@@ -229,9 +250,9 @@ describe('the error notice of a Finish update that git refused', () => {
 });
 
 /** The Finish with git, the reading and the guards imitated: each thing it does goes to `done`, in order. */
-function imitatedFinish(options: { readings?: WorktreeStatus[]; busy?: boolean; claimed?: boolean; start?: boolean; finish?: FinishMergeResult } = {}): { ports: FinishUpdatePorts; done: string[] } {
+function imitatedFinish(options: { readings?: WorktreeStatus[]; busy?: boolean; claimed?: boolean; start?: boolean; finish?: FinishMergeResult; point?: UpdatePoint } = {}): { ports: FinishUpdatePorts; done: string[] } {
   const done: string[] = [];
-  const readings = [...(options.readings ?? [status({ merging: true }), status({ behindDefault: 0, unpushed: 3 })])];
+  const readings = [...(options.readings ?? [status({ merging: true }), status({ commit: MERGE_COMMIT, behindDefault: 0, unpushed: 3 })])];
   const ports: FinishUpdatePorts = {
     git: { finishMerge: (folder) => (done.push(`finish merge ${folder}`), Promise.resolve(options.finish ?? { kind: 'finished' })) },
     read: () => (done.push('read'), Promise.resolve(readings.length > 0 ? { status: readings.shift() as WorktreeStatus, preview: undefined } : undefined)),
@@ -240,6 +261,8 @@ function imitatedFinish(options: { readings?: WorktreeStatus[]; busy?: boolean; 
     busy: () => options.busy ?? false,
     start: () => (done.push('start'), options.start ?? true),
     finish: () => void done.push('finish'),
+    point: () => options.point,
+    keepPoint: (point) => (done.push(pointDone(point)), Promise.resolve()),
   };
   return { ports, done };
 }
@@ -260,8 +283,29 @@ describe('the Finish update, in order', () => {
     expect(done).toEqual(['claim', 'start', 'read', 'finish', 'release']);
   });
 
-  it('gives the error notice of a refusal after reading the worktree again, and takes it out of running', async () => {
-    const { ports, done } = imitatedFinish({ readings: [status({ merging: true }), status({ merging: true })], finish: { kind: 'failed', output: 'commit-msg: the message must start with a key' } });
+  it('keeps the commit of the merge in the Update point that waits for it, the one whose commit of before is the commit the merge started on, the first parent of the new commit', async () => {
+    const { ports, done } = imitatedFinish({ point: WAITING });
+    expect(await finishUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'start', 'read', `finish merge ${PRIMARY.worktree}`, 'read', pointDone(DONE), 'finish', 'release']);
+  });
+
+  it.each<[string, UpdatePoint | undefined]>([
+    ['a merge the Update did not start, with no Update point', undefined],
+    ['a merge the Update did not start, with an old Update point of another commit', { ...WAITING, before: '0f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6' }],
+  ])('keeps no Update point for %s', async (_name, point) => {
+    const { ports, done } = imitatedFinish({ point });
+    expect(await finishUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done.filter((step) => step.startsWith('point'))).toEqual([]);
+  });
+
+  it('keeps no commit of the merge when the reading of the end failed', async () => {
+    const { ports, done } = imitatedFinish({ point: WAITING, readings: [status({ merging: true }), { kind: 'failed', detail: 'fatal: index file corrupt' }] });
+    expect(await finishUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done.filter((step) => step.startsWith('point'))).toEqual([]);
+  });
+
+  it('gives the error notice of a refusal after reading the worktree again, keeps the Update point waiting, and takes it out of running', async () => {
+    const { ports, done } = imitatedFinish({ point: WAITING, readings: [status({ merging: true }), status({ merging: true })], finish: { kind: 'failed', output: 'commit-msg: the message must start with a key' } });
     expect((await finishUpdate(ports, PRIMARY))?.text).toBe('Finish failed in web-app (201). commit-msg: the message must start with a key');
     expect(done).toEqual(['claim', 'start', 'read', `finish merge ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
   });
@@ -384,10 +428,20 @@ describe('the error notice of an Update that git refused', () => {
 
 /** The Update with git, the reading, the modal and the guards imitated: each thing it does goes to `done`, in order. */
 function imitatedUpdate(
-  options: { readings?: WorktreeStatus[]; preview?: ConflictPreview; confirm?: boolean; busy?: boolean[]; claimed?: boolean; start?: boolean; merge?: MergeDefaultResult; abort?: AbortMergeResult } = {},
+  options: {
+    readings?: WorktreeStatus[];
+    preview?: ConflictPreview;
+    confirm?: boolean;
+    busy?: boolean[];
+    claimed?: boolean;
+    start?: boolean;
+    merge?: MergeDefaultResult;
+    abort?: AbortMergeResult;
+    point?: UpdatePoint;
+  } = {},
 ): { ports: UpdatePorts; done: string[] } {
   const done: string[] = [];
-  const readings = [...(options.readings ?? [status(), status({ behindDefault: 0, unpushed: 3 })])];
+  const readings = [...(options.readings ?? [status(), status({ commit: MERGE_COMMIT, behindDefault: 0, unpushed: 3 })])];
   const busy = [...(options.busy ?? [])];
   const ports: UpdatePorts = {
     git: {
@@ -401,6 +455,8 @@ function imitatedUpdate(
     busy: () => busy.shift() ?? false,
     start: (state) => (done.push(`start ${state?.status.kind === 'read' ? `↓${state.status.behindDefault}` : 'other'}`), options.start ?? true),
     finish: () => void done.push('finish'),
+    point: () => options.point,
+    keepPoint: (point) => (done.push(pointDone(point)), Promise.resolve()),
   };
   return { ports, done };
 }
@@ -408,10 +464,26 @@ function imitatedUpdate(
 describe('the Update, in order', () => {
   const MERGE = `merge origin/main into ${PRIMARY.worktree}`;
 
-  it('reads the worktree, asks, puts it in running with the reading of the click, merges origin/{default}, reads it again, and takes it out of running, with no notice', async () => {
+  it('reads the worktree, asks, puts it in running with the reading of the click, keeps the Update point, merges origin/{default}, reads it again, keeps the commit of the merge in the point, and takes it out of running, with no notice', async () => {
     const { ports, done } = imitatedUpdate();
     expect(await update(ports, PRIMARY)).toBeUndefined();
-    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', MERGE, 'read', 'finish', 'release']);
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', pointDone(WAITING), MERGE, 'read', pointDone(DONE), 'finish', 'release']);
+  });
+
+  it('changes the Update point of the worktree that an Update before kept for the next Update', async () => {
+    const { ports, done } = imitatedUpdate({ point: { ...DONE, before: '0f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6', merge: '1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d' } });
+    expect(await update(ports, PRIMARY)).toBeUndefined();
+    expect(done.filter((step) => step.startsWith('point'))).toEqual([pointDone(WAITING), pointDone(DONE)]);
+  });
+
+  it.each<[string, WorktreeStatus | undefined]>([
+    ['failed', { kind: 'failed', detail: 'fatal: index file corrupt' }],
+    ['did not arrive', undefined],
+    ['is on another branch', status({ commit: MERGE_COMMIT, branch: { kind: 'branch', name: 'ACME-201-other' } })],
+  ])('keeps no commit of the merge when the reading of the end %s, and the point waits with the commit of before', async (_name, reading) => {
+    const { ports, done } = imitatedUpdate({ readings: reading === undefined ? [status()] : [status(), reading] });
+    expect(await update(ports, PRIMARY)).toBeUndefined();
+    expect(done.filter((step) => step.startsWith('point'))).toEqual([pointDone(WAITING)]);
   });
 
   it('stops after the reading, with no question and no merge, when the Update no longer applies by the click', async () => {
@@ -426,16 +498,16 @@ describe('the Update, in order', () => {
     expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'release']);
   });
 
-  it('gives the error notice of a merge git refused with no merge in progress, after reading the worktree again', async () => {
+  it('gives the error notice of a merge git refused with no merge in progress, and takes the Update point away, before reading the worktree again', async () => {
     const { ports, done } = imitatedUpdate({ merge: { kind: 'failed', output: 'error: nope', merging: false, conflicted: false } });
     expect((await update(ports, PRIMARY))?.text).toBe('Update failed in web-app (201). error: nope');
-    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', MERGE, 'read', 'finish', 'release']);
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', pointDone(WAITING), MERGE, 'point gone', 'read', 'finish', 'release']);
   });
 
-  it('gives no notice and undoes nothing when the merge stops in conflict: the row shows it', async () => {
+  it('gives no notice and undoes nothing when the merge stops in conflict: the row shows it, and the Update point waits for the Finish', async () => {
     const { ports, done } = imitatedUpdate({ merge: { kind: 'failed', output: 'CONFLICT (content): Merge conflict in src/invoices/list.tsx', merging: true, conflicted: true } });
     expect(await update(ports, PRIMARY)).toBeUndefined();
-    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', MERGE, 'read', 'finish', 'release']);
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', pointDone(WAITING), MERGE, 'read', 'finish', 'release']);
   });
 
   it('aborts the merge a hook stopped, with no file in conflict, and gives the notice with the first line of the merge', async () => {
@@ -444,10 +516,10 @@ describe('the Update, in order', () => {
     const warning = await update(ports, PRIMARY);
     expect(warning?.text).toBe('Update failed in web-app (201). commit-msg: the message must start with a key');
     expect(warning?.moreOutputLines).toHaveLength(2);
-    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', MERGE, `abort ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', pointDone(WAITING), MERGE, `abort ${PRIMARY.worktree}`, 'point gone', 'read', 'finish', 'release']);
   });
 
-  it('undoes nothing, and gives the notice with all of the output for the channel, when the reading of what the merge left failed', async () => {
+  it('undoes nothing, keeps the Update point waiting, and gives the notice with all of the output for the channel, when the reading of what the merge left failed', async () => {
     const unknown: MergeDefaultResult[] = [
       { kind: 'failed', output: 'CONFLICT (content): Merge conflict in src/invoices/list.tsx\nfatal: index file corrupt', merging: true, conflicted: undefined },
       { kind: 'failed', output: 'CONFLICT (content): Merge conflict in src/invoices/list.tsx\nfatal: index file corrupt', merging: undefined, conflicted: undefined },
@@ -457,13 +529,14 @@ describe('the Update, in order', () => {
       const warning = await update(ports, PRIMARY);
       expect(warning?.text).toBe('Update failed in web-app (201). CONFLICT (content): Merge conflict in src/invoices/list.tsx');
       expect(warning?.moreOutputLines).toEqual(['CONFLICT (content): Merge conflict in src/invoices/list.tsx', 'fatal: index file corrupt']);
-      expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', MERGE, 'read', 'finish', 'release']);
+      expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', pointDone(WAITING), MERGE, 'read', 'finish', 'release']);
     }
   });
 
-  it('writes the failure of the undoing to the channel, under the error of the merge, when the abort fails too', async () => {
-    const { ports } = imitatedUpdate({ merge: { kind: 'failed', output: 'commit-msg: no', merging: true, conflicted: false }, abort: { kind: 'failed', output: 'fatal: could not reset index file' } });
+  it('writes the failure of the undoing to the channel, under the error of the merge, when the abort fails too, and takes the Update point away all the same', async () => {
+    const { ports, done } = imitatedUpdate({ merge: { kind: 'failed', output: 'commit-msg: no', merging: true, conflicted: false }, abort: { kind: 'failed', output: 'fatal: could not reset index file' } });
     expect((await update(ports, PRIMARY))?.moreOutputLines).toEqual(['commit-msg: no', `${PRIMARY.worktree}: fatal: could not reset index file`]);
+    expect(done).toContain('point gone');
   });
 
   it('does nothing, not even a reading, for a click while another click of the Update on the worktree is not over, or on a worktree that is busy', async () => {
@@ -479,6 +552,7 @@ describe('the Update, in order', () => {
       const { ports, done } = imitatedUpdate(options);
       expect(await update(ports, PRIMARY)).toBeUndefined();
       expect(done).not.toContain(MERGE);
+      expect(done).not.toContain(pointDone(WAITING));
       expect(done).not.toContain('finish');
       expect(done.at(-1)).toBe('release');
     }
@@ -488,6 +562,152 @@ describe('the Update, in order', () => {
     const { ports, done } = imitatedUpdate();
     ports.git.mergeDefault = () => Promise.reject(new Error('spawn git ENOENT'));
     await expect(update(ports, PRIMARY)).rejects.toThrow('ENOENT');
+    expect(done.slice(-2)).toEqual(['finish', 'release']);
+  });
+});
+
+describe('when the Undo update applies to a worktree', () => {
+  /** ACME-201 right after an Update with no conflict: on the commit of the merge, level with the default, with the merge not pushed. */
+  const updated = (changes: Partial<Read> = {}): WorktreeStatus => status({ commit: MERGE_COMMIT, behindDefault: 0, unpushed: 3, ...changes });
+
+  it.each<[string, WorktreeStatus | undefined, UpdatePoint | undefined, boolean]>([
+    ['the commit of the merge, on the branch of the point, not pushed', updated(), DONE, true],
+    ['the commit of the merge with a local change out of the way of the merge, which stays', updated({ localChanges: [{ path: 'docs/note.md', oldPath: undefined, code: '??' }] }), DONE, true],
+    ['the commit of the merge behind the default again after a fetch', updated({ behindDefault: 2 }), DONE, true],
+    ['no Update point', updated(), undefined, false],
+    ['an Update point that waits for the commit of its merge', updated(), WAITING, false],
+    ['a commit on top of the merge', updated({ commit: '8e0a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f69', unpushed: 4 }), DONE, false],
+    ['the branch pushed to the remote, which sets ↑ to 0', updated({ unpushed: 0 }), DONE, false],
+    ['the same commit on another branch', updated({ branch: { kind: 'branch', name: 'ACME-201-other' } }), DONE, false],
+    ['the same commit on a detached HEAD', updated({ branch: { kind: 'detachedHead' } }), DONE, false],
+    ['a merge in progress on the commit of the merge', updated({ merging: true, localChanges: CONFLICTED }), DONE, false],
+    ['a reading that failed', { kind: 'failed', detail: 'fatal: not a git repository' }, DONE, false],
+    ['a reading that did not arrive yet, or a Sub-task with no worktree', undefined, DONE, false],
+  ])('is decided for %s', (_name, reading, point, applies) => {
+    expect(undoUpdateApplies(reading, point)).toBe(applies);
+  });
+});
+
+describe('the confirmation of the Undo update', () => {
+  const ACME_101: UpdateTarget = { worktree: '/workspace/z-tickets/ACME-100/ACME-101/billing-api', repo: 'billing-api', shortKey: '101', extra: false };
+  const point: UpdatePoint = { branch: 'ACME-101-late-fee', before: BEFORE, merge: MERGE_COMMIT };
+  const reading = status({ branch: { kind: 'branch', name: 'ACME-101-late-fee' }, commit: MERGE_COMMIT, behindDefault: 0, unpushed: 2 });
+
+  it('asks Undo the update of 101?, with the branch that goes back and that uncommitted changes stay, and the button Undo update, for ACME-101 updated', () => {
+    expect(undoUpdateConfirmation(ACME_101, reading, point)).toEqual({
+      title: 'Undo the update of 101?',
+      detail: 'Moves ACME-101-late-fee back to where it was before the update. Uncommitted changes stay.',
+      button: 'Undo update',
+    });
+  });
+
+  it('puts the repo in the title for an extra worktree: Undo the update of 101 web-app?', () => {
+    expect(undoUpdateConfirmation(EXTRA, reading, point)?.title).toBe('Undo the update of 101 web-app?');
+  });
+
+  it('asks nothing when the reading of the click says the Undo no longer applies, as after a push, or there is none', () => {
+    expect(undoUpdateConfirmation(ACME_101, status({ branch: { kind: 'branch', name: 'ACME-101-late-fee' }, commit: MERGE_COMMIT, unpushed: 0 }), point)).toBeUndefined();
+    expect(undoUpdateConfirmation(ACME_101, undefined, point)).toBeUndefined();
+    expect(undoUpdateConfirmation(ACME_101, reading, undefined)).toBeUndefined();
+  });
+});
+
+describe('the error notice of an Undo update that git refused', () => {
+  const ACME_101: UpdateTarget = { worktree: '/workspace/z-tickets/ACME-100/ACME-101/billing-api', repo: 'billing-api', shortKey: '101', extra: false };
+
+  it('says Undo failed in {repo} ({shortKey}) with the first line of the error, the button Show output, and the whole error with no hint in the channel, as the Pull', () => {
+    const output = 'error: Entry \'src/late-fee.ts\' not uptodate. Cannot merge.\nhint: commit or stash your changes';
+    expect(undoUpdateRefused(ACME_101, { output })).toEqual({
+      text: "Undo failed in billing-api (101). error: Entry 'src/late-fee.ts' not uptodate. Cannot merge.",
+      button: 'Show output',
+      outputLine: `${ACME_101.worktree}: error: Entry 'src/late-fee.ts' not uptodate. Cannot merge.`,
+      moreOutputLines: ["error: Entry 'src/late-fee.ts' not uptodate. Cannot merge."],
+    });
+  });
+
+  it('says the repo of the extra worktree, Undo failed in web-app (101), and git failed for an error of nothing but hints or of nothing at all', () => {
+    expect(undoUpdateRefused(EXTRA, { output: 'fatal: nope' }).text).toBe('Undo failed in web-app (101). fatal: nope');
+    for (const output of ['', 'hint: only a hint']) expect(undoUpdateRefused(PRIMARY, { output }).text).toBe('Undo failed in web-app (201). git failed');
+  });
+});
+
+/** The Undo with git, the reading, the modal, the Update point and the guards imitated: each thing it does goes to `done`, in order. */
+function imitatedUndo(
+  options: { readings?: WorktreeStatus[]; confirm?: boolean; busy?: boolean[]; claimed?: boolean; start?: boolean; undo?: UndoMergeResult; point?: UpdatePoint | null } = {},
+): { ports: UndoUpdatePorts; done: string[] } {
+  const done: string[] = [];
+  const readings = [...(options.readings ?? [status({ commit: MERGE_COMMIT, behindDefault: 0, unpushed: 3 }), status()])];
+  const busy = [...(options.busy ?? [])];
+  const ports: UndoUpdatePorts = {
+    git: {
+      undoMerge: (folder, point) => (done.push(`undo ${folder} ${point.merge.slice(0, 7)}..${point.before.slice(0, 7)} on ${point.branch}`), Promise.resolve(options.undo ?? { kind: 'undone' })),
+    },
+    read: () => (done.push('read'), Promise.resolve(readings.length > 0 ? { status: readings.shift() as WorktreeStatus, preview: undefined } : undefined)),
+    claim: () => (done.push('claim'), !(options.claimed ?? false)),
+    release: () => void done.push('release'),
+    confirm: (confirmation) => (done.push(`confirm ${confirmation.title}`), Promise.resolve(options.confirm ?? true)),
+    busy: () => busy.shift() ?? false,
+    start: (state) => (done.push(`start ${state?.status.kind === 'read' ? `↑${state.status.unpushed}` : 'other'}`), options.start ?? true),
+    finish: () => void done.push('finish'),
+    point: () => (options.point === null ? undefined : (options.point ?? DONE)),
+    keepPoint: (point) => (done.push(pointDone(point)), Promise.resolve()),
+  };
+  return { ports, done };
+}
+
+describe('the Undo update, in order', () => {
+  const UNDO = `undo ${PRIMARY.worktree} 5d7f9b1..2b9c4e7 on ACME-201-invoice-filters`;
+
+  it('reads the worktree, asks, puts it in running with the reading of the click, takes the branch back to the commit of before, takes the Update point away, reads it again, and takes it out of running, with no notice', async () => {
+    const { ports, done } = imitatedUndo();
+    expect(await undoUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'read', 'confirm Undo the update of 201?', 'start ↑3', UNDO, 'point gone', 'read', 'finish', 'release']);
+  });
+
+  it.each<[string, Partial<Parameters<typeof imitatedUndo>[0]>]>([
+    ['the branch was pushed by the click', { readings: [status({ commit: MERGE_COMMIT, behindDefault: 0, unpushed: 0 })] }],
+    ['a commit was made on top of the merge by the click', { readings: [status({ commit: '8e0a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f69', behindDefault: 0, unpushed: 4 })] }],
+    ['the Update point is gone', { point: null }],
+  ])('stops after the reading, with no question and no undo, when %s', async (_name, options) => {
+    const { ports, done } = imitatedUndo(options);
+    expect(await undoUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'read', 'release']);
+  });
+
+  it('stops after the question, with no undo and nothing in running, when the modal is cancelled', async () => {
+    const { ports, done } = imitatedUndo({ confirm: false });
+    expect(await undoUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'read', 'confirm Undo the update of 201?', 'release']);
+  });
+
+  it('gives the error notice of the refusal after reading the worktree again, keeps the Update point, and takes it out of running', async () => {
+    const { ports, done } = imitatedUndo({ undo: { kind: 'failed', output: "error: Entry 'src/invoices/list.tsx' not uptodate. Cannot merge." } });
+    expect((await undoUpdate(ports, PRIMARY))?.text).toBe("Undo failed in web-app (201). error: Entry 'src/invoices/list.tsx' not uptodate. Cannot merge.");
+    expect(done).toEqual(['claim', 'read', 'confirm Undo the update of 201?', 'start ↑3', UNDO, 'read', 'finish', 'release']);
+  });
+
+  it('does nothing, not even a reading, for a click while another click of the Undo on the worktree is not over, or on a worktree that is busy', async () => {
+    for (const options of [{ claimed: true }, { busy: [true] }]) {
+      const { ports, done } = imitatedUndo(options);
+      expect(await undoUpdate(ports, PRIMARY)).toBeUndefined();
+      expect(done).not.toContain('read');
+    }
+  });
+
+  it('undoes nothing when the worktree became busy while the modal was open, or could not be put in running', async () => {
+    for (const options of [{ busy: [false, true] }, { start: false }]) {
+      const { ports, done } = imitatedUndo(options);
+      expect(await undoUpdate(ports, PRIMARY)).toBeUndefined();
+      expect(done).not.toContain(UNDO);
+      expect(done).not.toContain('finish');
+      expect(done.at(-1)).toBe('release');
+    }
+  });
+
+  it('takes the worktree out of running and lets go of the click when git throws', async () => {
+    const { ports, done } = imitatedUndo();
+    ports.git.undoMerge = () => Promise.reject(new Error('spawn git ENOENT'));
+    await expect(undoUpdate(ports, PRIMARY)).rejects.toThrow('ENOENT');
     expect(done.slice(-2)).toEqual(['finish', 'release']);
   });
 });

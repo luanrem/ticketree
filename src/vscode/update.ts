@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
-import { ABORT_UPDATE, abortUpdate, FINISH_UPDATE, finishUpdate, UPDATE, update, type UpdateClickPorts, type UpdateTarget } from '../core/update.ts';
+import { ABORT_UPDATE, abortUpdate, FINISH_UPDATE, finishUpdate, UNDO_UPDATE, undoUpdate, UPDATE, update, type UpdateClickPorts, type UpdateTarget } from '../core/update.ts';
 import type { WorktreeState } from '../core/worktree-state.ts';
 import { confirm } from './confirmation.ts';
 import type { IdentityReader } from './identity.ts';
@@ -8,14 +8,16 @@ import type { NoAccessStates } from './no-access.ts';
 import type { RunningStates } from './running.ts';
 import type { Ports } from './start.ts';
 import type { UnshallowingStates } from './unshallowing.ts';
+import type { UpdatePointStore } from './update-points.ts';
 import { showWarning } from './warning.ts';
 
-/** What the window has that every button of the Update hands the core: the reading, the worktrees on which an action runs, and the repos in `unshallowing…`. */
+/** What the window has that every button of the Update hands the core: the reading, the worktrees on which an action runs, the repos in `unshallowing…`, and the Update points. */
 interface UpdateWindow {
   reader: IdentityReader;
   running: RunningStates;
   noAccess: NoAccessStates;
   unshallowing: UnshallowingStates;
+  points: UpdatePointStore;
 }
 
 /**
@@ -23,7 +25,7 @@ interface UpdateWindow {
  * the worktrees on which an action runs.
  */
 function portsOf(window: UpdateWindow, target: UpdateTarget, clicks: Set<string>): UpdateClickPorts {
-  const { reader, running, unshallowing } = window;
+  const { reader, running, unshallowing, points } = window;
   const { worktree, repo } = target;
   return {
     async read() {
@@ -38,6 +40,8 @@ function portsOf(window: UpdateWindow, target: UpdateTarget, clicks: Set<string>
     release: () => void clicks.delete(worktree),
     busy: () => unshallowing.all().has(repo) || running.all().has(worktree),
     finish: () => running.finish(worktree),
+    point: () => points.all().get(worktree),
+    keepPoint: (point) => points.keep(worktree, point),
   };
 }
 
@@ -47,18 +51,28 @@ function startOf(window: UpdateWindow, target: UpdateTarget, state: WorktreeStat
 }
 
 /**
- * Registers the commands of the buttons `Update`, `Abort update` and `Finish update`, which hand the core the reading of the window, the modals of the Update and of the Abort, and
- * the worktrees on which an action runs, and show the error notice it gives. They decide nothing. The worktree is in `running`, with the Update, from the confirmed modal of the
- * Update or of the Abort, or the click of the Finish, to after the reading of the end, so its row, and no other row of the Sub-task, says `updating…` all that time; the file item of a file of the worktree keeps what the
- * worktree had read at the click, and the `no access` its repo had, for as long. A second click of a button on the worktree, from its first click to its end, does nothing.
- * Everything it creates goes to `context.subscriptions`.
+ * Registers the commands of the buttons `Update`, `Abort update`, `Finish update` and `Undo update`, which hand the core the reading of the window, the modals of the Update, of the
+ * Abort and of the Undo, the worktrees on which an action runs and the Update points, and show the error notice it gives. They decide nothing. The worktree is in `running`, with
+ * the Update, from the confirmed modal of the Update, of the Abort or of the Undo, or the click of the Finish, to after the reading of the end, so its row, and no other row of the
+ * Sub-task, says `updating…` all that time; the file item of a file of the worktree keeps what the worktree had read at the click, and the `no access` its repo had, for as long. A
+ * second click of a button on the worktree, from its first click to its end, does nothing. Everything it creates goes to `context.subscriptions`.
  */
-export function registerUpdate(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, running: RunningStates, noAccess: NoAccessStates, unshallowing: UnshallowingStates): void {
-  const window: UpdateWindow = { reader, running, noAccess, unshallowing };
+export function registerUpdate(
+  context: vscode.ExtensionContext,
+  ports: Ports,
+  output: vscode.OutputChannel,
+  reader: IdentityReader,
+  running: RunningStates,
+  noAccess: NoAccessStates,
+  unshallowing: UnshallowingStates,
+  points: UpdatePointStore,
+): void {
+  const window: UpdateWindow = { reader, running, noAccess, unshallowing, points };
   // The worktrees with a click of each button not over yet, the modals of the Abort and of the Update included.
   const updating = new Set<string>();
   const aborting = new Set<string>();
   const finishing = new Set<string>();
+  const undoing = new Set<string>();
   context.subscriptions.push(
     // A row on which the Update does not apply, or no row, does nothing.
     vscode.commands.registerCommand(UPDATE.command, async (row?: Row) => {
@@ -90,6 +104,17 @@ export function registerUpdate(context: vscode.ExtensionContext, ports: Ports, o
       const target = row.finishUpdate;
       // The file item keeps the reading the window has at the click, as in the Pull.
       const warning = await finishUpdate({ ...portsOf(window, target, finishing), git: ports.git, start: () => startOf(window, target, reader.statuses().get(target.worktree)) }, target);
+      if (warning !== undefined) showWarning(warning, output);
+      await reader.latest();
+    }),
+    // A row with no Update to undo, or no row, does nothing.
+    vscode.commands.registerCommand(UNDO_UPDATE.command, async (row?: Row) => {
+      if (row?.undoUpdate === undefined) return;
+      const target = row.undoUpdate;
+      const warning = await undoUpdate(
+        { ...portsOf(window, target, undoing), git: ports.git, confirm: (confirmation) => confirm(confirmation, output), start: (state) => startOf(window, target, state) },
+        target,
+      );
       if (warning !== undefined) showWarning(warning, output);
       await reader.latest();
     }),

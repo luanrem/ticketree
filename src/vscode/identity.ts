@@ -18,6 +18,7 @@ import { QUIET_TIME_MS } from './quiet.ts';
 import type { Ports } from './start.ts';
 import { currentInstallCommands, currentSettings } from './stories-settings.ts';
 import type { UnshallowingStates } from './unshallowing.ts';
+import type { UpdatePointStore } from './update-points.ts';
 import { showWarning } from './warning.ts';
 import { createWorktreeStates } from './worktree-states.ts';
 import { watchWorktrees } from './worktree-watchers.ts';
@@ -141,6 +142,7 @@ export function createIdentityReader(
   noAccess: NoAccessStates,
   running: RunningStates,
   unshallowing: UnshallowingStates,
+  updatePoints: UpdatePointStore,
 ): IdentityReader {
   const read = new vscode.EventEmitter<void>();
   const decorationsChanged = new vscode.EventEmitter<undefined>();
@@ -152,7 +154,7 @@ export function createIdentityReader(
   // What gh said of the pull request of each worktree: an answer changes the rows only, as a reading of a worktree does.
   const prs = createPrWatch({ gh: ports.gh, clock: ports.clock, changed: () => rebuildRows(), log: (line) => output.appendLine(line) });
   context.subscriptions.push({ dispose: () => prs.dispose() });
-  /** Everything known of the worktrees, which the rows of the Sub-tasks show, with the install commands of the settings as they are now. */
+  /** Everything known of the worktrees, which the rows of the Sub-tasks show, with the install commands of the settings and the Update points as they are now. */
   const worktreesKnown = () => ({
     statuses: states.statuses(),
     noAccess: noAccess.all(),
@@ -160,6 +162,7 @@ export function createIdentityReader(
     unshallowing: unshallowing.all(),
     prs: prs.readings(),
     installCommands: currentInstallCommands(),
+    updatePoints: updatePoints.all(),
   });
   const fireLabelColors = (before: Reading, after: Reading): void => {
     const changed = changedLabelColors(before.view.rows, after.view.rows);

@@ -15,6 +15,7 @@ import {
   setupFailureLine,
   storiesFolderReadingFailureLine,
   syncProgressFailureLine,
+  updatePointStoringFailureLine,
   workspaceRootReadingFailureLine,
   workspaceSettingsFailureLine,
   worktreeFailureLine,
@@ -117,6 +118,10 @@ describe('the lines of failure of the output channel', () => {
 
   it('says the time of the last fetch could not be stored, under the key of the workspace state', () => {
     expect(lastFetchStoringFailureLine('disk full')).toBe('ticketree.lastFetch: disk full');
+  });
+
+  it('says the Update point of a worktree could not be kept, with the folder of the worktree', () => {
+    expect(updatePointStoringFailureLine('/workspace/z-tickets/ACME-100/ACME-101/billing-api', 'disk full')).toBe('/workspace/z-tickets/ACME-100/ACME-101/billing-api: disk full');
   });
 
   it('says which view could not open its bar of progress, as in ticketree.stories', () => {

@@ -111,6 +111,12 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.undoUpdate",
+        "title": "Undo update",
+        "icon": "$(discard)",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.pull",
         "title": "Pull",
         "icon": "$(repo-pull)",
@@ -235,6 +241,11 @@
           "group": "inline@4"
         },
         {
+          "command": "ticketree.undoUpdate",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?\\.undo(\\.update)?(\\.install)?$/",
+          "group": "inline@5"
+        },
+        {
           "command": "ticketree.pull",
           "when": "view == ticketree.stories && viewItem =~ /^subtask\\.behindRemote(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.install)?$/",
           "group": "inline@6"
@@ -334,6 +345,10 @@
         },
         {
           "command": "ticketree.finishUpdate",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.undoUpdate",
           "when": "false"
         },
         {

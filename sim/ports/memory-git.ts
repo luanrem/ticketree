@@ -17,6 +17,7 @@ import type {
   ReferenceReading,
   RemoteBranchesReading,
   RemovalResult,
+  UndoMergeResult,
   UnshallowResult,
   WorktreeGitFoldersReading,
   WorktreeStatus,
@@ -69,6 +70,10 @@ const NOT_FAST_FORWARD = [
 
 const NOT_A_REPO = 'fatal: not a git repository (or any of the parent directories): .git';
 
+/** What git 2.47 says when `update-ref` finds the branch on another commit than the one it was given as the old value. */
+const branchMoved = (branch: string, at: string, expected: string): string =>
+  `fatal: update_ref failed for ref 'refs/heads/${branch}': cannot lock ref 'refs/heads/${branch}': is at ${at} but expected ${expected}`;
+
 /** A git in memory: the port, and what an install in memory does to it, which is not a part of the port. */
 export interface MemoryGit extends GitPort {
   /**
@@ -76,6 +81,11 @@ export interface MemoryGit extends GitPort {
    * Husky 9 writes it. A worktree of a repo with no hooks, or one the port does not know, does not change.
    */
   installHooks(folder: string): void;
+  /**
+   * What `git add` of each file in conflict does to the worktree in this folder, once the person resolved them: they are then staged (`M `), and no longer in conflict. A worktree
+   * with no file in conflict, or one the port does not know, does not change.
+   */
+  stageConflicts(folder: string): void;
 }
 
 /** The two folders of git of a worktree, as `GitPort.worktreeGitFolders` gives them. */
@@ -97,6 +107,9 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `mergeDefault` changes what the port says afterwards too: a worktree whose preview (`previews`) is clean is then level with the default, on a new commit, with one more commit not
  * pushed; one whose preview is in conflict then has a merge in progress, on the same commit, with the files of the preview not merged (`UU`). One with any local change is refused,
  * as git refuses one in the way, and one with a merge in progress, as git refuses it, with no change.
+ * `undoMerge` changes what the port says afterwards too: a worktree on the commit of the merge is then on the commit of before, with the changes not committed as they were, behind the
+ * default and with the commits not pushed it had before the merge, when the port made it, and else with one commit fewer not pushed; one on another commit is refused, as
+ * `update-ref` refuses it, with no change.
  * `finishMerge` changes what the port says afterwards too: a worktree with a merge in progress and no file in conflict then has none, on a new commit level with the default, with one
  * more commit not pushed and only the changes that were not staged; one with a file in conflict, or with no merge, is refused, as git refuses it, with no change.
  * `unshallow` changes what the port says afterwards too: the Reference and the worktrees of the repo of the folder, which are those whose folders of git share its folder (`<clone>/.git` for
@@ -133,6 +146,8 @@ export function createMemoryGit(
   const placed = new Map(Object.entries(folders).map(([path, where]) => [normalize(path), where]));
   const stored = new Map(Object.entries(committed).map(([path, files]) => [normalize(path), files]));
   const fetchedAt = new Map(Object.entries(lastFetches).map(([path, reading]) => [normalize(path), reading]));
+  // What each worktree read before the merge of the default it made, by its folder, so that the undo of that merge takes it back behind the default as it was.
+  const beforeMerge = new Map<string, Extract<WorktreeStatus, { kind: 'read' }>>();
   const previewed = new Map(Object.entries(previews).map(([path, result]) => [normalize(path), result]));
   const refused = new Map(Object.entries(fetches).map(([path, failure]) => [normalize(path), failure]));
   const onRemote = new Map(Object.entries(remotes).map(([path, names]) => [normalize(path), names]));
@@ -248,13 +263,28 @@ export function createMemoryGit(
       const preview = previewed.get(root);
       if (status?.kind === 'read' && preview?.kind === 'conflict') {
         // The merge stops with the files of the preview not merged, and nothing else, as the example of ACME-201 has nothing else main brings in conflict.
+        beforeMerge.set(root, status);
         told.set(root, { ...status, merging: true, localChanges: preview.files.map((path) => ({ path, oldPath: undefined, code: 'UU' })) });
         return Promise.resolve({ kind: 'failed', output: '', merging: true, conflicted: true });
       }
       // The commit of the merge has the default as a parent: the worktree is level with it, with the commit not pushed yet. It is made up from the old one by changing its first
       // digit, as in the Pull.
-      if (status?.kind === 'read') told.set(root, { ...status, commit: (status.commit.startsWith('f') ? '0' : 'f') + status.commit.slice(1), behindDefault: 0, unpushed: status.unpushed + 1 });
+      if (status?.kind === 'read') {
+        beforeMerge.set(root, status);
+        told.set(root, { ...status, commit: (status.commit.startsWith('f') ? '0' : 'f') + status.commit.slice(1), behindDefault: 0, unpushed: status.unpushed + 1 });
+      }
       return Promise.resolve({ kind: 'merged' });
+    },
+    undoMerge(folder, point): Promise<UndoMergeResult> {
+      const root = normalize(folder);
+      if (!known.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      const status = told.get(root);
+      // A worktree with no status given is level with everything on its one commit.
+      if (status?.kind !== 'read' || status.commit !== point.merge) return Promise.resolve({ kind: 'failed', output: branchMoved(point.branch, status?.kind === 'read' ? status.commit : ONE_COMMIT, point.merge) });
+      // The changes not committed stay as they are, as none is in a file the merge touched: the port holds data and does not know which files those are.
+      const before = beforeMerge.get(root);
+      told.set(root, { ...status, commit: point.before, behindDefault: before?.behindDefault ?? status.behindDefault, unpushed: before?.unpushed ?? status.unpushed - 1 });
+      return Promise.resolve({ kind: 'undone' });
     },
     abortMerge(folder): Promise<AbortMergeResult> {
       const root = normalize(folder);
@@ -373,6 +403,11 @@ export function createMemoryGit(
       const root = normalize(folder);
       const status = told.get(root);
       if (status?.kind === 'read' && status.huskyCommitted) told.set(root, { ...status, huskyGenerated: true, hooksPath: '.husky/_' });
+    },
+    stageConflicts(folder) {
+      const root = normalize(folder);
+      const status = told.get(root);
+      if (status?.kind === 'read') told.set(root, { ...status, localChanges: status.localChanges.map((change) => (conflictedFiles([change]).length > 0 ? { ...change, code: 'M ' } : change)) });
     },
     readWorktreeStatus(path) {
       const given = told.get(normalize(path));
