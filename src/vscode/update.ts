@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
+import type { UpdateQueue } from '../core/update-queue.ts';
 import { ABORT_UPDATE, abortUpdate, FINISH_UPDATE, finishUpdate, UNDO_UPDATE, undoUpdate, UPDATE, update, type UpdateClickPorts, type UpdateTarget } from '../core/update.ts';
 import type { WorktreeState } from '../core/worktree-state.ts';
 import { confirm } from './confirmation.ts';
@@ -9,7 +10,7 @@ import type { RunningStates } from './running.ts';
 import type { Ports } from './start.ts';
 import type { UnshallowingStates } from './unshallowing.ts';
 import type { UpdatePointStore } from './update-points.ts';
-import { showWarning } from './warning.ts';
+import { showNotice, showWarning } from './warning.ts';
 
 /** What the window has that every button of the Update hands the core: the reading, the worktrees on which an action runs, the repos in `unshallowing…`, and the Update points. */
 interface UpdateWindow {
@@ -52,7 +53,8 @@ function startOf(window: UpdateWindow, target: UpdateTarget, state: WorktreeStat
 
 /**
  * Registers the commands of the buttons `Update`, `Abort update`, `Finish update` and `Undo update`, which hand the core the reading of the window, the modals of the Update, of the
- * Abort and of the Undo, the worktrees on which an action runs and the Update points, and show the error notice it gives. They decide nothing. The worktree is in `running`, with
+ * Abort and of the Undo, the worktrees on which an action runs, the Update points and the queue of the Updates of the window, and show the error notice it gives, or the notice of a
+ * skip. They decide nothing. The worktree is in `running`, with
  * the Update, from the confirmed modal of the Update, of the Abort or of the Undo, or the click of the Finish, to after the reading of the end, so its row, and no other row of the
  * Sub-task, says `updating…` all that time; the file item of a file of the worktree keeps what the worktree had read at the click, and the `no access` its repo had, for as long. A
  * second click of a button on the worktree, from its first click to its end, does nothing. Everything it creates goes to `context.subscriptions`.
@@ -66,6 +68,7 @@ export function registerUpdate(
   noAccess: NoAccessStates,
   unshallowing: UnshallowingStates,
   points: UpdatePointStore,
+  queue: UpdateQueue,
 ): void {
   const window: UpdateWindow = { reader, running, noAccess, unshallowing, points };
   // The worktrees with a click of each button not over yet, the modals of the Abort and of the Update included.
@@ -78,11 +81,10 @@ export function registerUpdate(
     vscode.commands.registerCommand(UPDATE.command, async (row?: Row) => {
       if (row?.update === undefined) return;
       const target = row.update;
-      const warning = await update(
-        { ...portsOf(window, target, updating), git: ports.git, confirm: (confirmation) => confirm(confirmation, output), start: (state) => startOf(window, target, state) },
-        target,
-      );
-      if (warning !== undefined) showWarning(warning, output);
+      const outcome = await update({ ...portsOf(window, target, updating), queue, confirm: (confirmation) => confirm(confirmation, output), start: (state) => startOf(window, target, state) }, target);
+      // A notice with a button is the error notice of the Update; the other is the notice of a skip.
+      if (outcome !== undefined && 'button' in outcome) showWarning(outcome, output);
+      else if (outcome !== undefined) showNotice(outcome, output);
       // The click is over when the screen says what happened.
       await reader.latest();
     }),

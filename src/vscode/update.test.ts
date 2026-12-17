@@ -149,7 +149,8 @@ describe('the button Update, with the example data', () => {
     answerModal('Update');
     await done;
     expect(spy.merged).toEqual([`${ACME_101} origin/main`]);
-    expect(spy.read).toEqual([ACME_101, ACME_101]);
+    // The reading of the click, the one of the turn in the queue, and the one of the end.
+    expect(spy.read).toEqual([ACME_101, ACME_101, ACME_101]);
     expect(notices()).toEqual([]);
     expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo', description: '↑2' });
     expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([UNDO_UPDATE.command, SYNC_SUBTASK.command]);
@@ -210,7 +211,8 @@ describe('the button Update, with the example data', () => {
       const { done } = await pressUpdate('101 billing-api');
       answerModal('Update');
       await done;
-      expect(spy.read).toEqual([ACME_101, ACME_101]);
+      // The reading of the click, the one of the turn in the queue, and the one of the end.
+      expect(spy.read).toEqual([ACME_101, ACME_101, ACME_101]);
       expect(notices()).toEqual([['error', 'Update failed in billing-api (101). error: The following untracked working tree files would be overwritten by merge:', ['Show output']]]);
       expect(host.outputLines('Ticketree').slice(-5)).toEqual([
         `${ACME_101}: error: The following untracked working tree files would be overwritten by merge:`,
@@ -373,6 +375,48 @@ describe('the row of the Sub-task while its Update runs', () => {
     expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([UPDATE.command, SYNC_SUBTASK.command]);
     update.finish();
     await done;
+  });
+
+  it('puts the row of an Update asked for while another Update runs in updating… from its confirmation, and merges it only when the one before is over', async () => {
+    const update = stalled([...COMMITTED, EXTRA_BEHIND]);
+    await opened(update.git, { [`${EXTRA}/${EXTRA_WORKTREE_101.file}`]: '' });
+    const first = await clickAndConfirm('101 billing-api');
+    expect(update.merged).toEqual([ACME_101]);
+    expect(await snapshot('101 web-app')).toMatchObject({ icon: 'repo', description: '↓2 · no conflicts' });
+
+    const second = await clickAndConfirm('101 web-app');
+    expect(await snapshot('101 web-app')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'updating…', contextValue: 'subtask.running' });
+    expect(await buttonsOf('101 web-app')).toEqual([]);
+    expect(update.merged).toEqual([ACME_101]);
+
+    update.finish();
+    await first.done;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(update.merged).toEqual([ACME_101, EXTRA]);
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo' });
+    expect(await snapshot('101 web-app')).toMatchObject({ description: 'updating…' });
+    update.finish();
+    await second.done;
+    expect(await snapshot('101 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, contextValue: 'subtask.undo' });
+    expect(notices()).toEqual([]);
+  });
+
+  it('skips the Update that waited in the queue and found local changes in its worktree, with the notice Update skipped in web-app (101): local changes., and takes its row out of updating…', async () => {
+    const update = stalled([...COMMITTED, EXTRA_BEHIND]);
+    await opened(update.git, { [`${EXTRA}/${EXTRA_WORKTREE_101.file}`]: '' });
+    const first = await clickAndConfirm('101 billing-api');
+    const second = await clickAndConfirm('101 web-app');
+    // The user changes a file of the extra while it waits.
+    const changed = createExampleGit('/workspace', [...COMMITTED, { ...EXTRA_BEHIND, status: { ...(EXTRA_BEHIND.status as Read), localChanges: [{ path: 'docs/note.md', oldPath: undefined, code: ' M' }] } }]);
+    const unchanged = { ...update.git };
+    update.git.readWorktreeStatus = (path) => (path === EXTRA ? changed.readWorktreeStatus(path) : unchanged.readWorktreeStatus(path));
+
+    update.finish();
+    await first.done;
+    await second.done;
+    expect(update.merged).toEqual([ACME_101]);
+    expect(notices()).toEqual([['info', 'Update skipped in web-app (101): local changes.', []]]);
+    expect(await snapshot('101 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, description: '↓2 ●1' });
   });
 
   it('keeps the file item as it was at the click during the Update, also when a reading with no ↓ arrives, and changes it with the row at the end', async () => {

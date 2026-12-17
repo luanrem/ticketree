@@ -3,7 +3,8 @@ import { conflictedFiles } from './conflicted-file.ts';
 import { firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
 import type { GitPort, WorktreeStatus } from './ports.ts';
 import type { UpdatePoint } from './update-point.ts';
-import { SHOW_OUTPUT, type Warning } from './warning.ts';
+import type { UpdateQueue } from './update-queue.ts';
+import { SHOW_OUTPUT, type Notice, type Warning } from './warning.ts';
 import type { WorktreeState } from './worktree-state.ts';
 
 function plural(count: number, one: string, other: string): string {
@@ -179,6 +180,18 @@ function showsBehind(status: Extract<WorktreeStatus, { kind: 'read' }>): boolean
   return !status.shallow && !status.merging && status.defaultBranch !== undefined && status.behindDefault > 0;
 }
 
+/** What the line of the tooltip of a row says before the reason of why the Update does not apply (DESIGN.md C4, "Botão desabilitado"). */
+const UNAVAILABLE_PREFIX = 'Update unavailable: ';
+
+/**
+ * Why the Update does not apply to a worktree, in the order of the tooltip of its row: `detached HEAD` and `local changes` on a row with `↓`, as with no `↓` there is nothing to
+ * update; `shallow clone` on every worktree of a shallow clone, with or without `↓`, as a shallow clone does not count it.
+ */
+function unavailableReasons(status: Extract<WorktreeStatus, { kind: 'read' }>): string[] {
+  const behind = showsBehind(status);
+  return [...(behind && status.branch.kind !== 'branch' ? ['detached HEAD'] : []), ...(behind && status.localChanges.length > 0 ? ['local changes'] : []), ...(status.shallow ? ['shallow clone'] : [])];
+}
+
 /**
  * The lines the tooltip of the row of a worktree gets for each reason the Update does not apply, in this order (DESIGN.md C4, "Botão desabilitado"): `detached HEAD` and
  * `local changes` on a row with `↓`, as with no `↓` there is nothing to update; `shallow clone` on every worktree of a shallow clone, with or without `↓`, as a shallow clone does
@@ -186,12 +199,16 @@ function showsBehind(status: Extract<WorktreeStatus, { kind: 'read' }>): boolean
  */
 export function updateUnavailableLines(status: WorktreeStatus | undefined): string[] {
   if (status?.kind !== 'read') return [];
-  const behind = showsBehind(status);
-  return [
-    ...(behind && status.branch.kind !== 'branch' ? ['Update unavailable: detached HEAD'] : []),
-    ...(behind && status.localChanges.length > 0 ? ['Update unavailable: local changes'] : []),
-    ...(status.shallow ? ['Update unavailable: shallow clone'] : []),
-  ];
+  return unavailableReasons(status).map((reason) => `${UNAVAILABLE_PREFIX}${reason}`);
+}
+
+/**
+ * The reason that leaves a worktree out of an Update that is asked for: the first of those of the lines of the tooltip, and then `merging` for a merge in progress, whose row has
+ * no line of its own for it. Undefined when there is none, and for a reading that failed or did not arrive.
+ */
+export function updateSkipReason(status: WorktreeStatus | undefined): string | undefined {
+  if (status?.kind !== 'read') return undefined;
+  return unavailableReasons(status)[0] ?? (status.merging ? 'merging' : undefined);
 }
 
 /**
@@ -235,55 +252,76 @@ export function updateRefused(target: UpdateTarget, failure: { output: string },
   return { text: `Update failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: [...linesOfRefusal(failure.output), ...undone] };
 }
 
-/** What the Update needs: git, the modal, and putting the worktree in `running` with the reading of its click. */
+/** What the Update needs: the queue of the Updates of the window, the modal, and putting the worktree in `running` with the reading of its click. */
 export interface UpdatePorts extends UpdateClickPorts {
-  git: Pick<GitPort, 'mergeDefault' | 'abortMerge'>;
+  /** The only queue of the Updates of the window, which runs the merge when its turn comes. */
+  queue: Pick<UpdateQueue, 'request'>;
   /** Asks the confirmation: true only when the user picks its button. */
   confirm(confirmation: Confirmation): Promise<boolean>;
   /** Puts the worktree in `running` with the Update, keeping `state`, the reading of the click, for the file item; false, and nothing runs, when it could not. */
   start(state: WorktreeState | undefined): boolean;
 }
 
+/** What an Update leaves to tell the user: the error notice of a refusal or of a hook, or the notice of an Update that skipped the worktree; nothing when it stopped, worked or is in conflict. */
+export type UpdateOutcome = Warning | Notice | undefined;
+
+/** What the turn of an Update in the queue needs of its worktree: its reading and its Update point. */
+export type UpdateTurnPorts = Pick<UpdateClickPorts, 'read' | 'keepPoint'>;
+
+/**
+ * The turn of the Update of the target in the queue, which asked for it when the worktree was last read: it reads the worktree and its preview again, with no fetch, because
+ * others waited before it, and a worktree that got a reason to be left out, in the order of `updateSkipReason`, is skipped with the notice `Update skipped in {repo} ({shortKey}):
+ * {reason}.`, and one that is no longer behind the default, or whose reading failed, with none: there is nothing to merge, and the row shows that reading. Otherwise it keeps the
+ * Update point of the worktree, its branch and commit of before, in place of any other, and merges `origin/{default}`. A merge that stops in conflict stays, with no notice: the
+ * row shows it, and the point waits for the Finish. A merge that stops with no file in conflict is one whose commit a hook refused: it is undone with the Abort, so nothing is left
+ * half done, and the point goes. A refusal with no merge left takes the point away too. A merge whose stop could not be read again is not undone, as it may be in conflict, and gives
+ * the error notice. Whether it worked or not, it reads the worktree again; a merge that worked gives the point the commit that reading has, and the Undo update applies to it.
+ */
+export async function runUpdate(git: Pick<GitPort, 'mergeDefault' | 'abortMerge'>, ports: UpdateTurnPorts, target: UpdateTarget): Promise<UpdateOutcome> {
+  const state = await ports.read();
+  const status = state?.status;
+  const reason = updateSkipReason(status);
+  if (reason !== undefined) return { text: `Update skipped in ${target.repo} (${target.shortKey}): ${reason}.` };
+  if (status?.kind !== 'read' || status.branch.kind !== 'branch' || status.defaultBranch === undefined || !updateApplies(status)) return undefined;
+  // Kept before the merge, in place of any point of an Update before: a merge that stops in conflict leaves it waiting for the Finish.
+  const waiting: UpdatePoint = { branch: status.branch.name, before: status.commit, merge: undefined };
+  await ports.keepPoint(waiting);
+  const result = await git.mergeDefault(target.worktree, status.defaultBranch);
+  let warning: Warning | undefined;
+  if (result.kind === 'failed' && result.merging === true && result.conflicted === false) {
+    const undone = await git.abortMerge(target.worktree);
+    warning = updateRefused(target, result, undone.kind === 'failed' ? undone : undefined);
+    await ports.keepPoint(undefined);
+  } else if (result.kind === 'failed' && result.conflicted !== true) {
+    warning = updateRefused(target, result);
+    // With no merge left, nothing waits; with what the merge left unknown, it may be in conflict, and the point waits for its Finish.
+    if (result.merging === false) await ports.keepPoint(undefined);
+  }
+  const after = await ports.read();
+  if (result.kind === 'merged' && after?.status.kind === 'read' && after.status.branch.kind === 'branch' && after.status.branch.name === waiting.branch && !after.status.merging) {
+    await ports.keepPoint({ ...waiting, merge: after.status.commit });
+  }
+  return warning;
+}
+
 /**
  * The Update of the target, in this order: a worktree that another click of the Update has, or that is busy, stops before anything; it reads the worktree and its preview again,
  * with no fetch, because the row may be old, and when the Update no longer applies it stops with no question, and the row shows that reading; it asks the confirmation, made with
- * that reading, and a cancel stops; then, if the worktree is still not busy, it puts it in `running`, keeps the Update point of the worktree, its branch and commit of before, in
- * place of any other, and merges `origin/{default}`. A merge that stops in conflict stays, with no notice: the row shows it, and the point waits for the Finish. A merge that
- * stops with no file in conflict is one whose commit a hook refused: it is undone with the Abort, so nothing is left half done, and the point goes. A refusal with no merge left
- * takes the point away too. A merge whose stop could not be read again is not undone, as it may be in conflict, and gives the error notice. Whether it worked or not, it reads
- * the worktree again before taking it out of `running`; a merge that worked gives the point the commit that reading has, and the Undo update applies to it. Gives the error notice
- * of a refusal or of a hook, and nothing when it stopped, worked or is in conflict.
+ * that reading, and a cancel stops; then, if the worktree is still not busy, it puts it in `running`, so its row says `updating…` from the confirmation, also while the Update waits
+ * its turn in the queue, and asks the queue (`runUpdate`). It takes the worktree out of `running` when the Update of the queue is over, and the worktree was read again by it. Gives
+ * what the queue gives: the error notice of a refusal or of a hook, the notice of a skip, and nothing when it stopped, worked or is in conflict.
  */
-export async function update(ports: UpdatePorts, target: UpdateTarget): Promise<Warning | undefined> {
+export async function update(ports: UpdatePorts, target: UpdateTarget): Promise<UpdateOutcome> {
   if (!ports.claim()) return undefined;
   try {
     if (ports.busy()) return undefined;
     const state = await ports.read();
     const confirmation = updateConfirmation(target, state);
-    const status = state?.status;
-    if (confirmation === undefined || status?.kind !== 'read' || status.branch.kind !== 'branch' || status.defaultBranch === undefined || !(await ports.confirm(confirmation))) return undefined;
+    if (confirmation === undefined || !(await ports.confirm(confirmation))) return undefined;
     // The modal may have been open for long: an Unshallow or another action may have started on the worktree meanwhile.
     if (ports.busy() || !ports.start(state)) return undefined;
     try {
-      // Kept before the merge, in place of any point of an Update before: a merge that stops in conflict leaves it waiting for the Finish.
-      const waiting: UpdatePoint = { branch: status.branch.name, before: status.commit, merge: undefined };
-      await ports.keepPoint(waiting);
-      const result = await ports.git.mergeDefault(target.worktree, status.defaultBranch);
-      let warning: Warning | undefined;
-      if (result.kind === 'failed' && result.merging === true && result.conflicted === false) {
-        const undone = await ports.git.abortMerge(target.worktree);
-        warning = updateRefused(target, result, undone.kind === 'failed' ? undone : undefined);
-        await ports.keepPoint(undefined);
-      } else if (result.kind === 'failed' && result.conflicted !== true) {
-        warning = updateRefused(target, result);
-        // With no merge left, nothing waits; with what the merge left unknown, it may be in conflict, and the point waits for its Finish.
-        if (result.merging === false) await ports.keepPoint(undefined);
-      }
-      const after = await ports.read();
-      if (result.kind === 'merged' && after?.status.kind === 'read' && after.status.branch.kind === 'branch' && after.status.branch.name === waiting.branch && !after.status.merging) {
-        await ports.keepPoint({ ...waiting, merge: after.status.commit });
-      }
-      return warning;
+      return await ports.queue.request(target, ports);
     } finally {
       ports.finish();
     }

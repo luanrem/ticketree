@@ -5,8 +5,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { GIT_FAILED } from '../core/first-line.ts';
 import { indicatorsOf } from '../core/indicators.ts';
+import { createUpdateQueue } from '../core/update-queue.ts';
 import type { UpdatePoint } from '../core/update-point.ts';
-import { abortUpdateRefused, finishUpdateRefused, undoUpdateApplies, undoUpdateRefused, update, updateRefused, type UpdatePorts, type UpdateTarget } from '../core/update.ts';
+import { abortUpdateRefused, finishUpdateRefused, undoUpdateApplies, undoUpdateRefused, update, updateRefused, type UpdatePorts, type UpdateTarget, type UpdateTurnPorts } from '../core/update.ts';
 import { fakeGit } from './fake-git.ts';
 import { createNodeGit } from './git.ts';
 
@@ -360,7 +361,7 @@ describe('what the git adapter does to update a worktree with the default branch
 
       // The Update as a whole, with the reading and the guards of the window imitated, on the git of the sandbox.
       const ports: UpdatePorts = {
-        git,
+        queue: createUpdateQueue(git),
         read: async () => ({ status: await git.readWorktreeStatus(worktree), preview: undefined }),
         claim: () => true,
         release: () => undefined,
@@ -391,6 +392,32 @@ describe('what the git adapter does to update a worktree with the default branch
       expect(await descriptionOf(worktree)).toBe('merging · conflict in 2 files ↑2');
     } finally {
       await sandbox.git(worktree, 'merge', '--abort').catch(() => undefined);
+    }
+  });
+
+  it('updates ACME-101 through the queue although ACME-201, asked first, stops in conflict: ACME-201 keeps its merge in progress and its point waiting, ACME-101 gets the commit of the merge and its point', async () => {
+    const commits = await commitAcme101();
+    const before201 = await refOf(acme201(), 'HEAD');
+    const before101 = await refOf(acme101(), 'HEAD');
+    try {
+      const queue = createUpdateQueue(git);
+      const points = new Map<string, UpdatePoint | undefined>();
+      const portsOf = (worktree: string): UpdateTurnPorts => ({
+        read: async () => ({ status: await git.readWorktreeStatus(worktree), preview: undefined }),
+        keepPoint: (point) => (points.set(worktree, point), Promise.resolve()),
+      });
+      const first = queue.request({ ...target101, worktree: acme201(), repo: 'web-app', shortKey: '201' }, portsOf(acme201()));
+      const second = queue.request({ ...target101, worktree: acme101() }, portsOf(acme101()));
+      expect(await Promise.all([first, second])).toEqual([undefined, undefined]);
+      expect(await git.readWorktreeStatus(acme201())).toMatchObject({ kind: 'read', merging: true, commit: before201 });
+      expect(await descriptionOf(acme201())).toBe('merging · conflict in 2 files ↑2');
+      expect(points.get(acme201())).toEqual({ branch: 'ACME-201-invoice-filters', before: before201, merge: undefined });
+      expect(await sandbox.git(acme101(), 'log', '-1', '--format=%P')).toBe(`${before101} ${await refOf(acme101(), 'origin/main')}`);
+      expect(await git.readWorktreeStatus(acme101())).toMatchObject({ kind: 'read', merging: false, behindDefault: 0 });
+      expect(points.get(acme101())).toEqual({ branch: 'ACME-101-late-fee', before: before101, merge: await refOf(acme101(), 'HEAD') });
+    } finally {
+      await sandbox.git(acme201(), 'merge', '--abort').catch(() => undefined);
+      await restoreAcme101(commits);
     }
   });
 

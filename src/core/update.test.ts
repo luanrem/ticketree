@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AbortMergeResult, ConflictPreview, FinishMergeResult, MergeDefaultResult, UndoMergeResult, WorktreeStatus } from './ports.ts';
 import type { UpdatePoint } from './update-point.ts';
+import { createUpdateQueue } from './update-queue.ts';
 import {
   abortUpdate,
   abortUpdateApplies,
@@ -199,6 +200,56 @@ describe('the Abort update, in order', () => {
       expect(done).not.toContain('finish');
       expect(done.at(-1)).toBe('release');
     }
+  });
+
+  it('puts the worktree in running at the confirmation, before the queue is asked, and takes it out only when the Update of the queue is over, so its row says updating… all the while it waits', async () => {
+    let turn: () => void = () => undefined;
+    const done: string[] = [];
+    const queue: UpdatePorts['queue'] = {
+      request: () => (done.push('queue asked'), new Promise((resolve) => (turn = () => resolve(undefined)))),
+    };
+    const ports: UpdatePorts = {
+      ...imitatedUpdate({ queue }).ports,
+      confirm: () => (done.push('confirm'), Promise.resolve(true)),
+      start: () => (done.push('start'), true),
+      finish: () => void done.push('finish'),
+    };
+    const request = update(ports, PRIMARY);
+    for (let tries = 0; tries < 20; tries++) await Promise.resolve();
+    expect(done).toEqual(['confirm', 'start', 'queue asked']);
+    turn();
+    await request;
+    expect(done).toEqual(['confirm', 'start', 'queue asked', 'finish']);
+  });
+
+  it('waits in the same queue as the Update asked for before, with the worktree in running, and merges only when that one is over', async () => {
+    const merged: string[] = [];
+    let end: () => void = () => undefined;
+    const held: Parameters<typeof createUpdateQueue>[0] = {
+      mergeDefault: (folder) => (merged.push(folder), new Promise((resolve) => (end = () => resolve({ kind: 'merged' })))),
+      abortMerge: () => Promise.resolve({ kind: 'aborted' }),
+    };
+    const queue = createUpdateQueue(held);
+    const other = queue.request(EXTRA, { read: () => Promise.resolve({ status: status(), preview: undefined }), keepPoint: () => Promise.resolve() });
+    const { ports, done } = imitatedUpdate({ queue });
+    const request = update(ports, PRIMARY);
+    for (let tries = 0; tries < 20; tries++) await Promise.resolve();
+    expect(merged).toEqual([EXTRA.worktree]);
+    expect(done).toContain('start ↓5');
+    expect(done).not.toContain('finish');
+    end();
+    await other;
+    for (let tries = 0; tries < 20; tries++) await Promise.resolve();
+    expect(merged).toEqual([EXTRA.worktree, PRIMARY.worktree]);
+    end();
+    expect(await request).toBeUndefined();
+    expect(done.at(-2)).toBe('finish');
+  });
+
+  it('gives the notice of the skip when the worktree got a local change while the Update waited its turn, and merges nothing', async () => {
+    const { ports, done } = imitatedUpdate({ readings: [status(), status({ localChanges: [{ path: 'docs/note.md', oldPath: undefined, code: ' M' }] })] });
+    expect(await update(ports, PRIMARY)).toEqual({ text: 'Update skipped in web-app (201): local changes.' });
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', 'read', 'finish', 'release']);
   });
 
   it('takes the worktree out of running and lets go of the click when git throws', async () => {
@@ -438,16 +489,19 @@ function imitatedUpdate(
     merge?: MergeDefaultResult;
     abort?: AbortMergeResult;
     point?: UpdatePoint;
+    queue?: UpdatePorts['queue'];
   } = {},
-): { ports: UpdatePorts; done: string[] } {
+): { ports: UpdatePorts; git: Parameters<typeof createUpdateQueue>[0]; done: string[] } {
   const done: string[] = [];
-  const readings = [...(options.readings ?? [status(), status({ commit: MERGE_COMMIT, behindDefault: 0, unpushed: 3 })])];
+  // The readings of the click, of the turn in the queue, and of the end.
+  const readings = [...(options.readings ?? [status(), status(), status({ commit: MERGE_COMMIT, behindDefault: 0, unpushed: 3 })])];
   const busy = [...(options.busy ?? [])];
+  const git: Parameters<typeof createUpdateQueue>[0] = {
+    mergeDefault: (folder, defaultBranch) => (done.push(`merge origin/${defaultBranch} into ${folder}`), Promise.resolve(options.merge ?? { kind: 'merged' })),
+    abortMerge: (folder) => (done.push(`abort ${folder}`), Promise.resolve(options.abort ?? { kind: 'aborted' })),
+  };
   const ports: UpdatePorts = {
-    git: {
-      mergeDefault: (folder, defaultBranch) => (done.push(`merge origin/${defaultBranch} into ${folder}`), Promise.resolve(options.merge ?? { kind: 'merged' })),
-      abortMerge: (folder) => (done.push(`abort ${folder}`), Promise.resolve(options.abort ?? { kind: 'aborted' })),
-    },
+    queue: options.queue ?? createUpdateQueue(git),
     read: () => (done.push('read'), Promise.resolve(readings.length > 0 ? { status: readings.shift() as WorktreeStatus, preview: options.preview ?? { kind: 'clean' } } : undefined)),
     claim: () => (done.push('claim'), !(options.claimed ?? false)),
     release: () => void done.push('release'),
@@ -458,7 +512,7 @@ function imitatedUpdate(
     point: () => options.point,
     keepPoint: (point) => (done.push(pointDone(point)), Promise.resolve()),
   };
-  return { ports, done };
+  return { ports, git, done };
 }
 
 describe('the Update, in order', () => {
@@ -467,7 +521,7 @@ describe('the Update, in order', () => {
   it('reads the worktree, asks, puts it in running with the reading of the click, keeps the Update point, merges origin/{default}, reads it again, keeps the commit of the merge in the point, and takes it out of running, with no notice', async () => {
     const { ports, done } = imitatedUpdate();
     expect(await update(ports, PRIMARY)).toBeUndefined();
-    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', pointDone(WAITING), MERGE, 'read', pointDone(DONE), 'finish', 'release']);
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', 'read', pointDone(WAITING), MERGE, 'read', pointDone(DONE), 'finish', 'release']);
   });
 
   it('changes the Update point of the worktree that an Update before kept for the next Update', async () => {
@@ -481,7 +535,7 @@ describe('the Update, in order', () => {
     ['did not arrive', undefined],
     ['is on another branch', status({ commit: MERGE_COMMIT, branch: { kind: 'branch', name: 'ACME-201-other' } })],
   ])('keeps no commit of the merge when the reading of the end %s, and the point waits with the commit of before', async (_name, reading) => {
-    const { ports, done } = imitatedUpdate({ readings: reading === undefined ? [status()] : [status(), reading] });
+    const { ports, done } = imitatedUpdate({ readings: reading === undefined ? [status(), status()] : [status(), status(), reading] });
     expect(await update(ports, PRIMARY)).toBeUndefined();
     expect(done.filter((step) => step.startsWith('point'))).toEqual([pointDone(WAITING)]);
   });
@@ -501,13 +555,13 @@ describe('the Update, in order', () => {
   it('gives the error notice of a merge git refused with no merge in progress, and takes the Update point away, before reading the worktree again', async () => {
     const { ports, done } = imitatedUpdate({ merge: { kind: 'failed', output: 'error: nope', merging: false, conflicted: false } });
     expect((await update(ports, PRIMARY))?.text).toBe('Update failed in web-app (201). error: nope');
-    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', pointDone(WAITING), MERGE, 'point gone', 'read', 'finish', 'release']);
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', 'read', pointDone(WAITING), MERGE, 'point gone', 'read', 'finish', 'release']);
   });
 
   it('gives no notice and undoes nothing when the merge stops in conflict: the row shows it, and the Update point waits for the Finish', async () => {
     const { ports, done } = imitatedUpdate({ merge: { kind: 'failed', output: 'CONFLICT (content): Merge conflict in src/invoices/list.tsx', merging: true, conflicted: true } });
     expect(await update(ports, PRIMARY)).toBeUndefined();
-    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', pointDone(WAITING), MERGE, 'read', 'finish', 'release']);
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', 'read', pointDone(WAITING), MERGE, 'read', 'finish', 'release']);
   });
 
   it('aborts the merge a hook stopped, with no file in conflict, and gives the notice with the first line of the merge', async () => {
@@ -515,8 +569,8 @@ describe('the Update, in order', () => {
     const { ports, done } = imitatedUpdate({ merge: refused });
     const warning = await update(ports, PRIMARY);
     expect(warning?.text).toBe('Update failed in web-app (201). commit-msg: the message must start with a key');
-    expect(warning?.moreOutputLines).toHaveLength(2);
-    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', pointDone(WAITING), MERGE, `abort ${PRIMARY.worktree}`, 'point gone', 'read', 'finish', 'release']);
+    expect(warning).toMatchObject({ moreOutputLines: [expect.any(String), expect.any(String)] });
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', 'read', pointDone(WAITING), MERGE, `abort ${PRIMARY.worktree}`, 'point gone', 'read', 'finish', 'release']);
   });
 
   it('undoes nothing, keeps the Update point waiting, and gives the notice with all of the output for the channel, when the reading of what the merge left failed', async () => {
@@ -528,14 +582,14 @@ describe('the Update, in order', () => {
       const { ports, done } = imitatedUpdate({ merge });
       const warning = await update(ports, PRIMARY);
       expect(warning?.text).toBe('Update failed in web-app (201). CONFLICT (content): Merge conflict in src/invoices/list.tsx');
-      expect(warning?.moreOutputLines).toEqual(['CONFLICT (content): Merge conflict in src/invoices/list.tsx', 'fatal: index file corrupt']);
-      expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', pointDone(WAITING), MERGE, 'read', 'finish', 'release']);
+      expect(warning).toMatchObject({ moreOutputLines: ['CONFLICT (content): Merge conflict in src/invoices/list.tsx', 'fatal: index file corrupt'] });
+      expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', 'read', pointDone(WAITING), MERGE, 'read', 'finish', 'release']);
     }
   });
 
   it('writes the failure of the undoing to the channel, under the error of the merge, when the abort fails too, and takes the Update point away all the same', async () => {
     const { ports, done } = imitatedUpdate({ merge: { kind: 'failed', output: 'commit-msg: no', merging: true, conflicted: false }, abort: { kind: 'failed', output: 'fatal: could not reset index file' } });
-    expect((await update(ports, PRIMARY))?.moreOutputLines).toEqual(['commit-msg: no', `${PRIMARY.worktree}: fatal: could not reset index file`]);
+    expect(await update(ports, PRIMARY)).toMatchObject({ moreOutputLines: ['commit-msg: no', `${PRIMARY.worktree}: fatal: could not reset index file`] });
     expect(done).toContain('point gone');
   });
 
@@ -559,8 +613,8 @@ describe('the Update, in order', () => {
   });
 
   it('takes the worktree out of running and lets go of the click when git throws', async () => {
-    const { ports, done } = imitatedUpdate();
-    ports.git.mergeDefault = () => Promise.reject(new Error('spawn git ENOENT'));
+    const { ports, git, done } = imitatedUpdate();
+    git.mergeDefault = () => Promise.reject(new Error('spawn git ENOENT'));
     await expect(update(ports, PRIMARY)).rejects.toThrow('ENOENT');
     expect(done.slice(-2)).toEqual(['finish', 'release']);
   });
