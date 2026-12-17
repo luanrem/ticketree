@@ -94,7 +94,7 @@ Decisões técnicas, decorrentes das respostas:
 
 ## Correções da feature 23 (SOF-570)
 
-Sete achados da entrega (SOF-563, SOF-562, SOF-565, SOF-560, SOF-564, SOF-566 e SOF-567) viraram a feature de correções SOF-570, que não tem documento próprio: o que ela mudou fica aqui. Spec e tickets estão nas issues SOF-570, SOF-571 (planejamento), SOF-574 (PR #244), SOF-575 (PR #246), SOF-576 (PR #248) e SOF-577 (PR #245); o fechamento é a SOF-578. O dono decidiu em 2026-12-16, num cartão do planejamento (SOF-571). O SOF-572, o que acontece com as entradas do registro quando a pasta das Stories muda, ficou de fora e está em backlog.
+Sete achados da entrega (SOF-563, SOF-562, SOF-565, SOF-560, SOF-564, SOF-566 e SOF-567) viraram a feature de correções SOF-570, que não tem documento próprio: o que ela mudou fica aqui. Spec e tickets estão nas issues SOF-570, SOF-571 (planejamento), SOF-574 (PR #244), SOF-575 (PR #246), SOF-576 (PR #248) e SOF-577 (PR #245); o fechamento é a SOF-578. O dono decidiu em 2026-12-16, num cartão do planejamento (SOF-571). O SOF-572, o que acontece com as entradas do registro quando a pasta das Stories muda, ficou de fora e virou a segunda rodada de correções, abaixo.
 
 Do dono:
 
@@ -118,9 +118,39 @@ Fora do escopo, por decisão do dono: as entradas do registro quando a pasta das
 
 Mudou: o `DESIGN.md` (C7, "Arquivo da Reference"; C11, "Aviso da pasta das Stories do primeiro uso" e as linhas de falha do canal de saída; "Quando as linhas da Story se releem"), `docs/reference/file-formats.md` (`vscode-settings.json`), o roteiro `docs/validation/23-first-run.md` (partes 8 e 9 novas) e `docs/reference/manual-checks.md`, mais `docs/validation/README.md` e os documentos das features 01 e 03. Nenhuma tela de aviso, botão, ícone, cor ou medida mudou, e nenhum cenário novo entrou no simulador. `GLOSSARY.md`, `sim/README.md` e `fixtures/` ficaram como estavam, e nenhum termo novo entrou no glossário.
 
+## Correções da feature 23, segunda rodada (SOF-582)
+
+Um achado da primeira rodada de correções, o SOF-572, virou a feature de correções SOF-582, que não tem documento próprio: o que ela mudou fica aqui. Spec e ticket estão nas issues SOF-582, SOF-583 (planejamento) e SOF-589 (PR #259); o fechamento é a SOF-610. O dono decidiu tudo em 2026-12-16, num cartão do planejamento (SOF-583).
+
+O problema: a extensão anota as owned entries em `{pasta das Stories}/.ticketree/vscode-settings.json`. Quando `ticketree.storiesFolder` mudava (pelas configurações, pelo `Choose folder…` do primeiro uso, ou com o VS Code fechado, por outro editor ou por um `git pull`), a leitura seguinte procurava a anotação na pasta nova, não achava e começava do zero. O que a extensão gravou com a pasta antiga passava a contar como do usuário e nunca mais saía: o cadeado de um repo tirado da lista de Reference, e o rótulo de aba de um worktree da pasta antiga.
+
+Do dono:
+
+1. **A anotação vai junto com a pasta das Stories** (SOF-589). Na troca, a extensão lê a anotação da pasta anterior e a leva para a pasta nova; tudo o que ela gravou continua sendo dela. Não se limpa o que a pasta antiga gravou, a anotação não vai para o armazenamento interno e ela não fica como estava.
+2. **Vale com a janela aberta e com ela fechada.** A extensão lembra entre janelas, no `workspaceState`, de qual pasta é a anotação em uso; uma troca feita com o VS Code fechado é levada na abertura seguinte. Uma troca para uma pasta que ainda não existe é levada quando ela passar a existir.
+3. **O arquivo da pasta anterior fica**, sem ser apagado nem reescrito.
+4. **Se a pasta nova já tem anotação, as duas se juntam**, rótulos com rótulos e cadeados com cadeados; onde discordam sobre o mesmo item, vale a da pasta anterior, que era a que estava em uso.
+5. **A anotação anterior ilegível dá os mesmos dois avisos de hoje** (`Could not read the tab labels.` e `Could not read the Reference locks.`), com o caminho dela no canal `Ticketree`, e nada é gravado até ela ser consertada ou apagada. Apagada, a extensão segue do zero.
+6. **O que ficou órfão antes desta correção não é recuperado.** O roteiro de validação diz como tirar à mão.
+7. **Levar a anotação é calado:** sem aviso e sem linha no canal.
+8. **Testes com as imitações do disco e do VS Code, e passos no roteiro de validação; sem teste no VS Code de verdade.**
+
+Do planejamento, por ser fato ou consequência das respostas:
+
+9. **A chave `ticketree.ownedEntriesFolder`, no `workspaceState`**, guarda o valor de `ticketree.storiesFolder` (relativo ao workspace root, com `/`) da pasta cuja anotação está em uso. Cabe no quarto lugar do ADR 0009, que ganhou uma emenda. O núcleo recebe a pasta lembrada a cada sincronização das duas configurações e devolve a pasta a lembrar; a camada fina só lê e grava a chave, e não decide nada sobre a troca. A gravação da chave que falha escreve `ticketree.ownedEntriesFolder: {primeira linha do erro}` no canal, sem aviso na tela, e só a abertura seguinte tenta de novo.
+10. **Sem pasta lembrada** (o primeiro uso, ou a primeira abertura depois de atualizar a extensão), a extensão só começa a lembrar, sem procurar anotação em outra pasta. Sem a pasta das Stories atual, nada é gravado e a pasta lembrada não muda.
+11. **A anotação juntada é gravada na pasta atual mesmo quando o plano não muda nada**, porque a que está em disco difere da juntada e a leitura seguinte perderia o que foi levado.
+12. **A pasta lembrada só passa a ser a atual quando a anotação da pasta atual ficou certa**, gravada ou sem nada a gravar. Se a gravação da anotação falha, os avisos de gravação de hoje saem e a leitura seguinte leva de novo. Uma gravação das configurações recusada (o `settings.json` aberto com alteração não salva) não muda a regra: a anotação já está na pasta atual.
+
+Uma consequência aceita pelo dono: ao voltar para a pasta antiga, a anotação da pasta nova vem junto e vale sobre a velha nos itens que as duas têm, mas um item que só a velha tem volta a contar como da extensão. Se a pessoa pôs à mão, entre as duas trocas, a mesma entrada com o mesmo valor, a extensão a tira quando o repo não está na lista. É raro, e não pede outra regra.
+
+Fora do escopo, por decisão do dono: recuperar o que ficou órfão antes; apagar ou reescrever a anotação da pasta anterior; guardar a anotação fora da state folder; aviso ou linha no canal quando a anotação é levada; levar os outros arquivos da state folder (cores das Stories, links de doc, PR branches, primary repos); qualquer teste num VS Code de verdade.
+
+Mudou: o `DESIGN.md` (a linha nova do canal de saída), `docs/reference/file-formats.md` (`vscode-settings.json` e o quarto lugar), `docs/reference/vscode-api.md` (o `workspaceState`), o ADR 0009 (a emenda), `GLOSSARY.md` (a definição de Owned entry), `docs/reference/manual-checks.md` e o roteiro `docs/validation/23-first-run.md` (a parte 10 nova, o que fazer com o órfão de antes e o item em "Só dá para conferir aqui"). O roteiro continua com "Validado pelo dono: não". Nenhuma tela mudou: `fixtures/` e `sim/` ficaram como estavam, sem cenário novo, e nenhum termo novo entrou no glossário. A prova de estragar sem commitar (a pasta lembrada ignorada pelo núcleo faz o teste da troca falhar) é contada na PR #259, como a spec pediu.
+
 ## Notas
 
-- **O que o dono confere:** `docs/validation/23-first-run.md`, partes 1 a 6, 8 e 9 em exemplos novos fora do repositório e parte 7 num Codespace, com os repos de verdade do time. A feature só passa a "validada" na tabela de `docs/validation/README.md` quando o dono marcar.
+- **O que o dono confere:** `docs/validation/23-first-run.md`, partes 1 a 6 e 8 a 10 em exemplos novos fora do repositório e parte 7 num Codespace, com os repos de verdade do time. A feature só passa a "validada" na tabela de `docs/validation/README.md` quando o dono marcar.
 - **O sandbox não mudou:** ele começa com os seis repos em `ticketree.referenceRepos`; os testes do seletor esvaziam a lista, e o cenário `first-run-reference-pick` também (`fixtures/README.md`).
 - **O que só o dono confere** (`docs/reference/manual-checks.md`): o aviso e a janela de pasta de verdade, o seletor de verdade (clicar fora não o fecha), a visibilidade da barra, a paleta e o primeiro uso no Codespace.
 - **O caminho do instalador do CLI:** `~/.local/bin/claude` e `~/.claude/local/claude` são a decisão do dono; que o instalador de hoje use exatamente esses caminhos não foi conferido (`docs/reference/claude-code.md`).
