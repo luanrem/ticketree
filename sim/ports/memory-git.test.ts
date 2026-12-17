@@ -361,6 +361,54 @@ describe('the in-memory git', () => {
     });
   });
 
+  describe('the merge started from outside, as a git merge in a terminal', () => {
+    const worktrees = { '/ws/a/web-app': { kind: 'branch', name: 'ACME-2-work' } } as const;
+    const level: WorktreeStatus = {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-2-work' },
+      defaultBranch: 'main',
+      commit: '2b9c4e7a1d3f5b8c0e2a4d6f8b1c3e5a7d9f0b21',
+      defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02',
+      behindDefault: 5,
+      behindRemote: 0,
+      unpushed: 2,
+      localOnly: false,
+      localChanges: [{ path: 'notes.md', oldPath: undefined, code: '??' }],
+      shallow: false,
+      merging: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
+      lockfiles: [],
+      dependenciesCommitted: false,
+    };
+
+    it('gives a worktree with no merge a merge in progress, on the same commit, with nothing in conflict and the rest as it was', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': level });
+      git.startMerge('/ws/a/web-app');
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual({ ...level, merging: true });
+    });
+
+    it('lets the Finish commit it and the Abort take it away, as with any merge in progress', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': level });
+      git.startMerge('/ws/a/web-app');
+      expect(await git.finishMerge('/ws/a/web-app')).toEqual({ kind: 'finished' });
+      git.startMerge('/ws/a/web-app');
+      expect(await git.abortMerge('/ws/a/web-app')).toEqual({ kind: 'aborted' });
+    });
+
+    it('changes nothing in a worktree that has a merge in progress, one that failed to be read, or a folder that is no worktree', async () => {
+      const merging: WorktreeStatus = { ...level, merging: true };
+      const failed: WorktreeStatus = { kind: 'failed', detail: 'fatal: index file corrupt' };
+      const git = createMemoryGit({ ...worktrees, '/ws/a/api': { kind: 'branch', name: 'ACME-3-work' } }, {}, { '/ws/a/web-app': merging, '/ws/a/api': failed });
+      git.startMerge('/ws/a/web-app');
+      git.startMerge('/ws/a/api');
+      git.startMerge('/ws/missing');
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual(merging);
+      expect(await git.readWorktreeStatus('/ws/a/api')).toEqual(failed);
+    });
+  });
+
   describe('the merge of the default branch into a worktree, which is the Update', () => {
     const worktrees = { '/ws/a/web-app': { kind: 'branch', name: 'ACME-2-work' } } as const;
     const behind: WorktreeStatus = {

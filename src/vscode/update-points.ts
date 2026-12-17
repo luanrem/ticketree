@@ -7,8 +7,8 @@ import { UPDATE_POINTS_KEY, updatePointsOf, withUpdatePoint, type UpdatePoint, t
 export interface UpdatePointStore {
   /** What the workspaceState has now: a point that it refused to keep is not in it. */
   all(): UpdatePoints;
-  /** Keeps `point` for the worktree, or takes its point away when undefined. It never rejects: a failure goes to the output channel, with no notice. */
-  keep(worktree: string, point: UpdatePoint | undefined): Promise<void>;
+  /** Keeps `point` for the worktree, or takes its point away when undefined. It never rejects: a failure goes to the output channel, with no notice. Gives whether it kept it. */
+  keep(worktree: string, point: UpdatePoint | undefined): Promise<boolean>;
 }
 
 /** Hands the Update points to the workspaceState and back; the core says what they are and when they change. */
@@ -17,8 +17,12 @@ export function createUpdatePointStore(context: vscode.ExtensionContext, output:
   return {
     all: () => updatePointsOf(stored()),
     keep: (worktree, point) =>
-      Promise.resolve(context.workspaceState.update(UPDATE_POINTS_KEY, withUpdatePoint(stored(), worktree, point))).then(undefined, (error: unknown) => {
-        output.appendLine(updatePointStoringFailureLine(worktree, firstLineOfFailure(error)));
-      }),
+      Promise.resolve(context.workspaceState.update(UPDATE_POINTS_KEY, withUpdatePoint(stored(), worktree, point))).then(
+        () => true,
+        (error: unknown) => {
+          output.appendLine(updatePointStoringFailureLine(worktree, firstLineOfFailure(error)));
+          return false;
+        },
+      ),
   };
 }

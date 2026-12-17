@@ -370,7 +370,7 @@ describe('what the git adapter does to update a worktree with the default branch
         start: () => true,
         finish: () => undefined,
         point: () => undefined,
-        keepPoint: () => Promise.resolve(),
+        keepPoint: () => Promise.resolve(true),
       };
       const warning = await update(ports, { ...target101, worktree });
       expect(warning?.text).toBe('Update failed in billing-api (101). commit-msg: the message must start with a key');
@@ -404,7 +404,7 @@ describe('what the git adapter does to update a worktree with the default branch
       const points = new Map<string, UpdatePoint | undefined>();
       const portsOf = (worktree: string): UpdateTurnPorts => ({
         read: async () => ({ status: await git.readWorktreeStatus(worktree), preview: undefined }),
-        keepPoint: (point) => (points.set(worktree, point), Promise.resolve()),
+        keepPoint: (point) => (points.set(worktree, point), Promise.resolve(true)),
       });
       const first = queue.request({ ...target101, worktree: acme201(), repo: 'web-app', shortKey: '201' }, portsOf(acme201()));
       const second = queue.request({ ...target101, worktree: acme101() }, portsOf(acme101()));

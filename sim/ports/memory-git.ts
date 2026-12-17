@@ -86,6 +86,11 @@ export interface MemoryGit extends GitPort {
    * with no file in conflict, or one the port does not know, does not change.
    */
   stageConflicts(folder: string): void;
+  /**
+   * What a `git merge` that someone runs in a terminal does to the worktree in this folder, for a test: a worktree with no merge in progress then has one, on the same commit, with
+   * nothing in conflict, and the rest as it was. A worktree that already has a merge, one that was not read, or one the port does not know, does not change.
+   */
+  startMerge(folder: string): void;
 }
 
 /** The two folders of git of a worktree, as `GitPort.worktreeGitFolders` gives them. */
@@ -408,6 +413,11 @@ export function createMemoryGit(
       const root = normalize(folder);
       const status = told.get(root);
       if (status?.kind === 'read') told.set(root, { ...status, localChanges: status.localChanges.map((change) => (conflictedFiles([change]).length > 0 ? { ...change, code: 'M ' } : change)) });
+    },
+    startMerge(folder) {
+      const root = normalize(folder);
+      const status = told.get(root);
+      if (status?.kind === 'read' && !status.merging) told.set(root, { ...status, merging: true });
     },
     readWorktreeStatus(path) {
       const given = told.get(normalize(path));

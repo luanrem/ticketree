@@ -46,7 +46,7 @@ function window(...readings: WorktreeStatus[]): { ports: UpdateTurnPorts; points
   return {
     ports: {
       read: () => Promise.resolve({ status: readings[Math.min(reads++, readings.length - 1)] as WorktreeStatus, preview: { kind: 'clean' } }),
-      keepPoint: (point) => (points.push(point), Promise.resolve()),
+      keepPoint: (point) => (points.push(point), Promise.resolve(true)),
     },
     points,
     reads: () => reads,
@@ -258,7 +258,7 @@ describe('the queue of the Updates of the window', () => {
     ['has no default branch', status(BEFORE_201, { defaultBranch: undefined })],
   ])('skips with no notice and no merge the worktree whose reading at its turn %s', async (_name, reading) => {
     const held = heldGit();
-    const mine: UpdateTurnPorts = { read: () => Promise.resolve(reading && { status: reading, preview: undefined }), keepPoint: () => Promise.resolve() };
+    const mine: UpdateTurnPorts = { read: () => Promise.resolve(reading && { status: reading, preview: undefined }), keepPoint: () => Promise.resolve(true) };
     expect(await createUpdateQueue(held.git).request(ACME_201, mine)).toBeUndefined();
     expect(held.merged).toEqual([]);
   });
