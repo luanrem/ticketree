@@ -94,11 +94,12 @@ describe('Add existing Sub-task…, by the key, with the example data', () => {
     vi.useRealTimers();
   });
 
-  it('criterion 1: gives the row of the Story 300 the button add, Add existing Sub-task…, after sync, Sync this Story', async () => {
+  it('criterion 1: gives the row of the Story 300 the button add, Add existing Sub-task…, after sync, Sync this Story, and before ellipsis, More…', async () => {
     open(liveDisk(files));
     expect(findRow(await rows(), STORY_300)?.actions.map(({ command, title, icon }) => [command, title, icon])).toEqual([
       ['ticketree.syncStory', 'Sync this Story', 'sync'],
       ['ticketree.addExistingSubtask', 'Add existing Sub-task…', 'add'],
+      ['ticketree.storyMore', 'More…', 'ellipsis'],
     ]);
   });
 

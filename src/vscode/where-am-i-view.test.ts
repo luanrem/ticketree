@@ -850,6 +850,7 @@ describe('the buttons and the click of the copies', () => {
       'ticketree.runSetupAgain',
       'ticketree.setDocLink',
       'ticketree.startSubtask',
+      'ticketree.storyMore',
       'ticketree.syncAll',
       'ticketree.syncStory',
       'ticketree.syncSubtask',
