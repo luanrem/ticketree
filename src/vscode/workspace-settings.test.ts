@@ -303,3 +303,120 @@ describe('the settings of the workspace, with the settings file open and unsaved
     expect(await readView('ticketree.stories', manifest)).toMatchObject({ message: '' });
   });
 });
+
+describe('the settings of the workspace, when the Stories folder changes', () => {
+  const KEY = 'ticketree.ownedEntriesFolder';
+  const NEW_REGISTRY = '/workspace/work-items/.ticketree/vscode-settings.json';
+  const NOTICE = 'No Stories folder found in this workspace.';
+  const advance = async (): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  };
+  const setFolder = (folder: string) => vscode.workspace.getConfiguration('ticketree').update('storiesFolder', folder, vscode.ConfigurationTarget.Workspace);
+  const setList = (list: string[]) => vscode.workspace.getConfiguration('ticketree').update('referenceRepos', list, vscode.ConfigurationTarget.Workspace);
+  const worktreeLabels = (): string[] => Object.keys((workspaceLabels() ?? {}) as Record<string, string>).filter((pattern) => pattern.includes('/z-tickets/'));
+
+  /** The example workspace with an empty work-items next to z-tickets. */
+  async function withWorkItems(): Promise<ReturnType<typeof countingPorts>> {
+    const ports = countingPorts();
+    await ports.disk.createFolder('/workspace/work-items');
+    return ports;
+  }
+
+  /** Starts the extension in a window with this context, and waits for its readings. */
+  async function openWith(context: vscode.ExtensionContext, ports: ReturnType<typeof countingPorts>, settings: Record<string, unknown>): Promise<void> {
+    host.setWorkspaceFolders(['/workspace']);
+    host.setConfiguration(settings);
+    start(context, { disk: ports.disk, git: ports.git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
+    await advance();
+  }
+
+  /** The window closed and the same workspace opened again: the settings file and the disk stay, and the `workspaceState`. */
+  function closeWindow(context: vscode.ExtensionContext): { context: vscode.ExtensionContext; settings: Record<string, unknown> } {
+    const settings = { [PATTERNS]: workspaceLabels(), [READONLY]: workspaceLocks(), 'ticketree.referenceRepos': ['billing-api', 'web-app'] };
+    for (const item of context.subscriptions) item.dispose();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    vi.useFakeTimers();
+    return { context: host.createContext('/extension', context), settings };
+  }
+
+  beforeEach(() => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('keeps the Stories folder of the registry in the workspaceState after the first reading', async () => {
+    const context = host.createContext();
+    await openWith(context, countingPorts(), { 'ticketree.referenceRepos': ['billing-api', 'web-app'] });
+    expect(context.workspaceState.get(KEY)).toBe('z-tickets');
+  });
+
+  it('takes the lock of billing-api out when it leaves the list after the folder changed in the settings with the window open, and the labels of z-tickets go', async () => {
+    const context = host.createContext();
+    const ports = await withWorkItems();
+    await openWith(context, ports, { 'ticketree.referenceRepos': ['billing-api', 'web-app'] });
+    expect(worktreeLabels()).not.toEqual([]);
+    await setFolder('work-items');
+    await advance();
+    expect(workspaceLocks()).toEqual({ 'billing-api/**': true, 'web-app/**': true });
+    expect(worktreeLabels()).toEqual([]);
+    expect(context.workspaceState.get(KEY)).toBe('work-items');
+    expect(await ports.disk.readText(NEW_REGISTRY)).toContain('billing-api/**');
+
+    await setList(['web-app']);
+    await advance();
+    expect(workspaceLocks()).toEqual({ 'web-app/**': true });
+  });
+
+  it('carries the registry on the next opening when the folder changed with the window closed', async () => {
+    const first = host.createContext();
+    const ports = await withWorkItems();
+    await openWith(first, ports, { 'ticketree.referenceRepos': ['billing-api', 'web-app'] });
+    const { context, settings } = closeWindow(first);
+    await openWith(context, ports, { ...settings, 'ticketree.storiesFolder': 'work-items' });
+    expect(worktreeLabels()).toEqual([]);
+    expect(context.workspaceState.get(KEY)).toBe('work-items');
+
+    await setList(['web-app']);
+    await advance();
+    expect(workspaceLocks()).toEqual({ 'web-app/**': true });
+  });
+
+  it('carries the registry when the folder is changed by Choose folder… of the First run', async () => {
+    const first = host.createContext();
+    const ports = await withWorkItems();
+    await openWith(first, ports, { 'ticketree.referenceRepos': ['billing-api', 'web-app'] });
+    const { context, settings } = closeWindow(first);
+    host.setViewVisible('ticketree.stories', true);
+    host.answerOpenDialogs('/workspace/work-items');
+    await openWith(context, ports, { ...settings, 'ticketree.storiesFolder': 'gone' });
+    host.answer(host.messages.find(({ text, open }) => text === NOTICE && open)!, 'Choose folder…');
+    await advance();
+    expect(vscode.workspace.getConfiguration('ticketree').inspect('storiesFolder')?.workspaceValue).toBe('work-items');
+    expect(context.workspaceState.get(KEY)).toBe('work-items');
+
+    await setList(['web-app']);
+    await advance();
+    expect(workspaceLocks()).toEqual({ 'web-app/**': true });
+  });
+
+  it('shows nothing and writes no line when it carries the registry', async () => {
+    const context = host.createContext();
+    await openWith(context, await withWorkItems(), { 'ticketree.referenceRepos': ['billing-api', 'web-app'] });
+    await setFolder('work-items');
+    await advance();
+    expect([host.messages, outputLines()]).toEqual([[], []]);
+  });
+
+  it('writes the line of the workspaceState, and shows nothing, when the Stories folder of the registry cannot be kept', async () => {
+    host.failWorkspaceState('EACCES: permission denied\nmore');
+    const context = host.createContext();
+    await openWith(context, countingPorts(), { 'ticketree.referenceRepos': ['billing-api', 'web-app'] });
+    expect(outputLines()).toContain('ticketree.ownedEntriesFolder: EACCES: permission denied');
+    expect(host.messages).toEqual([]);
+  });
+});

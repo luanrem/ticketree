@@ -1,5 +1,6 @@
 import { FIRST_RUN_DONE_KEY } from './first-run.ts';
 import { LAST_FETCH_KEY } from './last-fetch.ts';
+import { OWNED_ENTRIES_FOLDER_KEY } from './workspace-settings.ts';
 
 /*
  * The lines of failure of the output channel `Ticketree` that the thin layer, or the Sync queue, writes for a step of its own that failed (DESIGN.md C11,
@@ -90,6 +91,11 @@ export function worktreeFailureLine(worktree: string, firstLine: string): string
 /** When the workspace state does not keep that the First run is done. */
 export function firstRunDoneStoringFailureLine(firstLine: string): string {
   return `${FIRST_RUN_DONE_KEY}: ${firstLine}`;
+}
+
+/** When the workspace state does not keep the Stories folder whose registry is in use. */
+export function ownedEntriesFolderStoringFailureLine(firstLine: string): string {
+  return `${OWNED_ENTRIES_FOLDER_KEY}: ${firstLine}`;
 }
 
 /** When the time of the last fetch cannot be stored in the workspace state. */

@@ -75,10 +75,10 @@ function recordingSaver(
 }
 
 async function inputOf(over: Partial<WorkspaceSettingsInput> = {}): Promise<WorkspaceSettingsInput> {
-  return { stories: await exampleModel(), references: BOTH, workspaceName: 'workspace', storiesFolder: 'z-tickets', labels: undefined, locks: undefined, ...over };
+  return { stories: await exampleModel(), references: BOTH, workspaceName: 'workspace', storiesFolder: 'z-tickets', ownedEntriesFolder: 'z-tickets', labels: undefined, locks: undefined, ...over };
 }
 
-const syncResult = async (disk: DiskPort, saver: SettingsSaver, over: Partial<WorkspaceSettingsInput> = {}) => syncWorkspaceSettings(disk, STORIES, await inputOf(over), saver);
+const syncResult = async (disk: DiskPort, saver: SettingsSaver, over: Partial<WorkspaceSettingsInput> = {}) => syncWorkspaceSettings(disk, ROOT, await inputOf(over), saver);
 const sync = async (disk: DiskPort, saver: SettingsSaver, over: Partial<WorkspaceSettingsInput> = {}) => (await syncResult(disk, saver, over)).warnings;
 
 describe('syncWorkspaceSettings', () => {
@@ -111,7 +111,7 @@ describe('syncWorkspaceSettings', () => {
     const saver = recordingSaver();
     const afterStories = await syncResult(disk, saver, { stories: NO_STORIES });
     const afterReference = await syncResult(disk, saver, { stories: undefined });
-    expect([afterStories, afterReference]).toEqual([{ warnings: [], waitsForSave: false }, { warnings: [], waitsForSave: false }]);
+    expect([afterStories, afterReference]).toEqual([{ warnings: [], waitsForSave: false, ownedEntriesFolder: 'z-tickets' }, { warnings: [], waitsForSave: false, ownedEntriesFolder: 'z-tickets' }]);
     expect([calls, saver.saved]).toEqual([[], { labels: [], locks: [] }]);
     expect(await disk.isDirectory(STORIES)).toBe(false);
   });
@@ -314,7 +314,7 @@ describe('syncWorkspaceSettings with the settings file open and unsaved', () => 
     const { disk } = recordingDisk();
     const saver = recordingSaver([], { labels: 'settings.json is read-only', unsavedFile: SETTINGS_FILE });
     const result = await syncResult(disk, saver);
-    expect(result).toEqual({ warnings: [unsavedWarning], waitsForSave: true });
+    expect(result).toEqual({ warnings: [unsavedWarning], waitsForSave: true, ownedEntriesFolder: 'z-tickets' });
   });
 
   it('does not try the locks after the labels were refused with the file unsaved', async () => {
@@ -329,7 +329,7 @@ describe('syncWorkspaceSettings with the settings file open and unsaved', () => 
     const saver = recordingSaver([], { locks: 'refused', unsavedFile: SETTINGS_FILE });
     const result = await syncResult(disk, saver);
     expect(saver.saved.labels).toEqual([LABELS]);
-    expect(result).toEqual({ warnings: [unsavedWarning], waitsForSave: true });
+    expect(result).toEqual({ warnings: [unsavedWarning], waitsForSave: true, ownedEntriesFolder: 'z-tickets' });
   });
 
   it('recognises the case by the open file and not by the text of the error, which VS Code gives in the language of the user', async () => {
@@ -351,7 +351,7 @@ describe('syncWorkspaceSettings with the settings file open and unsaved', () => 
   it('does not wait, and does not warn, when nothing is refused although the file is open with unsaved changes', async () => {
     const { disk } = recordingDisk();
     const saver = recordingSaver([], { unsavedFile: SETTINGS_FILE });
-    expect(await syncResult(disk, saver)).toEqual({ warnings: [], waitsForSave: false });
+    expect(await syncResult(disk, saver)).toEqual({ warnings: [], waitsForSave: false, ownedEntriesFolder: 'z-tickets' });
     expect(saver.saved).toEqual({ labels: [LABELS], locks: [LOCKS] });
   });
 
@@ -365,7 +365,132 @@ describe('syncWorkspaceSettings with the settings file open and unsaved', () => 
 
   it('does not wait after a run that has nothing to read', async () => {
     const { disk } = recordingDisk();
-    expect(await syncResult(disk, recordingSaver(), { stories: undefined, references: undefined })).toEqual({ warnings: [], waitsForSave: false });
+    expect(await syncResult(disk, recordingSaver(), { stories: undefined, references: undefined })).toEqual({ warnings: [], waitsForSave: false, ownedEntriesFolder: 'z-tickets' });
+  });
+});
+
+describe('syncWorkspaceSettings when the Stories folder changes', () => {
+  const NEW = `${ROOT}/work-items`;
+  const NEW_REGISTRY = `${NEW}/.ticketree/vscode-settings.json`;
+  const REF_ONLY: Record<string, string> = REF_LABELS;
+  const readAt = async (disk: DiskPort, path: string): Promise<unknown> => JSON.parse((await disk.readText(path)) ?? 'null');
+  /** The input of a reading after the change: nothing found in `work-items` yet, and the settings as the extension left them with `z-tickets`. */
+  const moved = async (over: Partial<WorkspaceSettingsInput> = {}) => inputOf({ stories: NO_STORIES, storiesFolder: 'work-items', ownedEntriesFolder: 'z-tickets', labels: { ...LABELS }, locks: { ...LOCKS }, ...over });
+
+  it('keeps the lock of billing-api as its own after the change, carries the registry to the new folder and gives back the new folder', async () => {
+    const { disk } = recordingDisk({ [REGISTRY]: registryText(LABELS, LOCKS), [`${NEW}/`]: '' });
+    const saver = recordingSaver();
+    const result = await syncWorkspaceSettings(disk, ROOT, await moved(), saver);
+    expect(result).toEqual({ warnings: [], waitsForSave: false, ownedEntriesFolder: 'work-items' });
+    expect(saver.saved.locks).toEqual([]);
+    expect(((await readAt(disk, NEW_REGISTRY)) as { readonlyInclude: unknown }).readonlyInclude).toEqual(LOCKS);
+
+    const later = recordingSaver();
+    await syncWorkspaceSettings(disk, ROOT, await moved({ references: { repos: ['web-app'], failed: [] }, ownedEntriesFolder: result.ownedEntriesFolder }), later);
+    expect(later.saved.locks).toEqual([{ 'web-app/**': true }]);
+  });
+
+  it('takes out the labels of the worktrees of z-tickets on the reading of work-items', async () => {
+    const { disk } = recordingDisk({ [REGISTRY]: registryText(LABELS, LOCKS), [`${NEW}/`]: '' });
+    const saver = recordingSaver();
+    await syncWorkspaceSettings(disk, ROOT, await moved(), saver);
+    expect(saver.saved.labels).toEqual([REF_ONLY]);
+    expect(await readAt(disk, NEW_REGISTRY)).toEqual({ version: 1, customLabels: REF_ONLY, readonlyInclude: LOCKS });
+  });
+
+  it('joins the registry of z-tickets with the one work-items already has, and the one of z-tickets wins where both have the same pattern', async () => {
+    const WEB_LABEL = 'workspace/web-app/**';
+    const { disk } = recordingDisk({
+      [REGISTRY]: registryText({ [WEB_LABEL]: REF_LABELS[WEB_LABEL]! }, { 'billing-api/**': true }),
+      [NEW_REGISTRY]: registryText({ [WEB_LABEL]: 'an older label' }, { 'web-app/**': true }),
+    });
+    const saver = recordingSaver();
+    const settingsLabels = { [WEB_LABEL]: REF_LABELS[WEB_LABEL] };
+    const result = await syncWorkspaceSettings(disk, ROOT, await moved({ references: { repos: ['billing-api'], failed: [] }, labels: settingsLabels }), saver);
+    expect(result.ownedEntriesFolder).toBe('work-items');
+    // The lock of web-app was registered in work-items, and the label of web-app in z-tickets with the value the settings hold: both are its own.
+    expect(saver.saved.locks).toEqual([{ 'billing-api/**': true }]);
+    expect(saver.saved.labels).toEqual([{ 'workspace/billing-api/**': REF_LABELS['workspace/billing-api/**'] }]);
+  });
+
+  it('leaves the registry of z-tickets as it was on the disk', async () => {
+    const before = registryText(LABELS, LOCKS);
+    const { disk, calls } = recordingDisk({ [REGISTRY]: before, [`${NEW}/`]: '' });
+    await syncWorkspaceSettings(disk, ROOT, await moved({ references: { repos: ['web-app'], failed: [] } }), recordingSaver());
+    expect(await disk.readText(REGISTRY)).toBe(before);
+    expect(calls).toEqual([`disk:${NEW_REGISTRY}`]);
+  });
+
+  it('gives the two notices of today with the path of the registry of z-tickets when it cannot be read, writes nothing, and goes on from nothing once it is deleted', async () => {
+    const { disk, calls } = recordingDisk({ [REGISTRY]: 'not json', [`${NEW}/`]: '' });
+    const saver = recordingSaver();
+    const result = await syncWorkspaceSettings(disk, ROOT, await moved(), saver);
+    expect(result.warnings.map((warning) => warning.text)).toEqual(['Could not read the tab labels.', 'Could not read the Reference locks.']);
+    expect(result.warnings.every((warning) => warning.outputLine.startsWith(`${REGISTRY}: not valid JSON`))).toBe(true);
+    expect(result.ownedEntriesFolder).toBe('z-tickets');
+    expect([calls, saver.saved]).toEqual([[], { labels: [], locks: [] }]);
+
+    // The same workspace once the file is deleted by hand.
+    const deleted = recordingDisk({ [`${NEW}/`]: '' }).disk;
+    const after = await syncWorkspaceSettings(deleted, ROOT, await moved({ ownedEntriesFolder: result.ownedEntriesFolder }), recordingSaver());
+    expect(after).toEqual({ warnings: [], waitsForSave: false, ownedEntriesFolder: 'work-items' });
+  });
+
+  it('goes on with the registry of work-items, as today, when z-tickets has none', async () => {
+    const { disk } = recordingDisk({ [NEW_REGISTRY]: registryText(REF_ONLY, LOCKS) });
+    const saver = recordingSaver();
+    const result = await syncWorkspaceSettings(disk, ROOT, await moved({ labels: { ...REF_ONLY } }), saver);
+    expect(result).toEqual({ warnings: [], waitsForSave: false, ownedEntriesFolder: 'work-items' });
+    expect(saver.saved).toEqual({ labels: [], locks: [] });
+  });
+
+  it('writes nothing and keeps z-tickets while work-items is not there, and carries the registry once it is', async () => {
+    const { disk, calls } = recordingDisk({ [REGISTRY]: registryText(LABELS, LOCKS) });
+    const saver = recordingSaver();
+    const before = await syncWorkspaceSettings(disk, ROOT, await moved(), saver);
+    expect(before).toEqual({ warnings: [], waitsForSave: false, ownedEntriesFolder: 'z-tickets' });
+    expect([calls, saver.saved]).toEqual([[], { labels: [], locks: [] }]);
+
+    await disk.createFolder(NEW);
+    const after = await syncWorkspaceSettings(disk, ROOT, await moved(), saver);
+    expect(after.ownedEntriesFolder).toBe('work-items');
+    expect(await readAt(disk, NEW_REGISTRY)).toEqual({ version: 1, customLabels: REF_ONLY, readonlyInclude: LOCKS });
+  });
+
+  it('reads no other folder when it never kept one, and gives back the folder now', async () => {
+    const { disk } = recordingDisk({ [REGISTRY]: registryText(LABELS, LOCKS), [`${NEW}/`]: '' });
+    const read: string[] = [];
+    const watched: DiskPort = { ...disk, tryReadText: (path) => (read.push(path), disk.tryReadText(path)) };
+    const saver = recordingSaver();
+    const result = await syncWorkspaceSettings(watched, ROOT, await moved({ ownedEntriesFolder: undefined }), saver);
+    expect(read).toEqual([NEW_REGISTRY]);
+    expect(result).toEqual({ warnings: [], waitsForSave: false, ownedEntriesFolder: 'work-items' });
+    // Without the registry of z-tickets, the locks it wrote count as the user's.
+    expect(saver.saved.locks).toEqual([]);
+  });
+
+  it('gives the notices of today and keeps z-tickets when the registry cannot be written in work-items, and writes neither setting', async () => {
+    const { disk } = recordingDisk({ [REGISTRY]: registryText(LABELS, LOCKS), [`${NEW}/`]: '' }, 'work-items/.ticketree/vscode-settings.json');
+    const saver = recordingSaver();
+    const result = await syncWorkspaceSettings(disk, ROOT, await moved(), saver);
+    expect(result).toEqual({
+      warnings: [
+        { text: 'Could not save the tab labels.', button: 'Show output', outputLine: `${NEW_REGISTRY}: EACCES: permission denied` },
+        { text: 'Could not save the Reference locks.', button: 'Show output', outputLine: `${NEW_REGISTRY}: EACCES: permission denied` },
+      ],
+      waitsForSave: false,
+      ownedEntriesFolder: 'z-tickets',
+    });
+    expect(saver.saved).toEqual({ labels: [], locks: [] });
+  });
+
+  it('writes the carried registry in work-items even when the settings need no change', async () => {
+    const { disk, calls } = recordingDisk({ [REGISTRY]: registryText(REF_ONLY, LOCKS), [`${NEW}/`]: '' });
+    const saver = recordingSaver(calls);
+    const result = await syncWorkspaceSettings(disk, ROOT, await moved({ labels: { ...REF_ONLY } }), saver);
+    expect(calls).toEqual([`disk:${NEW_REGISTRY}`]);
+    expect(result.ownedEntriesFolder).toBe('work-items');
+    expect(await readAt(disk, NEW_REGISTRY)).toEqual({ version: 1, customLabels: REF_ONLY, readonlyInclude: LOCKS });
   });
 });
 

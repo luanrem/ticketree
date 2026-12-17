@@ -4,7 +4,7 @@ Validado pelo dono: não
 
 ## Preparar
 
-As partes 1 a 6, 8 e 9 usam o jeito B de `docs/validation/README.md`. As partes 1, 4, 5, 8 e 9 montam, cada uma, um exemplo novo fora do repositório com `node scripts/sandbox.ts {pasta}`. As partes 2 e 3 continuam no exemplo da parte 1. A parte 6 usa uma pasta simples, sem nenhum repo, criada com `mkdir`, sem o sandbox. O primeiro uso roda uma vez por workspace, e o VS Code lembra disso pela pasta: um exemplo já aberto antes não mostra mais nada. Por isso as partes 1, 4, 5, 6, 8 e 9 usam, cada uma, uma pasta que nunca foi aberta. A parte 7 precisa de algo de fora do exemplo: um Codespace com o pacote de teste instalado e os repos de verdade do time.
+As partes 1 a 6 e 8 a 10 usam o jeito B de `docs/validation/README.md`. As partes 1, 4, 5, 8, 9 e 10 montam, cada uma, um exemplo novo fora do repositório com `node scripts/sandbox.ts {pasta}`. As partes 2 e 3 continuam no exemplo da parte 1. A parte 6 usa uma pasta simples, sem nenhum repo, criada com `mkdir`, sem o sandbox. O primeiro uso roda uma vez por workspace, e o VS Code lembra disso pela pasta: um exemplo já aberto antes não mostra mais nada. Por isso as partes 1, 4, 5, 6, 8, 9 e 10 usam, cada uma, uma pasta que nunca foi aberta. A parte 7 precisa de algo de fora do exemplo: um Codespace com o pacote de teste instalado e os repos de verdade do time.
 
 - **Terminal:** os comandos partem da raiz do repositório `ticketree`, para montar o exemplo, e da raiz do workspace de exemplo (`~/ticketree-first-…/workspace`) para o resto. Abra por Terminal, New Terminal.
 - **O que o exemplo tem:** no workspace root, os seis repos `admin-tools`, `billing-api`, `docs-site`, `legacy-reports`, `shared-types` e `web-app`, e a pasta das Stories `z-tickets`, com as Stories `ACME-100`, `ACME-200` e `ACME-300`. O `.vscode/settings.json` do workspace já traz os seis em `ticketree.referenceRepos`.
@@ -109,6 +109,22 @@ As partes 1 a 6, 8 e 9 usam o jeito B de `docs/validation/README.md`. As partes 
 | 47 | No terminal do VS Code: `mkdir work-items/ACME-400`. | Em cerca de 1 segundo, a Story `ACME-400` aparece na view `Stories`, antes de `ACME-500`. **Anote** quanto tempo levou. |
 | 48 | No terminal: `mkdir z-tickets/ACME-600`. Espere alguns segundos. | A view `Stories` continua com `ACME-400` e `ACME-500`: a pasta antiga não é mais a das Stories. |
 
+### Parte 10: a anotação dos cadeados e rótulos vai junto com a pasta das Stories (`~/ticketree-first-g`)
+
+| # | Faça | Deve aparecer |
+|---|---|---|
+| 49 | Na raiz do repositório: `node scripts/sandbox.ts ~/ticketree-first-g` e `mkdir ~/ticketree-first-g/workspace/work-items`. Abra `~/ticketree-first-g/workspace` numa janela nova, confie e clique no ícone do Ticketree. Feche o resumo. Pelo Explorer, abra `billing-api/src/late-fee.ts` e `z-tickets/ACME-100/ACME-101/billing-api/src/late-fee.ts`. | As abas `late-fee.ts · REF/billing-api`, com o cadeado, e `late-fee.ts · 101`. Feche as duas. |
+| 50 | Em `.vscode/settings.json`, acrescente a linha `"ticketree.storiesFolder": "work-items",` logo depois da `{` e salve com `Ctrl+S`. | A view `Stories` mostra `No Stories found in work-items.`. Nenhum aviso, e o canal `Ticketree` sem linha nova. Em `.vscode/settings.json`, `workbench.editor.customLabels.patterns` sem nenhuma entrada com `z-tickets/`, e `files.readonlyInclude` ainda com os seis repos. |
+| 51 | No terminal: `cat work-items/.ticketree/vscode-settings.json`. | O arquivo existe, e o `readonlyInclude` dele tem `"billing-api/**": true`: a anotação foi levada para `work-items`. |
+| 52 | Em `.vscode/settings.json`, tire `"billing-api"` da lista `ticketree.referenceRepos` e salve. Abra `billing-api/src/late-fee.ts`. | Em `files.readonlyInclude`, não há mais `billing-api/**`. A aba `late-fee.ts`, sem cadeado e sem `REF/`. Feche a aba. |
+| 53 | No terminal: `cat z-tickets/.ticketree/vscode-settings.json`. | O arquivo continua lá, com `"billing-api/**": true` e as entradas dos worktrees de `z-tickets`, como antes da troca: a anotação da pasta anterior não é apagada nem reescrita. |
+| 54 | Feche a janela do VS Code (File, Close Window). Num terminal de fora, na pasta `~/ticketree-first-g/workspace`: `perl -pi -e 's/"ticketree.storiesFolder": "work-items"/"ticketree.storiesFolder": "z-tickets"/' .vscode/settings.json`. Abra `~/ticketree-first-g/workspace` de novo e clique no ícone do Ticketree. | A view `Stories` com `ACME-100`, `ACME-200` e `ACME-300`. Nenhum aviso. |
+| 55 | Abra `web-app/src/invoices/filters.tsx`. | A aba `filters.tsx · REF/web-app`, com o cadeado. Feche a aba. |
+| 56 | Em `.vscode/settings.json`, tire `"web-app"` da lista `ticketree.referenceRepos` e salve. Abra `web-app/src/invoices/filters.tsx` de novo. | Em `files.readonlyInclude`, não há mais `web-app/**`. A aba `filters.tsx`, sem cadeado e sem `REF/`: a troca feita com a janela fechada também levou a anotação. |
+| 57 | No terminal: `ls work-items/.ticketree`. | `vscode-settings.json` continua lá. |
+
+**Um cadeado ou rótulo que ficou de uma troca anterior a esta correção.** A extensão não recupera o que ficou órfão numa troca da pasta das Stories feita antes desta correção: um cadeado de um repo que saiu da lista e não sai, ou um rótulo de um worktree de uma pasta que não é mais a das Stories. Para tirar à mão, abra `.vscode/settings.json`, apague a linha da entrada (`"{repo}/**": true` em `files.readonlyInclude`, ou o padrão `"workspace/{pasta antiga}/…/**"` em `workbench.editor.customLabels.patterns`) e salve. A extensão não a põe de volta: ela não está na anotação.
+
 ## Só dá para conferir aqui
 
 O que o simulador e os testes não provam (a spec da feature 23, "Decisões de teste", e `docs/reference/manual-checks.md`):
@@ -122,6 +138,7 @@ O que o simulador e os testes não provam (a spec da feature 23, "Decisões de t
 - **O filtro do `Open settings`** (passo 3): `@ext:luanrem.ticketree`.
 - **A pasta das Stories que não nasce sozinha** (parte 8): com a lista preenchida, `z-tickets` não existe antes da resposta ao aviso, e o arquivo da Reference abre sem cadeado até o `Create z-tickets`, e com ele depois.
 - **A troca da pasta das Stories** (passos 46 e 47): a view relê a pasta nova sem a volta do foco, e o vigia de arquivos de verdade ouve a pasta nova sem recarregar a janela.
+- **A pasta da anotação lembrada entre janelas** (passo 54): o `workspaceState` sobrevive a fechar e abrir a janela de verdade, e a troca feita com ela fechada é levada na abertura seguinte.
 
 ## Se algo estiver errado
 
