@@ -394,6 +394,8 @@ export interface HostState {
   activeTextEditor: FakeTextEditor | undefined;
   openedExternal: string[];
   clipboard: string;
+  /** The error `env.clipboard.writeText` rejects with, as when the system does not give the clipboard; undefined when it works. */
+  clipboardError: Error | undefined;
   /** The text documents that are open, as `workspace.textDocuments` gives them. */
   documents: FakeTextDocument[];
   /** What the extension asked for to save or to revert a document, in order: `TextDocument.save`, `workspace.save`, `workspace.saveAll` and the commands that do. */
@@ -470,6 +472,7 @@ function createState(): HostState {
     activeTextEditor: undefined,
     openedExternal: [],
     clipboard: '',
+    clipboardError: undefined,
     documents: [],
     documentRequests: [],
     gitExtensionPresent: true,

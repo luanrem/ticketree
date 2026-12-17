@@ -424,6 +424,7 @@ export const env = {
       return Promise.resolve(state.clipboard);
     },
     writeText(value: string): Promise<void> {
+      if (state.clipboardError) return Promise.reject(state.clipboardError);
       state.clipboard = value;
       return Promise.resolve();
     },

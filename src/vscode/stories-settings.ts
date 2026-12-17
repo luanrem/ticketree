@@ -19,3 +19,8 @@ export function currentSettings(): StoriesSettings {
 export function currentInstallCommands(): unknown {
   return vscode.workspace.getConfiguration().get<unknown>(INSTALL_COMMANDS_SETTING);
 }
+
+/** Reads the value of `ticketree.commitMessageTemplate` as it is now, whatever its type: the core takes what counts of it. */
+export function currentCommitMessageTemplate(): unknown {
+  return vscode.workspace.getConfiguration('ticketree').get<unknown>('commitMessageTemplate');
+}

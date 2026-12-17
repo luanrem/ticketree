@@ -250,11 +250,12 @@ describe('Copy command', () => {
     return {
       copied,
       ports: {
-        read: async () => reading,
+        read: () => Promise.resolve(reading),
         installCommands: () => ({ 'billing-api': 'pnpm install --frozen-lockfile' }),
         template: () => undefined,
-        copy: async (text) => {
+        copy: (text) => {
           copied.push(text);
+          return Promise.resolve();
         },
         ...over,
       },
@@ -300,9 +301,7 @@ describe('Copy command', () => {
 
   it('says no copy and gives the first line of the error for the channel when the clipboard fails', async () => {
     const run = ports(status(), {
-      copy: async () => {
-        throw new Error('The clipboard is locked.\nTry again.');
-      },
+      copy: () => Promise.reject(new Error('The clipboard is locked.\nTry again.')),
     });
     expect(await copyCommitCommand(run.ports, TARGET)).toEqual({ kind: 'copyFailed', outputLine: 'Could not copy the commit command: The clipboard is locked.' });
   });
