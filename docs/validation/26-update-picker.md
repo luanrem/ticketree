@@ -62,31 +62,32 @@ Aqui `202 shared-types` fica atrás da `main`, para a Story `200` ter dois itens
 | 24 | Abra `Update…` da Story `200`. | Dois itens, nesta ordem: `201 web-app` (`↓5 · conflict in 2 files`), **desmarcado**, e `202 shared-types` (`↓1 · no conflicts`), **marcado**. O texto é `Pick worktrees`, sem contagem. |
 | 25 | Marque também `201 web-app` e dê `OK`. | Uma janela de confirmação só: `Update 2 worktrees?`, com o detalhe em duas linhas, `201 web-app: 5 commits, conflict in 2 files` e `202 shared-types: 1 commit, no conflicts`, e o botão `Update`. |
 | 26 | Clique em `Cancel`. | Nada muda: as duas linhas como no passo 22. Nenhum aviso. |
-| 27 | Repita os passos 24 e 25 e, na janela, clique em `Update`. | As duas linhas ficam `updating…` na hora, sem botões, e saem de lá cada uma quando o seu Update acaba. No fim: `201 web-app` com `merging · conflict in 2 files ↑2` e os botões `Abort update` e `sync`; `202 shared-types` sem `↓`, com `↑2`, e os botões `discard` (tooltip `Undo update`) e `sync`. Nenhum aviso, nem de resumo: a `202` foi atualizada mesmo com a `201` parada em conflito. |
+| 27 | Repita os passos 24 e 25 e, na janela, clique em `Update`. | As duas linhas ficam `updating…` na hora, sem botões, e saem de lá cada uma quando o seu Update acaba. No fim: `201 web-app` com `merging · conflict in 2 files ↑2` e os botões `Abort update` e `sync`; `202 shared-types` sem `↓`, com `⇣4 from remote ↑1`, e os botões `discard` (tooltip `Undo update`), `repo-pull` (tooltip `Pull`) e `sync`. Nenhum aviso, nem de resumo: a `202` foi atualizada mesmo com a `201` parada em conflito. |
 | 28 | No terminal: `git -C $C log -1 --format='%P%n%s'`. | Dois commits na primeira linha (o primeiro é o do passo 23) e `Merge remote-tracking branch 'origin/main' into ACME-202-filter-types`. |
 | 29 | Abra `Update…` da Story `200`. | Título `Update 200 with the default branch`, texto `Nothing to update · 1 not available (merging)`, nenhum item: a `201`, no meio do merge, fica fora e é contada, e a `202` já não está atrás. `Esc` fecha. |
-| 30 | Clique em `Abort update` de `201 web-app` e confirme. Clique em `Undo update` de `202 shared-types` e confirme com `Undo update`. | `201 web-app` volta a `↓5 · conflict in 2 files ↑2`. `202 shared-types` volta a `↓1 · no conflicts ⇣4 from remote`. Cada uma com o seu "Undo", como se tivesse sido atualizada sozinha. |
+| 30 | Clique em `Abort update` de `201 web-app` e confirme. Clique em `Undo update` de `202 shared-types` e confirme com `Undo update`. | `201 web-app` volta a `↓5 · conflict in 2 files ↑2`: o merge foi abortado. `202 shared-types` volta a `↓1 · no conflicts ⇣4 from remote`: o Undo update leva a branch ao commit de antes, como se ela tivesse sido atualizada sozinha. |
 | 31 | No terminal: `git -C $C rev-parse HEAD`. | O commit anotado no passo 23. |
 
 ### Parte 5: o worktree ocupado
 
-Um hook `post-merge` que demora 15 segundos deixa o Update da `202` rodando tempo bastante para abrir o seletor de novo. O passo 36 o tira.
+Um hook `post-merge` que demora 30 segundos deixa o Update da `202` rodando tempo bastante para pedir o da `201`, que espera na fila ainda atrás da default, e abrir o seletor. O git roda o hook depois do commit de merge, com a `202` já sem `↓`: ela não aparece nem é contada, e o que o seletor conta como ocupado é a `201`. O passo 37 tira o hook.
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 32 | No terminal: `HOOK=$(git -C $C rev-parse --path-format=absolute --git-path hooks/post-merge) && printf '#!/bin/sh\nsleep 15\n' > $HOOK && chmod +x $HOOK`. | Nada muda na árvore. |
+| 32 | No terminal: `HOOK=$(git -C $C rev-parse --path-format=absolute --git-path hooks/post-merge) && printf '#!/bin/sh\nsleep 30\n' > $HOOK && chmod +x $HOOK`. | Nada muda na árvore. |
 | 33 | Abra `Update…` da Story `200`, deixe só `202 shared-types` marcado e dê `OK`. Na janela, clique em `Update`. | Só um item marcado: a confirmação é a de uma linha, `Update 202 with main?`. Confirmada, a linha da `202` fica `updating…`, sem botões. |
-| 34 | Ainda durante os 15 segundos, abra `Update…` da Story `200` pelo `More…`. | Título `Update 200 with the default branch`, texto `Pick worktrees · 1 not available (busy)`, e um item só: `201 web-app`, desmarcado. A `202`, que está `updating…`, fica fora e é contada. `Esc` fecha. |
-| 35 | Espere acabar. | A linha da `202` passa de uma vez de `updating…` a `↑2`, com `Undo update`. |
-| 36 | No terminal: `rm $HOOK`. Depois, clique em `Undo update` de `202 shared-types` e confirme. | `202 shared-types` volta a `↓1 · no conflicts ⇣4 from remote`. |
+| 34 | Logo em seguida, durante os 30 segundos, clique no botão `git-merge` ("Update") de `201 web-app` e, na janela `Update 201 with main?`, em `Update`. | A linha da `201` fica `updating…`, sem botões: o Update dela espera na fila o da `202` acabar. |
+| 35 | Ainda durante os 30 segundos, abra `Update…` da Story `200` pelo `More…`. | Título `Update 200 with the default branch`, texto `Nothing to update · 1 not available (busy)`, nenhum item. A `201`, que está `updating…` e ainda atrás da `main`, fica fora e é contada; a `202`, que o merge já deixou em dia, não aparece nem é contada. `Esc` fecha. |
+| 36 | Espere os dois acabarem. | A linha da `202` passa de uma vez de `updating…` a `⇣4 from remote ↑1`, com `Undo update`. Depois, a da `201` passa de `updating…` a `merging · conflict in 2 files ↑2`, com `Abort update`. |
+| 37 | No terminal: `rm $HOOK`. Depois, clique em `Abort update` de `201 web-app` e confirme, e em `Undo update` de `202 shared-types` e confirme. | `201 web-app` volta a `↓5 · conflict in 2 files ↑2`. `202 shared-types` volta a `↓1 · no conflicts ⇣4 from remote`. |
 
 ### Parte 6: o roteiro do terminal contra a lista
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 37 | No terminal: `git -C $B rev-list --count HEAD..origin/main` e `git -C $C rev-list --count HEAD..origin/main`. | `5` e `1`: os mesmos números do `↓` dos dois itens do passo 24. |
-| 38 | No terminal: `git -C $C -c user.name=Ana -c user.email=ana@example.com merge --no-edit origin/main`, e olhe `Update…` da Story `200`. | A `202` tem `↑2`, sem `↓`, e sai da lista: o seletor mostra só `201 web-app`. |
-| 39 | No terminal: `git -C $C reset -q --hard HEAD~1`. | Em cerca de 1 segundo, a `202` volta a `↓1 · no conflicts ⇣4 from remote`, e o `Update…` volta a listar as duas. |
+| 38 | No terminal: `git -C $B rev-list --count HEAD..origin/main` e `git -C $C rev-list --count HEAD..origin/main`. | `5` e `1`: os mesmos números do `↓` dos dois itens do passo 24. |
+| 39 | No terminal: `git -C $C -c user.name=Ana -c user.email=ana@example.com merge --no-edit origin/main`, e olhe `Update…` da Story `200`. | A `202` tem `⇣4 from remote ↑1`, sem `↓`, e sai da lista: o seletor mostra só `201 web-app`. |
+| 40 | No terminal: `git -C $C reset -q --hard HEAD~1`. | Em cerca de 1 segundo, a `202` volta a `↓1 · no conflicts ⇣4 from remote`, e o `Update…` volta a listar as duas. |
 
 ## Só dá para conferir aqui
 
@@ -98,11 +99,11 @@ Fora do exemplo. Precisa de uma Story com três Sub-tasks, em três repos, com w
 
 | # | Faça | Deve aparecer |
 |---|---|---|
-| 40 | Na sua Story de verdade, clique em `Sync this Story`, espere acabar, e abra `Update…` pelo `More…`. | O título `Update {shortKey} with the default branch` e um item por worktree atrás da default, na ordem dos números das Sub-tasks, com o rótulo da linha da árvore (`{shortKey} {repo}`). |
-| 41 | No terminal, para cada worktree da Story, rode `git -C {worktree} rev-list --count HEAD..origin/{default}` e `git -C {worktree} status --short`. | Cada número bate com o `↓` do item. Quem tem arquivo alterado, no stage ou fora dele, não está na lista, e o texto de ajuda conta quantos ficaram fora e por quê (`local changes`). |
-| 42 | Compare a descrição de cada item com a prévia do git: `git -C {worktree} merge-tree --write-tree HEAD origin/{default}` (saída 0, sem conflito; saída 1, com conflito; precisa do git 2.38 ou mais novo). | `no conflicts` e marcado onde o git deu saída 0, `conflict in {n} files` e desmarcado onde deu saída 1. |
-| 43 | Dê `OK` com os itens sem conflito marcados e confirme. Anote o que cada linha mostrou, e confira no terminal o `git log -1 --format=%P` de cada worktree atualizado. | Cada marcado ganha o commit de merge e o `Undo update`; nenhum item desmarcado mudou. Anote qualquer diferença entre o que a lista disse e o que o git fez. |
-| 44 | Clique em `Undo update` em cada linha que atualizou, e confirme. | Cada branch volta ao commit de antes, sem enviar nada ao remoto. |
+| 41 | Na sua Story de verdade, clique em `Sync this Story`, espere acabar, e abra `Update…` pelo `More…`. | O título `Update {shortKey} with the default branch` e um item por worktree atrás da default, na ordem dos números das Sub-tasks, com o rótulo da linha da árvore (`{shortKey} {repo}`). |
+| 42 | No terminal, para cada worktree da Story, rode `git -C {worktree} rev-list --count HEAD..origin/{default}` e `git -C {worktree} status --short`. | Cada número bate com o `↓` do item. Quem está atrás da default e tem arquivo alterado, no stage ou fora dele, não está na lista, e o texto de ajuda conta quantos ficaram fora e por quê (`local changes`). O worktree em dia com a default e com arquivo alterado não aparece e não é contado. |
+| 43 | Compare a descrição de cada item com a prévia do git: `git -C {worktree} merge-tree --write-tree HEAD origin/{default}` (saída 0, sem conflito; saída 1, com conflito; precisa do git 2.38 ou mais novo). | `no conflicts` e marcado onde o git deu saída 0, `conflict in {n} files` e desmarcado onde deu saída 1. |
+| 44 | Opcional: dê `OK` com os itens sem conflito marcados e confirme. Anote o que cada linha mostrou, e confira no terminal o `git log -1 --format=%P` de cada worktree atualizado. | Cada marcado ganha o commit de merge e o `Undo update`; nenhum item desmarcado mudou. Anote qualquer diferença entre o que a lista disse e o que o git fez. |
+| 45 | Opcional, só se fez o passo 44: clique em `Undo update` em cada linha que atualizou, e confirme. | Cada branch volta ao commit de antes, sem enviar nada ao remoto. |
 
 ## Se algo estiver errado
 
