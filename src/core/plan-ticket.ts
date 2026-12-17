@@ -43,6 +43,8 @@ export interface PlanTicketText {
   title: string | undefined;
   /** Some line starts with the done marker. */
   done: boolean;
+  /** What the first done line says after the marker, without the spaces around it (`2026-11-21, ACME-201: add status filter`); empty when nothing follows the marker, undefined with no done line. */
+  doneText: string | undefined;
   /** The blocked-by line as the file writes it, without the spaces around it; undefined with no blocked-by line. */
   blockedByLine: string | undefined;
   blockers: PlanBlockers;
@@ -52,6 +54,20 @@ export interface PlanTicketText {
 function lineStartingWith(lines: string[], marker: string): string | undefined {
   if (marker === '') return undefined;
   return lines.find((line) => line.trimStart().startsWith(marker))?.trim();
+}
+
+/** The date a done line starts with, and no digit after it. */
+const DONE_DATE = /^(\d{4}-\d{2}-\d{2})(?!\d)/;
+
+/**
+ * The date and the message of the text of a done line (`2026-11-21, ACME-201: add status filter`): the date is `YYYY-MM-DD` at the start, and the message is the rest, after an optional
+ * comma and spaces. Skills write the file, so with no date at the start the line has none, and the message is the whole text; it is then the oldest of the done lines.
+ */
+export function splitDoneText(text: string): { date: string | undefined; message: string } {
+  const trimmed = text.trim();
+  const date = DONE_DATE.exec(trimmed)?.[1];
+  if (date === undefined) return { date: undefined, message: trimmed };
+  return { date, message: trimmed.slice(date.length).replace(/^\s*,?\s*/, '').trim() };
 }
 
 /** `none` in any case, alone or followed by what is not a letter: `None (can start immediately)`, `NONE.`, and not `Nonetheless`. */
@@ -85,8 +101,8 @@ function blockersOf(text: string): PlanBlockers {
 export function readPlanTicket(text: string, markers: PlanMarkers): PlanTicketText {
   const lines = text.split(/\r?\n/);
   const title = lines.map((line) => line.replace(/^[\s#]+/, '').trimEnd()).find((line) => line !== '');
-  const done = markers.done !== '' && lines.some((line) => line.trimStart().startsWith(markers.done));
+  const doneLine = lineStartingWith(lines, markers.done);
   const blockedByLine = lineStartingWith(lines, markers.blockedBy);
   const blockers = blockedByLine === undefined ? { kind: 'none' as const } : blockersOf(blockedByLine.slice(markers.blockedBy.length).trim());
-  return { title, done, blockedByLine, blockers };
+  return { title, done: doneLine !== undefined, doneText: doneLine?.slice(markers.done.length).trim(), blockedByLine, blockers };
 }

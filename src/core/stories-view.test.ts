@@ -2360,3 +2360,68 @@ describe('buildStoriesView, the Update on the row of a Sub-task', () => {
     }
   });
 });
+
+describe('buildStoriesView, the Commit on the row of a Sub-task', () => {
+  const acme101 = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const acme201 = `${ROOT}/z-tickets/ACME-200/ACME-201/web-app`;
+  const acme202 = `${ROOT}/z-tickets/ACME-200/ACME-202/shared-types`;
+  type Read = Extract<WorktreeStatus, { kind: 'read' }>;
+  const exampleOf = (path: string): Read => EXAMPLE_WORKTREES.find((worktree) => path.endsWith(worktree.path))?.status as Read;
+
+  async function rowsWith(statuses: [string, WorktreeStatus][], given: { running?: RunningAction; unshallowing?: boolean; noAccess?: boolean } = {}): Promise<Row[]> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
+      statuses: withoutPreviews(statuses),
+      ...(given.running && { running: new Map(statuses.map(([path]) => [path, given.running as RunningAction])) }),
+      ...(given.unshallowing && { unshallowing: new Set(['web-app', 'billing-api', 'shared-types']) }),
+      ...(given.noAccess && { noAccess: new Map([['billing-api', { detail: 'fatal: Authentication failed', folder: '/workspace/billing-api', output: 'fatal: Authentication failed' }]]) }),
+    });
+    return [...subtaskRows(view, 0), ...subtaskRows(view, 1)];
+  }
+  const rowOf = (rows: Row[], label: string): Row | undefined => rows.find((row) => row.label === label);
+
+  it('gives the row of ACME-101, with two files staged, what the Commit takes, with no done line, and the mark .commit', async () => {
+    const row = rowOf(await rowsWith([[acme101, exampleOf(acme101)]]), '101 billing-api');
+    expect(row?.commit).toEqual({ worktree: acme101, repo: 'billing-api', shortKey: '101', subtaskKey: 'ACME-101', doneLines: [] });
+    expect(row && contextValueOf(row)).toBe('subtask.commit');
+  });
+
+  it('gives the row of ACME-202, with nothing staged, no Commit, and nothing in its tooltip about it', async () => {
+    const row = rowOf(await rowsWith([[acme202, exampleOf(acme202)]]), '202 shared-types');
+    expect(row?.commit).toBeUndefined();
+    expect(row?.tooltip).not.toContain('Commit unavailable');
+    expect(row && contextValueOf(row)).not.toContain('.commit');
+  });
+
+  it('gives the Commit the done lines of the plan tickets that are done, with the repo each names', async () => {
+    const staged = { ...exampleOf(acme201), localChanges: [{ path: 'src/invoices/filters.tsx', oldPath: undefined, code: 'M ' }] };
+    const row = rowOf(await rowsWith([[acme201, staged]]), '201 web-app');
+    expect(row?.commit).toEqual({ worktree: acme201, repo: 'web-app', shortKey: '201', subtaskKey: 'ACME-201', doneLines: [{ number: '01', repo: 'web-app', text: '2026-11-21, ACME-201: add status filter to the invoice list' }] });
+  });
+
+  it('gives the Commit nothing to take with only changes out of the stage, a merge in progress or a detached HEAD', async () => {
+    const base = exampleOf(acme101);
+    for (const changes of [{ localChanges: [{ path: 'src/late-fee.ts', oldPath: undefined, code: ' M' }] }, { merging: true }, { branch: { kind: 'detachedHead' as const } }]) {
+      expect(rowOf(await rowsWith([[acme101, { ...base, ...changes }]]), '101 billing-api')?.commit).toBeUndefined();
+    }
+  });
+
+  it('gives the Commit nothing to take while an action runs on the row or its repo is in unshallowing…', async () => {
+    for (const given of [{ running: 'pull' as const }, { unshallowing: true }]) {
+      expect(rowOf(await rowsWith([[acme101, exampleOf(acme101)]], given), '101 billing-api')).toMatchObject({ kind: 'subtask.running', commit: undefined });
+    }
+  });
+
+  it('keeps the Commit on the row when the hooks are missing and when the repo has no access', async () => {
+    const hooksMissing = { ...exampleOf(acme101), huskyCommitted: true, huskyGenerated: false };
+    expect(rowOf(await rowsWith([[acme101, hooksMissing]]), '101 billing-api')?.commit).toBeDefined();
+    expect(rowOf(await rowsWith([[acme101, exampleOf(acme101)]], { noAccess: true }), '101 billing-api')?.commit).toBeDefined();
+  });
+
+  it('puts the line Commit unavailable: detached HEAD after the lines of the Update and before the line of no access, on a detached HEAD with a file staged', async () => {
+    const detached = { ...exampleOf(acme101), branch: { kind: 'detachedHead' as const } };
+    const row = rowOf(await rowsWith([[acme101, detached]], { noAccess: true }), '101 billing-api');
+    expect(row?.tooltip?.split('\n').slice(-4)).toEqual(['Update unavailable: detached HEAD', 'Update unavailable: local changes', 'Commit unavailable: detached HEAD', 'fatal: Authentication failed']);
+    expect(row?.commit).toBeUndefined();
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
-import { planTicketNumber, readPlanTicket, readPlanTicketRepo, type PlanTicketText } from './plan-ticket.ts';
+import { planTicketNumber, readPlanTicket, readPlanTicketRepo, splitDoneText, type PlanTicketText } from './plan-ticket.ts';
 
 const MARKER = '**Repo:**';
 
@@ -84,7 +84,7 @@ describe('readPlanTicket', () => {
     ['ACME-100/ACME-101/tickets/02-expose-late-fee-in-api.md', { title: '02: Expose the late fee in the invoice resource', done: false, blockedByLine: '**Blocked by:** 01: Calculate the late fee of an overdue invoice', blockers: { kind: 'some', numbers: ['01'], paths: [] } }],
     ['ACME-100/ACME-101/tickets/04-record-fee-on-payment.md', { title: '04: Record the late fee when the invoice is paid', done: false, blockedByLine: '**Blocked by:** 02: Expose the late fee in the invoice resource', blockers: { kind: 'some', numbers: ['02'], paths: [] } }],
     ['ACME-100/ACME-102/tickets/02-read-late-fee-from-api.md', { title: '02: Read the late fee from the invoice resource', done: false, blockedByLine: '**Blocked by:** `../ACME-101/tickets/02-expose-late-fee-in-api.md`', blockers: { kind: 'some', numbers: [], paths: ['../ACME-101/tickets/02-expose-late-fee-in-api.md'] } }],
-    ['ACME-200/ACME-201/tickets/01-status-filter.md', { title: '01: Add a status filter to the invoice list', done: true, blockedByLine: '**Blocked by:** None (can start immediately)', blockers: { kind: 'none' } }],
+    ['ACME-200/ACME-201/tickets/01-status-filter.md', { title: '01: Add a status filter to the invoice list', done: true, doneText: '2026-11-21, ACME-201: add status filter to the invoice list', blockedByLine: '**Blocked by:** None (can start immediately)', blockers: { kind: 'none' } }],
     ['ACME-200/ACME-201/tickets/02-keep-filter-in-url.md', { title: '02: Keep the chosen filter in the URL', done: false, blockedByLine: '**Blocked by:** 01: Add a status filter to the invoice list', blockers: { kind: 'some', numbers: ['01'], paths: [] } }],
   ])('reads the example plan ticket %s', async (path, expected) => {
     expect(read(await example(path))).toEqual(expected);
@@ -101,6 +101,18 @@ describe('readPlanTicket', () => {
     ['an empty file', '', false],
   ])('tells whether a plan ticket is done, with %s', (_case, text, done) => {
     expect(read(text).done).toBe(done);
+  });
+
+  it.each([
+    ['text after the marker', '# 01\n\n**Done:** 2026-11-21, ACME-201: add status filter\n', '2026-11-21, ACME-201: add status filter'],
+    ['spaces around the text', '# 01\n   **Done:**    2026-11-21, ACME-201: add filter   \n', '2026-11-21, ACME-201: add filter'],
+    ['Windows line ends', '# 01\r\n**Done:** 2026-11-21, ACME-201: add filter\r\n', '2026-11-21, ACME-201: add filter'],
+    ['two done lines, the first one', '**Done:** 2026-11-21, first\n**Done:** 2026-11-22, second\n', '2026-11-21, first'],
+    ['nothing after the marker', '# 01\n\n**Done:**\n', ''],
+    ['no done line', '# 01\n', undefined],
+    ['a sentence that quotes the marker in the middle of the line', 'Write **Done:** when finished.\n', undefined],
+  ])('keeps the text of the done line, with %s', (_case, text, doneText) => {
+    expect(read(text).doneText).toBe(doneText);
   });
 
   it('reads the done line of a marker given differently', () => {
@@ -160,6 +172,23 @@ describe('readPlanTicket', () => {
   });
 
   it('does not throw on text that is not a plan ticket', () => {
-    expect(read('\u0000 not a plan ticket �')).toEqual({ title: '\u0000 not a plan ticket �', done: false, blockedByLine: undefined, blockers: { kind: 'none' } });
+    expect(read('\u0000 not a plan ticket �')).toEqual({ title: '\u0000 not a plan ticket �', done: false, doneText: undefined, blockedByLine: undefined, blockers: { kind: 'none' } });
+  });
+});
+
+describe('splitDoneText', () => {
+  it.each([
+    ['2026-11-21, ACME-201: add status filter to the invoice list', { date: '2026-11-21', message: 'ACME-201: add status filter to the invoice list' }],
+    ['2026-11-21 ACME-201: no comma', { date: '2026-11-21', message: 'ACME-201: no comma' }],
+    ['2026-11-21,ACME-201: no space', { date: '2026-11-21', message: 'ACME-201: no space' }],
+    ['2026-11-21 ,   ACME-201: spaces around the comma', { date: '2026-11-21', message: 'ACME-201: spaces around the comma' }],
+    ['2026-11-24', { date: '2026-11-24', message: '' }],
+    ['2026-11-24,', { date: '2026-11-24', message: '' }],
+    ['ACME-201: add status filter', { date: undefined, message: 'ACME-201: add status filter' }],
+    ['21/11/2026, ACME-201: another date format', { date: undefined, message: '21/11/2026, ACME-201: another date format' }],
+    ['2026-11-215, ACME-201: a longer number', { date: undefined, message: '2026-11-215, ACME-201: a longer number' }],
+    ['', { date: undefined, message: '' }],
+  ])('splits %j into its date and its message', (text, expected) => {
+    expect(splitDoneText(text)).toEqual(expected);
   });
 });

@@ -94,6 +94,7 @@ describe('the contextValue of a row', () => {
     finishUpdate: undefined,
     undoUpdate: undefined,
     update: undefined,
+    commit: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -139,6 +140,16 @@ describe('the contextValue of a row', () => {
     const install = { worktree: update.worktree, repo: 'web-app', shortKey: '201', command: 'npm ci' };
     expect((['subtask', 'subtask.behindRemote'] as const).map((kind) => contextValueOf({ ...row(kind, undefined), update }))).toEqual(['subtask.update', 'subtask.behindRemote.update']);
     expect(contextValueOf({ ...row('subtask.behindRemote', undefined), update, install })).toBe('subtask.behindRemote.update.install');
+  });
+
+  it('adds the mark .commit to the kind of a Sub-task whose buttons of the Commit apply, after .update and before .install', () => {
+    const update = { worktree: '/ws/z-tickets/ACME-100/ACME-101/billing-api', repo: 'billing-api', shortKey: '101', extra: false };
+    const commit = { worktree: update.worktree, repo: 'billing-api', shortKey: '101', subtaskKey: 'ACME-101', doneLines: [] };
+    const install = { worktree: update.worktree, repo: 'billing-api', shortKey: '101', command: 'yarn install --frozen-lockfile' };
+    expect((['subtask', 'subtask.behindRemote', 'subtask.shallow'] as const).map((kind) => contextValueOf({ ...row(kind, undefined), commit }))).toEqual(['subtask.commit', 'subtask.behindRemote.commit', 'subtask.shallow.commit']);
+    expect(contextValueOf({ ...row('subtask', undefined), update, commit })).toBe('subtask.update.commit');
+    expect(contextValueOf({ ...row('subtask.behindRemote', undefined), update, commit, install })).toBe('subtask.behindRemote.update.commit.install');
+    expect(contextValueOf({ ...row('subtask', undefined), commit, install })).toBe('subtask.commit.install');
   });
 
   it('adds the mark .undo to the kind of a Sub-task whose button Undo update applies, after .finish and before .update and .install', () => {

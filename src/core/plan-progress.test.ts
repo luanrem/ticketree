@@ -6,7 +6,7 @@ const PLAN = '/workspace/z-tickets/ACME-100/ACME-101/tickets';
 
 /** A plan ticket read, by its file name: done or not, what blocks it, and what else its text says. */
 function ticket(name: string, done: boolean, blockers: PlanBlockers = { kind: 'none' }, more: Partial<PlanTicketText> = {}): PlanTicket {
-  return { name, path: `${PLAN}/${name}`, number: name.slice(0, 2), repo: '', text: { title: undefined, done, blockedByLine: undefined, blockers, ...more } };
+  return { name, path: `${PLAN}/${name}`, number: name.slice(0, 2), repo: '', text: { title: undefined, done, doneText: done ? '' : undefined, blockedByLine: undefined, blockers, ...more } };
 }
 
 const after = (...numbers: string[]): PlanBlockers => ({ kind: 'some', numbers, paths: [] });
