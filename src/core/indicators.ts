@@ -68,7 +68,7 @@ function mergePiece(files: readonly string[]): Piece {
 /**
  * The indicators of the worktree in the folder `worktree`, from what `git` said about it. A reading that failed shows none. `noAccess` is what the last fetch of the repo of the worktree
  * said, when it failed: it is the last piece, whatever else the worktree shows, shallow or not. `preview` is what merging the default branch would do, when it was
- * worked out: it goes into the ↓ piece, which stays the first one. During a merge, the merge is the first piece, and the ↓ with its preview, the ⇣ and the ● are left out: what the
+ * worked out: it goes into the ↓ piece, which stays the first one. During a merge, the merge is the first piece, and the ↓ with its preview, the ⇣ and the ● are left out (the line of an unknown default stays, after it): what the
  * merge brings is not the work of the branch, and what is behind is being merged.
  */
 export function indicatorsOf(status: WorktreeStatus, worktree: string, noAccess?: Pick<NoAccess, 'detail'>, preview?: ConflictPreview): Indicators {
@@ -80,14 +80,13 @@ export function indicatorsOf(status: WorktreeStatus, worktree: string, noAccess?
   // A shallow clone counts wrong without saying so, and sees one branch of the remote, so what was pushed can look as if it was not:
   // it shows only the local changes and `shallow` (docs/reference/git-commands.md).
   if (!status.shallow) {
-    // What is behind the default is what a merge in progress is merging: it takes out the ↓ piece, and with it the line of an unknown default, which stands in its place.
-    if (!merging) {
-      if (status.defaultBranch === undefined) {
-        // No piece for it, and no severity: the Reference view already warns about a repo with no known default. The line takes the place of the ↓ one.
-        pieces.push({ tooltip: 'Default branch unknown: behind count unavailable' });
-      } else if (status.behindDefault > 0) {
-        pieces.push(behindPiece(status.behindDefault, status.defaultBranch, preview));
-      }
+    if (status.defaultBranch === undefined) {
+      // No piece for it, and no severity: the Reference view already warns about a repo with no known default. The line stays during a merge: it speaks of the repo, and with no
+      // known default the merge is not the one of the default, so it does not stand in for the ↓ line that the merge takes out.
+      pieces.push({ tooltip: 'Default branch unknown: behind count unavailable' });
+    } else if (status.behindDefault > 0 && !merging) {
+      // What is behind the default is what a merge in progress is merging: it takes out the ↓ piece.
+      pieces.push(behindPiece(status.behindDefault, status.defaultBranch, preview));
     }
     // With no branch (a detached HEAD) there is no remote branch to be behind of, and none that the remote lacks. This is also where the button Pull applies.
     if (pullApplies(status)) {
