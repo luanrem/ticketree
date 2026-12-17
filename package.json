@@ -129,6 +129,11 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.updateStory",
+        "title": "Update…",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.unshallow",
         "title": "Unshallow",
         "icon": "$(cloud-download)",
@@ -271,6 +276,11 @@
           "group": "inline@2"
         },
         {
+          "command": "ticketree.updateStory",
+          "when": "view == ticketree.stories && viewItem == story",
+          "group": "navigation@1"
+        },
+        {
           "command": "ticketree.diagnose",
           "when": "view == ticketree.reference && viewItem == referenceAlert.noAccess",
           "group": "inline"
@@ -357,6 +367,10 @@
         },
         {
           "command": "ticketree.update",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.updateStory",
           "when": "false"
         },
         {

@@ -6,6 +6,7 @@ import type { InstallTarget } from './install.ts';
 import type { PullTarget } from './pull.ts';
 import type { StartTarget } from './start-subtask.ts';
 import type { SyncScope } from './sync-repos.ts';
+import type { UpdateStoryTarget } from './update-picker.ts';
 import type { UpdateTarget } from './update.ts';
 
 /** The kinds of row (`contextValue`) of DESIGN.md C4 that the tree has so far. */
@@ -125,6 +126,8 @@ export interface Row {
   docLinkStory: string | undefined;
   /** The whole key of the Story the button `Add existing Sub-task…` of the row registers a Sub-task in, in a `story` row; undefined for any other. */
   addSubtaskStory: string | undefined;
+  /** What the item `Update…` of the menu of the row needs, in a `story` row: the Story whose worktrees it lists; undefined for any other. The thin layer then hands the row to the command of the item. */
+  updateStory: UpdateStoryTarget | undefined;
   /** The file a click on the row opens, in a `noteFile` row, in a `plan` row and in a `changedFile.conflicted` row; undefined for any other. The thin layer then gives the row the command `OPEN_FILE`. */
   fileClick: FileClick | undefined;
   /** Undefined for no tooltip. */

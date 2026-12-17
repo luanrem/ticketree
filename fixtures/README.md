@@ -58,6 +58,10 @@ O cenário `update-conflict` (`sim/scenarios/update-conflict.ts`) põe, no git d
 
 O cenário `update-confirm` (`sim/scenarios/update-confirm.ts`) põe, no git de exemplo do simulador, o worktree de `ACME-101` com os dois arquivos comitados (`afterCommit`, o mesmo do cenário `conflict-preview`): a linha `101 billing-api` em `↓3 · no conflicts ↑1`, com o botão `Update`, e a confirmação do Update aberta por cima, `Update 101 with main?`, que ninguém responde. O sandbox não muda.
 
+O cenário `update-picker` (`sim/scenarios/update-picker.ts`) põe, no git de exemplo do simulador, o worktree de `ACME-202` 2 commits atrás da `main`, sem conflito, só ali: o sandbox o deixa em dia com a `main`. O cenário abre o seletor do `Update…` da Story `ACME-200`, `Update 200 with the default branch`, com `Pick worktrees` e dois itens, `201 web-app` em `↓5 · conflict in 2 files`, desmarcado, e `202 shared-types` em `↓2 · no conflicts`, marcado. Ninguém o responde. O sandbox não muda.
+
+O cenário `update-picker-empty` (`sim/scenarios/update-picker-empty.ts`) abre o seletor do `Update…` da Story `ACME-100` com os dados de exemplo, em que o único worktree atrasado, `ACME-101`, tem dois arquivos no stage: `Update 100 with the default branch`, sem item, e o texto `Nothing to update · 1 not available (local changes)`. Ninguém o responde. O sandbox não muda.
+
 ## Os PRs gravados
 
 Cada arquivo é a lista dos PRs da branch, com um PR ou nenhum. Nenhum PR gravado vem de fork (`isCrossRepository` falso).

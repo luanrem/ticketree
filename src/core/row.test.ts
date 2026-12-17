@@ -99,6 +99,7 @@ describe('the contextValue of a row', () => {
     jira: undefined,
     docLinkStory: undefined,
     addSubtaskStory: undefined,
+    updateStory: undefined,
     fileClick: undefined,
     tooltip: undefined,
     initialState: 'none',

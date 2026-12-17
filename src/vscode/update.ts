@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
 import type { UpdateQueue } from '../core/update-queue.ts';
-import { ABORT_UPDATE, abortUpdate, FINISH_UPDATE, finishUpdate, UNDO_UPDATE, undoUpdate, UPDATE, update, type UpdateClickPorts, type UpdateTarget } from '../core/update.ts';
+import { ABORT_UPDATE, abortUpdate, FINISH_UPDATE, finishUpdate, UNDO_UPDATE, undoUpdate, UPDATE, update, type UpdateClickPorts, type UpdateTarget, type UpdateTurnPorts } from '../core/update.ts';
 import type { WorktreeState } from '../core/worktree-state.ts';
 import { confirm } from './confirmation.ts';
 import type { IdentityReader } from './identity.ts';
@@ -13,7 +13,7 @@ import type { UpdatePointStore } from './update-points.ts';
 import { showNotice, showWarning } from './warning.ts';
 
 /** What the window has that every button of the Update hands the core: the reading, the worktrees on which an action runs, the repos in `unshallowing…`, and the Update points. */
-interface UpdateWindow {
+export interface UpdateWindow {
   reader: IdentityReader;
   running: RunningStates;
   noAccess: NoAccessStates;
@@ -21,33 +21,47 @@ interface UpdateWindow {
   points: UpdatePointStore;
 }
 
-/**
- * The ports every button of the Update shares, for the worktree of the target: the reading of the window, the clicks of the button not over yet (`clicks`, one set per button), and
- * the worktrees on which an action runs.
- */
-function portsOf(window: UpdateWindow, target: UpdateTarget, clicks: Set<string>): UpdateClickPorts {
-  const { reader, running, unshallowing, points } = window;
-  const { worktree, repo } = target;
+/** What the turn of an Update in the queue needs of the worktree of the target: the reading of the window, and the Update point. */
+export function turnPortsOf(window: UpdateWindow, target: UpdateTarget): UpdateTurnPorts {
+  const { reader, points } = window;
+  const { worktree } = target;
   return {
     async read() {
       await reader.readWorktrees([worktree]);
       return reader.statuses().get(worktree);
     },
+    keepPoint: (point) => points.keep(worktree, point),
+  };
+}
+
+/** Whether the worktree of the target cannot be touched now: an action already runs on it, or its repo is in `unshallowing…`. */
+export function busyOf(window: UpdateWindow, target: UpdateTarget): boolean {
+  return window.unshallowing.all().has(target.repo) || window.running.all().has(target.worktree);
+}
+
+/**
+ * The ports every button of the Update shares, for the worktree of the target: the reading of the window, the clicks of the button not over yet (`clicks`, one set per button), and
+ * the worktrees on which an action runs.
+ */
+function portsOf(window: UpdateWindow, target: UpdateTarget, clicks: Set<string>): UpdateClickPorts {
+  const { running, points } = window;
+  const { worktree } = target;
+  return {
+    ...turnPortsOf(window, target),
     claim() {
       if (clicks.has(worktree)) return false;
       clicks.add(worktree);
       return true;
     },
     release: () => void clicks.delete(worktree),
-    busy: () => unshallowing.all().has(repo) || running.all().has(worktree),
+    busy: () => busyOf(window, target),
     finish: () => running.finish(worktree),
     point: () => points.all().get(worktree),
-    keepPoint: (point) => points.keep(worktree, point),
   };
 }
 
 /** Puts the worktree of the target in `running`, with the Update, keeping for the file item `state`, what the worktree had read, and the `no access` its repo had. */
-function startOf(window: UpdateWindow, target: UpdateTarget, state: WorktreeState | undefined): boolean {
+export function startOf(window: UpdateWindow, target: UpdateTarget, state: WorktreeState | undefined): boolean {
   return window.running.start(target.worktree, 'update', state && { state, noAccess: window.noAccess.all().get(target.repo) });
 }
 
