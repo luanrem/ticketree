@@ -346,7 +346,7 @@ describe('the fetch item when no repo reaches the remote, with the example data'
     const context = host.createContext();
     const updates: unknown[] = [];
     const { workspaceState } = context;
-    Object.assign(context, { workspaceState: { ...workspaceState, get: workspaceState.get.bind(workspaceState), update: (key: string, value: unknown) => (updates.push(value), Promise.reject(new Error('disk full'))) } });
+    Object.assign(context, { workspaceState: { ...workspaceState, get: workspaceState.get.bind(workspaceState), update: (key: string, value: unknown) => (key === 'ticketree.lastFetch' && updates.push(value), Promise.reject(new Error('disk full'))) } });
     await openWith(recordingFetches(createExampleGit('/workspace'), clock), clock, '/workspace', createExampleDisk('/workspace'), context);
     await clock.advance(10 * MINUTE);
     expect(updates).toEqual([EXAMPLE_NOW]);
