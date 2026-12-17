@@ -10,6 +10,7 @@ import {
   commitMessageProblem,
   commitRefused,
   commitUnavailableLines,
+  stagedChangedNotice,
   copyCommitCommand,
   DEFAULT_COMMIT_MESSAGE_TEMPLATE,
   filesOutOfStage,
@@ -21,7 +22,7 @@ import {
   type DoneLine,
 } from './commit.ts';
 import { readPlanTicket } from './plan-ticket.ts';
-import type { ChangedFile, CommitResult, WorktreeStatus } from './ports.ts';
+import type { BranchMessagesReading, ChangedFile, CommitResult, WorktreeStatus } from './ports.ts';
 
 type Read = Extract<WorktreeStatus, { kind: 'read' }>;
 
@@ -144,8 +145,8 @@ describe('the line of the tooltip of a Commit that does not apply', () => {
 describe('the suggested commit message', () => {
   const planOf = async (path: string): Promise<string> => (await createExampleDisk('/workspace').readText(`/workspace/z-tickets/${path}`)) ?? '';
   const done = (number: string, doneText: string, repo = ''): DoneLine => ({ number, repo, text: doneText });
-  const suggest = (doneLines: DoneLine[], over: { repo?: string; subtaskKey?: string; template?: unknown } = {}): string =>
-    suggestedCommitMessage({ doneLines, repo: over.repo ?? 'billing-api', subtaskKey: over.subtaskKey ?? 'ACME-101', template: over.template });
+  const suggest = (doneLines: DoneLine[], over: { repo?: string; subtaskKey?: string; template?: unknown; branchMessages?: string[] } = {}): string =>
+    suggestedCommitMessage({ doneLines, repo: over.repo ?? 'billing-api', subtaskKey: over.subtaskKey ?? 'ACME-101', template: over.template, branchMessages: over.branchMessages ?? [] });
 
   it('is the text of the done line of the plan ticket, as it is, with no format over it', async () => {
     const text = await planOf('ACME-200/ACME-201/tickets/01-status-filter.md');
@@ -206,6 +207,39 @@ describe('the suggested commit message', () => {
   it('suggests the key for the row of a repo with no done line, whatever the other repo has done', () => {
     expect(suggest([done('01', '2026-11-23, ACME-101: api part', 'billing-api')], { repo: 'web-app' })).toBe('ACME-101: ');
   });
+
+  describe('when a commit of the branch already has the message', () => {
+    const LINES = [done('01', '2026-11-21, ACME-101: calculate the late fee')];
+
+    it('gives the suggestion of the key when the first line of a commit of the branch is the message of the done line', () => {
+      expect(suggest(LINES, { branchMessages: ['ACME-101: add the invoice\n', 'ACME-101: calculate the late fee\n'] })).toBe('ACME-101: ');
+    });
+
+    it('gives the format of the setting, with the key, when the message was used', () => {
+      expect(suggest(LINES, { template: '[{subtaskKey}] {message}', branchMessages: ['ACME-101: calculate the late fee'] })).toBe('[ACME-101] ');
+    });
+
+    it('compares the first line of the commit with no space at its ends, and the body of the commit does not count', () => {
+      expect(suggest(LINES, { branchMessages: ['  ACME-101: calculate the late fee  \n\nWith a body.\n'] })).toBe('ACME-101: ');
+      expect(suggest(LINES, { branchMessages: ['ACME-101: calculate the late fee\r\n\nWith a body.'] })).toBe('ACME-101: ');
+      expect(suggest(LINES, { branchMessages: ['ACME-101: another one\n\nACME-101: calculate the late fee\n'] })).toBe('ACME-101: calculate the late fee');
+    });
+
+    it('keeps the message of the done line when no commit of the branch has it as its first line, even one that only starts with it', () => {
+      expect(suggest(LINES, { branchMessages: ['ACME-101: calculate the late fee in the invoice', 'ACME-101: calculate the late', 'Revert "ACME-101: calculate the late fee"'] })).toBe('ACME-101: calculate the late fee');
+      expect(suggest(LINES, { branchMessages: [] })).toBe('ACME-101: calculate the late fee');
+    });
+
+    it('does not fall back to an older done line when the chosen one was used', () => {
+      const lines = [done('01', '2026-11-21, ACME-101: older'), done('02', '2026-11-23, ACME-101: newest')];
+      expect(suggest(lines, { branchMessages: ['ACME-101: newest'] })).toBe('ACME-101: ');
+    });
+
+    it('does not count a message used by a done line of the other repo, which the row does not take', () => {
+      const lines = [done('01', '2026-11-21, ACME-101: web part', 'web-app'), done('02', '2026-11-20, ACME-101: api part', 'billing-api')];
+      expect(suggest(lines, { branchMessages: ['ACME-101: web part'] })).toBe('ACME-101: api part');
+    });
+  });
 });
 
 describe('the text of the command that Copy command copies', () => {
@@ -251,11 +285,19 @@ describe('the notice of the missing hooks of the Commit', () => {
 });
 
 describe('Copy command', () => {
-  function ports(reading: WorktreeStatus | undefined, over: Partial<CopyCommitPorts> = {}): { ports: CopyCommitPorts; copied: string[] } {
+  const NO_MESSAGES: BranchMessagesReading = { kind: 'messages', messages: [] };
+
+  /** Copy command with the clipboard and git imitated: the clipboard keeps the text, the git says what it was asked and answers `messages`, and the channel keeps the lines. */
+  function ports(reading: WorktreeStatus | undefined, over: Partial<CopyCommitPorts> = {}, messages: BranchMessagesReading = NO_MESSAGES): { ports: CopyCommitPorts; copied: string[]; asked: [string, string | undefined][]; lines: string[] } {
     const copied: string[] = [];
+    const asked: [string, string | undefined][] = [];
+    const lines: string[] = [];
     return {
       copied,
+      asked,
+      lines,
       ports: {
+        git: { readBranchMessages: (folder, defaultBranch) => (asked.push([folder, defaultBranch]), Promise.resolve(messages)) },
         read: () => Promise.resolve(reading),
         installCommands: () => ({ 'billing-api': 'pnpm install --frozen-lockfile' }),
         template: () => undefined,
@@ -263,6 +305,7 @@ describe('Copy command', () => {
           copied.push(text);
           return Promise.resolve();
         },
+        log: (line) => void lines.push(line),
         ...over,
       },
     };
@@ -286,6 +329,35 @@ describe('Copy command', () => {
     expect(run.copied).toEqual([`git -C '${TARGET.worktree}' commit -m '[ACME-101] '`]);
   });
 
+
+  it('reads the messages of the commits of the branch in the worktree, with the default branch of the reading', async () => {
+    const run = ports(status());
+    await copyCommitCommand(run.ports, TARGET);
+    expect(run.asked).toEqual([[TARGET.worktree, 'main']]);
+    const unknown = ports(status({ defaultBranch: undefined }));
+    await copyCommitCommand(unknown.ports, TARGET);
+    expect(unknown.asked).toEqual([[TARGET.worktree, undefined]]);
+  });
+
+  it('copies the command with the key only when a commit of the branch already has the message of the done line', async () => {
+    const run = ports(status(), {}, { kind: 'messages', messages: ['ACME-101: calculate the late fee\n'] });
+    await copyCommitCommand(run.ports, { ...TARGET, doneLines: [{ number: '01', repo: '', text: '2026-11-21, ACME-101: calculate the late fee' }] });
+    expect(run.copied).toEqual([`git -C '${TARGET.worktree}' commit -m 'ACME-101: '`]);
+  });
+
+  it('copies the message of the done line and writes the first line of the error in the channel when the messages cannot be read', async () => {
+    const run = ports(status(), {}, { kind: 'failed', detail: "fatal: ambiguous argument 'origin/main..HEAD': unknown revision" });
+    expect(await copyCommitCommand(run.ports, { ...TARGET, doneLines: [{ number: '01', repo: '', text: '2026-11-21, ACME-101: calculate the late fee' }] })).toEqual({ kind: 'copied', notice: { text: 'Commit command copied.' } });
+    expect(run.copied).toEqual([`git -C '${TARGET.worktree}' commit -m 'ACME-101: calculate the late fee'`]);
+    expect(run.lines).toEqual([`${TARGET.worktree}: fatal: ambiguous argument 'origin/main..HEAD': unknown revision`]);
+  });
+
+  it('writes nothing in the channel when the messages are read', async () => {
+    const run = ports(status());
+    await copyCommitCommand(run.ports, TARGET);
+    expect(run.lines).toEqual([]);
+  });
+
   it.each([
     ['nothing staged any more', status({ localChanges: [file('src/a.ts', ' M')] })],
     ['a merge in progress', status({ merging: true })],
@@ -296,6 +368,7 @@ describe('Copy command', () => {
     const run = ports(reading);
     expect(await copyCommitCommand(run.ports, TARGET)).toEqual({ kind: 'skipped' });
     expect(run.copied).toEqual([]);
+    expect(run.asked).toEqual([]);
   });
 
   it('copies nothing and gives the notice of the hooks when they are missing', async () => {
@@ -303,6 +376,7 @@ describe('Copy command', () => {
     const outcome = await copyCommitCommand(run.ports, TARGET);
     expect(outcome).toMatchObject({ kind: 'hooksMissing', notice: { text: 'Commit hooks are missing in billing-api (101). Install them first.', install: { command: 'pnpm install --frozen-lockfile' } } });
     expect(run.copied).toEqual([]);
+    expect(run.asked).toEqual([]);
   });
 
   it('says no copy and gives the first line of the error for the channel when the clipboard fails', async () => {
@@ -408,6 +482,13 @@ describe('the confirmation of the Commit', () => {
   });
 });
 
+describe('the notice of the staged files that changed', () => {
+  it('says The staged files in {repo} ({shortKey}) changed. Nothing was committed.', () => {
+    expect(stagedChangedNotice(TARGET)).toBe('The staged files in billing-api (101) changed. Nothing was committed.');
+    expect(stagedChangedNotice({ repo: 'web-app', shortKey: '101' })).toBe('The staged files in web-app (101) changed. Nothing was committed.');
+  });
+});
+
 describe('the error notice of a Commit that git refused', () => {
   it('says Commit failed in {repo} ({shortKey}) with the first line of the error, and the button Show output', () => {
     const output = 'hint: this is advice\nhusky - pre-commit script failed (code 1)\nlint: 2 errors';
@@ -428,13 +509,19 @@ describe('the Commit, in order', () => {
   const MESSAGE = 'ACME-101: calculate the late fee';
 
   /** The Commit with the reading, the git, the boxes and the guards imitated: each thing it does goes to `done`, in order. */
-  function imitated(options: { readings?: (WorktreeStatus | undefined)[]; typed?: (string | undefined)[]; confirm?: boolean; busy?: boolean[]; claimed?: boolean; start?: boolean; commit?: CommitResult; installCommands?: unknown } = {}) {
+  function imitated(
+    options: { readings?: (WorktreeStatus | undefined)[]; typed?: (string | undefined)[]; confirm?: boolean; busy?: boolean[]; claimed?: boolean; start?: boolean; commit?: CommitResult; installCommands?: unknown; messages?: BranchMessagesReading } = {},
+  ) {
     const done: string[] = [];
-    const readings = [...(options.readings ?? [status(), status({ localChanges: [], unpushed: 1 })])];
+    // The reading of the click, the one after the confirmation and the one after the commit.
+    const readings = [...(options.readings ?? [status(), status(), status({ localChanges: [], unpushed: 1 })])];
     const typed = [...(options.typed ?? [MESSAGE])];
     const busy = [...(options.busy ?? [])];
     const ports: CommitPorts = {
-      git: { commit: (folder, message) => (done.push(`commit ${folder} ${message}`), Promise.resolve(options.commit ?? { kind: 'committed' })) },
+      git: {
+        commit: (folder, message) => (done.push(`commit ${folder} ${message}`), Promise.resolve(options.commit ?? { kind: 'committed' })),
+        readBranchMessages: (_folder, defaultBranch) => (done.push(`messages ${defaultBranch ?? 'unknown'}`), Promise.resolve(options.messages ?? { kind: 'messages', messages: [] })),
+      },
       read: () => {
         done.push('read');
         const reading = readings.shift();
@@ -449,21 +536,24 @@ describe('the Commit, in order', () => {
       confirm: (confirmation) => (done.push(`confirm ${confirmation.title}`), Promise.resolve(options.confirm ?? true)),
       start: (state) => (done.push(`start ${state?.status.kind === 'read' ? state.status.localChanges.length : 'none'}`), options.start ?? true),
       finish: () => void done.push('finish'),
+      log: (line) => void done.push(`log ${line}`),
     };
     return { ports, done };
   }
 
-  it('claims the worktree, reads it, asks the message with the suggestion, asks the confirmation, puts the worktree in running, commits what was typed, reads it again, and takes it out of running, with no notice', async () => {
+  it('claims the worktree, reads it, reads the messages of the branch, asks the message with the suggestion, asks the confirmation, puts the worktree in running, reads it again, commits what was typed, reads it again, and takes it out of running, with no notice', async () => {
     const { ports, done } = imitated();
     expect(await commit(ports, TARGET)).toEqual({ kind: 'done' });
     expect(done).toEqual([
       'claim',
       'busy',
       'read',
+      'messages main',
       'ask Commit 101 in billing-api [ACME-101: ] 10,10',
       'confirm Commit 2 files in billing-api?',
       'busy',
       'start 2',
+      'read',
       `commit ${TARGET.worktree} ${MESSAGE}`,
       'read',
       'finish',
@@ -487,13 +577,15 @@ describe('the Commit, in order', () => {
   });
 
   it('puts the worktree in running with the reading of the click, not with the one that comes after', async () => {
-    const { ports, done } = imitated({ readings: [status({ localChanges: [file('src/a.ts', 'M '), file('src/b.ts', 'M '), file('src/c.ts', 'M ')] }), status({ localChanges: [] })] });
+    const staged = status({ localChanges: [file('src/a.ts', 'M '), file('src/b.ts', 'M '), file('src/c.ts', 'M ')] });
+    const { ports, done } = imitated({ readings: [staged, staged, status({ localChanges: [] })] });
     await commit(ports, TARGET);
     expect(done).toContain('start 3');
   });
 
   it('asks the confirmation with the files the reading of the click gave', async () => {
-    const { ports, done } = imitated({ readings: [status({ localChanges: [file('src/a.ts', 'M '), file('notes.txt', '??')] }), status()] });
+    const unstaged = status({ localChanges: [file('src/a.ts', 'M '), file('notes.txt', '??')] });
+    const { ports, done } = imitated({ readings: [unstaged, unstaged, status()] });
     let asked: string | undefined;
     await commit({ ...ports, confirm: (confirmation) => ((asked = confirmation.detail), ports.confirm(confirmation)) }, TARGET);
     expect(asked).toBe('ACME-101: calculate the late fee\nsrc/a.ts\n1 file with unstaged changes is not included.');
@@ -538,6 +630,98 @@ describe('the Commit, in order', () => {
     expect(await commit(ports, TARGET)).toMatchObject({ kind: 'hooksMissing', notice: { install: undefined } });
   });
 
+  it('asks the suggestion with the default branch of the reading of the click for the messages of the branch, and with none when the default is unknown', async () => {
+    const known = imitated();
+    await commit(known.ports, TARGET);
+    expect(known.done).toContain('messages main');
+    const unknown = imitated({ readings: [status({ defaultBranch: undefined }), status(), status()] });
+    await commit(unknown.ports, TARGET);
+    expect(unknown.done).toContain('messages unknown');
+  });
+
+  it('suggests only the key when a commit of the branch already has the message of the done line', async () => {
+    const { ports, done } = imitated({ messages: { kind: 'messages', messages: ['ACME-101: calculate the late fee\n'] } });
+    await commit(ports, { ...TARGET, doneLines: [{ number: '01', repo: '', text: `2026-11-21, ${MESSAGE}` }] });
+    expect(done).toContain('ask Commit 101 in billing-api [ACME-101: ] 10,10');
+  });
+
+  it('keeps the suggestion of the done line and writes the first line of the error in the channel when the messages cannot be read', async () => {
+    const { ports, done } = imitated({ messages: { kind: 'failed', detail: "fatal: ambiguous argument 'origin/main..HEAD': unknown revision" } });
+    expect(await commit(ports, { ...TARGET, doneLines: [{ number: '01', repo: '', text: `2026-11-21, ${MESSAGE}` }] })).toEqual({ kind: 'done' });
+    expect(done).toContain(`log ${TARGET.worktree}: fatal: ambiguous argument 'origin/main..HEAD': unknown revision`);
+    expect(done).toContain(`ask Commit 101 in billing-api [${MESSAGE}] 32,32`);
+    expect(done).toContain(`commit ${TARGET.worktree} ${MESSAGE}`);
+  });
+
+  it('reads no messages of the branch when it stops at the hooks missing, nor when the Commit does not apply', async () => {
+    const hooks = imitated({ readings: [status(HOOKS_MISSING)] });
+    await commit(hooks.ports, TARGET);
+    const merging = imitated({ readings: [status({ merging: true })] });
+    await commit(merging.ports, TARGET);
+    expect([...hooks.done, ...merging.done].filter((line) => line.startsWith('messages'))).toEqual([]);
+  });
+
+  describe('the reading after the confirmation', () => {
+    const AFTER = ['claim', 'busy', 'read', 'messages main', 'ask Commit 101 in billing-api [ACME-101: ] 10,10', 'confirm Commit 2 files in billing-api?', 'busy', 'start 2', 'read'];
+
+    it('stops, in running, with the notice of the hooks and no commit, when the hooks went missing while the confirmation was open', async () => {
+      const { ports, done } = imitated({ readings: [status(), status(HOOKS_MISSING), status(HOOKS_MISSING)] });
+      expect(await commit(ports, TARGET)).toMatchObject({
+        kind: 'hooksMissing',
+        notice: { text: 'Commit hooks are missing in billing-api (101). Install them first.', install: { command: 'pnpm install --frozen-lockfile', worktree: TARGET.worktree } },
+      });
+      expect(done).toEqual([...AFTER, 'finish', 'release']);
+    });
+
+    it('gives the notice of the hooks with no install for a repo that has no command', async () => {
+      const { ports } = imitated({ readings: [status(), status(HOOKS_MISSING)], installCommands: {} });
+      expect(await commit(ports, TARGET)).toMatchObject({ kind: 'hooksMissing', notice: { install: undefined } });
+    });
+
+    const STAGED = [file('src/late-fee.ts', 'A '), file('src/late-fee.test.ts', 'A ')];
+    it.each([
+      ['a file more', STAGED, [...STAGED, file('src/invoice.ts', 'M ')]],
+      ['a file less', STAGED, [file('src/late-fee.ts', 'A ')]],
+      ['another file', STAGED, [file('src/late-fee.ts', 'A '), file('src/invoice.ts', 'A ')]],
+      ['the letter of the stage of a file changed', STAGED, [file('src/late-fee.ts', 'M '), file('src/late-fee.test.ts', 'A ')]],
+      ['the old name of a renamed file changed', [file('src/late-fee.ts', 'R ', 'src/fee.ts')], [file('src/late-fee.ts', 'R ', 'src/old-fee.ts')]],
+    ])('stops, in running, with the notice of the stage that changed and no commit, when the list has %s', async (_name, before, after) => {
+      const { ports, done } = imitated({ readings: [status({ localChanges: before }), status({ localChanges: after }), status({ localChanges: after })] });
+      expect(await commit(ports, TARGET)).toEqual({ kind: 'stagedChanged', text: 'The staged files in billing-api (101) changed. Nothing was committed.' });
+      expect(done.slice(0, -2).at(-1)).toBe('read');
+      expect(done.filter((line) => line.startsWith('commit '))).toEqual([]);
+      expect(done.slice(-2)).toEqual(['finish', 'release']);
+    });
+
+    it.each([
+      ['the files in another order', [file('src/late-fee.test.ts', 'A '), file('src/late-fee.ts', 'A ')]],
+      ['a file changed again after it was staged, with the same letter', [file('src/late-fee.ts', 'AM'), file('src/late-fee.test.ts', 'A ')]],
+      ['a new file out of the stage', [file('src/late-fee.ts', 'A '), file('src/late-fee.test.ts', 'A '), file('notes.txt', '??')]],
+      ['a file out of the stage changed', [file('src/late-fee.ts', 'A '), file('src/late-fee.test.ts', 'A '), file('src/invoice.ts', ' M')]],
+    ])('commits when the list of the staged files is the same, with %s', async (_name, localChanges) => {
+      const { ports, done } = imitated({ readings: [status(), status({ localChanges }), status({ localChanges: [] })] });
+      expect(await commit(ports, TARGET)).toEqual({ kind: 'done' });
+      expect(done).toContain(`commit ${TARGET.worktree} ${MESSAGE}`);
+    });
+
+    it.each([
+      ['nothing staged any more', status({ localChanges: [file('src/a.ts', ' M')] })],
+      ['a merge in progress', status({ merging: true })],
+      ['a detached HEAD', status({ branch: { kind: 'detachedHead' } })],
+      ['a reading that failed', { kind: 'failed', detail: 'fatal: not a git repository' } as const],
+      ['no reading', undefined],
+    ])('stops, in running, with no notice and no commit, when the reading has %s', async (_name, reading) => {
+      const { ports, done } = imitated({ readings: [status(), reading, reading] });
+      expect(await commit(ports, TARGET)).toEqual({ kind: 'skipped' });
+      expect(done).toEqual([...AFTER, 'finish', 'release']);
+    });
+
+    it('gives the notice of the hooks before the one of the stage that changed when both are so', async () => {
+      const { ports } = imitated({ readings: [status(), status({ ...HOOKS_MISSING, localChanges: [file('src/other.ts', 'A ')] })] });
+      expect(await commit(ports, TARGET)).toMatchObject({ kind: 'hooksMissing' });
+    });
+  });
+
   it('stops after the box, with no confirmation and no commit, for Esc', async () => {
     const { ports, done } = imitated({ typed: [undefined] });
     expect(await commit(ports, TARGET)).toEqual({ kind: 'skipped' });
@@ -548,7 +732,7 @@ describe('the Commit, in order', () => {
   it('stops after the confirmation, with no commit and nothing in running, when it is cancelled', async () => {
     const { ports, done } = imitated({ confirm: false });
     expect(await commit(ports, TARGET)).toEqual({ kind: 'skipped' });
-    expect(done).toEqual(['claim', 'busy', 'read', 'ask Commit 101 in billing-api [ACME-101: ] 10,10', 'confirm Commit 2 files in billing-api?', 'release']);
+    expect(done).toEqual(['claim', 'busy', 'read', 'messages main', 'ask Commit 101 in billing-api [ACME-101: ] 10,10', 'confirm Commit 2 files in billing-api?', 'release']);
   });
 
   it.each([
@@ -563,14 +747,14 @@ describe('the Commit, in order', () => {
   });
 
   it('gives the error notice of a refusal after reading the worktree again, and takes it out of running', async () => {
-    const { ports, done } = imitated({ readings: [status(), status()], commit: { kind: 'failed', output: 'husky - pre-commit script failed (code 1)' } });
+    const { ports, done } = imitated({ commit: { kind: 'failed', output: 'husky - pre-commit script failed (code 1)' } });
     expect(await commit(ports, TARGET)).toMatchObject({ kind: 'refused', warning: { text: 'Commit failed in billing-api (101). husky - pre-commit script failed (code 1)', button: 'Show output' } });
     expect(done.slice(-4)).toEqual([`commit ${TARGET.worktree} ${MESSAGE}`, 'read', 'finish', 'release']);
   });
 
   it('takes the worktree out of running and lets go of the click when git throws', async () => {
     const { ports, done } = imitated();
-    const thrown = { ...ports, git: { commit: () => Promise.reject(new Error('spawn failed')) } };
+    const thrown = { ...ports, git: { ...ports.git, commit: () => Promise.reject(new Error('spawn failed')) } };
     await expect(commit(thrown, TARGET)).rejects.toThrow('spawn failed');
     expect(done.slice(-2)).toEqual(['finish', 'release']);
   });

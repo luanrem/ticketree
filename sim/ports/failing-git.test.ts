@@ -41,6 +41,11 @@ describe('a git that fails at everything', () => {
     expect(await git.commit('/a', 'ACME-1: x')).toEqual({ kind: 'failed', output: 'some detail' });
   });
 
+  it('fails the reading of the messages of the branch with the detail', async () => {
+    expect(await git.readBranchMessages('/a', 'main')).toEqual({ kind: 'failed', detail: 'some detail' });
+    expect(await git.readBranchMessages('/a', undefined)).toEqual({ kind: 'failed', detail: 'some detail' });
+  });
+
   it('fails the listing of the branches of a clone and the creation of a worktree with the detail as the whole output', async () => {
     expect(await git.listLocalBranches('/a')).toEqual({ kind: 'failed', output: 'some detail' });
     expect(await git.addWorktreeOnNewBranch('/a', '/b/a', 'ACME-1-x', 'main')).toEqual({ kind: 'failed', output: 'some detail' });

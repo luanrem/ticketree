@@ -4,6 +4,7 @@ import type {
   AbortMergeResult,
   AddWorktreeResult,
   AdvanceResult,
+  BranchMessagesReading,
   BranchReading,
   CommitResult,
   CommittedFileReading,
@@ -27,7 +28,7 @@ import type {
 } from '../../src/core/ports.ts';
 
 /**
- * A git that answers every folder as git does when it cannot run: no folder is a worktree root, and every reading, fetch, advance, pull, merge of the default branch, abort, finish and undo of a merge, commit, Unshallow, listing of branches of the clone or of the remote, preparation of a branch of the remote, creation of a worktree, removal of a worktree and deletion of a branch fails with `detail`. A folder is no repo for
+ * A git that answers every folder as git does when it cannot run: no folder is a worktree root, and every reading, fetch, advance, pull, merge of the default branch, abort, finish and undo of a merge, commit, reading of the messages of the branch, Unshallow, listing of branches of the clone or of the remote, preparation of a branch of the remote, creation of a worktree, removal of a worktree and deletion of a branch fails with `detail`. A folder is no repo for
  * `readReference`, which is how the Reference list goes on without git. Each answer is written with the type of the port, so that the typecheck fails when a type gets a property it
  * does not have, as it did when a copy of this in a test went on with the old one.
  */
@@ -44,6 +45,7 @@ export function createFailingGit(detail: string): GitPort {
   const aborted: AbortMergeResult = { kind: 'failed', output: detail };
   const finished: FinishMergeResult = { kind: 'failed', output: detail };
   const committed: CommitResult = { kind: 'failed', output: detail };
+  const messages: BranchMessagesReading = { kind: 'failed', detail };
   const undone: UndoMergeResult = { kind: 'failed', output: detail };
   const merged: MergeDefaultResult = { kind: 'failed', output: detail, merging: false, conflicted: false };
   const unshallowed: UnshallowResult = { kind: 'failed', detail, output: detail };
@@ -67,6 +69,7 @@ export function createFailingGit(detail: string): GitPort {
     abortMerge: () => Promise.resolve(aborted),
     finishMerge: () => Promise.resolve(finished),
     commit: () => Promise.resolve(committed),
+    readBranchMessages: () => Promise.resolve(messages),
     undoMerge: () => Promise.resolve(undone),
     mergeDefault: () => Promise.resolve(merged),
     unshallow: () => Promise.resolve(unshallowed),

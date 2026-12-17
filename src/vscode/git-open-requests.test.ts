@@ -84,6 +84,7 @@ async function openChanging(): Promise<ReturnType<typeof start>> {
     abortMerge: (folder) => now().abortMerge(folder),
     finishMerge: (folder) => now().finishMerge(folder),
     commit: (folder, message) => now().commit(folder, message),
+    readBranchMessages: (folder, defaultBranch) => now().readBranchMessages(folder, defaultBranch),
     undoMerge: (folder, point) => now().undoMerge(folder, point),
     mergeDefault: (folder, defaultBranch) => now().mergeDefault(folder, defaultBranch),
     unshallow: (folder) => now().unshallow(folder),

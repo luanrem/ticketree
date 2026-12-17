@@ -163,6 +163,40 @@ describe('a click on the button Copy command', () => {
     expect(await snapshot('101 billing-api')).toMatchObject({ contextValue: 'subtask.update', description: '↓3 · no conflicts' });
   });
 
+  describe('the messages of the commits of the branch', () => {
+    const STAGED_201 = changed('ACME-201/web-app', { localChanges: [{ path: 'src/invoices/filters.tsx', oldPath: undefined, code: 'M ' }] });
+    const DONE_LINE_201 = 'ACME-201: add status filter to the invoice list';
+
+    it('copies the command with only the key when a commit of the branch already has the message of the done line as its first line', async () => {
+      await openWith(STAGED_201, (git) => ({ ...git, readBranchMessages: () => Promise.resolve({ kind: 'messages', messages: [`${DONE_LINE_201}\n`] }) }));
+      await pressCopyCommand('201 web-app');
+      expect(await clipboard()).toBe(`git -C '${ACME_201}' commit -m 'ACME-201: '`);
+    });
+
+    it('asks git for the messages of the worktree of the row, with the default branch of its reading', async () => {
+      const asked: [string, string | undefined][] = [];
+      await openWith(EXAMPLE_WORKTREES, (git) => ({ ...git, readBranchMessages: (folder, defaultBranch) => (asked.push([folder, defaultBranch]), git.readBranchMessages(folder, defaultBranch)) }));
+      await pressCopyCommand('101 billing-api');
+      expect(asked).toEqual([[ACME_101, 'main']]);
+    });
+
+    it('copies the message of the done line, with the first line of the error in the output channel and no notice of it, when the messages cannot be read', async () => {
+      const failed = "fatal: ambiguous argument 'origin/main..HEAD': unknown revision or path not in the working tree.";
+      await openWith(STAGED_201, (git) => ({ ...git, readBranchMessages: () => Promise.resolve({ kind: 'failed', detail: failed }) }));
+      await pressCopyCommand('201 web-app');
+      expect(await clipboard()).toBe(`git -C '${ACME_201}' commit -m '${DONE_LINE_201}'`);
+      expect(host.outputLines('Ticketree')).toContain(`${ACME_201}: ${failed}`);
+      expect(host.messages.map((message) => message.text)).toEqual(['Commit command copied.']);
+    });
+
+    it('reads no messages when the hooks are missing', async () => {
+      const asked: string[] = [];
+      await openWith(HOOKS_MISSING, (git) => ({ ...git, readBranchMessages: (folder, defaultBranch) => (asked.push(folder), git.readBranchMessages(folder, defaultBranch)) }));
+      await pressCopyCommand('101 billing-api');
+      expect(asked).toEqual([]);
+    });
+  });
+
   describe('with the hooks of the repo missing', () => {
     const NOTICE = 'Commit hooks are missing in billing-api (101). Install them first.';
 

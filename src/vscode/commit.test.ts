@@ -255,7 +255,8 @@ describe('a click on the button Commit that goes on to the end', () => {
     spy.read.length = 0;
     await commitIt('101 billing-api', '  ACME-101: fix  it  ');
     expect(spy.committed).toEqual([[ACME_101, '  ACME-101: fix  it  ']]);
-    expect(spy.read).toEqual([ACME_101, ACME_101]);
+    // The click, the check after the confirmation, and the one after the commit.
+    expect(spy.read).toEqual([ACME_101, ACME_101, ACME_101]);
   });
 
   it('shows no notice at all when it works, and the row shows the reading: no ●, and one more commit not pushed', async () => {
@@ -330,7 +331,7 @@ describe('a Commit that git refuses', () => {
     const before = await snapshot('101 billing-api');
     spy.read.length = 0;
     await commitIt();
-    expect(spy.read).toEqual([ACME_101, ACME_101]);
+    expect(spy.read).toEqual([ACME_101, ACME_101, ACME_101]);
     expect(notices()).toEqual([['error', 'Commit failed in billing-api (101). husky - pre-commit script failed (code 1)', ['Show output']]]);
     expect(await snapshot('101 billing-api')).toEqual(before);
   });
@@ -391,6 +392,188 @@ describe('the hooks missing at the click on the button Commit', () => {
     await pressCommit('101 billing-api');
     expect(host.inputBoxes).toEqual([]);
     expect(modals()).toEqual([['error', NOTICE, undefined, false, []]]);
+  });
+});
+
+describe('the messages of the commits of the branch, for the suggestion of the button Commit', () => {
+  const STAGED_201 = changed('ACME-201/web-app', { localChanges: [{ path: 'src/invoices/filters.tsx', oldPath: undefined, code: 'M ' }] });
+  const DONE_LINE_201 = 'ACME-201: add status filter to the invoice list';
+
+  it('asks git for the messages of the worktree of the row, with the default branch of its reading', async () => {
+    const asked: [string, string | undefined][] = [];
+    const inner = createExampleGit('/workspace');
+    await open(spyOn(inner, { readBranchMessages: (folder, defaultBranch) => (asked.push([folder, defaultBranch]), inner.readBranchMessages(folder, defaultBranch)) }).git);
+    host.answerInputBoxes(undefined);
+    await pressCommit('101 billing-api');
+    expect(asked).toEqual([[ACME_101, 'main']]);
+  });
+
+  it('asks git with no default branch when the reading has none', async () => {
+    const asked: (string | undefined)[] = [];
+    const inner = createExampleGit('/workspace', changed('ACME-101/billing-api', { defaultBranch: undefined }));
+    await open(spyOn(inner, { readBranchMessages: (_folder, defaultBranch) => (asked.push(defaultBranch), inner.readBranchMessages(ACME_101, defaultBranch)) }).git);
+    host.answerInputBoxes(undefined);
+    await pressCommit('101 billing-api');
+    expect(asked).toEqual([undefined]);
+  });
+
+  it('opens the box with only the key when a commit of the branch already has the message of the done line as its first line', async () => {
+    const inner = createExampleGit('/workspace', STAGED_201);
+    await open(spyOn(inner, { readBranchMessages: () => Promise.resolve({ kind: 'messages', messages: [`${DONE_LINE_201}\n\nWith a body.\n`] }) }).git);
+    host.answerInputBoxes(undefined);
+    await pressCommit('201 web-app');
+    expect(host.inputBoxes[0]).toMatchObject({ title: 'Commit 201 in web-app', value: 'ACME-201: ', valueSelection: [10, 10] });
+  });
+
+  it('opens the box with the message of the done line when no commit of the branch has it', async () => {
+    const inner = createExampleGit('/workspace', STAGED_201);
+    await open(spyOn(inner, { readBranchMessages: () => Promise.resolve({ kind: 'messages', messages: ['ACME-201: name the page\n'] }) }).git);
+    host.answerInputBoxes(undefined);
+    await pressCommit('201 web-app');
+    expect(host.inputBoxes[0]).toMatchObject({ value: DONE_LINE_201 });
+  });
+
+  it('opens the box with the message of the done line and writes {worktree}: {first line of the error} in the output channel when the messages cannot be read', async () => {
+    const inner = createExampleGit('/workspace', STAGED_201);
+    const failed = "fatal: ambiguous argument 'origin/main..HEAD': unknown revision or path not in the working tree.";
+    await open(spyOn(inner, { readBranchMessages: () => Promise.resolve({ kind: 'failed', detail: failed }) }).git);
+    host.answerInputBoxes(undefined);
+    await pressCommit('201 web-app');
+    expect(host.inputBoxes[0]).toMatchObject({ value: DONE_LINE_201 });
+    expect(host.outputLines('Ticketree')).toContain(`/workspace/z-tickets/ACME-200/ACME-201/web-app: ${failed}`);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('reads no messages when the hooks are missing, since no box opens', async () => {
+    const asked: string[] = [];
+    const inner = createExampleGit('/workspace', HOOKS_MISSING);
+    await open(spyOn(inner, { readBranchMessages: (folder, defaultBranch) => (asked.push(folder), inner.readBranchMessages(folder, defaultBranch)) }).git);
+    await pressCommit('101 billing-api');
+    expect(asked).toEqual([]);
+  });
+});
+
+describe('the reading of the button Commit after the confirmation', () => {
+  const INVOICE = { path: 'src/invoice.ts', oldPath: undefined, code: 'M ' };
+
+  /** A git whose reading of the worktree of ACME-101 is the example until `then.change` is set, which the test does with the confirmation open; `hold` stops the readings until `release`. */
+  function changing(): { spy: ReturnType<typeof spyOn>; then: { change: Partial<Read> | undefined; hold: boolean }; release: () => void } {
+    const inner = createExampleGit('/workspace');
+    const then: { change: Partial<Read> | undefined; hold: boolean } = { change: undefined, hold: false };
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const spy = spyOn(inner, {
+      async readWorktreeStatus(path) {
+        const status = await inner.readWorktreeStatus(path);
+        if (path !== ACME_101 || status.kind !== 'read' || then.change === undefined) return status;
+        if (then.hold) await gate;
+        return { ...status, ...then.change };
+      },
+    });
+    return { spy, then, release: () => release() };
+  }
+
+  /** Opens the confirmation, lets the world change as `change` says, and picks the button Commit; gives the end of the click. */
+  async function confirmWhile(held: ReturnType<typeof changing>, change: Partial<Read>): Promise<{ done: Promise<void> }> {
+    host.answerInputBoxes(MESSAGE);
+    const { done } = await pressCommit('101 billing-api');
+    held.then.change = change;
+    answerModal('Commit');
+    return { done };
+  }
+
+  it('commits nothing, shows the error notice of the hooks with the button Install, and the row shows the reading, when the hooks went missing with the confirmation open', async () => {
+    const held = changing();
+    await open(held.spy.git);
+    const { done } = await confirmWhile(held, { huskyGenerated: false });
+    await done;
+    expect(held.spy.committed).toEqual([]);
+    expect(notices()).toEqual([['error', 'Commit hooks are missing in billing-api (101). Install them first.', ['Install']]]);
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', iconSpin: false, description: '↓3 ●2 hooks missing', contextValue: 'subtask.commit.install' });
+  });
+
+  it('runs the install of the button of the row when Install is picked on that notice, and commits nothing', async () => {
+    const held = changing();
+    const install = createMemoryInstall(createExampleGit('/workspace'));
+    await open(held.spy.git, install);
+    const { done } = await confirmWhile(held, { huskyGenerated: false });
+    await done;
+    const [message] = host.messages.filter((item) => !item.modal);
+    if (!message) throw new Error('no notice');
+    host.answer(message, 'Install');
+    await settle();
+    expect(install.runs).toEqual([{ folder: ACME_101, command: 'yarn install --frozen-lockfile' }]);
+    expect(held.spy.committed).toEqual([]);
+  });
+
+  it('shows the notice of the hooks with no button when the repo has no install command', async () => {
+    host.setConfiguration({ 'ticketree.installCommands': { 'billing-api': '' } });
+    const held = changing();
+    await open(held.spy.git);
+    const { done } = await confirmWhile(held, { huskyGenerated: false });
+    await done;
+    expect(notices()).toEqual([['error', 'Commit hooks are missing in billing-api (101). Install them first.', []]]);
+  });
+
+  it('commits nothing and shows The staged files in billing-api (101) changed. Nothing was committed., with no button, when src/invoice.ts was staged with the confirmation open', async () => {
+    const held = changing();
+    await open(held.spy.git);
+    const staged = (EXAMPLE_WORKTREES.find((worktree) => worktree.path.endsWith('ACME-101/billing-api'))?.status as Read).localChanges;
+    const { done } = await confirmWhile(held, { localChanges: [...staged, INVOICE] });
+    await done;
+    expect(held.spy.committed).toEqual([]);
+    expect(notices()).toEqual([['error', 'The staged files in billing-api (101) changed. Nothing was committed.', []]]);
+    // The stage is as the session left it, and the row shows it: 3 files.
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', iconSpin: false, description: '↓3 ●3', contextValue: 'subtask.commit' });
+    expect(host.outputLines('Ticketree').filter((line) => line.includes('staged files'))).toEqual([]);
+  });
+
+  it('commits nothing and shows the notice of the stage that changed when the letter of the stage of a file changed', async () => {
+    const held = changing();
+    await open(held.spy.git);
+    const { done } = await confirmWhile(held, { localChanges: [{ path: 'src/late-fee.ts', oldPath: undefined, code: 'A ' }, { path: 'src/late-fee.test.ts', oldPath: undefined, code: 'A ' }] });
+    await done;
+    expect(held.spy.committed).toEqual([]);
+    expect(notices().map(([, text]) => text)).toEqual(['The staged files in billing-api (101) changed. Nothing was committed.']);
+  });
+
+  it('commits when a file out of the stage was changed meanwhile, as the staged files are the ones that were shown', async () => {
+    const held = changing();
+    await open(held.spy.git);
+    const staged = (EXAMPLE_WORKTREES.find((worktree) => worktree.path.endsWith('ACME-101/billing-api'))?.status as Read).localChanges;
+    const { done } = await confirmWhile(held, { localChanges: [...staged, { path: 'src/invoice.ts', oldPath: undefined, code: ' M' }] });
+    await done;
+    expect(held.spy.committed).toEqual([[ACME_101, MESSAGE]]);
+    expect(notices()).toEqual([]);
+  });
+
+  it.each([
+    ['nothing staged any more', { localChanges: [] }],
+    ['a merge in progress', { merging: true }],
+    ['a detached HEAD', { branch: { kind: 'detachedHead' as const } }],
+  ])('commits nothing and shows no notice when the reading after the confirmation says %s, and the row shows the reading', async (_name, change) => {
+    const held = changing();
+    await open(held.spy.git);
+    const { done } = await confirmWhile(held, change);
+    await done;
+    expect(held.spy.committed).toEqual([]);
+    expect(host.messages.filter((message) => !message.modal)).toEqual([]);
+    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).not.toContain(COMMIT.command);
+  });
+
+  it('has the row in committing…, with no button, while the reading after the confirmation runs, and a second click does nothing', async () => {
+    const held = changing();
+    held.then.hold = true;
+    await open(held.spy.git);
+    const row = await treeRow(VIEW, '101 billing-api');
+    const { done } = await confirmWhile(held, { huskyGenerated: true });
+    await settle();
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'committing…', contextValue: 'subtask.running', actions: [] });
+    await vscode.commands.executeCommand(COMMIT.command, row);
+    expect(host.inputBoxes).toHaveLength(1);
+    held.release();
+    await done;
+    expect(held.spy.committed).toEqual([[ACME_101, MESSAGE]]);
   });
 });
 

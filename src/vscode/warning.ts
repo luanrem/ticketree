@@ -20,3 +20,8 @@ export function showWarning(warning: Warning, output: vscode.OutputChannel): voi
 export function showNotice(notice: Notice, output: vscode.OutputChannel): void {
   vscode.window.showInformationMessage(notice.text).then(undefined, (error: unknown) => output.appendLine(noticeFailureLine(firstLineOfFailure(error))));
 }
+
+/** Shows the error notice of a text alone, with no button and no detail for the output channel: not awaited, as it stays until the user closes it. A notice VS Code does not show goes to the output channel, with no other effect. */
+export function showErrorNotice(text: string, output: vscode.OutputChannel): void {
+  vscode.window.showErrorMessage(text).then(undefined, (error: unknown) => output.appendLine(noticeFailureLine(firstLineOfFailure(error))));
+}

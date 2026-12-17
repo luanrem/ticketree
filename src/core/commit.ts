@@ -82,17 +82,39 @@ function latestDoneLine(lines: readonly DoneLine[]): DoneLine | undefined {
   return dated[0]?.line;
 }
 
+/** Whether a commit of the branch has `message` as its first line, with no space at the ends of either: the done line is one line, and `git commit -m` writes the message as the first line. */
+function isUsed(message: string, branchMessages: readonly string[]): boolean {
+  return branchMessages.some((full) => (full.split(/\r?\n/)[0] ?? '').trim() === message);
+}
+
 /**
  * The message the Commit suggests, for the row of `repo` in the Sub-task `subtaskKey`: the text of the done line of the plan tickets of that repo, and of those that name no repo, that
- * is the most recent, as it is and with no format over it. With no done line, or no text in the chosen one, the format of `ticketree.commitMessageTemplate` as the setting was read,
- * with `{subtaskKey}` as the key and `{message}` as nothing (`ACME-101: `).
+ * is the most recent, as it is and with no format over it, unless a commit of the branch already has it as its first line (`branchMessages`, the whole message of each). With no done
+ * line, no text in the chosen one, or the message used, the format of `ticketree.commitMessageTemplate` as the setting was read, with `{subtaskKey}` as the key and `{message}` as
+ * nothing (`ACME-101: `).
  */
-export function suggestedCommitMessage(input: { doneLines: readonly DoneLine[]; repo: string; subtaskKey: string; template: unknown }): string {
+export function suggestedCommitMessage(input: { doneLines: readonly DoneLine[]; repo: string; subtaskKey: string; template: unknown; branchMessages: readonly string[] }): string {
   const chosen = latestDoneLine(input.doneLines.filter((line) => line.repo === '' || line.repo === input.repo));
   const message = chosen === undefined ? '' : splitDoneText(chosen.text).message;
-  if (message !== '') return message;
+  if (message !== '' && !isUsed(message, input.branchMessages)) return message;
   // One pass, so that a key is never read again as a placeholder.
   return resolveTemplate(input.template).replace(/\{(subtaskKey|message)\}/g, (_whole, name: string) => (name === 'subtaskKey' ? input.subtaskKey : ''));
+}
+
+/**
+ * The suggested message of the target for the worktree as `status` read it: it asks git for the messages of the commits of the branch, with the default branch of the reading, and
+ * suggests by them. Messages that cannot be read leave the suggestion as the done line says it, and the first line of the error goes to the output channel as `{folder}: {line}`.
+ */
+async function suggestionFor(
+  ports: { git: Pick<GitPort, 'readBranchMessages'>; log(line: string): void },
+  target: CommitTarget,
+  status: WorktreeStatus | undefined,
+  template: unknown,
+): Promise<string> {
+  const defaultBranch = status?.kind === 'read' ? status.defaultBranch : undefined;
+  const reading = await ports.git.readBranchMessages(target.worktree, defaultBranch);
+  if (reading.kind === 'failed') ports.log(`${target.worktree}: ${firstLineOfFailure(reading.detail)}`);
+  return suggestedCommitMessage({ doneLines: target.doneLines, repo: target.repo, subtaskKey: target.subtaskKey, template, branchMessages: reading.kind === 'messages' ? reading.messages : [] });
 }
 
 /** The text between single quotes, with each single quote of it written as `'\''`: bash and zsh read nothing in it but that. */
@@ -122,8 +144,9 @@ export function commitHooksNotice(target: Pick<CommitTarget, 'worktree' | 'repo'
   return { text, install: hooks.kind === 'command' ? { worktree: target.worktree, repo: target.repo, shortKey: target.shortKey, command: hooks.command } : undefined };
 }
 
-/** What Copy command needs: the reading of the worktree, the two settings, and the clipboard. */
+/** What Copy command needs: git, the reading of the worktree, the two settings, the clipboard, and the output channel. */
 export interface CopyCommitPorts {
+  git: Pick<GitPort, 'readBranchMessages'>;
   /** Reads the worktree of the target again and gives the reading the rows are made with; undefined when it has none. */
   read(): Promise<WorktreeStatus | undefined>;
   /** The value of `ticketree.installCommands` as it is now. */
@@ -132,6 +155,8 @@ export interface CopyCommitPorts {
   template(): unknown;
   /** Puts the text in the clipboard. It rejects when it cannot. */
   copy(text: string): Promise<void>;
+  /** Writes a line in the output channel. */
+  log(line: string): void;
 }
 
 /** What Copy command did: nothing, because the Commit no longer applies; stopped at the hooks missing; copied; or could not copy, with the line for the output channel. */
@@ -143,15 +168,15 @@ export type CopyCommitOutcome =
 
 /**
  * Copy command of the target, in this order: it reads the worktree again, because the row may be old, and with the Commit no longer applying it stops with nothing said; with the
- * hooks missing it stops with their notice, since the command pasted would commit with no check; else it copies `git -C '{folder}' commit -m '{message}'`, with the suggested message,
- * and says `Commit command copied.`. It runs nothing, takes no worktree and never throws: a clipboard that fails gives the line for the output channel, and no notice.
+ * hooks missing it stops with their notice, since the command pasted would commit with no check; else it reads the messages of the commits of the branch, to suggest by them, and copies
+ * `git -C '{folder}' commit -m '{message}'`, with the suggested message, and says `Commit command copied.`. It runs nothing, takes no worktree and never throws: a clipboard that fails gives the line for the output channel, and no notice.
  */
 export async function copyCommitCommand(ports: CopyCommitPorts, target: CommitTarget): Promise<CopyCommitOutcome> {
   const status = await ports.read();
   if (!commitApplies(status)) return { kind: 'skipped' };
   const notice = commitHooksNotice(target, status, ports.installCommands());
   if (notice !== undefined) return { kind: 'hooksMissing', notice };
-  const message = suggestedCommitMessage({ doneLines: target.doneLines, repo: target.repo, subtaskKey: target.subtaskKey, template: ports.template() });
+  const message = await suggestionFor(ports, target, status, ports.template());
   try {
     await ports.copy(commitCommandText(target.worktree, message));
   } catch (error) {
@@ -207,6 +232,26 @@ export function commitConfirmation(target: Pick<CommitTarget, 'repo'>, status: W
   return { title: `Commit ${plural(staged.length, 'file', 'files')} in ${target.repo}?`, detail: lines.join('\n'), button: COMMIT.title };
 }
 
+/** What tells a staged file apart for the check before the commit: its path, the one it had before when it was renamed, and the letter of its stage. */
+function stageKey({ path, oldPath, code }: ChangedFile): string {
+  return JSON.stringify([code.charAt(0), path, oldPath ?? '']);
+}
+
+/**
+ * Whether the staged files of the worktree are not the ones of the reading before: the set of paths staged, with the old path of a renamed file, or the letter of the stage of any of them
+ * differs. The order does not count. A file the session stages again with other content and the same letter is not seen: the confirmation shows names, not content.
+ */
+export function stagedFilesChanged(before: WorktreeStatus | undefined, after: WorktreeStatus | undefined): boolean {
+  const keys = (status: WorktreeStatus | undefined): string[] => (status?.kind === 'read' ? stagedFiles(status.localChanges).map(stageKey).sort() : []);
+  const [was, now] = [keys(before), keys(after)];
+  return was.length !== now.length || was.some((key, index) => key !== now[index]);
+}
+
+/** The text of the error notice (DESIGN.md C11) of a Commit stopped because the staged files changed after the confirmation, with no button: `The staged files in {repo} ({shortKey}) changed. Nothing was committed.`. */
+export function stagedChangedNotice(target: Pick<CommitTarget, 'repo' | 'shortKey'>): string {
+  return `The staged files in ${target.repo} (${target.shortKey}) changed. Nothing was committed.`;
+}
+
 /**
  * The error notice (DESIGN.md C11) of a Commit that git refused, as when a hook of the repo stops it, or that did not run: `Commit failed in {repo} ({shortKey}). {line}`, with the output channel
  * as in the Pull (`pullRefused`): `{folder}: {line}` and then the whole error, with no `hint:` line.
@@ -218,7 +263,7 @@ export function commitRefused(target: Pick<CommitTarget, 'worktree' | 'repo' | '
 
 /** What the Commit needs: git, the reading of the worktree, the settings, the box and the modal, and the guards of the worktree. */
 export interface CommitPorts {
-  git: Pick<GitPort, 'commit'>;
+  git: Pick<GitPort, 'commit' | 'readBranchMessages'>;
   /** Reads the worktree of the target again and gives the reading the rows are made with; undefined when it has none. */
   read(): Promise<WorktreeState | undefined>;
   /** Takes the worktree for this click until `release`: false when another click of the Commit on it is not over, from its click to its end, which includes the box and the modal. */
@@ -239,17 +284,30 @@ export interface CommitPorts {
   start(state: WorktreeState | undefined): boolean;
   /** Takes the worktree out of `running`. */
   finish(): void;
+  /** Writes a line in the output channel. */
+  log(line: string): void;
 }
 
-/** What the Commit did: nothing, because it was stopped or no longer applies; stopped at the hooks missing; committed; or was refused by git, with its error notice. */
-export type CommitOutcome = { kind: 'skipped' } | { kind: 'hooksMissing'; notice: CommitHooksNotice } | { kind: 'refused'; warning: Warning } | { kind: 'done' };
+/**
+ * What the Commit did: nothing, because it was stopped or no longer applies; stopped at the hooks missing; stopped because the staged files changed while the confirmation was open, with the text of
+ * its error notice, which has no button; committed; or was refused by git, with its error notice.
+ */
+export type CommitOutcome =
+  | { kind: 'skipped' }
+  | { kind: 'hooksMissing'; notice: CommitHooksNotice }
+  | { kind: 'stagedChanged'; text: string }
+  | { kind: 'refused'; warning: Warning }
+  | { kind: 'done' };
 
 /**
  * The Commit of the target, in this order: a worktree that another click of the Commit has, or that is busy, stops before anything; it reads the worktree again, because the row may be
- * old, and with the Commit no longer applying it stops with nothing said, and with the hooks missing it stops with their notice, since a commit without them would go with no check; it asks
- * the message, with the suggested one as its value, and Esc stops; it asks the confirmation, with the files of that reading, and a cancel stops; then, if the worktree is still not busy, it puts
- * it in `running` with the reading of the click and commits what is staged, with the message as typed and the hooks of the repo, and, whether it worked or not, reads the worktree again
- * before taking it out of `running`, so its row never shows the files of before. Gives the notice of a refusal, and nothing more when it worked, because the row already shows the result.
+ * old, and with the Commit no longer applying it stops with nothing said, and with the hooks missing it stops with their notice, since a commit without them would go with no check; it reads
+ * the messages of the commits of the branch and asks the message, with the suggested one as its value, and Esc stops; it asks the confirmation, with the files of that reading, and a cancel
+ * stops; then, if the worktree is still not busy, it puts it in `running` with the reading of the click and reads it once more, now that nothing else of the row can run: with the Commit no
+ * longer applying it stops with nothing said, with the hooks missing it stops with their notice, and with the staged files not the ones the confirmation showed it stops with the notice of
+ * the stage that changed, and in none of them has committed anything. Else it commits what is staged, with the message as typed and the hooks of the repo, and, whether it worked or not,
+ * reads the worktree again before taking it out of `running`, so its row never shows the files of before. Gives the notice of a refusal, and nothing more when it worked, because the row
+ * already shows the result.
  */
 export async function commit(ports: CommitPorts, target: CommitTarget): Promise<CommitOutcome> {
   if (!ports.claim()) return { kind: 'skipped' };
@@ -259,12 +317,18 @@ export async function commit(ports: CommitPorts, target: CommitTarget): Promise<
     if (!commitApplies(state?.status)) return { kind: 'skipped' };
     const notice = commitHooksNotice(target, state?.status, ports.installCommands());
     if (notice !== undefined) return { kind: 'hooksMissing', notice };
-    const suggestion = suggestedCommitMessage({ doneLines: target.doneLines, repo: target.repo, subtaskKey: target.subtaskKey, template: ports.template() });
+    const suggestion = await suggestionFor(ports, target, state?.status, ports.template());
     const message = await ports.ask(commitInputBox(target, suggestion));
     if (message === undefined || !(await ports.confirm(commitConfirmation(target, state?.status, message)))) return { kind: 'skipped' };
     // The box and the modal may have been open for long: an Unshallow or another action may have started on the worktree meanwhile.
     if (ports.busy() || !ports.start(state)) return { kind: 'skipped' };
     try {
+      // The session may have changed the stage or the hooks while the user read the confirmation; in `running` no other button of the row runs between this reading and the commit.
+      const again = await ports.read();
+      if (!commitApplies(again?.status)) return { kind: 'skipped' };
+      const missing = commitHooksNotice(target, again?.status, ports.installCommands());
+      if (missing !== undefined) return { kind: 'hooksMissing', notice: missing };
+      if (stagedFilesChanged(state?.status, again?.status)) return { kind: 'stagedChanged', text: stagedChangedNotice(target) };
       const result = await ports.git.commit(target.worktree, message);
       await ports.read();
       return result.kind === 'failed' ? { kind: 'refused', warning: commitRefused(target, result) } : { kind: 'done' };

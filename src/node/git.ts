@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { conflictedFiles } from '../core/conflicted-file.ts';
 import { GIT_FAILED } from '../core/first-line.ts';
 import { LOCKFILE_COMMANDS } from '../core/install.ts';
-import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, CommitResult, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UndoMergeResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchMessagesReading, BranchReading, ChangedFile, CommittedFileReading, CommitResult, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UndoMergeResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -409,6 +409,16 @@ export function createNodeGit(
       if (answer.kind === 'done') return { kind: 'committed' };
       const failure = answer.error as GitFailure & { stdout?: string };
       return { kind: 'failed', output: describeFailureInFull(failure) || (failure.stdout ?? '').trim() };
+    },
+
+    async readBranchMessages(folder, defaultBranch): Promise<BranchMessagesReading> {
+      // The commits of the branch are those that `origin/<default>`, as the last fetch left it, does not have. With no default there is no telling, and the last commit is the one that counts.
+      // `-z` ends each message with a NUL, so that a message with a body, or with blank lines, is not cut in the middle. It only reads: it writes no ref and takes no lock of the index.
+      const range = defaultBranch === undefined ? ['-1', 'HEAD'] : [`origin/${defaultBranch}..HEAD`];
+      return git(folder, 'log', '-z', '--format=%B', ...range).then(
+        (stdout): BranchMessagesReading => ({ kind: 'messages', messages: stdout.split('\0').filter((message) => message !== '') }),
+        (error: unknown): BranchMessagesReading => ({ kind: 'failed', detail: describeFailure(error) }),
+      );
     },
 
     async undoMerge(folder, { branch, before, merge }): Promise<UndoMergeResult> {

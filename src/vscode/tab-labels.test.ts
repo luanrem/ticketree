@@ -71,6 +71,7 @@ function gitWithout(gone: Set<string>): GitPort {
     abortMerge: (folder) => example.abortMerge(folder),
     finishMerge: (folder) => example.finishMerge(folder),
     commit: (folder, message) => example.commit(folder, message),
+    readBranchMessages: (folder, defaultBranch) => example.readBranchMessages(folder, defaultBranch),
     undoMerge: (folder, point) => example.undoMerge(folder, point),
     mergeDefault: (folder, defaultBranch) => example.mergeDefault(folder, defaultBranch),
     unshallow: (folder) => example.unshallow(folder),
