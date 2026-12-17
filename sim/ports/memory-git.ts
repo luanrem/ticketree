@@ -29,10 +29,10 @@ function normalize(path: string): string {
 /** The commit of a worktree that no one told about, and of its `origin/main`: the same, as a worktree that is level with the default branch. */
 const ONE_COMMIT = '0123456789abcdef0123456789abcdef01234567';
 
-/** What git says when `git merge --ff-only` is asked to take a branch that has a commit of its own to a remote branch that has others: nine lines of advice and then the error, as the sandbox gives them. */
 /** What `git merge --abort` says in a worktree with no merge in progress, as the sandbox gives it. */
 const NO_MERGE_TO_ABORT = 'fatal: There is no merge to abort (MERGE_HEAD missing).';
 
+/** What git says when `git merge --ff-only` is asked to take a branch that has a commit of its own to a remote branch that has others: nine lines of advice and then the error, as the sandbox gives them. */
 const NOT_FAST_FORWARD = [
   "hint: Diverging branches can't be fast-forwarded, you need to either:",
   'hint:',

@@ -3,7 +3,7 @@ import type { HeldReading } from '../core/file-identity.ts';
 import type { RunningAction, RunningActions } from '../core/stories-view.ts';
 
 /**
- * The worktrees on which an action of a button of their row is running in this window (the Pull, the Start, the Install), by the path of their folder, with the action, and the telling of
+ * The worktrees on which an action of a button of their row is running in this window (the Pull, the Abort update, the Start, the Install), by the path of their folder, with the action, and the telling of
  * it when that changes. The Start puts in the path of the worktree it creates. Nothing is saved: a reload forgets them all.
  */
 export interface RunningStates {

@@ -242,10 +242,11 @@ describe('the row of the Sub-task while its Abort update runs', () => {
     vi.useRealTimers();
   });
 
-  /** A git whose Abort ends only when the test says so, with the result it says; a reading of the worktree held by the test waits until it lets go. */
-  function stalled(worktrees: ExampleWorktree[] = withMerge()): { git: GitPort; finish: (result?: AbortMergeResult) => void; aborted: string[]; readsHeld: { hold: boolean; release: () => void } } {
+  /** A git whose Abort ends only when the test says so, with the result it says, and that tells which worktrees were read; a reading of the worktree held by the test waits until it lets go. */
+  function stalled(worktrees: ExampleWorktree[] = withMerge()): { git: GitPort; finish: (result?: AbortMergeResult) => void; aborted: string[]; read: string[]; readsHeld: { hold: boolean; release: () => void } } {
     const inner = createExampleGit('/workspace', worktrees);
     const aborted: string[] = [];
+    const read: string[] = [];
     let finish: (result?: AbortMergeResult) => void = () => undefined;
     const waiting: (() => void)[] = [];
     const readsHeld = { hold: false, release: () => void waiting.splice(0).forEach((resume) => resume()) };
@@ -257,11 +258,12 @@ describe('the row of the Sub-task while its Abort update runs', () => {
         return new Promise((resolve) => (finish = (result) => resolve(result ?? inner.abortMerge(folder))));
       },
       async readWorktreeStatus(path) {
+        read.push(path);
         if (readsHeld.hold && path === ACME_201) await new Promise<void>((resume) => waiting.push(resume));
         return inner.readWorktreeStatus(path);
       },
     };
-    return { git, finish: (result) => finish(result), aborted, readsHeld };
+    return { git, finish: (result) => finish(result), aborted, read, readsHeld };
   }
 
   async function opened(git: GitPort, files: Record<string, string> = {}): Promise<void> {
@@ -319,11 +321,50 @@ describe('the row of the Sub-task while its Abort update runs', () => {
     const row = await treeRow(VIEW, '201 web-app');
     const { done } = await clickAndConfirm();
     const before = host.messages.length;
+    const reads = abort.read.length;
     await vscode.commands.executeCommand(ABORT_UPDATE.command, row);
     expect(host.messages).toHaveLength(before);
     expect(abort.aborted).toEqual([ACME_201]);
+    expect(abort.read).toHaveLength(reads);
     abort.finish();
     await done;
+  });
+
+  it('opens one modal only for a second click while the reading of the first click goes on, and aborts once', async () => {
+    const abort = stalled();
+    await opened(abort.git);
+    const row = await treeRow(VIEW, '201 web-app');
+    abort.readsHeld.hold = true;
+    const first = Promise.resolve(vscode.commands.executeCommand<void>(ABORT_UPDATE.command, row));
+    await vi.advanceTimersByTimeAsync(0);
+    const second = Promise.resolve(vscode.commands.executeCommand<void>(ABORT_UPDATE.command, row));
+    abort.readsHeld.hold = false;
+    abort.readsHeld.release();
+    await vi.advanceTimersByTimeAsync(0);
+    await second;
+    expect(host.openMessages.filter((message) => message.modal)).toHaveLength(1);
+    answerModal('Abort update');
+    await vi.advanceTimersByTimeAsync(0);
+    abort.finish();
+    await first;
+    expect(abort.aborted).toEqual([ACME_201]);
+    expect(host.messages.filter((message) => message.modal)).toHaveLength(1);
+    expect(host.messages.filter((message) => !message.modal)).toEqual([]);
+  });
+
+  it('does nothing for a second click with the row of before while the modal of the first is open: no second modal', async () => {
+    const abort = stalled();
+    await opened(abort.git);
+    const row = await treeRow(VIEW, '201 web-app');
+    const first = Promise.resolve(vscode.commands.executeCommand<void>(ABORT_UPDATE.command, row));
+    await vi.advanceTimersByTimeAsync(0);
+    const reads = abort.read.length;
+    await vscode.commands.executeCommand(ABORT_UPDATE.command, row);
+    expect(host.openMessages.filter((message) => message.modal)).toHaveLength(1);
+    expect(abort.read).toHaveLength(reads);
+    answerModal(undefined);
+    await first;
+    expect(abort.aborted).toEqual([]);
   });
 
   it('goes back to the icon repo after a refusal, with the merge and the button as they were, and shows the error notice', async () => {

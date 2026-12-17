@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { WorktreeStatus } from './ports.ts';
-import { abortUpdateApplies, abortUpdateConfirmation, abortUpdateRefused, type UpdateTarget } from './update.ts';
+import type { AbortMergeResult, WorktreeStatus } from './ports.ts';
+import { abortUpdate, abortUpdateApplies, abortUpdateConfirmation, abortUpdateRefused, type AbortUpdatePorts, type UpdateTarget } from './update.ts';
 
 type Read = Extract<WorktreeStatus, { kind: 'read' }>;
 
@@ -95,5 +95,78 @@ describe('the error notice of an Abort update that git refused', () => {
   it('takes the user and the password of an address out of the notice and of the channel', () => {
     const warning = abortUpdateRefused(PRIMARY, { output: "fatal: unable to access 'https://usuario:segredo@host/r.git/': error 401" });
     expect(JSON.stringify(warning)).not.toMatch(/usuario|segredo/);
+  });
+});
+
+/** The Abort with git, the reading, the modal and the guards imitated: each thing it does goes to `done`, in order. */
+function imitated(options: { readings?: WorktreeStatus[]; confirm?: boolean; busy?: boolean[]; claimed?: boolean; start?: boolean; abort?: AbortMergeResult } = {}): { ports: AbortUpdatePorts; done: string[] } {
+  const done: string[] = [];
+  const readings = [...(options.readings ?? [status({ merging: true, localChanges: CONFLICTED }), status()])];
+  const busy = [...(options.busy ?? [])];
+  const ports: AbortUpdatePorts = {
+    git: { abortMerge: (folder) => (done.push(`abort ${folder}`), Promise.resolve(options.abort ?? { kind: 'aborted' })) },
+    read: () => (done.push('read'), Promise.resolve(readings.length > 0 ? { status: readings.shift() as WorktreeStatus, preview: undefined } : undefined)),
+    claim: () => (done.push('claim'), !(options.claimed ?? false)),
+    release: () => void done.push('release'),
+    confirm: (confirmation) => (done.push(`confirm ${confirmation.title}`), Promise.resolve(options.confirm ?? true)),
+    busy: () => busy.shift() ?? false,
+    start: (state) => (done.push(`start ${state?.status.kind === 'read' && state.status.merging ? 'merging' : 'other'}`), options.start ?? true),
+    finish: () => void done.push('finish'),
+  };
+  return { ports, done };
+}
+
+describe('the Abort update, in order', () => {
+  it('reads the worktree, asks, puts it in running with the reading of the click, aborts, reads it again, and takes it out of running, with no notice', async () => {
+    const { ports, done } = imitated();
+    expect(await abortUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'read', 'confirm Abort the update of 201?', 'start merging', `abort ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
+  });
+
+  it('stops after the reading, with no question and no abort, when the merge was over by the click', async () => {
+    const { ports, done } = imitated({ readings: [status()] });
+    expect(await abortUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'read', 'release']);
+  });
+
+  it('stops after the question, with no abort and nothing in running, when the modal is cancelled', async () => {
+    const { ports, done } = imitated({ confirm: false });
+    expect(await abortUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'read', 'confirm Abort the update of 201?', 'release']);
+  });
+
+  it('gives the error notice of the refusal after reading the worktree again, and takes it out of running', async () => {
+    const { ports, done } = imitated({ readings: [status({ merging: true }), status({ merging: true })], abort: { kind: 'failed', output: 'fatal: nope' } });
+    expect((await abortUpdate(ports, PRIMARY))?.text).toBe('Abort failed in web-app (201). fatal: nope');
+    expect(done).toEqual(['claim', 'read', 'confirm Abort the update of 201?', 'start merging', `abort ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
+  });
+
+  it('does nothing, not even a reading, for a click while another click of the Abort on the worktree is not over', async () => {
+    const { ports, done } = imitated({ claimed: true });
+    expect(await abortUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim']);
+  });
+
+  it('does nothing, not even a reading, for a click on a worktree that is busy', async () => {
+    const { ports, done } = imitated({ busy: [true] });
+    expect(await abortUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'release']);
+  });
+
+  it('aborts nothing when the worktree became busy while the modal was open, or could not be put in running', async () => {
+    for (const options of [{ busy: [false, true] }, { start: false }]) {
+      const { ports, done } = imitated(options);
+      expect(await abortUpdate(ports, PRIMARY)).toBeUndefined();
+      expect(done).not.toContain(`abort ${PRIMARY.worktree}`);
+      expect(done).not.toContain('finish');
+      expect(done.at(-1)).toBe('release');
+    }
+  });
+
+  it('takes the worktree out of running and lets go of the click when git throws', async () => {
+    const { ports, done } = imitated();
+    ports.git.abortMerge = () => Promise.reject(new Error('spawn git ENOENT'));
+    await expect(abortUpdate(ports, PRIMARY)).rejects.toThrow('ENOENT');
+    expect(done.slice(-2)).toEqual(['finish', 'release']);
   });
 });
