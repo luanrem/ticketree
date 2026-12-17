@@ -10,7 +10,7 @@ import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/sna
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
-import { EXAMPLE_WORKTREES, status, type ExampleWorktree } from '../../sim/ports/example-worktrees.ts';
+import { EXAMPLE_WORKTREES, mergingInConflict, status, type ExampleWorktree } from '../../sim/ports/example-worktrees.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
@@ -502,6 +502,15 @@ describe('the button Unshallow, with the port imitated', () => {
       expect(await menuOf('201 web-app')).toEqual(['Open in Jira', 'Add extra repo…', 'Unshallow']);
       expect(await subtaskButtonsOf('201 web-app')).toEqual(['Sync this repo']);
       expect(await menuOf('101 billing-api')).toEqual(['Open in Jira', 'Add extra repo…']);
+    });
+
+    it('keeps Unshallow in the menu of a Sub-task of a shallow clone with a merge in progress, whose description has merging and shallow', async () => {
+      const worktrees = WORKTREES.map((worktree) =>
+        worktree.path.endsWith('/ACME-201/web-app') && worktree.status.kind === 'read' ? { ...worktree, status: mergingInConflict(worktree.status) } : worktree,
+      );
+      await openedWithWebApp(createExampleGit('/workspace', worktrees));
+      expect(await snapshot('201 web-app', STORIES)).toMatchObject({ contextValue: 'subtask.shallow.merging', description: 'merging · conflict in 2 files shallow' });
+      expect(await menuOf('201 web-app')).toContain('Unshallow');
     });
 
     it('runs in the Reference of the repo, which git confirmed as a clone', async () => {

@@ -339,6 +339,21 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       expect(row?.tooltip.split('\n').slice(2)).toEqual(['Default branch unknown: behind count unavailable', '1 commit not pushed']);
     });
 
+    it('keeps the unknown default line in the tooltip of a row with a merge in progress, after the merge and its files, with the description and the color of the merge', async () => {
+      const conflicted = (path: string) => ({ path, oldPath: undefined, code: 'UU' });
+      open(gitWith({ [ACME_101]: read({ defaultBranch: undefined, merging: true, unpushed: 1, localChanges: [conflicted('src/filters.ts'), conflicted('src/list.ts')] }) }));
+      await settle();
+      const row = await subtask('101 billing-api');
+      expect(row).toMatchObject({ description: 'merging · conflict in 2 files ↑1', labelColor: 'list.errorForeground' });
+      expect(row?.tooltip.split('\n').slice(2)).toEqual([
+        'Update in progress: 2 files in conflict',
+        'src/filters.ts',
+        'src/list.ts',
+        'Default branch unknown: behind count unavailable',
+        '1 commit not pushed',
+      ]);
+    });
+
     it('shows ↓, ↑ and ● on a detached HEAD, and the warning about the detached HEAD goes on', async () => {
       open(gitWith({ [ACME_101]: read({ branch: { kind: 'detachedHead' }, behindDefault: 3, behindRemote: 4, localOnly: true, unpushed: 1, localChanges: changedFiles(2) }) }));
       await settle();

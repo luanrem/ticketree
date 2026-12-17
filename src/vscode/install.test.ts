@@ -7,7 +7,7 @@ import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/sna
 import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
-import { EXAMPLE_WORKTREES, type ExampleWorktree } from '../../sim/ports/example-worktrees.ts';
+import { EXAMPLE_WORKTREES, mergingInConflict, type ExampleWorktree } from '../../sim/ports/example-worktrees.ts';
 import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import type { MemoryGit } from '../../sim/ports/memory-git.ts';
 import { createMemoryInstall, type MemoryInstall } from '../../sim/ports/memory-install.ts';
@@ -18,6 +18,7 @@ import type { GitPort, WorktreeStatus } from '../core/ports.ts';
 import { PULL } from '../core/pull.ts';
 import type { Row } from '../core/row.ts';
 import { START } from '../core/start-subtask.ts';
+import { ABORT_UPDATE } from '../core/update.ts';
 import { SYNC_ALL, SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { UNSHALLOW } from '../core/unshallow.ts';
 import { start } from './start.ts';
@@ -128,6 +129,26 @@ describe('the button Install', () => {
     await openWith(changed('ACME-101/billing-api', { huskyGenerated: false, shallow: true }));
     expect(await snapshot('101 billing-api')).toMatchObject({ description: '●2 shallow hooks missing', contextValue: 'subtask.shallow.install' });
     expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([INSTALL.command, SYNC_SUBTASK.command]);
+  });
+
+  it('keeps the button Install, before Abort update, on a row with a merge in progress, hooks missing and no access, and shows the three pieces in its description', async () => {
+    const worktrees = EXAMPLE_WORKTREES.map((worktree) =>
+      worktree.path.endsWith('ACME-101/billing-api') && worktree.status.kind === 'read' ? { ...worktree, status: mergingInConflict({ ...worktree.status, huskyGenerated: false }) } : worktree,
+    );
+    const example = createExampleGit('/workspace', worktrees);
+    const git: GitPort = { ...example, fetch: () => Promise.resolve({ kind: 'failed', detail: 'fatal: nope', output: 'fatal: nope' }) };
+    await open(git, createMemoryInstall(example));
+    await vscode.commands.executeCommand(SYNC_SUBTASK.command, await treeRow(VIEW, '101 billing-api'));
+    expect(await snapshot('101 billing-api')).toMatchObject({
+      description: 'merging · conflict in 2 files hooks missing no access',
+      labelColor: 'list.errorForeground',
+      contextValue: 'subtask.merging.install',
+    });
+    expect(await buttonsOf('101 billing-api')).toEqual([
+      [INSTALL.command, 'Install', 'desktop-download'],
+      [ABORT_UPDATE.command, 'Abort update', 'close'],
+      [SYNC_SUBTASK.command, 'Sync this repo', 'sync'],
+    ]);
   });
 
   it('gives a row with hooks missing and no install command no button Install, and says why in its tooltip, under the line of the indicator', async () => {

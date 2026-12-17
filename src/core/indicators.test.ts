@@ -420,12 +420,26 @@ describe('the indicators of a worktree', () => {
       expect(indicatorsOf(merging201({ shallow: true }), WORKTREE).description).toBe('merging · conflict in 2 files shallow');
     });
 
-    it('says no line about an unknown default, which stands in the place of the ↓ line that the merge takes out', () => {
-      expect(indicatorsOf(merging201({ defaultBranch: undefined, behindDefault: 0 }), WORKTREE).tooltip).toEqual([
+    it('keeps the line about an unknown default after the merge and its files, with the description and the severity as they were', () => {
+      expect(indicatorsOf(merging201({ defaultBranch: undefined, behindDefault: 0 }), WORKTREE)).toEqual({
+        description: 'merging · conflict in 2 files ↑2',
+        severity: 'error',
+        tooltip: [
+          'Update in progress: 2 files in conflict',
+          'src/invoices/filters.tsx',
+          'src/invoices/list.tsx',
+          'Default branch unknown: behind count unavailable',
+          '2 commits not pushed',
+        ],
+      });
+    });
+
+    it('says no line about an unknown default in a shallow clone with a merge, where the shallow line already says why', () => {
+      expect(indicatorsOf(merging201({ shallow: true, defaultBranch: undefined, behindDefault: 0 }), WORKTREE).tooltip).toEqual([
         'Update in progress: 2 files in conflict',
         'src/invoices/filters.tsx',
         'src/invoices/list.tsx',
-        '2 commits not pushed',
+        'Shallow clone: behind counts unavailable',
       ]);
     });
   });
