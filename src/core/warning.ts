@@ -9,3 +9,8 @@ export interface Warning {
 
 /** The button of every error notice: it opens the output channel `Ticketree`. */
 export const SHOW_OUTPUT = 'Show output';
+
+/** A notice (DESIGN.md C11) that tells something and asks nothing: `window.showInformationMessage`, with no button and no detail for the output channel. */
+export interface Notice {
+  text: string;
+}

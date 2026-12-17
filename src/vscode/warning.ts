@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { firstLineOfFailure } from '../core/first-line.ts';
 import { noticeFailureLine } from '../core/output-lines.ts';
-import type { Warning } from '../core/warning.ts';
+import type { Notice, Warning } from '../core/warning.ts';
 
 /** Writes the detail to the output channel and shows the notice; the button, if picked, takes the user to the detail. */
 export function showWarning(warning: Warning, output: vscode.OutputChannel): void {
@@ -14,4 +14,9 @@ export function showWarning(warning: Warning, output: vscode.OutputChannel): voi
     },
     (error: unknown) => output.appendLine(noticeFailureLine(firstLineOfFailure(error))),
   );
+}
+
+/** Shows the notice, which asks nothing: not awaited, as it stays until the user closes it. A notice VS Code does not show goes to the output channel, with no other effect. */
+export function showNotice(notice: Notice, output: vscode.OutputChannel): void {
+  vscode.window.showInformationMessage(notice.text).then(undefined, (error: unknown) => output.appendLine(noticeFailureLine(firstLineOfFailure(error))));
 }

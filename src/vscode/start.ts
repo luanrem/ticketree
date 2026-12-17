@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { Clock } from '../core/clock.ts';
 import type { ClaudeCliPort, DiskPort, GhPort, GitPort, InstallPort } from '../core/ports.ts';
 import { createInstallQueue } from '../core/install-queue.ts';
+import { createUpdateQueue } from '../core/update-queue.ts';
 import { createWork } from '../core/work.ts';
 import { registerAddStory } from './add-story.ts';
 import { registerAddSubtask } from './add-subtask.ts';
@@ -115,7 +116,9 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const queue = registerSync(context, ports, output, reader, references, noAccess);
   registerUnshallow(context, output, reader, references, queue, unshallowing, noAccess);
   registerPull(context, ports, output, reader, running, noAccess, unshallowing);
-  registerUpdate(context, ports, output, reader, running, noAccess, unshallowing, updatePoints);
+  // The Updates of the window, one merge at a time, whether the button of a row asked for them or a list of worktrees.
+  const updates = createUpdateQueue(ports.git);
+  registerUpdate(context, ports, output, reader, running, noAccess, unshallowing, updatePoints, updates);
   // The installs of the window, one at a time, whether a click on Install or the end of a Start asked for them.
   const installs = createInstallQueue(ports.install);
   registerInstall(context, ports, output, reader, running, installs, unshallowing);
