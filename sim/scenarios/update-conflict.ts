@@ -1,5 +1,6 @@
 // The Stories view with the example data while a merge of main stops in conflict in the worktree of ACME-201, with the Story 200 open and the mouse over the row 201 web-app:
-// merging · conflict in 2 files ↑2, in the color of error, with only its two files in conflict below its branch, its pull request and its plan, and not the file main brought.
+// merging · conflict in 2 files ↑2, in the color of error, with the button Abort update in view, and only its two files in conflict below its branch, its pull request and its plan,
+// and not the file main brought.
 
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';

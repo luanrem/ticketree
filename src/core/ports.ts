@@ -237,6 +237,15 @@ export type PullResult =
    */
   | { kind: 'failed'; output: string };
 
+/** What `git` says about aborting the merge in progress in a worktree: going back to where the worktree was before the merge. */
+export type AbortMergeResult =
+  | { kind: 'aborted' }
+  /**
+   * `git` did not run, or refused, as with no merge in progress: `output` is all of its error, as git said it, and empty when git ran and said nothing. The line to show of it is
+   * chosen by the core (`firstLineOfRefusal`).
+   */
+  | { kind: 'failed'; output: string };
+
 /** What `git` says about the branches of a clone. */
 export type LocalBranchesReading =
   /** The names of the branches of the clone (`refs/heads/`), as git lists them; the branches of its worktrees are among them, as they share the refs. */
@@ -318,6 +327,11 @@ export interface GitPort {
    * a result, not an exception.
    */
   pull(folder: string): Promise<PullResult>;
+  /**
+   * Aborts the merge in progress in the worktree in this folder, started by the Update or anywhere else: the worktree goes back to the commit it was on, with no merge in progress,
+   * and the files the merge brought or left in conflict, resolved or not, are discarded. It never waits for a password and has no limit of time. A refusal is a result, not an exception.
+   */
+  abortMerge(folder: string): Promise<AbortMergeResult>;
   /**
    * Completes the clone of the repo in this folder, a clone or a worktree of it: the whole history, and every branch of the remote fetched. A clone that is no longer shallow
    * only gets the branches, so that an Unshallow that failed in the middle is finished by the next. It never waits for a password, never moves the branch of the folder, and is

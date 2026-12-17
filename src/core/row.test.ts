@@ -90,6 +90,7 @@ describe('the contextValue of a row', () => {
     start: undefined,
     unshallow: undefined,
     install: undefined,
+    abortUpdate: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -113,6 +114,13 @@ describe('the contextValue of a row', () => {
   it('adds the mark .install to the kind of a Sub-task whose button Install applies, so that the menus can put the button on it whatever else the row has', () => {
     const install = { worktree: '/ws/z-tickets/ACME-100/ACME-101/billing-api', repo: 'billing-api', shortKey: '101', command: 'yarn install --frozen-lockfile' };
     expect((['subtask', 'subtask.behindRemote', 'subtask.shallow'] as const).map((kind) => contextValueOf({ ...row(kind, undefined), install }))).toEqual(['subtask.install', 'subtask.behindRemote.install', 'subtask.shallow.install']);
+  });
+
+  it('adds the mark .merging to the kind of a Sub-task whose button Abort update applies, before the mark .install, so that the menus can put the button on it whatever else the row has', () => {
+    const abortUpdate = { worktree: '/ws/z-tickets/ACME-200/ACME-201/web-app', repo: 'web-app', shortKey: '201', extra: false };
+    const install = { worktree: abortUpdate.worktree, repo: 'web-app', shortKey: '201', command: 'npm ci' };
+    expect((['subtask', 'subtask.shallow'] as const).map((kind) => contextValueOf({ ...row(kind, undefined), abortUpdate }))).toEqual(['subtask.merging', 'subtask.shallow.merging']);
+    expect(contextValueOf({ ...row('subtask', undefined), abortUpdate, install })).toBe('subtask.merging.install');
   });
 
   it('is the kind of a copy of a Sub-task that has the copy of the Reference to compare with', () => {

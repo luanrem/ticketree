@@ -99,7 +99,7 @@ export interface FileItem {
   tooltip: string | undefined;
 }
 
-/** What the file item keeps for a worktree whose Pull is running: the reading of its worktree and the `no access` of its repo, both as they were at the click. A repo that had no `no access` then has `undefined`. */
+/** What the file item keeps for a worktree whose Pull or Abort update is running: the reading of its worktree and the `no access` of its repo, both as they were at the click. A repo that had no `no access` then has `undefined`. */
 export interface HeldReading {
   state: WorktreeState;
   noAccess: NoAccess | undefined;
@@ -109,11 +109,11 @@ export interface HeldReading {
  * The item for the file of the active tab; undefined, so that the item is hidden, for a file of nobody and for no file at all.
  * `references` are the clones git confirmed, as for `ownerOfFile`. `statuses` are what was last read of each worktree, with its preview of a conflict, by its path: the Sub-task
  * item takes the indicators of the row, and only the text has them, so the tooltip and the color stay the ones of the Story. `noAccess` are the repos whose last fetch failed, by name.
- * `held` are the readings the worktrees had, and the `no access` their repos had, when their Pull started, by the path of the worktree: while the worktree of the file is there, the item is made
- * with those two and only them, so it says what it said before the Pull, whatever the last reading and the last fetch say, and it changes when the worktree leaves, as its row does. The
- * Pull of another worktree of the same Sub-task holds nothing for this one.
+ * `held` are the readings the worktrees had, and the `no access` their repos had, when their Pull or Abort update started, by the path of the worktree: while the worktree of the file is there, the item is made
+ * with those two and only them, so it says what it said before the action, whatever the last reading and the last fetch say, and it changes when the worktree leaves, as its row does. The
+ * action on another worktree of the same Sub-task holds nothing for this one.
  * `prs` are what gh last said of each worktree, as the row of the pull request takes them: the text ends with the pull request that counts, after the indicators, and with
- * no piece for `no PR` and `no access`. A Pull does not change the pull request, so this piece is never held: it follows the row.
+ * no piece for `no PR` and `no access`. Neither the Pull nor the Abort update changes the pull request, so this piece is never held: it follows the row.
  */
 export function fileItemOf(
   identity: StoriesIdentity,

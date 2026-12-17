@@ -25,6 +25,24 @@ describe('the notices of window.show*Message', () => {
     expect(host.messages.map((message) => message.text)).toEqual(['Something failed']);
   });
 
+  it('keeps a warning with modal: true and a detail as a modal with that detail, and resolves with the button the user picks', async () => {
+    const choice = vscode.window.showWarningMessage('Abort the update of 201?', { modal: true, detail: 'Discards the merge in progress.' }, 'Abort update');
+    const [message] = host.openMessages;
+    if (!message) throw new Error('no modal');
+    expect([message.severity, message.text, message.detail, message.modal, message.buttons]).toEqual(['warning', 'Abort the update of 201?', 'Discards the merge in progress.', true, ['Abort update']]);
+    host.answer(message, 'Abort update');
+    expect(await choice).toBe('Abort update');
+  });
+
+  it('resolves a modal with undefined when the user cancels it, as the Cancel button VS Code adds to every modal does', async () => {
+    const choice = vscode.window.showWarningMessage('Abort the update of 201?', { modal: true }, 'Abort update');
+    const [message] = host.openMessages;
+    if (!message) throw new Error('no modal');
+    host.answer(message, undefined);
+    expect(await choice).toBeUndefined();
+    expect(host.openMessages).toEqual([]);
+  });
+
   it('forgets the failure on reset', () => {
     host.failNotices('no window');
     host.reset();

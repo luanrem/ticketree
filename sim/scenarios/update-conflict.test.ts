@@ -29,6 +29,14 @@ describe('the update-conflict scenario', () => {
     expect(row?.tooltip).toContain('Update in progress: 2 files in conflict\nsrc/invoices/filters.tsx\nsrc/invoices/list.tsx\n2 commits not pushed');
   });
 
+  it('shows the button Abort update with the icon close on 201 web-app, before Sync this repo, and not Pull', async () => {
+    await updateConflict.setup();
+    expect(findRow(await stories(), '201 web-app')?.actions.map(({ title, icon }) => [title, icon])).toEqual([
+      ['Abort update', 'close'],
+      ['Sync this repo', 'sync'],
+    ]);
+  });
+
   it('shows only the two files in conflict under 201 web-app, with no button, and not the file main brought', async () => {
     await updateConflict.setup();
     const files = findRow(await stories(), '201 web-app')?.children.filter((child) => child.contextValue === 'changedFile.conflicted') ?? [];

@@ -84,7 +84,7 @@ describe('the button Pull, with the example data', () => {
         return { ...status, merging: true, localChanges: [{ path: 'src/filters.ts', oldPath: undefined, code: 'UU' }] };
       },
     });
-    expect(await snapshot('202 shared-types')).toMatchObject({ contextValue: 'subtask', description: 'merging · conflict in 1 file' });
+    expect(await snapshot('202 shared-types')).toMatchObject({ contextValue: 'subtask.merging', description: 'merging · conflict in 1 file' });
     expect((await buttonsOf('202 shared-types')).map(([command]) => command)).not.toContain(PULL.command);
   });
 
