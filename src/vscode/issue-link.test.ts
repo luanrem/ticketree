@@ -164,7 +164,7 @@ describe('the row Jira of a Story and Open in Jira of a Sub-task', () => {
       ['issueLink', 'ACME-100'],
       ['docLink', 'not set'],
       ['notes', 'spec.md · 2 more'],
-      ['subtask', expect.any(String)],
+      ['subtask.commit', expect.any(String)],
       ['subtask.noWorktree', 'no worktree'],
     ]);
     expect(host.contextKeys['ticketree.issueUrlBaseValid']).toBe(true);
@@ -174,7 +174,7 @@ describe('the row Jira of a Story and Open in Jira of a Sub-task', () => {
     expect((await storyRows())[0]?.tooltip).toBe('https://other.example/issues/ACME-100');
 
     await changeIssueUrlBase('');
-    expect((await storyRows()).map((row) => row.contextValue)).toEqual(['docLink', 'notes', 'subtask', 'subtask.noWorktree']);
+    expect((await storyRows()).map((row) => row.contextValue)).toEqual(['docLink', 'notes', 'subtask.commit', 'subtask.noWorktree']);
     expect(host.contextKeys['ticketree.issueUrlBaseValid']).toBe(false);
     expect(menuOf('subtask')).not.toContain('Open in Jira');
   });

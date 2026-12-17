@@ -562,7 +562,7 @@ describe('the button Unshallow, with the port imitated', () => {
         expect(await subtaskButtonsOf(label)).toEqual([]);
         expect(await menuOf(label)).toEqual(['Open in Jira']);
       }
-      expect(await snapshot('101 billing-api', STORIES)).toMatchObject({ contextValue: 'subtask', icon: 'repo' });
+      expect(await snapshot('101 billing-api', STORIES)).toMatchObject({ contextValue: 'subtask.commit', icon: 'repo' });
 
       unshallow.finish();
       await done;

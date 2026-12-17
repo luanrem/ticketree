@@ -59,7 +59,7 @@ describe('the stories-basic scenario', () => {
     ]);
   });
 
-  it('puts the mouse over the Story 100 and the Sub-tasks 101 billing-api and 102 web-app, so that the picture shows their buttons: sync, which say Sync this Story and Sync this repo, and play, which says Start', async () => {
+  it('puts the mouse over the Story 100 and the Sub-tasks 101 billing-api and 102 web-app, so that the picture shows their buttons: sync, which say Sync this Story and Sync this repo, copy, which says Copy command, and play, which says Start', async () => {
     await storiesBasic.setup();
     const rows = (await collectWorkbench(manifest)).containers[0]?.views[1]?.rows ?? [];
     const story = findRow(rows, '100 Late fees on invoices');
@@ -71,7 +71,10 @@ describe('the stories-basic scenario', () => {
       { view: 'ticketree.stories', path: noWorktree?.path },
     ]);
     expect(story?.actions[0]).toEqual({ command: 'ticketree.syncStory', title: 'Sync this Story', icon: 'sync' });
-    expect(row?.actions).toEqual([{ command: 'ticketree.syncSubtask', title: 'Sync this repo', icon: 'sync' }]);
+    expect(row?.actions).toEqual([
+      { command: 'ticketree.copyCommitCommand', title: 'Copy command', icon: 'copy' },
+      { command: 'ticketree.syncSubtask', title: 'Sync this repo', icon: 'sync' },
+    ]);
     expect(noWorktree?.actions).toEqual([{ command: 'ticketree.startSubtask', title: 'Start', icon: 'play' }]);
   });
 });

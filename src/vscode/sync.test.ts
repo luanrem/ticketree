@@ -138,7 +138,7 @@ describe('Sync this repo, with the example data', () => {
     const walk = (list: RowSnapshot[]): RowSnapshot[] => list.flatMap((row) => [row, ...walk(row.children)]);
     const withButton = walk(rows).filter((row) => row.actions.some(({ command }) => command === SYNC_SUBTASK.command));
     expect(withButton.map((row) => [row.contextValue, row.label])).toEqual([
-      ['subtask', '101 billing-api'],
+      ['subtask.commit', '101 billing-api'],
       ['subtask.update', '201 web-app'],
       ['subtask.behindRemote', '202 shared-types'],
     ]);

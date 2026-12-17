@@ -12,6 +12,7 @@ import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
 import type { GitPort, PullResult, WorktreeStatus } from '../core/ports.ts';
+import { COPY_COMMIT_COMMAND } from '../core/commit.ts';
 import { PULL } from '../core/pull.ts';
 import { START } from '../core/start-subtask.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
@@ -94,7 +95,10 @@ describe('the button Pull, with the example data', () => {
       [PULL.command, 'Pull', 'repo-pull'],
       [SYNC_SUBTASK.command, 'Sync this repo', 'sync'],
     ]);
-    expect(await buttonsOf('101 billing-api')).toEqual([[SYNC_SUBTASK.command, 'Sync this repo', 'sync']]);
+    expect(await buttonsOf('101 billing-api')).toEqual([
+      [COPY_COMMIT_COMMAND.command, 'Copy command', 'copy'],
+      [SYNC_SUBTASK.command, 'Sync this repo', 'sync'],
+    ]);
     expect(await buttonsOf('102 web-app')).toEqual([[START.command, 'Start', 'play']]);
   });
 
@@ -357,7 +361,10 @@ describe('the row of the Sub-task while its Pull runs', () => {
     await opened(pull.git);
     await click();
     expect(await buttonsOf('202 shared-types')).toEqual([]);
-    expect(await buttonsOf('101 billing-api')).toEqual([[SYNC_SUBTASK.command, 'Sync this repo', 'sync']]);
+    expect(await buttonsOf('101 billing-api')).toEqual([
+      [COPY_COMMIT_COMMAND.command, 'Copy command', 'copy'],
+      [SYNC_SUBTASK.command, 'Sync this repo', 'sync'],
+    ]);
   });
 
   it('keeps the row in pulling… when a reading of the worktree arrives during the Pull, even one that says the row is level with its remote branch', async () => {
@@ -557,7 +564,7 @@ describe('the button Pull, on the rows of a Sub-task with an extra worktree', ()
     await opened(stalled().git);
     expect(await snapshot('101 web-app')).toMatchObject({ contextValue: 'subtask.behindRemote', description: '⇣2 from remote' });
     expect((await buttonsOf('101 web-app')).map(([command]) => command)).toEqual([PULL.command, SYNC_SUBTASK.command]);
-    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([SYNC_SUBTASK.command]);
+    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([COPY_COMMIT_COMMAND.command, SYNC_SUBTASK.command]);
   });
 
   it('pulls only the worktree of web-app, puts only the row 101 web-app in pulling…, and leaves 101 billing-api with its buttons and its indicators', async () => {
@@ -570,7 +577,10 @@ describe('the button Pull, on the rows of a Sub-task with an extra worktree', ()
     expect(await buttonsOf('101 web-app')).toEqual([]);
     expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', iconSpin: false, description: primary.description, contextValue: primary.contextValue });
     expect(primary.description).toBe('↓3 ●2');
-    expect(await buttonsOf('101 billing-api')).toEqual([[SYNC_SUBTASK.command, 'Sync this repo', 'sync']]);
+    expect(await buttonsOf('101 billing-api')).toEqual([
+      [COPY_COMMIT_COMMAND.command, 'Copy command', 'copy'],
+      [SYNC_SUBTASK.command, 'Sync this repo', 'sync'],
+    ]);
 
     pull.finish();
     await done;
