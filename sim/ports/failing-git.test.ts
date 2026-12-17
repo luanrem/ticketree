@@ -25,10 +25,11 @@ describe('a git that fails at everything', () => {
     expect(await git.unshallow('/a')).toEqual({ kind: 'failed', detail: 'some detail', output: 'some detail' });
   });
 
-  it('fails the advance, the pull and the abort of a merge with the detail as the whole output', async () => {
+  it('fails the advance, the pull, the abort and the finish of a merge with the detail as the whole output', async () => {
     expect(await git.advanceReference('/a', 'main')).toEqual({ kind: 'failed', output: 'some detail' });
     expect(await git.pull('/a')).toEqual({ kind: 'failed', output: 'some detail' });
     expect(await git.abortMerge('/a')).toEqual({ kind: 'failed', output: 'some detail' });
+    expect(await git.finishMerge('/a')).toEqual({ kind: 'failed', output: 'some detail' });
   });
 
   it('fails the listing of the branches of a clone and the creation of a worktree with the detail as the whole output', async () => {

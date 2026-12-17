@@ -246,6 +246,15 @@ export type AbortMergeResult =
    */
   | { kind: 'failed'; output: string };
 
+/** What `git` says about finishing the merge in progress in a worktree: the commit of the merge, with the message git left for it. */
+export type FinishMergeResult =
+  | { kind: 'finished' }
+  /**
+   * `git` did not run, or refused, as when a hook of the repo stops the commit, or a file is in conflict: `output` is all of its error, as git said it, and empty when git ran and
+   * said nothing. The merge stays in progress. The line to show of it is chosen by the core (`firstLineOfRefusal`).
+   */
+  | { kind: 'failed'; output: string };
+
 /** What `git` says about the branches of a clone. */
 export type LocalBranchesReading =
   /** The names of the branches of the clone (`refs/heads/`), as git lists them; the branches of its worktrees are among them, as they share the refs. */
@@ -332,6 +341,12 @@ export interface GitPort {
    * and the files the merge brought or left in conflict, resolved or not, are discarded. It never waits for a password and has no limit of time. A refusal is a result, not an exception.
    */
   abortMerge(folder: string): Promise<AbortMergeResult>;
+  /**
+   * Finishes the merge in progress in the worktree in this folder, started by the Update or anywhere else: the commit of the merge, with the default message of git and two parents,
+   * the commit the worktree was on and the one merged, with the hooks of the repo. It never waits for a password and has no limit of time. A refusal, as that of a hook, leaves the
+   * merge in progress with what was resolved, and is a result, not an exception.
+   */
+  finishMerge(folder: string): Promise<FinishMergeResult>;
   /**
    * Completes the clone of the repo in this folder, a clone or a worktree of it: the whole history, and every branch of the remote fetched. A clone that is no longer shallow
    * only gets the branches, so that an Unshallow that failed in the middle is finished by the next. It never waits for a password, never moves the branch of the folder, and is

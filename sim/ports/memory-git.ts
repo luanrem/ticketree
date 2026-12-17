@@ -7,6 +7,7 @@ import type {
   CommittedFileReading,
   ConflictPreviewResult,
   FetchResult,
+  FinishMergeResult,
   GitPort,
   LastFetchReading,
   LocalBranchesReading,
@@ -19,6 +20,7 @@ import type {
   WorktreeGitFoldersReading,
   WorktreeStatus,
 } from '../../src/core/ports.ts';
+import { conflictedFiles } from '../../src/core/conflicted-file.ts';
 
 import { EXAMPLE_NOW } from './manual-clock.ts';
 
@@ -31,6 +33,17 @@ const ONE_COMMIT = '0123456789abcdef0123456789abcdef01234567';
 
 /** What `git merge --abort` says in a worktree with no merge in progress, as the sandbox gives it. */
 const NO_MERGE_TO_ABORT = 'fatal: There is no merge to abort (MERGE_HEAD missing).';
+
+/** What `git commit --no-edit` says in a worktree with no merge in progress and something staged, which has no message to use, as the sandbox gives it. */
+const NO_MESSAGE = 'Aborting commit due to empty commit message.';
+
+/** What `git commit --no-edit` says during a merge with a file still in conflict, as the sandbox gives it; the files in conflict follow, one per line. */
+const UNMERGED_FILES = [
+  'error: Committing is not possible because you have unmerged files.',
+  "hint: Fix them up in the work tree, and then use 'git add/rm <file>'",
+  'hint: as appropriate to mark resolution and make a commit.',
+  'fatal: Exiting because of an unresolved conflict.',
+].join('\n');
 
 /** What git says when `git merge --ff-only` is asked to take a branch that has a commit of its own to a remote branch that has others: nine lines of advice and then the error, as the sandbox gives them. */
 const NOT_FAST_FORWARD = [
@@ -73,6 +86,8 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `pull` changes what the port says about the worktree afterwards, as the one thing in it that is not data: a worktree behind its remote branch is then level with it, on another commit, with its local changes as they were. A worktree that is behind its remote branch and also has a commit the remote does not have is refused, as git refuses it, with the whole error and no change.
  * `abortMerge` changes what the port says afterwards too: a worktree with a merge in progress then has none, on the same commit, with only the changes that were not staged, which
  * git lets a merge start with; one with no merge is refused, as git refuses it, with no change.
+ * `finishMerge` changes what the port says afterwards too: a worktree with a merge in progress and no file in conflict then has none, on a new commit level with the default, with one
+ * more commit not pushed and only the changes that were not staged; one with a file in conflict, or with no merge, is refused, as git refuses it, with no change.
  * `unshallow` changes what the port says afterwards too: the Reference and the worktrees of the repo of the folder, which are those whose folders of git share its folder (`<clone>/.git` for
  * a clone), read `shallow` false, with the rest as it was.
  * `previews` maps the folder of a worktree to the preview of a conflict that git gives for it; a worktree that is not there merges clean, as one that has nothing in conflict with the default branch.
@@ -220,6 +235,21 @@ export function createMemoryGit(
       const before = status.localChanges.filter(({ code }) => code.startsWith(' ') || code === '??');
       told.set(root, { ...status, merging: false, localChanges: before });
       return Promise.resolve({ kind: 'aborted' });
+    },
+    finishMerge(folder): Promise<FinishMergeResult> {
+      const root = normalize(folder);
+      if (!known.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      const status = told.get(root);
+      if (status?.kind !== 'read' || !status.merging) return Promise.resolve({ kind: 'failed', output: NO_MESSAGE });
+      const conflicts = conflictedFiles(status.localChanges);
+      if (conflicts.length > 0) return Promise.resolve({ kind: 'failed', output: [UNMERGED_FILES, ...conflicts.map(({ path }) => `U\t${path}`)].join('\n') });
+      // What is staged goes into the commit of the merge, which has the default as a parent: the worktree is level with it, with the commit not pushed yet. The new commit is made
+      // up from the old one by changing its first digit, as in the Pull.
+      // A file staged and then changed again (`MM`, `AM`) keeps the part that was not staged (` M`).
+      const left = status.localChanges.flatMap((change) => (change.code === '??' ? [change] : change.code.charAt(1) === ' ' ? [] : [{ ...change, code: ` ${change.code.charAt(1)}` }]));
+      const commit = (status.commit.startsWith('f') ? '0' : 'f') + status.commit.slice(1);
+      told.set(root, { ...status, merging: false, localChanges: left, commit, behindDefault: 0, unpushed: status.unpushed + 1 });
+      return Promise.resolve({ kind: 'finished' });
     },
     listLocalBranches(clone): Promise<LocalBranchesReading> {
       const root = normalize(clone);

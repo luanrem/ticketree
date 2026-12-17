@@ -17,7 +17,7 @@ import { createNoAccessStates, registerDiagnose } from './no-access.ts';
 import { registerOpenCopy } from './open-copy.ts';
 import { registerOpenDiff } from './open-diff.ts';
 import { registerPull } from './pull.ts';
-import { registerAbortUpdate } from './update.ts';
+import { registerUpdate } from './update.ts';
 import { registerReferenceView } from './reference-view.ts';
 import { registerRestrictedModeNotices } from './restricted-mode.ts';
 import { createRunningStates } from './running.ts';
@@ -112,7 +112,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const queue = registerSync(context, ports, output, reader, references, noAccess);
   registerUnshallow(context, output, reader, references, queue, unshallowing, noAccess);
   registerPull(context, ports, output, reader, running, noAccess, unshallowing);
-  registerAbortUpdate(context, ports, output, reader, running, noAccess, unshallowing);
+  registerUpdate(context, ports, output, reader, running, noAccess, unshallowing);
   // The installs of the window, one at a time, whether a click on Install or the end of a Start asked for them.
   const installs = createInstallQueue(ports.install);
   registerInstall(context, ports, output, reader, running, installs, unshallowing);

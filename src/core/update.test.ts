@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import type { AbortMergeResult, WorktreeStatus } from './ports.ts';
-import { abortUpdate, abortUpdateApplies, abortUpdateConfirmation, abortUpdateRefused, type AbortUpdatePorts, type UpdateTarget } from './update.ts';
+import type { AbortMergeResult, FinishMergeResult, WorktreeStatus } from './ports.ts';
+import {
+  abortUpdate,
+  abortUpdateApplies,
+  abortUpdateConfirmation,
+  abortUpdateRefused,
+  finishUpdate,
+  finishUpdateApplies,
+  finishUpdateRefused,
+  type AbortUpdatePorts,
+  type FinishUpdatePorts,
+  type UpdateTarget,
+} from './update.ts';
 
 type Read = Extract<WorktreeStatus, { kind: 'read' }>;
 
@@ -167,6 +178,108 @@ describe('the Abort update, in order', () => {
     const { ports, done } = imitated();
     ports.git.abortMerge = () => Promise.reject(new Error('spawn git ENOENT'));
     await expect(abortUpdate(ports, PRIMARY)).rejects.toThrow('ENOENT');
+    expect(done.slice(-2)).toEqual(['finish', 'release']);
+  });
+});
+
+describe('when the Finish update applies to a worktree', () => {
+  it.each<[string, WorktreeStatus | undefined, boolean]>([
+    ['a merge in progress ready to finish', status({ merging: true, localChanges: [{ path: 'docs/CHANGELOG.md', oldPath: undefined, code: 'A ' }] }), true],
+    ['a merge in progress with nothing left to stage', status({ merging: true }), true],
+    ['a merge in progress with a file resolved but not staged, which git still gives as not merged', status({ merging: true, localChanges: [{ path: 'src/invoices/filters.tsx', oldPath: undefined, code: 'UU' }] }), false],
+    ['a merge in progress with files in conflict', status({ merging: true, localChanges: CONFLICTED }), false],
+    ['a merge in progress with a file deleted on one side', status({ merging: true, localChanges: [{ path: 'src/old.ts', oldPath: undefined, code: 'UD' }] }), false],
+    ['no merge in progress, behind the default', status(), false],
+    ['no merge in progress, with a file staged', status({ localChanges: [{ path: 'src/a.ts', oldPath: undefined, code: 'M ' }] }), false],
+    ['a reading that failed', { kind: 'failed', detail: 'fatal: not a git repository' }, false],
+    ['a reading that did not arrive yet, or a Sub-task with no worktree', undefined, false],
+  ])('is decided for %s', (_name, reading, applies) => {
+    expect(finishUpdateApplies(reading)).toBe(applies);
+  });
+});
+
+describe('the error notice of a Finish update that git refused', () => {
+  it('says Finish failed in {repo} ({shortKey}) with the first line of the hook that refused, and the button Show output', () => {
+    expect(finishUpdateRefused(PRIMARY, { output: 'commit-msg: the message must start with a key\nhusky - commit-msg script failed (code 1)' })).toEqual({
+      text: 'Finish failed in web-app (201). commit-msg: the message must start with a key',
+      button: 'Show output',
+      outputLine: `${PRIMARY.worktree}: commit-msg: the message must start with a key`,
+      moreOutputLines: ['commit-msg: the message must start with a key', 'husky - commit-msg script failed (code 1)'],
+    });
+  });
+
+  it('says the repo of the extra worktree, Finish failed in web-app (101), and skips the hints of git', () => {
+    const output = "error: Committing is not possible because you have unmerged files.\nhint: Fix them up in the work tree, and then use 'git add/rm <file>'\nfatal: Exiting because of an unresolved conflict.";
+    const warning = finishUpdateRefused(EXTRA, { output });
+    expect(warning.text).toBe('Finish failed in web-app (101). error: Committing is not possible because you have unmerged files.');
+    expect(warning.moreOutputLines).toEqual(['error: Committing is not possible because you have unmerged files.', 'fatal: Exiting because of an unresolved conflict.']);
+  });
+
+  it('says git failed, with only the line of the folder in the channel, for an error of nothing but hints or of nothing at all', () => {
+    for (const output of ['', 'hint: only a hint']) {
+      expect(finishUpdateRefused(PRIMARY, { output })).toEqual({ text: 'Finish failed in web-app (201). git failed', button: 'Show output', outputLine: `${PRIMARY.worktree}: git failed`, moreOutputLines: [] });
+    }
+  });
+});
+
+/** The Finish with git, the reading and the guards imitated: each thing it does goes to `done`, in order. */
+function imitatedFinish(options: { readings?: WorktreeStatus[]; busy?: boolean; claimed?: boolean; start?: boolean; finish?: FinishMergeResult } = {}): { ports: FinishUpdatePorts; done: string[] } {
+  const done: string[] = [];
+  const readings = [...(options.readings ?? [status({ merging: true }), status({ behindDefault: 0, unpushed: 3 })])];
+  const ports: FinishUpdatePorts = {
+    git: { finishMerge: (folder) => (done.push(`finish merge ${folder}`), Promise.resolve(options.finish ?? { kind: 'finished' })) },
+    read: () => (done.push('read'), Promise.resolve(readings.length > 0 ? { status: readings.shift() as WorktreeStatus, preview: undefined } : undefined)),
+    claim: () => (done.push('claim'), !(options.claimed ?? false)),
+    release: () => void done.push('release'),
+    busy: () => options.busy ?? false,
+    start: () => (done.push('start'), options.start ?? true),
+    finish: () => void done.push('finish'),
+  };
+  return { ports, done };
+}
+
+describe('the Finish update, in order', () => {
+  it('puts the worktree in running at the click, reads it, with no question commits the merge, reads it again, and takes it out of running, with no notice', async () => {
+    const { ports, done } = imitatedFinish();
+    expect(await finishUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'start', 'read', `finish merge ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
+  });
+
+  it.each<[string, WorktreeStatus]>([
+    ['the merge was over by the click', status()],
+    ['a file is in conflict again by the click', status({ merging: true, localChanges: CONFLICTED })],
+  ])('takes the worktree out of running after the reading, with no commit, when %s', async (_name, reading) => {
+    const { ports, done } = imitatedFinish({ readings: [reading] });
+    expect(await finishUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim', 'start', 'read', 'finish', 'release']);
+  });
+
+  it('gives the error notice of a refusal after reading the worktree again, and takes it out of running', async () => {
+    const { ports, done } = imitatedFinish({ readings: [status({ merging: true }), status({ merging: true })], finish: { kind: 'failed', output: 'commit-msg: the message must start with a key' } });
+    expect((await finishUpdate(ports, PRIMARY))?.text).toBe('Finish failed in web-app (201). commit-msg: the message must start with a key');
+    expect(done).toEqual(['claim', 'start', 'read', `finish merge ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
+  });
+
+  it('does nothing, not even a reading, for a click while another click of the Finish on the worktree is not over', async () => {
+    const { ports, done } = imitatedFinish({ claimed: true });
+    expect(await finishUpdate(ports, PRIMARY)).toBeUndefined();
+    expect(done).toEqual(['claim']);
+  });
+
+  it('does nothing, not even a reading, for a click on a worktree that is busy, or that could not be put in running', async () => {
+    for (const options of [{ busy: true }, { start: false }]) {
+      const { ports, done } = imitatedFinish(options);
+      expect(await finishUpdate(ports, PRIMARY)).toBeUndefined();
+      expect(done).not.toContain('read');
+      expect(done).not.toContain('finish');
+      expect(done.at(-1)).toBe('release');
+    }
+  });
+
+  it('takes the worktree out of running and lets go of the click when git throws', async () => {
+    const { ports, done } = imitatedFinish();
+    ports.git.finishMerge = () => Promise.reject(new Error('spawn git ENOENT'));
+    await expect(finishUpdate(ports, PRIMARY)).rejects.toThrow('ENOENT');
     expect(done.slice(-2)).toEqual(['finish', 'release']);
   });
 });

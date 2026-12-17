@@ -839,6 +839,7 @@ describe('the buttons and the click of the copies', () => {
       'ticketree.compareCopy',
       'ticketree.compareWithReference',
       'ticketree.diagnose',
+      'ticketree.finishUpdate',
       'ticketree.install',
       'ticketree.openCopy',
       'ticketree.openDiff',
