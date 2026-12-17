@@ -15,6 +15,7 @@ import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
+import { askDecorations } from '../../sim/vscode/decorations.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { createNodeDisk } from '../node/disk.ts';
 import { createNodeGit } from '../node/git.ts';
@@ -27,15 +28,9 @@ const STORIES = '/workspace/z-tickets';
 const ACME_101 = `${STORIES}/ACME-100/ACME-101/billing-api`;
 const ACME_201 = `${STORIES}/ACME-200/ACME-201/web-app`;
 
-const token = { isCancellationRequested: false, onCancellationRequested: () => ({ dispose: () => undefined }) } as unknown as vscode.CancellationToken;
-
 /** What the Explorer and the tabs get for the file: the answer of the first provider that has one. */
 async function decorationOf(path: string, uri: vscode.Uri = vscode.Uri.file(path)): Promise<vscode.FileDecoration | undefined> {
-  for (const provider of host.decorationProviders) {
-    const decoration = await provider.provideFileDecoration(uri, token);
-    if (decoration) return decoration;
-  }
-  return undefined;
+  return (await askDecorations(uri)).find((decoration) => decoration) ?? undefined;
 }
 
 function open(disk: DiskPort = createExampleDisk('/workspace'), git: GitPort = createExampleGit('/workspace'), folders = ['/workspace'], turnOn = start): vscode.ExtensionContext {

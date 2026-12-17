@@ -8,6 +8,9 @@ import { host } from '../vscode/host.ts';
 import { ACME_101, conflictPreview, conflictPreviewGit, startConflictPreview } from './conflict-preview.ts';
 import { scenarios } from './index.ts';
 
+/** The commit main of billing-api is on after the Sync: one more than the main of the example. */
+const MAIN_AFTER_SYNC = '4f6a8c0e2b5d7f9a1c3e5b7d9f0a2c4e6b8d1f35';
+
 describe('the conflict-preview scenario', () => {
   beforeEach(() => {
     host.reset();
@@ -63,10 +66,10 @@ describe('the conflict-preview scenario', () => {
       async readWorktreeStatus(path: string): Promise<WorktreeStatus> {
         const status = await example.readWorktreeStatus(path);
         if (!conflicted || path !== ACME_101 || status.kind !== 'read') return status;
-        return { ...status, defaultCommit: `f${status.defaultCommit?.slice(1) ?? ""}`, behindDefault: status.behindDefault + 1 };
+        return { ...status, defaultCommit: MAIN_AFTER_SYNC, behindDefault: status.behindDefault + 1 };
       },
       async previewConflicts(folder: string, pair: CommitPair): Promise<ConflictPreviewResult> {
-        if (conflicted && folder === ACME_101) return { kind: 'conflict', files: ['src/fees/rate.ts'] };
+        if (conflicted && folder === ACME_101) return { kind: 'conflict', files: ['src/late-fee.ts'] };
         return example.previewConflicts(folder, pair);
       },
     };
