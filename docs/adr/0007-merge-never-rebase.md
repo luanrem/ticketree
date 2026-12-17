@@ -24,3 +24,11 @@ As branches das Sub-tasks ficam atrás da default e têm PR em revisão. Um push
 - O histórico das branches ganha commits de merge.
 - Um Update concluído pode ser desfeito enquanto não foi enviado, porque a extensão guarda o ponto de antes.
 - A sessão faz o stage e sugere a mensagem; o usuário comita.
+
+## Emenda (feature 25): o Finish update
+
+A decisão acima não muda. O item 4 pede confirmação ou comando copiado para commit e push; o botão "Finish update" é a única exceção, e fica escrita aqui para ninguém tomá-la por violação do item, nem "corrigi-la" com uma confirmação.
+
+- **O que ele faz sem confirmação.** O "Finish update" comita num clique, sem modal. Só existe com um merge em andamento e nenhum arquivo em conflito, e o clique relê o worktree antes de agir: sem merge em andamento, ele não comita (um `commit --no-edit` fora de merge criaria um commit comum com o que está no stage). Faz só o commit de merge (`git commit --no-edit`), com a mensagem padrão do git e os hooks do repo; um hook que barra o commit deixa o merge em andamento e vira o aviso `Finish failed in …`.
+- **Por quê.** Ele conclui um merge que o usuário já decidiu: pela confirmação do Update, ou pelo `git merge` que ele mesmo rodou no terminal. O que o usuário revisou e resolveu, arquivo por arquivo, é o que entra no commit. Pedir confirmação de novo não protegeria nada: o merge não se envia por este botão e, enquanto não for enviado, o "Undo update" o desfaz.
+- **O que continua pedindo confirmação.** Todo outro commit e todo push continuam por botão com confirmação ou por comando copiado. O Abort e o Undo confirmam. Uma sessão continua sem comitar, enviar nem mesclar; a cerca recusa.
