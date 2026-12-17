@@ -67,3 +67,9 @@ Como a decisão não muda, emendar não fere a regra do índice ("para mudar uma
 ## Emenda (correções da feature 23): a pasta da anotação em uso
 
 A decisão acima não muda. O quarto lugar guarda também `ticketree.ownedEntriesFolder`, no `workspaceState`: a pasta das Stories cujo `vscode-settings.json` (a anotação das owned entries) a extensão está usando, com o valor de `ticketree.storiesFolder` como era. É algo que a extensão mesma calcula, por workspace, e perdê-lo só faz a troca seguinte da pasta das Stories passar sem levar a anotação. A frase "Hoje só a hora da última busca vai nele", acima, passa a valer com essa chave também.
+
+## Emenda (feature 25): o Update point e o Update
+
+A decisão acima não muda. O quarto lugar guarda também `ticketree.updatePoints`, no `workspaceState`: por caminho de worktree, a branch, o commit de antes do Update e, depois de concluído o merge, o commit de merge, para o "Undo update". É algo que a extensão mesma calcula, o usuário não o edita, e perdê-lo só faz o Undo não aparecer. A frase "Hoje só a hora da última busca vai nele", acima, passa a valer com essa chave também.
+
+O Update, o "Abort update", o "Finish update" e o "Undo update" mudam, a pedido do usuário, os arquivos, o índice e a branch do worktree: um merge da `origin/{default}`, o `merge --abort`, o `commit --no-edit` e a volta da branch ao commit de antes (`read-tree` e `update-ref`). São o trabalho normal do git, como o Pull na emenda da feature 13, e não um quinto lugar de dados da extensão. O que o usuário faz com o botão a extensão faz; uma sessão do Claude Code continua sem poder comitar nem mesclar (ADR 0007).
