@@ -229,6 +229,7 @@ export function createMemoryGit(
         localOnly: true,
         localChanges: [],
         shallow: reading.shallow,
+        merging: false,
         ...repoFilesOf(root),
       });
       return Promise.resolve({ kind: 'added' });
@@ -269,6 +270,7 @@ export function createMemoryGit(
         localOnly: false,
         localChanges: [],
         shallow: reading.shallow,
+        merging: false,
         ...repoFilesOf(root),
       });
       return Promise.resolve({ kind: 'added' });
@@ -303,7 +305,7 @@ export function createMemoryGit(
       if (branch === undefined) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO });
       // A worktree whose branch git cannot read is one that git cannot read at all.
       if (branch.kind === 'failed') return Promise.resolve({ kind: 'failed', detail: branch.detail });
-      return Promise.resolve({ kind: 'read', branch, defaultBranch: 'main', commit: ONE_COMMIT, defaultCommit: ONE_COMMIT, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [], dependenciesCommitted: false });
+      return Promise.resolve({ kind: 'read', branch, defaultBranch: 'main', commit: ONE_COMMIT, defaultCommit: ONE_COMMIT, behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, merging: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [], dependenciesCommitted: false });
     },
   };
 }

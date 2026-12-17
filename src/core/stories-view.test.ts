@@ -521,6 +521,7 @@ describe('buildStoriesView, the indicators on the row of a Sub-task', () => {
       localOnly: false,
       localChanges: [],
       shallow: false,
+      merging: false,
       huskyCommitted: false,
       huskyGenerated: false,
       hooksPath: undefined,
@@ -612,6 +613,7 @@ describe('buildStoriesView, the Sub-tasks of a repo with no access', () => {
       localOnly: false,
       localChanges: [],
       shallow: false,
+      merging: false,
       huskyCommitted: false,
       huskyGenerated: false,
       hooksPath: undefined,
@@ -674,6 +676,7 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
       localOnly: false,
       localChanges,
       shallow: false,
+      merging: false,
       huskyCommitted: false,
       huskyGenerated: false,
       hooksPath: undefined,
@@ -806,6 +809,51 @@ describe('buildStoriesView, the changed files under a Sub-task', () => {
       expect([changedRows(row).length, row.description]).toEqual([count, `●${count}`]);
     }
   });
+
+  describe('during a merge in progress', () => {
+    const merging = (localChanges: ChangedFile[]): WorktreeStatus => ({ ...read(localChanges), merging: true }) as WorktreeStatus;
+    const brought = file('docs/CHANGELOG.md', 'A ');
+
+    it('gives the Sub-task only the files still in conflict, and not those the merge brought', async () => {
+      const row = await subtask101(merging([brought, file('src/late-fee.ts', 'UU'), file('src/invoice.ts', 'M '), file('src/a-first.ts', 'AA')]));
+      expect(row.children.map((child) => [child.kind, child.label])).toEqual([
+        ['branch', 'ACME-101-late-fee'],
+        ['plan', 'Plan'],
+        ['changedFile.conflicted', 'src/a-first.ts'],
+        ['changedFile.conflicted', 'src/late-fee.ts'],
+      ]);
+    });
+
+    it('gives a file in conflict a row that opens the file in the editor on a click, as a single click in the Explorer does, with no diff and so no button', async () => {
+      const [conflicted] = (await subtask101(merging([brought, file('src/late-fee.ts', 'UU')]))).children.filter((child) => child.kind === 'changedFile.conflicted');
+      expect(conflicted).toMatchObject({
+        id: 'changedFile:ACME-100/ACME-101/src/late-fee.ts',
+        label: 'src/late-fee.ts',
+        description: '',
+        icon: 'file',
+        file: `${billing}/src/late-fee.ts`,
+        diff: undefined,
+        fileClick: { file: `${billing}/src/late-fee.ts`, column: 'active', preview: true },
+        tooltip: undefined,
+        children: [],
+      });
+    });
+
+    it('gives the Sub-task no file once every file in conflict is staged', async () => {
+      const row = await subtask101(merging([brought, file('src/late-fee.ts', 'M ')]));
+      expect([row.children.map((child) => child.kind), row.description]).toEqual([['branch', 'plan'], 'merging · ready to finish']);
+    });
+
+    it('keeps a file saved with no markers and not staged among the files in conflict', async () => {
+      const row = await subtask101(merging([brought, file('src/late-fee.ts', 'UU'), file('src/invoice.ts', 'M ')]));
+      expect(row.children.filter((child) => child.kind === 'changedFile.conflicted').map((child) => child.label)).toEqual(['src/late-fee.ts']);
+    });
+
+    it('gives back the changed files as they were once the merge is over', async () => {
+      const row = await subtask101(read([file('src/late-fee.ts', 'M ')]));
+      expect(row.children.map((child) => child.kind)).toEqual(['branch', 'plan', 'changedFile']);
+    });
+  });
 });
 
 describe('buildStoriesView, the preview of a conflict', () => {
@@ -823,6 +871,7 @@ describe('buildStoriesView, the preview of a conflict', () => {
     localOnly: false,
     localChanges: [],
     shallow: false,
+    merging: false,
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
@@ -877,6 +926,7 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
       localOnly: false,
       localChanges: [],
       shallow: false,
+      merging: false,
       huskyCommitted: false,
       huskyGenerated: false,
       hooksPath: undefined,
@@ -901,6 +951,12 @@ describe('buildStoriesView, the Pull on the row of a Sub-task', () => {
     const row = row202(await withWorktrees({ statuses: [[sharedTypes, read({ behindRemote: 4 })]] }));
     expect(row).toMatchObject({ kind: 'subtask.behindRemote', description: '⇣4 from remote' });
     expect(row?.pull).toEqual({ worktree: sharedTypes, repo: 'shared-types', shortKey: '202' });
+  });
+
+  it('gives no Pull to a Sub-task with a merge in progress, even behind its own remote branch, and keeps its no access', async () => {
+    const conflicted = { path: 'src/filters.ts', oldPath: undefined, code: 'UU' };
+    const row = row202(await withWorktrees({ statuses: [[sharedTypes, read({ behindRemote: 4, merging: true, localChanges: [conflicted] })]], noAccess: [['shared-types', lost]] }));
+    expect([row?.kind, row?.pull, row?.description]).toEqual(['subtask', undefined, 'merging · conflict in 1 file no access']);
   });
 
   it('keeps the button of a Sub-task that is behind and also has commits not pushed, local changes or no access', async () => {
@@ -1011,6 +1067,7 @@ describe('buildStoriesView, the Install on the row of a Sub-task', () => {
       localOnly: false,
       localChanges: [],
       shallow: false,
+      merging: false,
       huskyCommitted: true,
       huskyGenerated: false,
       hooksPath: '.husky/_',
@@ -1244,6 +1301,7 @@ describe('buildStoriesView, the Unshallow on the row of a Sub-task', () => {
       localOnly: false,
       localChanges: [],
       shallow: false,
+      merging: false,
       huskyCommitted: false,
       huskyGenerated: false,
       hooksPath: undefined,
@@ -1627,6 +1685,7 @@ describe('buildStoriesView, the row Plan of a Sub-task', () => {
       localOnly: false,
       localChanges: [{ path: 'src/late-fee.ts', oldPath: undefined, code: ' M' }],
       shallow: false,
+      merging: false,
       huskyCommitted: false,
       huskyGenerated: false,
       hooksPath: undefined,

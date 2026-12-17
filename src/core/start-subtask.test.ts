@@ -583,6 +583,7 @@ describe('startSubtask, the install it asks for at its end', () => {
     localOnly: true,
     localChanges: [],
     shallow: false,
+    merging: false,
     huskyCommitted: true,
     huskyGenerated: false,
     hooksPath: '.husky/_',

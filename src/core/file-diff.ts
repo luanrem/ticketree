@@ -1,3 +1,4 @@
+import { isConflicted } from './conflicted-file.ts';
 import type { ChangedFile } from './ports.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
@@ -36,9 +37,6 @@ export interface DiffCopy {
   repo: string;
 }
 
-// Codes of `status` with a file that two sides changed, which a conflict leaves for the person to solve.
-const UNMERGED = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
-
 /**
  * What the diff of a changed file compares, from the code of `status` and nothing else: asking git whether the last commit has the file would
  * fail with exit 128, like any other failure. The last commit is on the left, by the old path for a renamed file, except for a file that is new,
@@ -47,7 +45,7 @@ const UNMERGED = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
  */
 export function fileDiffOf({ worktree, shortKey, name: copyName, repo }: DiffCopy, file: ChangedFile): FileDiff | undefined {
   const { code, path, oldPath } = file;
-  if (UNMERGED.has(code) || code.includes('C')) return undefined;
+  if (isConflicted(file) || code.includes('C')) return undefined;
   const name = path.split('/').pop() ?? path;
   const isNew = code === '??' || code.includes('A');
   return {

@@ -19,6 +19,7 @@ function status(changes: Partial<Read> = {}): WorktreeStatus {
     localOnly: false,
     localChanges: [],
     shallow: false,
+    merging: false,
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
@@ -38,6 +39,7 @@ const CASES: [string, WorktreeStatus | undefined, boolean][] = [
   ['level with its remote branch, with commits not pushed', status({ unpushed: 2 }), false],
   ['a shallow clone, which counts nothing', status({ behindRemote: 4, shallow: true }), false],
   ['a detached HEAD', status({ branch: { kind: 'detachedHead' }, behindRemote: 4 }), false],
+  ['a merge in progress, behind its own remote branch', status({ behindRemote: 4, merging: true }), false],
   ['a reading that failed', { kind: 'failed', detail: 'fatal: not a git repository' }, false],
   ['a reading that did not arrive yet, or a Sub-task with no worktree', undefined, false],
 ];

@@ -1,3 +1,4 @@
+import { conflictedFiles } from './conflicted-file.ts';
 import { hooksMissing } from './hooks.ts';
 import type { NoAccess } from './no-access.ts';
 import type { ConflictPreview, WorktreeStatus } from './ports.ts';
@@ -50,23 +51,36 @@ function behindPiece(behind: number, defaultBranch: string, preview: ConflictPre
   return { text: `↓${behind} · ${conflict}`, tooltip: `${behindText}, ${conflict}:`, files: preview.files, severity: 'error' };
 }
 
+/** The piece of a merge stopped in the worktree: the files still in conflict, or ready to finish when none is left. */
+function mergePiece(files: readonly string[]): Piece {
+  if (files.length === 0) return { text: 'merging · ready to finish', tooltip: 'Update in progress: ready to finish', severity: 'attention' };
+  const conflict = plural(files.length, 'file', 'files');
+  return { text: `merging · conflict in ${conflict}`, tooltip: `Update in progress: ${conflict} in conflict`, files, severity: 'error' };
+}
+
 /**
  * The indicators of the worktree in the folder `worktree`, from what `git` said about it. A reading that failed shows none. `noAccess` is what the last fetch of the repo of the worktree
  * said, when it failed: it is the last piece, whatever else the worktree shows, shallow or not. `preview` is what merging the default branch would do, when it was
- * worked out: it goes into the ↓ piece, which stays the first one.
+ * worked out: it goes into the ↓ piece, which stays the first one. During a merge, the merge is the first piece, and the ↓ with its preview, the ⇣ and the ● are left out: what the
+ * merge brings is not the work of the branch, and what is behind is being merged.
  */
 export function indicatorsOf(status: WorktreeStatus, worktree: string, noAccess?: Pick<NoAccess, 'detail'>, preview?: ConflictPreview): Indicators {
   if (status.kind === 'failed') return { description: '', severity: undefined, tooltip: [] };
   const pieces: Piece[] = [];
   const onBranch = status.branch.kind === 'branch';
+  const { merging } = status;
+  if (merging) pieces.push(mergePiece(conflictedFiles(status.localChanges).map(({ path }) => path)));
   // A shallow clone counts wrong without saying so, and sees one branch of the remote, so what was pushed can look as if it was not:
   // it shows only the local changes and `shallow` (docs/reference/git-commands.md).
   if (!status.shallow) {
-    if (status.defaultBranch === undefined) {
-      // No piece for it, and no severity: the Reference view already warns about a repo with no known default. The line takes the place of the ↓ one.
-      pieces.push({ tooltip: 'Default branch unknown: behind count unavailable' });
-    } else if (status.behindDefault > 0) {
-      pieces.push(behindPiece(status.behindDefault, status.defaultBranch, preview));
+    // What is behind the default is what a merge in progress is merging: it takes out the ↓ piece, and with it the line of an unknown default, which stands in its place.
+    if (!merging) {
+      if (status.defaultBranch === undefined) {
+        // No piece for it, and no severity: the Reference view already warns about a repo with no known default. The line takes the place of the ↓ one.
+        pieces.push({ tooltip: 'Default branch unknown: behind count unavailable' });
+      } else if (status.behindDefault > 0) {
+        pieces.push(behindPiece(status.behindDefault, status.defaultBranch, preview));
+      }
     }
     // With no branch (a detached HEAD) there is no remote branch to be behind of, and none that the remote lacks. This is also where the button Pull applies.
     if (pullApplies(status)) {
@@ -80,7 +94,7 @@ export function indicatorsOf(status: WorktreeStatus, worktree: string, noAccess?
     else if (status.unpushed > 0) pieces.push({ text: `↑${status.unpushed}`, tooltip: `${plural(status.unpushed, 'commit', 'commits')} not pushed` });
   }
   const changed = status.localChanges.length;
-  if (changed > 0) pieces.push({ text: `●${changed}`, tooltip: `${plural(changed, 'file', 'files')} with local changes` });
+  if (changed > 0 && !merging) pieces.push({ text: `●${changed}`, tooltip: `${plural(changed, 'file', 'files')} with local changes` });
   if (status.shallow) pieces.push({ text: 'shallow', tooltip: 'Shallow clone: behind counts unavailable', severity: 'attention' });
   // Like no access, it is no count, so a shallow clone and a detached HEAD show it too.
   if (hooksMissing(status, worktree)) pieces.push({ text: 'hooks missing', tooltip: HOOKS_MISSING_TOOLTIP, severity: 'attention' });

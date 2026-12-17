@@ -96,6 +96,64 @@ describe('the changed files under a Sub-task, read from the sandbox', () => {
   });
 });
 
+describe('the files in conflict under a Sub-task with a merge in progress, with the sandbox', () => {
+  const acme201 = (): string => sandbox.worktree('ACME-200', 'ACME-201', 'web-app');
+
+  async function subtask201(): Promise<RowSnapshot> {
+    host.setWorkspaceFolders([sandbox.workspace]);
+    await turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() }).statusesRead();
+    const row = findRow((await readView(VIEW, manifest)).rows, '201 web-app');
+    if (!row) throw new Error('no row 201 web-app');
+    return row;
+  }
+
+  /** Merges origin/main into ACME-201 as someone does it in the terminal, which stops in conflict in two files, runs the test, and aborts the merge, leaving the sandbox as it was. */
+  async function duringMerge(test: () => Promise<void>): Promise<void> {
+    // git exits 1 when the merge stops in conflict, which the git of the sandbox takes as a failure.
+    await sandbox.git(acme201(), 'merge', '--no-edit', 'origin/main').catch(() => undefined);
+    try {
+      await test();
+    } finally {
+      await sandbox.git(acme201(), 'merge', '--abort');
+    }
+  }
+
+  it('gives 201 web-app only its two files in conflict, and not the file main brought, after its branch and its pull request', async () => {
+    await duringMerge(async () => {
+      const row = await subtask201();
+      expect(row.description).toBe('merging · conflict in 2 files ↑2');
+      expect(row.children.map((child) => [child.contextValue, child.label])).toEqual([
+        ['branch', 'ACME-201-invoice-filters'],
+        ['pr', expect.stringMatching(/^PR #/) as string],
+        ['plan', 'Plan'],
+        ['changedFile.conflicted', 'src/invoices/filters.tsx'],
+        ['changedFile.conflicted', 'src/invoices/list.tsx'],
+      ]);
+    });
+  });
+
+  it('gives a file in conflict no button, the icon and the address of the file, and a click that opens it in the active column as a preview', async () => {
+    await duringMerge(async () => {
+      const files = (await subtask201()).children.filter((child) => child.contextValue === 'changedFile.conflicted');
+      expect(files.map((child) => [child.actions, child.icon, child.resource])).toEqual(
+        ['src/invoices/filters.tsx', 'src/invoices/list.tsx'].map((path) => [[], 'file', `file://${acme201()}/${path}`]),
+      );
+      const [first] = files;
+      await vscode.commands.executeCommand(first?.command ?? '', ...(first?.commandArguments ?? []));
+      expect(host.executedCommands.filter((asked) => asked.command === 'vscode.open').map(({ args }) => [(args[0] as vscode.Uri).toString(), args[1]])).toEqual([
+        [vscode.Uri.file(`${acme201()}/src/invoices/filters.tsx`).toString(), { viewColumn: vscode.ViewColumn.Active, preview: true }],
+      ]);
+      expect(host.executedCommands.filter((asked) => asked.command === 'vscode.diff')).toEqual([]);
+    });
+  });
+
+  it('gives 201 web-app no button Pull during the merge, and keeps Sync this repo', async () => {
+    await duringMerge(async () => {
+      expect((await subtask201()).actions.map((action) => action.title)).toEqual(['Sync this repo']);
+    });
+  });
+});
+
 describe('Open diff, the button and the click of a changed file row, with the sandbox', () => {
   const acme101 = (): string => sandbox.worktree('ACME-100', 'ACME-101', 'billing-api');
 

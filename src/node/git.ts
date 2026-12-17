@@ -245,10 +245,12 @@ export function createNodeGit(
     async readWorktreeStatus(path): Promise<WorktreeStatus> {
       // Everything here reads what is on the disk, and nothing writes in the git folder: the only command that could, `status`, is told not to.
       try {
-        const [branchText, defaultBranch, shallow, status, unpushed, committed, huskyGenerated, hooksPath, lockfiles] = await Promise.all([
+        const [branchText, defaultBranch, shallow, mergeHead, status, unpushed, committed, huskyGenerated, hooksPath, lockfiles] = await Promise.all([
           git(path, 'branch', '--show-current'),
           readDefaultBranch(path),
           git(path, 'rev-parse', '--is-shallow-repository'),
+          // A merge stopped in the worktree leaves `MERGE_HEAD` in its own folder of git. `-q --verify` exits 1, with nothing, when it is not there.
+          gitOrExit1(path, 'rev-parse', '-q', '--verify', 'MERGE_HEAD'),
           // One entry for each file. `--untracked-files=all` lists each file of a new folder, not the folder, and wins over the
           // `status.showUntrackedFiles` of the configuration.
           git(path, '--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all'),
@@ -286,6 +288,7 @@ export function createNodeGit(
           localOnly: name !== '' && !onRemote,
           localChanges: parseChangedFiles(status),
           shallow: shallow.trim() === 'true',
+          merging: mergeHead !== undefined,
           huskyCommitted: inLastCommit.includes('.husky'),
           huskyGenerated,
           hooksPath: hooksPath?.replace(/\n$/, ''),

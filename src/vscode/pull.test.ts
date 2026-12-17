@@ -74,6 +74,20 @@ describe('the button Pull, with the example data', () => {
     }
   });
 
+  it('gives ACME-202 no button Pull while a merge is in progress in it, though it is still behind its own remote branch', async () => {
+    const example = createExampleGit('/workspace');
+    await open({
+      ...example,
+      async readWorktreeStatus(path) {
+        const status = await example.readWorktreeStatus(path);
+        if (path !== ACME_202 || status.kind !== 'read') return status;
+        return { ...status, merging: true, localChanges: [{ path: 'src/filters.ts', oldPath: undefined, code: 'UU' }] };
+      },
+    });
+    expect(await snapshot('202 shared-types')).toMatchObject({ contextValue: 'subtask', description: 'merging · conflict in 1 file' });
+    expect((await buttonsOf('202 shared-types')).map(([command]) => command)).not.toContain(PULL.command);
+  });
+
   it('puts the button Sync this repo after Pull on ACME-202, gives ACME-101 only Sync this repo, and gives the Sub-task with no worktree no button but Start', async () => {
     await open();
     expect(await buttonsOf('202 shared-types')).toEqual([
@@ -251,7 +265,7 @@ describe('the button Pull, with the example data', () => {
 });
 
 describe('the row of the Sub-task while its Pull runs', () => {
-  const LEVEL_READING: WorktreeStatus = { kind: 'read', branch: { kind: 'branch', name: 'ACME-202-filter-types' }, defaultBranch: 'main', commit: '3c2a7d9e5f1b6c0a8d4e2f9b7c5a1d3e0f6b8c42', defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [], dependenciesCommitted: false };
+  const LEVEL_READING: WorktreeStatus = { kind: 'read', branch: { kind: 'branch', name: 'ACME-202-filter-types' }, defaultBranch: 'main', commit: '3c2a7d9e5f1b6c0a8d4e2f9b7c5a1d3e0f6b8c42', defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, merging: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [], dependenciesCommitted: false };
 
   beforeEach(() => {
     vi.useFakeTimers();

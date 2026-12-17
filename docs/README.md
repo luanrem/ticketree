@@ -30,7 +30,7 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/22-extra-repo.md`: um segundo repo na mesma Sub-task. Estado: entregue.
 - `docs/features/23-first-run.md`: o primeiro uso: achar a Stories folder, sugerir a lista de Reference e detectar o CLI. Estado: entregue.
 - `docs/features/24-validation-run-corrections.md`: corrigir o que a rodada dos roteiros 04, 05, 11 e 20 de 2026-12-16 achou: o rótulo da Sub-task que não troca de cor entre Atenção e Erro, a busca da abertura que não rodou no exemplo recém-montado, e quatro trechos de roteiro que pedem o que o produto não promete. Estado: entregue.
-- `docs/features/25-update.md`: o Update de uma Sub-task com a default, com Abort, Finish e Undo. Estado: rascunho.
+- `docs/features/25-update.md`: o Update de uma Sub-task com a default, com Abort, Finish e Undo. Estado: em implementação.
 - `docs/features/26-update-picker.md`: o "Update…" da Story, que deixa escolher quais worktrees atualizar. Estado: rascunho.
 - `docs/features/27-commit.md`: comitar o que está staged com a mensagem sugerida, ou copiar o comando. Estado: rascunho.
 - `docs/features/28-push-and-create-pr.md`: o Push, com aviso de versão alpha, e a criação do PR. Estado: rascunho.

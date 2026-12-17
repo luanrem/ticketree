@@ -16,12 +16,12 @@ export interface PullTarget {
 }
 
 /**
- * Whether the button `Pull` is on the row of a worktree: its reading worked, it is on a branch, it is not a shallow clone, and it is behind the branch it has on the
+ * Whether the button `Pull` is on the row of a worktree: its reading worked, it is on a branch, it is not a shallow clone, no merge is in progress, and it is behind the branch it has on the
  * remote. Its own commits, its local changes and the repo being out of access do not count. It is the condition of the piece `⇣` of the indicators, which
  * `indicatorsOf` takes from here, so the button and the piece cannot disagree. A worktree that was not read yet, or that has none, has no button.
  */
 export function pullApplies(status: WorktreeStatus | undefined): boolean {
-  return status?.kind === 'read' && status.branch.kind === 'branch' && !status.shallow && status.behindRemote > 0;
+  return status?.kind === 'read' && status.branch.kind === 'branch' && !status.shallow && !status.merging && status.behindRemote > 0;
 }
 
 /**

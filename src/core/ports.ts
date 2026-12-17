@@ -126,6 +126,11 @@ export type WorktreeStatus =
       /** The files with a change that is not committed, staged or not, with each new file that git does not follow and not those it ignores. The `●{n}` counts them. */
       localChanges: ChangedFile[];
       shallow: boolean;
+      /**
+       * A merge stopped in the worktree (`MERGE_HEAD` is there), started by the Update or anywhere else: its files in conflict are those of `localChanges` that `status` gives
+       * as not merged (`isConflicted`).
+       */
+      merging: boolean;
       /** The last commit of the worktree has the folder `.husky`, with a file in it: the repo has hooks of Husky. */
       huskyCommitted: boolean;
       /** The folder that Husky generates, `.husky/_`, is in the worktree. */

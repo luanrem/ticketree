@@ -84,6 +84,7 @@ describe('the install command at a click', () => {
     localOnly: false,
     localChanges: [],
     shallow: false,
+    merging: false,
     huskyCommitted: true,
     huskyGenerated: false,
     hooksPath: '.husky/_',

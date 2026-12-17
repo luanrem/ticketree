@@ -23,7 +23,7 @@ describe('which worktrees a notice of the watcher asks to read again', () => {
     expect(worktreesToRead(`${BILLING}/.git`, FOLDERS)).toEqual([BILLING]);
   });
 
-  it.each(['HEAD', 'index', 'logs/HEAD', 'logs/refs/heads/ACME-101-late-fee'])('reads only the worktree whose own git folder holds %s', (inside) => {
+  it.each(['HEAD', 'index', 'MERGE_HEAD', 'logs/HEAD', 'logs/refs/heads/ACME-101-late-fee'])('reads only the worktree whose own git folder holds %s', (inside) => {
     expect(worktreesToRead(`/workspace/web-app/.git/worktrees/web-app/${inside}`, FOLDERS)).toEqual([WEB_APP]);
   });
 
@@ -129,6 +129,10 @@ describe('what the watchers of the worktrees cover', () => {
       '/workspace/src/index.ts',
     ];
     for (const path of paths) expect(hears(path), path).toBe(worktreesToRead(path, FOLDERS).length > 0);
+  });
+
+  it('hears the MERGE_HEAD of the own git folder of a worktree, which a merge started or ended outside the extension writes or deletes', () => {
+    expect(hears('/workspace/web-app/.git/worktrees/web-app/MERGE_HEAD')).toBe(true);
   });
 
   it('does not watch a git folder git could not tell, and still watches the worktree', () => {

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
-import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
+import { EXAMPLE_WORKTREES, mergingInConflict } from '../../sim/ports/example-worktrees.ts';
 import { GIT_FAILED } from '../core/first-line.ts';
 import { indicatorsOf } from '../core/indicators.ts';
 import type { ChangedFile, WorktreeStatus } from '../core/ports.ts';
@@ -110,6 +110,7 @@ describe('what the git adapter says about a worktree', () => {
           { path: 'src/late-fee.ts', oldPath: undefined, code: 'M ' },
         ],
         shallow: false,
+        merging: false,
         huskyCommitted: true,
         huskyGenerated: true,
         hooksPath: '.husky/_',
@@ -697,6 +698,81 @@ describe('what the git adapter says about a worktree', () => {
       const taken = changed.filter((path) => worktreesToRead(path, folders).length > 0);
       expect(taken.length, 'the fetch moves origin/main').toBeGreaterThan(0);
       for (const path of taken) expect(worktreesToRead(path, folders)).toEqual([first, second]);
+    });
+  });
+
+  describe('a merge in progress', () => {
+    /** Merges origin/main into ACME-201 the way someone does it in the terminal, which stops in conflict in its two files; resolves with what aborts it, leaving the sandbox as it was. */
+    async function mergeAcme201(): Promise<() => Promise<void>> {
+      // git exits 1 when the merge stops in conflict, which the git of the sandbox takes as a failure.
+      await sandbox.git(acme201(), 'merge', '--no-edit', 'origin/main').catch(() => undefined);
+      return async () => {
+        await sandbox.git(acme201(), 'merge', '--abort');
+      };
+    }
+
+    it('says no merge in progress for the three worktrees of the sandbox', async () => {
+      for (const path of [acme101(), acme201(), acme202()]) expect(await git.readWorktreeStatus(path), path).toMatchObject({ kind: 'read', merging: false });
+    });
+
+    it('says a merge in progress for ACME-201 after a merge of main started outside the extension stops in conflict, with its two files not merged', async () => {
+      const abort = await mergeAcme201();
+      try {
+        // The example git of the simulator has the same merge, which this keeps from drifting.
+        const example = EXAMPLE_WORKTREES.find(({ path }) => path.endsWith('/ACME-201/web-app'))?.status;
+        if (example?.kind !== 'read') throw new Error('no example of ACME-201');
+        expect(await git.readWorktreeStatus(acme201())).toEqual({ ...mergingInConflict(example), commit: expect.stringMatching(WHOLE_COMMIT) as string, defaultCommit: expect.stringMatching(WHOLE_COMMIT) as string });
+      } finally {
+        await abort();
+      }
+      expect(await git.readWorktreeStatus(acme201())).toMatchObject({ merging: false, localChanges: [] });
+    });
+
+    it('shows merging · conflict in 2 files ↑2 for ACME-201, in error, with the two files in the tooltip and no local changes line', async () => {
+      const abort = await mergeAcme201();
+      try {
+        expect(indicatorsOf(await git.readWorktreeStatus(acme201()), acme201())).toEqual({
+          description: 'merging · conflict in 2 files ↑2',
+          severity: 'error',
+          tooltip: ['Update in progress: 2 files in conflict', 'src/invoices/filters.tsx', 'src/invoices/list.tsx', '2 commits not pushed'],
+        });
+      } finally {
+        await abort();
+      }
+    });
+
+    it('shows merging · ready to finish ↑2 in attention once the two files are solved and staged, and keeps a file saved with no markers and not staged in conflict', async () => {
+      const abort = await mergeAcme201();
+      try {
+        // The file is saved as the person solved it, with no markers, and is not staged yet: git still gives it as not merged.
+        await writeFile(join(acme201(), 'src/invoices/filters.tsx'), 'export const filters = [];\n');
+        expect(await descriptionOf(acme201())).toBe('merging · conflict in 2 files ↑2');
+        await writeFile(join(acme201(), 'src/invoices/list.tsx'), 'export const list = [];\n');
+        await sandbox.git(acme201(), 'add', 'src/invoices/filters.tsx');
+        expect(await descriptionOf(acme201())).toBe('merging · conflict in 1 file ↑2');
+        await sandbox.git(acme201(), 'add', 'src/invoices/list.tsx');
+        expect(indicatorsOf(await git.readWorktreeStatus(acme201()), acme201())).toEqual({
+          description: 'merging · ready to finish ↑2',
+          severity: 'attention',
+          tooltip: ['Update in progress: ready to finish', '2 commits not pushed'],
+        });
+      } finally {
+        await abort();
+      }
+      expect(await descriptionOf(acme201())).toBe('↓5 ↑2');
+    });
+
+    it('writes MERGE_HEAD where the watcher of ACME-201 hears it, so that the merge started outside the extension asks for a reading of the worktree', async () => {
+      const folders = await git.worktreeGitFolders(acme201());
+      if (folders.kind !== 'folders') throw new Error('no git folders for ACME-201');
+      const abort = await mergeAcme201();
+      try {
+        const mergeHead = join(folders.gitDir, 'MERGE_HEAD');
+        await stat(mergeHead);
+        expect(worktreesToRead(mergeHead, [{ path: acme201(), gitDir: folders.gitDir, commonDir: folders.commonDir }])).toEqual([acme201()]);
+      } finally {
+        await abort();
+      }
     });
   });
 

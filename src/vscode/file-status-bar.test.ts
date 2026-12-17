@@ -36,7 +36,7 @@ function levelGit(): GitPort {
   return {
     ...example,
     readWorktreeStatus: () =>
-      Promise.resolve({ kind: 'read', branch: { kind: 'branch', name: 'work' }, defaultBranch: 'main', commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01', defaultCommit: '6f2b0d4c8e3a5b7d9f1c2e4a6b8d0f3c5e7a9b12', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [], dependenciesCommitted: false }),
+      Promise.resolve({ kind: 'read', branch: { kind: 'branch', name: 'work' }, defaultBranch: 'main', commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01', defaultCommit: '6f2b0d4c8e3a5b7d9f1c2e4a6b8d0f3c5e7a9b12', behindDefault: 0, behindRemote: 0, unpushed: 0, localOnly: false, localChanges: [], shallow: false, merging: false, huskyCommitted: false, huskyGenerated: false, hooksPath: undefined, lockfiles: [], dependenciesCommitted: false }),
   };
 }
 
@@ -500,6 +500,7 @@ describe('the file item of the status bar, with the indicators of the worktree',
     localOnly: false,
     localChanges: [],
     shallow: false,
+    merging: false,
     huskyCommitted: false,
     huskyGenerated: false,
     hooksPath: undefined,
