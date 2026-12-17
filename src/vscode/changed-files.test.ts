@@ -147,9 +147,9 @@ describe('the files in conflict under a Sub-task with a merge in progress, with 
     });
   });
 
-  it('gives 201 web-app no button Pull during the merge, and keeps Sync this repo', async () => {
+  it('gives 201 web-app no button Pull during the merge, and gives it Abort update and keeps Sync this repo', async () => {
     await duringMerge(async () => {
-      expect((await subtask201()).actions.map((action) => action.title)).toEqual(['Sync this repo']);
+      expect((await subtask201()).actions.map((action) => action.title)).toEqual(['Abort update', 'Sync this repo']);
     });
   });
 });
@@ -217,6 +217,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
   it('registers the command of the diff next to the commands of the buttons of the copies, of the title of the Stories view and of the First run, and no other', async () => {
     await started();
     expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.')).sort()).toEqual([
+      'ticketree.abortUpdate',
       'ticketree.addExistingSubtask',
       'ticketree.addExtraRepo',
       'ticketree.addStory',

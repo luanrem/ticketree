@@ -99,6 +99,12 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.abortUpdate",
+        "title": "Abort update",
+        "icon": "$(close)",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.pull",
         "title": "Pull",
         "icon": "$(repo-pull)",
@@ -207,13 +213,18 @@
           "group": "inline@2"
         },
         {
+          "command": "ticketree.abortUpdate",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?\\.merging(\\.finish)?(\\.undo)?(\\.update)?(\\.install)?$/",
+          "group": "inline@3"
+        },
+        {
           "command": "ticketree.pull",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask\\.behindRemote(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask\\.behindRemote(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.install)?$/",
           "group": "inline@6"
         },
         {
           "command": "ticketree.syncSubtask",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.install)?$/",
           "group": "inline@11"
         },
         {
@@ -243,12 +254,12 @@
         },
         {
           "command": "ticketree.addExtraRepo",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.install)?$/",
           "group": "navigation@4"
         },
         {
           "command": "ticketree.unshallow",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask\\.shallow(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask\\.shallow(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.install)?$/",
           "group": "navigation@5"
         },
         {
@@ -293,6 +304,10 @@
         },
         {
           "command": "ticketree.install",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.abortUpdate",
           "when": "false"
         },
         {

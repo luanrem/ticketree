@@ -831,6 +831,7 @@ describe('the buttons and the click of the copies', () => {
     host.openTab(text(WORKTREE_FILE));
     open();
     expect((await vscode.commands.getCommands()).filter((command) => command.startsWith('ticketree.')).sort()).toEqual([
+      'ticketree.abortUpdate',
       'ticketree.addExistingSubtask',
       'ticketree.addExtraRepo',
       'ticketree.addStory',

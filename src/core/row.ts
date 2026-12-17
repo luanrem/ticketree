@@ -6,6 +6,7 @@ import type { InstallTarget } from './install.ts';
 import type { PullTarget } from './pull.ts';
 import type { StartTarget } from './start-subtask.ts';
 import type { SyncScope } from './sync-repos.ts';
+import type { UpdateTarget } from './update.ts';
 
 /** The kinds of row (`contextValue`) of DESIGN.md C4 that the tree has so far. */
 export type RowKind =
@@ -90,6 +91,11 @@ export interface Row {
    */
   install: InstallTarget | undefined;
   /**
+   * What the button `Abort update` of the row needs, in a `subtask` row with a worktree with a merge in progress, and no action running; undefined for any other. The thin layer then
+   * hands the row to the command of the button, and the `contextValue` of the row gets `.merging`.
+   */
+  abortUpdate: UpdateTarget | undefined;
+  /**
    * What the item `Add extra repo…` of the menu of the row needs, in a `subtask` row with a worktree and no action running; undefined for any other. The thin layer then hands
    * the row to the command of the item.
    */
@@ -115,12 +121,14 @@ export interface Row {
 
 /**
  * The `contextValue` of the row, which is all the menus of VS Code can tell the rows apart by (DESIGN.md C4): its kind; for the copy of a Sub-task that has
- * no copy of the Reference to compare with, `copySubtask.noReference`, so that the button `Compare with Reference` can be left out of it; and for a row whose button `Install`
- * applies, its kind with `.install` after it (`subtask.install`, `subtask.behindRemote.install`, `subtask.shallow.install`), so that the button can be put on it.
+ * no copy of the Reference to compare with, `copySubtask.noReference`, so that the button `Compare with Reference` can be left out of it; and for a row of a Sub-task, its kind
+ * with a mark after it for each of its buttons that only a mark can put on it, in this order: `.merging` when `Abort update` applies, `.install` when `Install` applies
+ * (`subtask.merging`, `subtask.behindRemote.install`, `subtask.shallow.merging.install`).
  */
 export function contextValueOf(row: Row): string {
   if (row.kind === 'copySubtask' && row.copy?.compare === undefined) return 'copySubtask.noReference';
-  return row.install === undefined ? row.kind : `${row.kind}.install`;
+  const marks = [...(row.abortUpdate === undefined ? [] : ['.merging']), ...(row.install === undefined ? [] : ['.install'])];
+  return `${row.kind}${marks.join('')}`;
 }
 
 /** The scheme of the addresses of the rows, which only the decoration of the label uses (docs/reference/settings.md). */

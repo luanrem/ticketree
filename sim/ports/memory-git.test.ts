@@ -316,6 +316,51 @@ describe('the in-memory git', () => {
     });
   });
 
+  describe('the abort of a merge in a worktree', () => {
+    const worktrees = { '/ws/a/web-app': { kind: 'branch', name: 'ACME-2-work' } } as const;
+    const level: WorktreeStatus = {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-2-work' },
+      defaultBranch: 'main',
+      commit: '2b9c4e7a1d3f5b8c0e2a4d6f8b1c3e5a7d9f0b21',
+      defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02',
+      behindDefault: 5,
+      behindRemote: 0,
+      unpushed: 2,
+      localOnly: false,
+      localChanges: [{ path: 'notes.md', oldPath: undefined, code: '??' }, { path: 'src/app.ts', oldPath: undefined, code: ' M' }],
+      shallow: false,
+      merging: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
+      lockfiles: [],
+      dependenciesCommitted: false,
+    };
+    // The merge staged what main brought and left two files in conflict; the changes of the worktree that were not staged, which git lets a merge start with, are still there.
+    const merging: WorktreeStatus = {
+      ...level,
+      merging: true,
+      localChanges: [...level.localChanges, { path: 'docs/CHANGELOG.md', oldPath: undefined, code: 'A ' }, { path: 'src/filters.tsx', oldPath: undefined, code: 'UU' }, { path: 'src/list.tsx', oldPath: undefined, code: 'M ' }],
+    };
+
+    it('takes a worktree with a merge in progress back to no merge, on the same commit, with the changes the merge brought gone and those that were not staged before it kept, as git merge --abort does', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': merging });
+      expect(await git.abortMerge('/ws/a/web-app')).toEqual({ kind: 'aborted' });
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual(level);
+    });
+
+    it('refuses a worktree with no merge in progress, with the error of git, and changes nothing', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': level });
+      expect(await git.abortMerge('/ws/a/web-app')).toEqual({ kind: 'failed', output: 'fatal: There is no merge to abort (MERGE_HEAD missing).' });
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual(level);
+    });
+
+    it('says it failed, as git does, for a folder that is no worktree', async () => {
+      expect(await createMemoryGit({}).abortMerge('/ws/missing')).toEqual({ kind: 'failed', output: 'fatal: not a git repository (or any of the parent directories): .git' });
+    });
+  });
+
   describe('the last fetch', () => {
     const clone: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
     const reading = createMemoryGit({}, { '/ws/billing-api': clone, '/ws/web-app': clone }, {}, {}, {}, {}, { '/ws/web-app/': { kind: 'never' } });

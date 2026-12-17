@@ -4,14 +4,14 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createFailingGit } from '../../sim/ports/failing-git.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
-import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101, type ExampleWorktree } from '../../sim/ports/example-worktrees.ts';
+import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101, mergingInConflict, type ExampleWorktree } from '../../sim/ports/example-worktrees.ts';
 import { changedFiles } from '../../sim/ports/changed-files.ts';
 import { unreadableDiff } from './file-diff.ts';
 import type { BranchReading, ChangedFile, ConflictPreview, DiskPort, GitPort, PullRequest, WorktreeStatus } from './ports.ts';
 import type { PrReading } from './pr-watch.ts';
 import type { Row } from './row.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
-import { buildStoriesView, loadStoriesView, storyRowOf, subtaskRowOf, type StoriesView, type StoriesWorktrees } from './stories-view.ts';
+import { buildStoriesView, loadStoriesView, storyRowOf, subtaskRowOf, type RunningAction, type StoriesView, type StoriesWorktrees } from './stories-view.ts';
 import type { WorktreeState } from './worktree-state.ts';
 
 const ROOT = '/workspace';
@@ -1183,6 +1183,69 @@ describe('buildStoriesView, the Install on the row of a Sub-task', () => {
   });
 });
 
+describe('buildStoriesView, the Abort update on the row of a Sub-task', () => {
+  const webApp = `${ROOT}/z-tickets/ACME-200/ACME-201/web-app`;
+  const example = EXAMPLE_WORKTREES.find(({ path }) => path.endsWith('/ACME-201/web-app'))?.status as Extract<WorktreeStatus, { kind: 'read' }>;
+  const inConflict = mergingInConflict(example);
+  const readyToFinish: WorktreeStatus = { ...inConflict, localChanges: inConflict.localChanges.map((change) => ({ ...change, code: 'M ' })) };
+
+  async function row201(given: { status?: WorktreeStatus; running?: RunningAction; unshallowing?: boolean }): Promise<Row | undefined> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
+      ...(given.status && { statuses: withoutPreviews([[webApp, given.status]]) }),
+      ...(given.running && { running: new Map([[webApp, given.running]]) }),
+      ...(given.unshallowing && { unshallowing: new Set(['web-app']) }),
+    });
+    return subtaskRows(view, 1)[0];
+  }
+
+  it('gives the row of ACME-201 in conflict what the Abort update takes: the folder of the worktree, the repo, the short key and that it is the primary; and no Pull', async () => {
+    const row = await row201({ status: inConflict });
+    expect(row).toMatchObject({ kind: 'subtask', description: 'merging · conflict in 2 files ↑2', pull: undefined });
+    expect(row?.abortUpdate).toEqual({ worktree: webApp, repo: 'web-app', shortKey: '201', extra: false });
+  });
+
+  it('gives the Abort update to the row of ACME-201 ready to finish too', async () => {
+    const row = await row201({ status: readyToFinish });
+    expect([row?.description, row?.abortUpdate?.worktree]).toEqual(['merging · ready to finish ↑2', webApp]);
+  });
+
+  it('gives the Abort update to a merge in progress behind its own remote branch, which has no Pull', async () => {
+    const row = await row201({ status: { ...inConflict, behindRemote: 4 } });
+    expect([row?.kind, row?.pull, row?.abortUpdate?.worktree]).toEqual(['subtask', undefined, webApp]);
+  });
+
+  it('keeps the Unshallow with the Abort update on a merge in progress in a shallow clone', async () => {
+    const row = await row201({ status: { ...inConflict, shallow: true } });
+    expect([row?.kind, row?.unshallow, row?.abortUpdate?.worktree]).toEqual(['subtask.shallow', 'web-app', webApp]);
+  });
+
+  it.each<[string, WorktreeStatus | undefined]>([
+    ['with no merge in progress, 5 commits behind main', example],
+    ['whose reading failed', { kind: 'failed', detail: 'fatal: broken' }],
+    ['that was not read yet', undefined],
+  ])('gives the Abort update nothing to take on the row of a worktree %s', async (_name, status) => {
+    expect((await row201(status ? { status } : {}))?.abortUpdate).toBeUndefined();
+  });
+
+  it('gives the Abort update nothing to take while an action runs on the row, or while its repo is in unshallowing…', async () => {
+    expect(await row201({ status: inConflict, running: 'pull' })).toMatchObject({ kind: 'subtask.running', abortUpdate: undefined });
+    expect(await row201({ status: inConflict, unshallowing: true })).toMatchObject({ kind: 'subtask.running', abortUpdate: undefined });
+  });
+
+  it('gives the row the icon loading~spin, the description updating…, the kind with no buttons and nothing for the Abort update to take while the Abort runs, and keeps its label, color, tooltip and children', async () => {
+    const before = await row201({ status: inConflict });
+    const running = await row201({ status: inConflict, running: 'update' });
+    expect(running).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'updating…', abortUpdate: undefined });
+    expect(running).toMatchObject({ label: before?.label, labelColor: before?.labelColor, tooltip: before?.tooltip, id: before?.id });
+    expect(running?.children).toEqual(before?.children);
+  });
+
+  it('keeps the row in updating… when the reading no longer has the merge', async () => {
+    expect(await row201({ status: example, running: 'update' })).toMatchObject({ kind: 'subtask.running', description: 'updating…' });
+  });
+});
+
 describe('buildStoriesView, the Start on the row of a Sub-task with no worktree', () => {
   const webApp = `${ROOT}/z-tickets/ACME-100/ACME-102/web-app`;
   const walk = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...walk(row.children)]);
@@ -2073,6 +2136,26 @@ describe('loadStoriesView, a Sub-task with an extra worktree', () => {
     const [primary, row] = subtaskRows(await withExtras({}, { statuses, running: new Map([[extra, 'pull']]) }));
     expect(row).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'pulling…', pull: undefined, sync: { repo: 'web-app' } });
     expect(primary).toMatchObject({ kind: 'subtask.behindRemote', icon: 'repo', description: '↓3 ⇣1 from remote ●2', pull: { worktree: billing, repo: 'billing-api' }, sync: { repo: 'billing-api' } });
+  });
+
+  it('gives the Abort update of the row of the extra its own worktree and repo, marked as an extra, and the row of the primary none, when only the extra has a merge in progress', async () => {
+    const statuses = withoutPreviews([
+      [billing, EXAMPLE_WORKTREES[0]?.status ?? { kind: 'failed', detail: '' }],
+      [extra, { ...EXTRA_WORKTREE_101.status, merging: true } as WorktreeStatus],
+    ]);
+    const [primary, row] = subtaskRows(await withExtras({}, { statuses }));
+    expect(primary?.abortUpdate).toBeUndefined();
+    expect(row).toMatchObject({ description: 'merging · ready to finish', abortUpdate: { worktree: extra, repo: 'web-app', shortKey: '101', extra: true } });
+  });
+
+  it('puts only the row of the extra in updating… while its Abort update runs, and keeps the row of the primary as it was', async () => {
+    const statuses = withoutPreviews([
+      [billing, EXAMPLE_WORKTREES[0]?.status ?? { kind: 'failed', detail: '' }],
+      [extra, { ...EXTRA_WORKTREE_101.status, merging: true } as WorktreeStatus],
+    ]);
+    const [primary, row] = subtaskRows(await withExtras({}, { statuses, running: new Map([[extra, 'update']]) }));
+    expect(row).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'updating…' });
+    expect(primary).toMatchObject({ kind: 'subtask', icon: 'repo', description: '↓3 ●2' });
   });
 
   it('puts only the row of the primary in pulling… while its worktree is pulled, and keeps the row of the extra as it was', async () => {

@@ -1,6 +1,7 @@
 // A GitPort that lives in memory, for tests of the core and for the simulator.
 
 import type {
+  AbortMergeResult,
   AddWorktreeResult,
   BranchReading,
   CommittedFileReading,
@@ -29,6 +30,9 @@ function normalize(path: string): string {
 const ONE_COMMIT = '0123456789abcdef0123456789abcdef01234567';
 
 /** What git says when `git merge --ff-only` is asked to take a branch that has a commit of its own to a remote branch that has others: nine lines of advice and then the error, as the sandbox gives them. */
+/** What `git merge --abort` says in a worktree with no merge in progress, as the sandbox gives it. */
+const NO_MERGE_TO_ABORT = 'fatal: There is no merge to abort (MERGE_HEAD missing).';
+
 const NOT_FAST_FORWARD = [
   "hint: Diverging branches can't be fast-forwarded, you need to either:",
   'hint:',
@@ -67,6 +71,8 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * what the port reads: it holds data and not a repo, so a test that wants a new commit builds a port with the new data. The Unshallow of the folder fails the same way.
  * `lastFetches` maps the folder of a clone or a worktree to what its folders of git say about its last fetch; one that is not there was fetched at the time the example clock starts at (`EXAMPLE_NOW`), so that the automatic fetch of a window opened with the example data has nothing to do for 15 minutes; a test or a scenario that wants another time says it.
  * `pull` changes what the port says about the worktree afterwards, as the one thing in it that is not data: a worktree behind its remote branch is then level with it, on another commit, with its local changes as they were. A worktree that is behind its remote branch and also has a commit the remote does not have is refused, as git refuses it, with the whole error and no change.
+ * `abortMerge` changes what the port says afterwards too: a worktree with a merge in progress then has none, on the same commit, with only the changes that were not staged, which
+ * git lets a merge start with; one with no merge is refused, as git refuses it, with no change.
  * `unshallow` changes what the port says afterwards too: the Reference and the worktrees of the repo of the folder, which are those whose folders of git share its folder (`<clone>/.git` for
  * a clone), read `shallow` false, with the rest as it was.
  * `previews` maps the folder of a worktree to the preview of a conflict that git gives for it; a worktree that is not there merges clean, as one that has nothing in conflict with the default branch.
@@ -204,6 +210,16 @@ export function createMemoryGit(
         told.set(root, { ...status, behindRemote: 0, commit: (status.commit.startsWith('f') ? '0' : 'f') + status.commit.slice(1) });
       }
       return Promise.resolve({ kind: 'pulled' });
+    },
+    abortMerge(folder): Promise<AbortMergeResult> {
+      const root = normalize(folder);
+      if (!known.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      const status = told.get(root);
+      if (status?.kind !== 'read' || !status.merging) return Promise.resolve({ kind: 'failed', output: NO_MERGE_TO_ABORT });
+      // git lets a merge start only with nothing staged, so what is staged or in conflict is the merge's and goes, and a change that is only in the files of the worktree stays.
+      const before = status.localChanges.filter(({ code }) => code.startsWith(' ') || code === '??');
+      told.set(root, { ...status, merging: false, localChanges: before });
+      return Promise.resolve({ kind: 'aborted' });
     },
     listLocalBranches(clone): Promise<LocalBranchesReading> {
       const root = normalize(clone);

@@ -17,6 +17,7 @@ import { createNoAccessStates, registerDiagnose } from './no-access.ts';
 import { registerOpenCopy } from './open-copy.ts';
 import { registerOpenDiff } from './open-diff.ts';
 import { registerPull } from './pull.ts';
+import { registerAbortUpdate } from './update.ts';
 import { registerReferenceView } from './reference-view.ts';
 import { registerRestrictedModeNotices } from './restricted-mode.ts';
 import { createRunningStates } from './running.ts';
@@ -99,7 +100,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const gitOpenRequests = createGitOpenRequests(context, output);
   // The repos whose last fetch failed: the Stories, the Reference and the status bar all say it, so they share it.
   const noAccess = createNoAccessStates(context);
-  // The Sub-tasks on which an action of their row is running: the rows of the Stories say `pulling…`, `starting…`, `installing…` or `adding {repo}…` for them.
+  // The Sub-tasks on which an action of their row is running: the rows of the Stories say `pulling…`, `starting…`, `installing…`, `updating…` or `adding {repo}…` for them.
   const running = createRunningStates(context);
   // The repos whose Unshallow runs or waits: the rows of the Reference and of their Sub-tasks say `unshallowing…` for them.
   const unshallowing = createUnshallowingStates(context);
@@ -111,6 +112,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const queue = registerSync(context, ports, output, reader, references, noAccess);
   registerUnshallow(context, output, reader, references, queue, unshallowing, noAccess);
   registerPull(context, ports, output, reader, running, noAccess, unshallowing);
+  registerAbortUpdate(context, ports, output, reader, running, noAccess, unshallowing);
   // The installs of the window, one at a time, whether a click on Install or the end of a Start asked for them.
   const installs = createInstallQueue(ports.install);
   registerInstall(context, ports, output, reader, running, installs, unshallowing);

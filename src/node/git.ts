@@ -3,7 +3,7 @@ import { readdir, realpath, rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { GIT_FAILED } from '../core/first-line.ts';
 import { LOCKFILE_COMMANDS } from '../core/install.ts';
-import type { AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, LocalBranchesReading, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, GitPort, LastFetchReading, LocalBranchesReading, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -363,6 +363,13 @@ export function createNodeGit(
       // and `--no-autostash` keeps it so when the autostash of the user's git is on.
       const answer = await guarded(folder, ['merge', '--ff-only', '--no-autostash', `origin/${branch.name}`]);
       if (answer.kind === 'done') return { kind: 'pulled' };
+      return { kind: 'failed', output: describeFailureInFull(answer.error) };
+    },
+
+    async abortMerge(folder): Promise<AbortMergeResult> {
+      // As in the Pull, git never stops to ask for a user or a password, and there is no limit of time: an abort cut in the middle would leave files half written.
+      const answer = await guarded(folder, ['merge', '--abort']);
+      if (answer.kind === 'done') return { kind: 'aborted' };
       return { kind: 'failed', output: describeFailureInFull(answer.error) };
     },
 
