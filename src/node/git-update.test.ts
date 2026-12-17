@@ -217,6 +217,13 @@ describe('what the git adapter does to finish the update of a worktree', () => {
     }
   });
 
+  it('fails with nothing in the error, and commits nothing, with no merge in progress and nothing staged: git says nothing to commit on its output, not on its error', async () => {
+    const worktree = acme201();
+    const before = await refOf(worktree, 'HEAD');
+    expect(await git.finishMerge(worktree)).toEqual({ kind: 'failed', output: '' });
+    expect(await refOf(worktree, 'HEAD')).toBe(before);
+  });
+
   it('runs git commit --no-edit in the folder of the worktree, with no prompt for a password even when the environment asks for one', async () => {
     const env = await fakeGit(folder, 'echo "prompt=$GIT_TERMINAL_PROMPT cwd=${PWD##*/} args=$*" >&2; exit 1', hermetic);
     const asked = createNodeGit({ env: { ...env, GIT_TERMINAL_PROMPT: '1' } });

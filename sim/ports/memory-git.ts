@@ -245,7 +245,8 @@ export function createMemoryGit(
       if (conflicts.length > 0) return Promise.resolve({ kind: 'failed', output: [UNMERGED_FILES, ...conflicts.map(({ path }) => `U\t${path}`)].join('\n') });
       // What is staged goes into the commit of the merge, which has the default as a parent: the worktree is level with it, with the commit not pushed yet. The new commit is made
       // up from the old one by changing its first digit, as in the Pull.
-      const left = status.localChanges.filter(({ code }) => code.startsWith(' ') || code === '??');
+      // A file staged and then changed again (`MM`, `AM`) keeps the part that was not staged (` M`).
+      const left = status.localChanges.flatMap((change) => (change.code === '??' ? [change] : change.code.charAt(1) === ' ' ? [] : [{ ...change, code: ` ${change.code.charAt(1)}` }]));
       const commit = (status.commit.startsWith('f') ? '0' : 'f') + status.commit.slice(1);
       told.set(root, { ...status, merging: false, localChanges: left, commit, behindDefault: 0, unpushed: status.unpushed + 1 });
       return Promise.resolve({ kind: 'finished' });

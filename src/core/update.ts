@@ -54,23 +54,27 @@ export function abortUpdateRefused(target: UpdateTarget, failure: { output: stri
   return { text: `Abort failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
 }
 
-/** What the Abort update needs, besides git: the window's reading of the worktree, the modal, the clicks of the Abort in progress, and the worktrees on which an action runs. */
-export interface AbortUpdatePorts {
-  git: Pick<GitPort, 'abortMerge'>;
+/** What every button of the Update needs, besides git: the window's reading of the worktree, the clicks of the button in progress, and the worktrees on which an action runs. */
+export interface UpdateClickPorts {
   /** Reads the worktree of the target again and gives the reading the rows are made with; undefined when it has none. */
   read(): Promise<WorktreeState | undefined>;
   /** Takes the worktree for this click until `release`: false when another click of the same button on it is not over, from its click to its end, which includes a modal. */
   claim(): boolean;
   /** Lets go of what `claim` took. */
   release(): void;
-  /** Asks the confirmation: true only when the user picks its button. */
-  confirm(confirmation: Confirmation): Promise<boolean>;
   /** Whether the worktree cannot be touched now: an action already runs on it, or its repo is in `unshallowing`. */
   busy(): boolean;
-  /** Puts the worktree in `running` with the Update, keeping `state`, the reading of the click, for the file item; false, and nothing runs, when it could not. */
-  start(state: WorktreeState | undefined): boolean;
   /** Takes the worktree out of `running`. */
   finish(): void;
+}
+
+/** What the Abort update needs: git, the modal, and putting the worktree in `running` with the reading of its click. */
+export interface AbortUpdatePorts extends UpdateClickPorts {
+  git: Pick<GitPort, 'abortMerge'>;
+  /** Asks the confirmation: true only when the user picks its button. */
+  confirm(confirmation: Confirmation): Promise<boolean>;
+  /** Puts the worktree in `running` with the Update, keeping `state`, the reading of the click, for the file item; false, and nothing runs, when it could not. */
+  start(state: WorktreeState | undefined): boolean;
 }
 
 /**
@@ -105,7 +109,7 @@ export async function abortUpdate(ports: AbortUpdatePorts, target: UpdateTarget)
  * is when each was staged (`merging · ready to finish`). A worktree that was not read yet, or that has none, has no button.
  */
 export function finishUpdateApplies(status: WorktreeStatus | undefined): boolean {
-  return abortUpdateApplies(status) && status?.kind === 'read' && conflictedFiles(status.localChanges).length === 0;
+  return status?.kind === 'read' && status.merging && conflictedFiles(status.localChanges).length === 0;
 }
 
 /**
@@ -117,24 +121,27 @@ export function finishUpdateRefused(target: UpdateTarget, failure: { output: str
   return { text: `Finish failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
 }
 
-/** What the Finish update needs, besides git: what the Abort update needs, with no modal, as the Finish asks nothing. */
-export type FinishUpdatePorts = Omit<AbortUpdatePorts, 'git' | 'confirm'> & { git: Pick<GitPort, 'finishMerge'> };
+/** What the Finish update needs: git, and putting the worktree in `running` at the click, before any reading, with no modal, as the Finish asks nothing. */
+export interface FinishUpdatePorts extends UpdateClickPorts {
+  git: Pick<GitPort, 'finishMerge'>;
+  /** Puts the worktree in `running` with the Update, keeping for the file item the reading the window has at the click; false, and nothing runs, when it could not. */
+  start(): boolean;
+}
 
 /**
- * The Finish update of the target, in this order: a worktree that another click of the Finish has, or that is busy, stops before anything; it reads the worktree again, because the
- * row may be old, and with no merge in progress any more, or with a file in conflict again, it stops, and the row shows that reading: this is what keeps a `git commit --no-edit`
- * from running outside a merge. Then, with no question, if the worktree is still not busy, it puts it in `running` and commits the merge. Whether it worked or not, it reads the
- * worktree again before taking it out of `running`. Gives the error notice of a refusal, and nothing when it stopped or worked, because the row already shows the result.
+ * The Finish update of the target, in this order: a worktree that another click of the Finish has, or that is busy, stops before anything; it puts the worktree in `running` at
+ * the click, so its row says `updating…` and no other button on it runs from then on; it reads the worktree again, because the row may be old, and with no merge in progress any
+ * more, or with a file in conflict again, it takes the worktree out of `running` and the row shows that reading: this is what keeps a `git commit --no-edit` from running outside a
+ * merge. Then, with no question, it commits the merge, and, whether it worked or not, reads the worktree again before taking it out of `running`. Gives the error notice of a
+ * refusal, and nothing when it stopped or worked, because the row already shows the result.
  */
 export async function finishUpdate(ports: FinishUpdatePorts, target: UpdateTarget): Promise<Warning | undefined> {
   if (!ports.claim()) return undefined;
   try {
-    if (ports.busy()) return undefined;
-    const state = await ports.read();
-    if (!finishUpdateApplies(state?.status)) return undefined;
-    // The reading may have taken long: an Unshallow or another action may have started on the worktree meanwhile.
-    if (ports.busy() || !ports.start(state)) return undefined;
+    if (ports.busy() || !ports.start()) return undefined;
     try {
+      const state = await ports.read();
+      if (!finishUpdateApplies(state?.status)) return undefined;
       const result = await ports.git.finishMerge(target.worktree);
       await ports.read();
       return result.kind === 'failed' ? finishUpdateRefused(target, result) : undefined;

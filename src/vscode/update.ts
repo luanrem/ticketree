@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
-import { ABORT_UPDATE, abortUpdate, FINISH_UPDATE, finishUpdate, type FinishUpdatePorts, type UpdateTarget } from '../core/update.ts';
+import { ABORT_UPDATE, abortUpdate, FINISH_UPDATE, finishUpdate, type UpdateClickPorts, type UpdateTarget } from '../core/update.ts';
+import type { WorktreeState } from '../core/worktree-state.ts';
 import { confirm } from './confirmation.ts';
 import type { IdentityReader } from './identity.ts';
 import type { NoAccessStates } from './no-access.ts';
@@ -19,11 +20,10 @@ interface UpdateWindow {
 
 /**
  * The ports every button of the Update shares, for the worktree of the target: the reading of the window, the clicks of the button not over yet (`clicks`, one set per button), and
- * the worktrees on which an action runs. The worktree is in `running`, with the Update, keeping for the file item what the worktree had read at the click and the `no access` its
- * repo had.
+ * the worktrees on which an action runs.
  */
-function portsOf(window: UpdateWindow, target: UpdateTarget, clicks: Set<string>): Omit<FinishUpdatePorts, 'git'> {
-  const { reader, running, noAccess, unshallowing } = window;
+function portsOf(window: UpdateWindow, target: UpdateTarget, clicks: Set<string>): UpdateClickPorts {
+  const { reader, running, unshallowing } = window;
   const { worktree, repo } = target;
   return {
     async read() {
@@ -37,9 +37,13 @@ function portsOf(window: UpdateWindow, target: UpdateTarget, clicks: Set<string>
     },
     release: () => void clicks.delete(worktree),
     busy: () => unshallowing.all().has(repo) || running.all().has(worktree),
-    start: (state) => running.start(worktree, 'update', state && { state, noAccess: noAccess.all().get(repo) }),
     finish: () => running.finish(worktree),
   };
+}
+
+/** Puts the worktree of the target in `running`, with the Update, keeping for the file item `state`, what the worktree had read, and the `no access` its repo had. */
+function startOf(window: UpdateWindow, target: UpdateTarget, state: WorktreeState | undefined): boolean {
+  return window.running.start(target.worktree, 'update', state && { state, noAccess: window.noAccess.all().get(target.repo) });
 }
 
 /**
@@ -59,7 +63,10 @@ export function registerUpdate(context: vscode.ExtensionContext, ports: Ports, o
     vscode.commands.registerCommand(ABORT_UPDATE.command, async (row?: Row) => {
       if (row?.abortUpdate === undefined) return;
       const target = row.abortUpdate;
-      const warning = await abortUpdate({ ...portsOf(window, target, aborting), git: ports.git, confirm: (confirmation) => confirm(confirmation, output) }, target);
+      const warning = await abortUpdate(
+        { ...portsOf(window, target, aborting), git: ports.git, confirm: (confirmation) => confirm(confirmation, output), start: (state) => startOf(window, target, state) },
+        target,
+      );
       if (warning !== undefined) showWarning(warning, output);
       // The click is over when the screen says what happened.
       await reader.latest();
@@ -68,7 +75,8 @@ export function registerUpdate(context: vscode.ExtensionContext, ports: Ports, o
     vscode.commands.registerCommand(FINISH_UPDATE.command, async (row?: Row) => {
       if (row?.finishUpdate === undefined) return;
       const target = row.finishUpdate;
-      const warning = await finishUpdate({ ...portsOf(window, target, finishing), git: ports.git }, target);
+      // The file item keeps the reading the window has at the click, as in the Pull.
+      const warning = await finishUpdate({ ...portsOf(window, target, finishing), git: ports.git, start: () => startOf(window, target, reader.statuses().get(target.worktree)) }, target);
       if (warning !== undefined) showWarning(warning, output);
       await reader.latest();
     }),

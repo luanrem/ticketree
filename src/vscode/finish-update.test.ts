@@ -289,6 +289,31 @@ describe('the row of the Sub-task while its Finish update runs', () => {
     expect(host.messages).toEqual([]);
   });
 
+  it('is in updating…, with no button, already while the reading of the click goes on, and a click of Abort update with the row of before does nothing then', async () => {
+    const finish = stalled();
+    await opened(finish.git);
+    const row = await treeRow(VIEW, '201 web-app');
+    finish.readsHeld.hold = true;
+    const { done } = await click();
+    expect(finish.finished).toEqual([]);
+    expect(await snapshot('201 web-app')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'updating…', contextValue: 'subtask.running' });
+    expect(await buttonsOf('201 web-app')).toEqual([]);
+
+    const reads = finish.read.length;
+    await vscode.commands.executeCommand(ABORT_UPDATE.command, row);
+    expect(finish.read).toHaveLength(reads);
+    expect(host.openMessages).toEqual([]);
+
+    finish.readsHeld.hold = false;
+    finish.readsHeld.release();
+    await vi.advanceTimersByTimeAsync(0);
+    finish.finish();
+    await done;
+    expect(finish.finished).toEqual([ACME_201]);
+    expect(host.messages).toEqual([]);
+    expect(await snapshot('201 web-app')).toMatchObject({ icon: 'repo', contextValue: 'subtask', description: '↑3' });
+  });
+
   it('goes back to the icon repo after a refusal, with the merge and the buttons as they were, and shows the error notice', async () => {
     const finish = stalled();
     await opened(finish.git);

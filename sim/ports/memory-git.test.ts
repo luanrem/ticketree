@@ -397,6 +397,18 @@ describe('the in-memory git', () => {
       expect(after.kind === 'read' && after.commit).not.toBe(level.kind === 'read' && level.commit);
     });
 
+    it('keeps the part not staged of a file staged and then changed again, as git does: MM and AM become  M', async () => {
+      const changedAgain: WorktreeStatus = {
+        ...ready,
+        localChanges: [{ path: 'src/filters.tsx', oldPath: undefined, code: 'MM' }, { path: 'src/new.ts', oldPath: undefined, code: 'AM' }, { path: 'src/done.ts', oldPath: undefined, code: 'D ' }],
+      };
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': changedAgain });
+      await git.finishMerge('/ws/a/web-app');
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toMatchObject({
+        localChanges: [{ path: 'src/filters.tsx', oldPath: undefined, code: ' M' }, { path: 'src/new.ts', oldPath: undefined, code: ' M' }],
+      });
+    });
+
     it('refuses a merge with a file in conflict, with the error of git, and changes nothing', async () => {
       const conflict: WorktreeStatus = { ...ready, localChanges: [...level.localChanges, { path: 'src/filters.tsx', oldPath: undefined, code: 'UU' }] };
       const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': conflict });

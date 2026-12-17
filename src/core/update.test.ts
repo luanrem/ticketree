@@ -223,42 +223,41 @@ describe('the error notice of a Finish update that git refused', () => {
 });
 
 /** The Finish with git, the reading and the guards imitated: each thing it does goes to `done`, in order. */
-function imitatedFinish(options: { readings?: WorktreeStatus[]; busy?: boolean[]; claimed?: boolean; start?: boolean; finish?: FinishMergeResult } = {}): { ports: FinishUpdatePorts; done: string[] } {
+function imitatedFinish(options: { readings?: WorktreeStatus[]; busy?: boolean; claimed?: boolean; start?: boolean; finish?: FinishMergeResult } = {}): { ports: FinishUpdatePorts; done: string[] } {
   const done: string[] = [];
   const readings = [...(options.readings ?? [status({ merging: true }), status({ behindDefault: 0, unpushed: 3 })])];
-  const busy = [...(options.busy ?? [])];
   const ports: FinishUpdatePorts = {
     git: { finishMerge: (folder) => (done.push(`finish merge ${folder}`), Promise.resolve(options.finish ?? { kind: 'finished' })) },
     read: () => (done.push('read'), Promise.resolve(readings.length > 0 ? { status: readings.shift() as WorktreeStatus, preview: undefined } : undefined)),
     claim: () => (done.push('claim'), !(options.claimed ?? false)),
     release: () => void done.push('release'),
-    busy: () => busy.shift() ?? false,
-    start: (state) => (done.push(`start ${state?.status.kind === 'read' && state.status.merging ? 'merging' : 'other'}`), options.start ?? true),
+    busy: () => options.busy ?? false,
+    start: () => (done.push('start'), options.start ?? true),
     finish: () => void done.push('finish'),
   };
   return { ports, done };
 }
 
 describe('the Finish update, in order', () => {
-  it('reads the worktree, puts it in running with the reading of the click, with no question, commits the merge, reads it again, and takes it out of running, with no notice', async () => {
+  it('puts the worktree in running at the click, reads it, with no question commits the merge, reads it again, and takes it out of running, with no notice', async () => {
     const { ports, done } = imitatedFinish();
     expect(await finishUpdate(ports, PRIMARY)).toBeUndefined();
-    expect(done).toEqual(['claim', 'read', 'start merging', `finish merge ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
+    expect(done).toEqual(['claim', 'start', 'read', `finish merge ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
   });
 
   it.each<[string, WorktreeStatus]>([
     ['the merge was over by the click', status()],
     ['a file is in conflict again by the click', status({ merging: true, localChanges: CONFLICTED })],
-  ])('stops after the reading, with no commit and nothing in running, when %s', async (_name, reading) => {
+  ])('takes the worktree out of running after the reading, with no commit, when %s', async (_name, reading) => {
     const { ports, done } = imitatedFinish({ readings: [reading] });
     expect(await finishUpdate(ports, PRIMARY)).toBeUndefined();
-    expect(done).toEqual(['claim', 'read', 'release']);
+    expect(done).toEqual(['claim', 'start', 'read', 'finish', 'release']);
   });
 
   it('gives the error notice of a refusal after reading the worktree again, and takes it out of running', async () => {
     const { ports, done } = imitatedFinish({ readings: [status({ merging: true }), status({ merging: true })], finish: { kind: 'failed', output: 'commit-msg: the message must start with a key' } });
     expect((await finishUpdate(ports, PRIMARY))?.text).toBe('Finish failed in web-app (201). commit-msg: the message must start with a key');
-    expect(done).toEqual(['claim', 'read', 'start merging', `finish merge ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
+    expect(done).toEqual(['claim', 'start', 'read', `finish merge ${PRIMARY.worktree}`, 'read', 'finish', 'release']);
   });
 
   it('does nothing, not even a reading, for a click while another click of the Finish on the worktree is not over', async () => {
@@ -267,17 +266,11 @@ describe('the Finish update, in order', () => {
     expect(done).toEqual(['claim']);
   });
 
-  it('does nothing, not even a reading, for a click on a worktree that is busy', async () => {
-    const { ports, done } = imitatedFinish({ busy: [true] });
-    expect(await finishUpdate(ports, PRIMARY)).toBeUndefined();
-    expect(done).toEqual(['claim', 'release']);
-  });
-
-  it('commits nothing when the worktree became busy during the reading, or could not be put in running', async () => {
-    for (const options of [{ busy: [false, true] }, { start: false }]) {
+  it('does nothing, not even a reading, for a click on a worktree that is busy, or that could not be put in running', async () => {
+    for (const options of [{ busy: true }, { start: false }]) {
       const { ports, done } = imitatedFinish(options);
       expect(await finishUpdate(ports, PRIMARY)).toBeUndefined();
-      expect(done).not.toContain(`finish merge ${PRIMARY.worktree}`);
+      expect(done).not.toContain('read');
       expect(done).not.toContain('finish');
       expect(done.at(-1)).toBe('release');
     }
