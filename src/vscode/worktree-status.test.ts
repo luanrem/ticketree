@@ -9,6 +9,7 @@ import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { askDecorations, listenToChangedAddresses } from '../../sim/vscode/decorations.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort, WorktreeStatus } from '../core/ports.ts';
 import { start } from './start.ts';
@@ -274,18 +275,11 @@ describe('the indicators on the rows of the Sub-tasks', () => {
   });
 
   describe('the decoration of the label', () => {
-    /** The addresses a decoration provider said changed, however it said them: one address or a list. */
-    const askedAbout = (changes: unknown[]): string[] => changes.flatMap((change): unknown[] => (Array.isArray(change) ? (change as unknown[]) : [change])).map(String);
-
     it('decorates the address of a row with the attention color, and no address of a row with no color or of no row', async () => {
       open(createExampleGit('/workspace'));
       await settle();
       await readView(VIEW, manifest);
-      const token = { isCancellationRequested: false, onCancellationRequested: () => ({ dispose: () => undefined }) } as unknown as vscode.CancellationToken;
-      const decorated = async (path: string): Promise<number> => {
-        const decorations = await Promise.all(host.decorationProviders.map(async (provider) => provider.provideFileDecoration(vscode.Uri.from({ scheme: 'ticketree', path }), token)));
-        return decorations.filter((decoration) => decoration !== undefined).length;
-      };
+      const decorated = async (path: string): Promise<number> => (await askDecorations(vscode.Uri.from({ scheme: 'ticketree', path }))).filter((decoration) => decoration !== undefined).length;
       expect(await decorated('/subtask:ACME-100/ACME-101')).toBe(1);
       expect(await decorated('/subtask:ACME-100/ACME-102')).toBe(0);
       expect(await decorated('/subtask:ACME-100/missing')).toBe(0);
@@ -295,14 +289,12 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       let answer = read({ unpushed: 1 });
       open(gitWith({ [ACME_101]: () => Promise.resolve(answer), [ACME_202]: read({ behindRemote: 4 }) }));
       await settle();
-      const changed: unknown[] = [];
-      for (const provider of host.decorationProviders) provider.onDidChangeFileDecorations?.((change) => changed.push(change));
+      const asked = listenToChangedAddresses();
 
       answer = read({ behindDefault: 1 });
       host.setWindowFocused(true);
       await settle();
 
-      const asked = askedAbout(changed);
       expect(asked).toContain(vscode.Uri.from({ scheme: 'ticketree', path: '/subtask:ACME-100/ACME-101' }).toString());
       expect(asked).not.toContain(vscode.Uri.from({ scheme: 'ticketree', path: '/subtask:ACME-200/ACME-202' }).toString());
     });

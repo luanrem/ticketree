@@ -6,6 +6,7 @@ import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { EXAMPLE_WORKTREES, EXTRA_WORKTREE_101 } from '../../sim/ports/example-worktrees.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
+import { askDecorations } from '../../sim/vscode/decorations.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
 import type { Clock } from '../core/clock.ts';
@@ -253,8 +254,6 @@ describe('the file item of the status bar', () => {
   });
 });
 
-const token: vscode.CancellationToken = { isCancellationRequested: false, onCancellationRequested: () => ({ dispose: () => undefined }) };
-
 const SIX = ['admin-tools', 'billing-api', 'docs-site', 'legacy-reports', 'shared-types', 'web-app'];
 
 describe('the file item of the status bar, for the Reference', () => {
@@ -327,9 +326,7 @@ describe('the file item of the status bar, for the Reference', () => {
     openWithList(SIX);
     host.openTab(text(`${ROOT}/billing-api/src/late-fee.ts`));
     await fileItem();
-    for (const provider of host.decorationProviders) {
-      expect(await provider.provideFileDecoration(file(`${ROOT}/billing-api/src/late-fee.ts`), token)).toBeUndefined();
-    }
+    for (const decoration of await askDecorations(file(`${ROOT}/billing-api/src/late-fee.ts`))) expect(decoration).toBeUndefined();
   });
 
   it('is the only item the extension shows on the left', async () => {

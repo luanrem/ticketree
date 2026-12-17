@@ -15,6 +15,7 @@ import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
+import { askDecorations } from '../../sim/vscode/decorations.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { DiskPort, GitPort, ReferenceReading } from '../core/ports.ts';
 import { createNodeDisk } from '../node/disk.ts';
@@ -205,10 +206,9 @@ describe('the Reference view', () => {
 
   it('decorates no address of another scheme, and no address of a row that is not there', async () => {
     open(SIX);
-    const token = { isCancellationRequested: false, onCancellationRequested: () => ({ dispose: () => undefined }) } as unknown as vscode.CancellationToken;
     await readView(VIEW, manifest);
     for (const uri of [vscode.Uri.file('/workspace/admin-tools/README.md'), vscode.Uri.from({ scheme: 'ticketree', path: '/referenceAlert:missing' })]) {
-      for (const provider of host.decorationProviders) expect(await provider.provideFileDecoration(uri, token)).toBeUndefined();
+      for (const decoration of await askDecorations(uri)) expect(decoration).toBeUndefined();
     }
   });
 

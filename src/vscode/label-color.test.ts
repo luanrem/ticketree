@@ -12,6 +12,7 @@ import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
+import { askDecorations, listenToChangedAddresses } from '../../sim/vscode/decorations.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { createNodeDisk } from '../node/disk.ts';
@@ -48,12 +49,7 @@ describe('the color of the label of a Sub-task going from attention to error and
     const api = turnedOn.start(host.createContext(), { disk: createNodeDisk(), git: fetchedAt(git), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     await api.statusesRead();
     await api.referencesWritten();
-    changed = [];
-    for (const provider of host.decorationProviders) {
-      provider.onDidChangeFileDecorations?.((change) => {
-        for (const uri of Array.isArray(change) ? change : [change]) if (uri !== undefined) changed.push(uri.toString());
-      });
-    }
+    changed = listenToChangedAddresses();
   });
 
   afterEach(async () => {
@@ -64,9 +60,7 @@ describe('the color of the label of a Sub-task going from attention to error and
 
   /** The colors of the label that the decoration providers give the address, as VS Code asks them after the event. */
   async function decorationColors(address: vscode.Uri): Promise<vscode.ThemeColor[]> {
-    const token = { isCancellationRequested: false, onCancellationRequested: () => ({ dispose: () => undefined }) } as unknown as vscode.CancellationToken;
-    const decorations = await Promise.all(host.decorationProviders.map(async (provider) => provider.provideFileDecoration(address, token)));
-    return decorations.flatMap((decoration) => (decoration?.color === undefined ? [] : [decoration.color]));
+    return (await askDecorations(address)).flatMap((decoration) => (decoration?.color === undefined ? [] : [decoration.color]));
   }
 
   async function rowOf(label: string): Promise<{ description: string; labelColor: string } | undefined> {
@@ -92,7 +86,7 @@ describe('the color of the label of a Sub-task going from attention to error and
     await sandbox.git(other, 'add', '-A');
     await sandbox.git(other, 'commit', '--quiet', '-m', 'Raise the daily rate');
     await sandbox.git(other, 'push', '--quiet', 'origin', 'HEAD:main');
-    changed = [];
+    changed.length = 0;
     await sync('101 billing-api');
 
     expect(await rowOf('101 billing-api')).toEqual({ description: '↓4 · conflict in 1 file ↑1', labelColor: ERROR });
