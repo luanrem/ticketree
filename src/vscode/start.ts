@@ -20,6 +20,7 @@ import { registerOpenDiff } from './open-diff.ts';
 import { registerPull } from './pull.ts';
 import { createUpdatePointStore } from './update-points.ts';
 import { registerUpdate } from './update.ts';
+import { registerStoryMore } from './story-more.ts';
 import { registerUpdatePicker } from './update-picker.ts';
 import { registerReferenceView } from './reference-view.ts';
 import { registerRestrictedModeNotices } from './restricted-mode.ts';
@@ -121,6 +122,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const updates = createUpdateQueue(ports.git);
   registerUpdate(context, ports, output, reader, running, noAccess, unshallowing, updatePoints, updates);
   registerUpdatePicker(context, output, reader, running, noAccess, unshallowing, updatePoints, updates);
+  registerStoryMore(context);
   // The installs of the window, one at a time, whether a click on Install or the end of a Start asked for them.
   const installs = createInstallQueue(ports.install);
   registerInstall(context, ports, output, reader, running, installs, unshallowing);

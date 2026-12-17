@@ -134,6 +134,12 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.storyMore",
+        "title": "More…",
+        "icon": "$(ellipsis)",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.unshallow",
         "title": "Unshallow",
         "icon": "$(cloud-download)",
@@ -276,6 +282,11 @@
           "group": "inline@2"
         },
         {
+          "command": "ticketree.storyMore",
+          "when": "view == ticketree.stories && viewItem == story",
+          "group": "inline@3"
+        },
+        {
           "command": "ticketree.updateStory",
           "when": "view == ticketree.stories && viewItem == story",
           "group": "navigation@1"
@@ -371,6 +382,10 @@
         },
         {
           "command": "ticketree.updateStory",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.storyMore",
           "when": "false"
         },
         {

@@ -22,6 +22,7 @@ import { SYNC_ALL, SYNC_STORY, SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { UNSHALLOW } from '../core/unshallow.ts';
 import { ADD_EXTRA_REPO } from '../core/add-extra-repo.ts';
 import { UPDATE_STORY } from '../core/update-picker.ts';
+import { STORY_MORE } from '../core/story-more.ts';
 import { ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, UPDATE } from '../core/update.ts';
 
 const properties = manifest.contributes.configuration.properties as Record<string, { default?: unknown; type?: string; description?: string }>;
@@ -269,6 +270,7 @@ describe('the manifest', () => {
       { command: 'ticketree.pull', title: 'Pull', icon: '$(repo-pull)', category: 'Ticketree' },
       { command: 'ticketree.update', title: 'Update', icon: '$(git-merge)', category: 'Ticketree' },
       { command: 'ticketree.updateStory', title: 'Update…', category: 'Ticketree' },
+      { command: 'ticketree.storyMore', title: 'More…', icon: '$(ellipsis)', category: 'Ticketree' },
       { command: 'ticketree.unshallow', title: 'Unshallow', icon: '$(cloud-download)', category: 'Ticketree' },
       { command: 'ticketree.addExtraRepo', title: 'Add extra repo…', category: 'Ticketree' },
       { command: 'ticketree.syncSubtask', title: 'Sync this repo', icon: '$(sync)', category: 'Ticketree' },
@@ -293,7 +295,7 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, UPDATE_STORY, UNSHALLOW, ADD_EXTRA_REPO, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK, RUN_SETUP_AGAIN, CHOOSE_REFERENCE_REPOS].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, UPDATE_STORY, STORY_MORE, UNSHALLOW, ADD_EXTRA_REPO, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK, RUN_SETUP_AGAIN, CHOOSE_REFERENCE_REPOS].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -409,6 +411,21 @@ describe('the manifest', () => {
     ]);
   });
 
+  it('puts More… as the button of a story row in the Stories view, after Add existing Sub-task…, and on no other row, and keeps it out of the command palette', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.storyMore')).toEqual([
+      { command: 'ticketree.storyMore', when: 'view == ticketree.stories && viewItem == story', group: 'inline@3' },
+    ]);
+    const menus = (manifest.contributes as { menus: Record<string, { command: string; when?: string }[]> }).menus;
+    expect(menus.commandPalette?.filter((item) => item.command === 'ticketree.storyMore')).toEqual([{ command: 'ticketree.storyMore', when: 'false' }]);
+    const commands = (manifest.contributes as { commands: { command: string; title: string; icon?: string }[] }).commands;
+    expect(commands.find((item) => item.command === 'ticketree.storyMore')).toMatchObject({ title: 'More\u2026', icon: '$(ellipsis)' });
+  });
+
+  it('keeps the buttons of a story row to Sync this Story, Add existing Sub-task… and More…, in this order', () => {
+    const inline = buttons().filter((item) => item.group?.startsWith('inline') && evaluateWhen(item.when, { view: 'ticketree.stories', viewItem: 'story' }));
+    expect(inline.sort((a, b) => Number(a.group?.split('@')[1]) - Number(b.group?.split('@')[1])).map(({ command }) => command)).toEqual(['ticketree.syncStory', 'ticketree.addExistingSubtask', 'ticketree.storyMore']);
+  });
+
   it('puts Update… as the first item of the context menu of a story row in the Stories view, with no inline group, in the command and in no other menu', () => {
     const menus = (manifest.contributes as { menus: Record<string, { command: string; when?: string; group?: string }[]> }).menus;
     const entries = Object.entries(menus).flatMap(([menu, items]) => items.filter((item) => item.command === UPDATE_STORY.command).map((item) => ({ menu, ...item })));
@@ -517,6 +534,7 @@ describe('the manifest', () => {
       { command: 'ticketree.pull', when: 'false' },
       { command: 'ticketree.update', when: 'false' },
       { command: 'ticketree.updateStory', when: 'false' },
+      { command: 'ticketree.storyMore', when: 'false' },
       { command: 'ticketree.syncSubtask', when: 'false' },
       { command: 'ticketree.syncStory', when: 'false' },
       { command: 'ticketree.diagnose', when: 'false' },

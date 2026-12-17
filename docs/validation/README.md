@@ -131,3 +131,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 23 First run | `docs/validation/23-first-run.md` | não |
 | 24 As correções da rodada de validação | `docs/validation/24-validation-run-corrections.md` | não |
 | 25 Update | `docs/validation/25-update.md` | não |
+| 26 Update picker | `docs/validation/26-update-picker.md` | não |
