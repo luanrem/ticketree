@@ -27,13 +27,13 @@ describe('the subtask-hooks-missing scenario', () => {
     expect(findRow(await stories(), '101 billing-api')).toMatchObject({ description: '↓3 ●2 hooks missing', labelColor: 'list.warningForeground', contextValue: 'subtask.install' });
   });
 
-  it('gives the row 101 the buttons Install and Sync this repo, in that order, and the row 201, whose hooks are installed, only Sync this repo', async () => {
+  it('gives the row 101 the buttons Install and Sync this repo, in that order, and the row 201, whose hooks are installed, only Update and Sync this repo', async () => {
     await subtaskHooksMissing.setup();
     const rows = await stories();
     expect(findRow(rows, '101 billing-api')?.actions.map(({ title, icon }) => [title, icon])).toEqual([
       ['Install', 'desktop-download'],
       ['Sync this repo', 'sync'],
     ]);
-    expect(findRow(rows, '201 web-app')?.actions.map(({ title }) => title)).toEqual(['Sync this repo']);
+    expect(findRow(rows, '201 web-app')?.actions.map(({ title }) => title)).toEqual(['Update', 'Sync this repo']);
   });
 });

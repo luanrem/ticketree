@@ -92,6 +92,7 @@ describe('the contextValue of a row', () => {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    update: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -129,6 +130,13 @@ describe('the contextValue of a row', () => {
     const install = { worktree: abortUpdate.worktree, repo: 'web-app', shortKey: '201', command: 'npm ci' };
     expect((['subtask', 'subtask.shallow'] as const).map((kind) => contextValueOf({ ...row(kind, undefined), abortUpdate, finishUpdate: abortUpdate }))).toEqual(['subtask.merging.finish', 'subtask.shallow.merging.finish']);
     expect(contextValueOf({ ...row('subtask', undefined), abortUpdate, finishUpdate: abortUpdate, install })).toBe('subtask.merging.finish.install');
+  });
+
+  it('adds the mark .update to the kind of a Sub-task whose button Update applies, after .finish and before .install', () => {
+    const update = { worktree: '/ws/z-tickets/ACME-200/ACME-201/web-app', repo: 'web-app', shortKey: '201', extra: false };
+    const install = { worktree: update.worktree, repo: 'web-app', shortKey: '201', command: 'npm ci' };
+    expect((['subtask', 'subtask.behindRemote'] as const).map((kind) => contextValueOf({ ...row(kind, undefined), update }))).toEqual(['subtask.update', 'subtask.behindRemote.update']);
+    expect(contextValueOf({ ...row('subtask.behindRemote', undefined), update, install })).toBe('subtask.behindRemote.update.install');
   });
 
   it('is the kind of a copy of a Sub-task that has the copy of the Reference to compare with', () => {

@@ -25,6 +25,10 @@ describe('a git that fails at everything', () => {
     expect(await git.unshallow('/a')).toEqual({ kind: 'failed', detail: 'some detail', output: 'some detail' });
   });
 
+  it('fails the Update with the detail as the whole output, with no merge left in progress', async () => {
+    expect(await git.mergeDefault('/a', 'main')).toEqual({ kind: 'failed', output: 'some detail', merging: false, conflicted: false });
+  });
+
   it('fails the advance, the pull, the abort and the finish of a merge with the detail as the whole output', async () => {
     expect(await git.advanceReference('/a', 'main')).toEqual({ kind: 'failed', output: 'some detail' });
     expect(await git.pull('/a')).toEqual({ kind: 'failed', output: 'some detail' });

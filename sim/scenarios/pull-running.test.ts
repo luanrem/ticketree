@@ -33,7 +33,7 @@ describe('the pull-running scenario', () => {
     await pullRunning.setup();
     const rows = await stories();
     expect(findRow(rows, '202 shared-types')?.actions).toEqual([]);
-    expect(findRow(rows, '201 web-app')?.actions.map(({ title }) => title)).toEqual(['Sync this repo']);
+    expect(findRow(rows, '201 web-app')?.actions.map(({ title }) => title)).toEqual(['Update', 'Sync this repo']);
   });
 
   it('does not end the Pull: the row is still in pulling… after the scenario has had time to settle', async () => {

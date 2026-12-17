@@ -123,7 +123,7 @@ describe('Sync this repo, with the example data', () => {
     await open();
     const buttons = (label: string) => snapshot(label).then((row) => row.actions.map(({ command, title, icon }) => [command, title, icon]));
     expect((await buttons('101 billing-api')).at(-1)).toEqual([SYNC_SUBTASK.command, 'Sync this repo', 'sync']);
-    expect(await buttons('201 web-app')).toEqual([[SYNC_SUBTASK.command, 'Sync this repo', 'sync']]);
+    expect((await buttons('201 web-app')).at(-1)).toEqual([SYNC_SUBTASK.command, 'Sync this repo', 'sync']);
     expect((await buttons('102 web-app')).map(([command]) => command)).not.toContain(SYNC_SUBTASK.command);
   });
 
@@ -139,7 +139,7 @@ describe('Sync this repo, with the example data', () => {
     const withButton = walk(rows).filter((row) => row.actions.some(({ command }) => command === SYNC_SUBTASK.command));
     expect(withButton.map((row) => [row.contextValue, row.label])).toEqual([
       ['subtask', '101 billing-api'],
-      ['subtask', '201 web-app'],
+      ['subtask.update', '201 web-app'],
       ['subtask.behindRemote', '202 shared-types'],
     ]);
   });

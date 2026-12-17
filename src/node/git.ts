@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
 import { readdir, realpath, rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import { conflictedFiles } from '../core/conflicted-file.ts';
 import { GIT_FAILED } from '../core/first-line.ts';
 import { LOCKFILE_COMMANDS } from '../core/install.ts';
-import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -364,6 +365,26 @@ export function createNodeGit(
       const answer = await guarded(folder, ['merge', '--ff-only', '--no-autostash', `origin/${branch.name}`]);
       if (answer.kind === 'done') return { kind: 'pulled' };
       return { kind: 'failed', output: describeFailureInFull(answer.error) };
+    },
+
+    async mergeDefault(folder, defaultBranch): Promise<MergeDefaultResult> {
+      // As in the Pull, git never stops to ask for a user or a password, there is no limit of time, and the hooks of the repo run. `--no-autostash` keeps git from putting away, and
+      // back, a local change that came after the reading of the click, when the autostash of the user's git is on: git refuses it instead.
+      const answer = await guarded(folder, ['merge', '--no-edit', '--no-autostash', `origin/${defaultBranch}`]);
+      if (answer.kind === 'done') return { kind: 'merged' };
+      const output = [describeFailureInFull(answer.error)];
+      // What git left is read again: a merge stopped in conflict, one whose commit a hook refused, or none. A reading that fails leaves it unknown, and what git said of it goes
+      // to the end of `output`, so that it reaches the channel.
+      const reading = <T>(promise: Promise<T>): Promise<T | undefined> =>
+        promise.catch((error: unknown) => {
+          output.push(describeFailureInFull(error) || GIT_FAILED);
+          return undefined;
+        });
+      const merging = await reading(gitOrExit1(folder, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').then((head) => head !== undefined));
+      const conflicted = merging
+        ? await reading(git(folder, '--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=no').then((status) => conflictedFiles(parseChangedFiles(status)).length > 0))
+        : merging;
+      return { kind: 'failed', output: output.filter((text) => text !== '').join('\n'), merging, conflicted };
     },
 
     async abortMerge(folder): Promise<AbortMergeResult> {

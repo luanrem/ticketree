@@ -70,6 +70,7 @@ function gitWithout(gone: Set<string>): GitPort {
     pull: (folder) => example.pull(folder),
     abortMerge: (folder) => example.abortMerge(folder),
     finishMerge: (folder) => example.finishMerge(folder),
+    mergeDefault: (folder, defaultBranch) => example.mergeDefault(folder, defaultBranch),
     unshallow: (folder) => example.unshallow(folder),
     previewConflicts: (folder, pair) => example.previewConflicts(folder, pair),
     readLastFetch: (folder) => example.readLastFetch(folder),

@@ -83,6 +83,7 @@ async function openChanging(): Promise<ReturnType<typeof start>> {
     pull: (folder) => now().pull(folder),
     abortMerge: (folder) => now().abortMerge(folder),
     finishMerge: (folder) => now().finishMerge(folder),
+    mergeDefault: (folder, defaultBranch) => now().mergeDefault(folder, defaultBranch),
     unshallow: (folder) => now().unshallow(folder),
     previewConflicts: (folder, pair) => now().previewConflicts(folder, pair),
     readLastFetch: (folder) => now().readLastFetch(folder),

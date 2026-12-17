@@ -25,7 +25,7 @@ import type { StoriesSettings } from './settings.ts';
 import { readStoriesFolder, worktreesOf, type OtherFolder, type StoriesModel, type Story, type Subtask, type Worktree } from './stories.ts';
 import { resolveStoryColors, storyColorId, type StoryColor } from './story-colors.ts';
 import { unshallowAppliesToSubtask } from './unshallow.ts';
-import { abortUpdateApplies, finishUpdateApplies } from './update.ts';
+import { abortUpdateApplies, finishUpdateApplies, updateApplies, updateUnavailableLines } from './update.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 export type { Warning };
@@ -96,6 +96,7 @@ function branchRow(rowKey: string, worktree: Worktree | undefined): Row | undefi
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    update: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -161,6 +162,7 @@ function prRow(rowKey: string, worktree: Worktree | undefined, prs: PrReadings |
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    update: undefined,
     addExtraRepo: undefined,
     link: look.link,
     jira: undefined,
@@ -196,6 +198,7 @@ function planRow(storyKey: string, subtask: Subtask): Row | undefined {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    update: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -242,6 +245,7 @@ function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | 
       install: undefined,
       abortUpdate: undefined,
       finishUpdate: undefined,
+      update: undefined,
       addExtraRepo: undefined,
       link: undefined,
       jira: undefined,
@@ -355,11 +359,15 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
   const hooks = worktree && installOfHooks(status, worktree.path, worktrees.installCommands, repo);
   const install = !running && worktree && hooks?.kind === 'command' ? { worktree: worktree.path, repo, shortKey, command: hooks.command } : undefined;
   const addExtraRepo = !running && worktree ? addExtraRepoTarget(subtask, worktree) : undefined;
-  const abortUpdate = !running && worktree && abortUpdateApplies(status) ? { worktree: worktree.path, repo, shortKey, extra: extraOf(subtask, worktree) !== undefined } : undefined;
+  const updateTarget = !running && worktree ? { worktree: worktree.path, repo, shortKey, extra: extraOf(subtask, worktree) !== undefined } : undefined;
+  const abortUpdate = abortUpdateApplies(status) ? updateTarget : undefined;
   const finishUpdate = abortUpdate !== undefined && finishUpdateApplies(status) ? abortUpdate : undefined;
+  const update = updateApplies(status) ? updateTarget : undefined;
   // With no install command, the line of why goes under the line of `hooks missing`, whatever else the tooltip says.
   const unavailable = hooks?.kind === 'unavailable' ? installUnavailableLine(hooks.reason, repo) : undefined;
   const indicatorLines = (indicators?.tooltip ?? []).flatMap((line) => (line === HOOKS_MISSING_TOOLTIP && unavailable !== undefined ? [line, unavailable] : [line]));
+  // The lines of why the Update does not apply come after those of the indicators, and before the line of `no access`, which stays the last, as its piece is.
+  const noAccessLines = status?.kind === 'read' && worktree !== undefined && worktrees.noAccess?.has(worktree.name) === true ? 1 : 0;
   return {
     id: subtaskRowId(rowKey),
     kind: running ? 'subtask.running' : !withWorktree ? 'subtask.noWorktree' : pull ? 'subtask.behindRemote' : unshallow ? 'subtask.shallow' : 'subtask',
@@ -379,6 +387,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
     install,
     abortUpdate,
     finishUpdate,
+    update,
     addExtraRepo,
     link: undefined,
     // Opening the issue does not touch the worktree, so every kind of Sub-task has it, the one with no worktree and the one being pulled too.
@@ -386,7 +395,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
     docLinkStory: undefined,
     addSubtaskStory: undefined,
     fileClick: undefined,
-    tooltip: [tooltip, ...indicatorLines].join('\n'),
+    tooltip: [tooltip, ...indicatorLines.slice(0, indicatorLines.length - noAccessLines), ...updateUnavailableLines(status), ...indicatorLines.slice(indicatorLines.length - noAccessLines)].join('\n'),
     // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same. One with no worktree only has the row Plan, closed.
     initialState: withWorktree ? 'expanded' : plan ? 'collapsed' : 'none',
     children: [...(branch ? [branch] : []), ...(pr ? [pr] : []), ...(plan ? [plan] : []), ...changedFileRows(rowKey, subtask, worktree, status)],
@@ -415,6 +424,7 @@ function issueLinkRow(story: Story, issueUrlBase: string): Row {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    update: undefined,
     addExtraRepo: undefined,
     link: address,
     jira: undefined,
@@ -449,6 +459,7 @@ function docLinkRow(story: Story, docLinks: DocLinks): Row {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    update: undefined,
     addExtraRepo: undefined,
     link: link?.url,
     jira: undefined,
@@ -482,6 +493,7 @@ function noteFileRow(story: Story, path: string): Row {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    update: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -515,6 +527,7 @@ function notesRow(story: Story, notes: Notes): Row {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    update: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -561,6 +574,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    update: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -610,6 +624,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    update: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -642,6 +657,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    update: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
