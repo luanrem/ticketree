@@ -264,6 +264,13 @@ export type CommitResult =
    */
   | { kind: 'failed'; output: string };
 
+/** What `git` says about the messages of the commits that a branch has and the default branch of the remote does not. */
+export type BranchMessagesReading =
+  /** The whole message of each commit, as git writes it (the first line, and then the body when there is one), the newest first; none when the branch has no commit of its own. */
+  | { kind: 'messages'; messages: string[] }
+  /** `git` did not run, or failed: the default branch of the remote is not there, among other reasons. `detail` is the first line of its error. */
+  | { kind: 'failed'; detail: string };
+
 /** What `git` says about taking the branch of a worktree back from the commit of the merge of an Update to the commit of before, which is the Undo update. */
 export type UndoMergeResult =
   | { kind: 'undone' }
@@ -389,6 +396,12 @@ export interface GitPort {
    * not an exception.
    */
   commit(folder: string, message: string): Promise<CommitResult>;
+  /**
+   * The messages of the commits of the branch of the worktree in this folder that `origin/<defaultBranch>`, as the last fetch left it, does not have; with no default branch known, only
+   * the message of the last commit, as there is no way to tell which commits are of the branch. It only reads, asks nothing of the remote and writes nothing. A failure of `git` is a
+   * reading, not an exception.
+   */
+  readBranchMessages(folder: string, defaultBranch: string | undefined): Promise<BranchMessagesReading>;
   /**
    * Takes the branch `point.branch` of the worktree in this folder back from the commit of the merge, `point.merge`, to the commit of before, `point.before`, with every change not
    * committed as it was, staged or not: the files the merge brought go, and those it did not touch stay. git refuses, with no change, a change not committed in a file the merge

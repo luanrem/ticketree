@@ -10,7 +10,7 @@ import type { RunningStates } from './running.ts';
 import type { Ports } from './start.ts';
 import { currentCommitMessageTemplate, currentInstallCommands } from './stories-settings.ts';
 import type { UnshallowingStates } from './unshallowing.ts';
-import { showWarning } from './warning.ts';
+import { showErrorNotice, showWarning } from './warning.ts';
 
 /**
  * Registers the command of the button `Commit`. It reads the worktree of the row again, which is also when its row takes the reading; with the hooks of the repo missing it opens nothing and shows the error notice
@@ -18,8 +18,9 @@ import { showWarning } from './warning.ts';
  * asks the message in a box, with the suggested one as its value, and then the confirmation; with both, it commits what is staged in the worktree, by git, with the hooks of the repo. The worktree is in `running`, with
  * the Commit, from the confirmation to after the reading that follows the commit, so its row, and no other row of the Sub-task, says `committing…` all that time; the file item of a file of the worktree keeps
  * what the worktree had read at the click, and the `no access` its repo had, for as long. A second click of the button on the worktree, from its first click to its end, which includes the box and the modal,
- * does nothing, and neither does one on a worktree on which an action runs or whose repo is in `unshallowing…`. It shows no message when it works, because the row already shows the result; a refusal has the error
- * notice of the core, and the worktree is read again either way. It decides nothing. Everything it creates goes to `context.subscriptions`.
+ * does nothing, and neither does one on a worktree on which an action runs or whose repo is in `unshallowing…`. Just before the commit it reads the worktree once more, and stops, with nothing committed, when
+ * the Commit no longer applies (nothing said), when the hooks went missing (the notice of the hooks, as at the click) and when the staged files are not the ones of the confirmation (an error notice of the
+ * core with no button). It shows no message when it works, because the row already shows the result; a refusal has the error notice of the core, and the worktree is read again either way. It decides nothing. Everything it creates goes to `context.subscriptions`.
  */
 export function registerCommit(
   context: vscode.ExtensionContext,
@@ -59,11 +60,13 @@ export function registerCommit(
           confirm: (confirmation) => confirm(confirmation, output),
           start: (state) => running.start(worktree, 'commit', state && { state, noAccess: noAccess.all().get(repo) }),
           finish: () => running.finish(worktree),
+          log: (line) => output.appendLine(line),
         },
         target,
       );
       if (outcome.kind === 'refused') showWarning(outcome.warning, output);
       else if (outcome.kind === 'hooksMissing') showHooksNotice(outcome.notice, output, installClick);
+      else if (outcome.kind === 'stagedChanged') showErrorNotice(outcome.text, output);
       // The click is over when the screen says what happened.
       await reader.latest();
     }),

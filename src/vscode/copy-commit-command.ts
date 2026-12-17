@@ -6,6 +6,7 @@ import { noticeFailureLine } from '../core/output-lines.ts';
 import type { Row } from '../core/row.ts';
 import type { IdentityReader } from './identity.ts';
 import type { InstallClick } from './install.ts';
+import type { Ports } from './start.ts';
 import { currentCommitMessageTemplate, currentInstallCommands } from './stories-settings.ts';
 import { showNotice } from './warning.ts';
 
@@ -28,7 +29,7 @@ export function showHooksNotice({ text, install }: CommitHooksNotice, output: vs
  * button of the row and goes on with nothing, and with the Commit no longer applying it does nothing and shows nothing. It runs no commit, takes no worktree and shows no `committing…`. A clipboard that fails
  * goes to the output channel, with no notice. Everything it creates goes to `context.subscriptions`.
  */
-export function registerCopyCommitCommand(context: vscode.ExtensionContext, output: vscode.OutputChannel, reader: IdentityReader, installClick: InstallClick): void {
+export function registerCopyCommitCommand(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader, installClick: InstallClick): void {
   context.subscriptions.push(
     // A row that has no Commit, or no row, does nothing.
     vscode.commands.registerCommand(COPY_COMMIT_COMMAND.command, async (row?: Row) => {
@@ -36,6 +37,7 @@ export function registerCopyCommitCommand(context: vscode.ExtensionContext, outp
       const { commit } = row;
       const outcome = await copyCommitCommand(
         {
+          git: ports.git,
           read: async () => {
             await reader.readWorktrees([commit.worktree]);
             return reader.statuses().get(commit.worktree)?.status;
@@ -43,6 +45,7 @@ export function registerCopyCommitCommand(context: vscode.ExtensionContext, outp
           installCommands: currentInstallCommands,
           template: currentCommitMessageTemplate,
           copy: (text) => Promise.resolve(vscode.env.clipboard.writeText(text)),
+          log: (line) => output.appendLine(line),
         },
         commit,
       );

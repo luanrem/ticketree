@@ -129,7 +129,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const installs = createInstallQueue(ports.install);
   const installClick = registerInstall(context, ports, output, reader, running, installs, unshallowing);
   registerCommit(context, ports, output, reader, running, noAccess, unshallowing, installClick);
-  registerCopyCommitCommand(context, output, reader, installClick);
+  registerCopyCommitCommand(context, ports, output, reader, installClick);
   registerStartSubtask(context, ports, output, reader, references.reader, running, installs);
   registerAddExtraRepo(context, ports, output, reader, references.reader, running);
   registerDiagnose(context, output, noAccess);

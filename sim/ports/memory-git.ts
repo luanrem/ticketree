@@ -3,6 +3,7 @@
 import type {
   AbortMergeResult,
   AddWorktreeResult,
+  BranchMessagesReading,
   BranchReading,
   CommitResult,
   CommittedFileReading,
@@ -118,7 +119,8 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * `update-ref` refuses it, with no change.
  * `finishMerge` changes what the port says afterwards too: a worktree with a merge in progress and no file in conflict then has none, on a new commit level with the default, with one
  * more commit not pushed and only the changes that were not staged; one with a file in conflict, or with no merge, is refused, as git refuses it, with no change.
- * `commit` changes nothing of what the port says: a folder that is a worktree is committed, whatever it has staged, and any other is refused as no repo.
+ * `commit` changes nothing of what the port says: a folder that is a worktree is committed, whatever it has staged, and any other is refused as no repo. `readBranchMessages` gives no message for a
+ * folder that is a worktree, as the example tree has no commit of its own to say, and fails for any other as no repo.
  * `unshallow` changes what the port says afterwards too: the Reference and the worktrees of the repo of the folder, which are those whose folders of git share its folder (`<clone>/.git` for
  * a clone), read `shallow` false, with the rest as it was.
  * `previews` maps the folder of a worktree to the preview of a conflict that git gives for it; a worktree that is not there merges clean, as one that has nothing in conflict with the default branch.
@@ -323,6 +325,10 @@ export function createMemoryGit(
       // commit to change the reading builds a port that does it.
       if (!known.has(normalize(folder))) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
       return Promise.resolve({ kind: 'committed' });
+    },
+    readBranchMessages(folder): Promise<BranchMessagesReading> {
+      if (!known.has(normalize(folder))) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO });
+      return Promise.resolve({ kind: 'messages', messages: [] });
     },
     listLocalBranches(clone): Promise<LocalBranchesReading> {
       const root = normalize(clone);
