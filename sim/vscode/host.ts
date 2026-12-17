@@ -448,6 +448,11 @@ export const host = {
     return state.clipboard;
   },
 
+  /** Makes every `env.clipboard.writeText` reject with this message, and the clipboard keep its text; undefined stops it. */
+  failClipboard(message: string | undefined): void {
+    state.clipboardError = message === undefined ? undefined : new Error(message);
+  },
+
   get decorationProviders(): vs.FileDecorationProvider[] {
     return [...state.decorationProviders.keys()];
   },

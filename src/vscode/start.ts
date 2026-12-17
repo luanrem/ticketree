@@ -12,6 +12,7 @@ import { registerFileStatusBar } from './file-status-bar.ts';
 import { registerFirstRun } from './first-run.ts';
 import { createGitOpenRequests } from './git-open-requests.ts';
 import { createIdentityReader } from './identity.ts';
+import { registerCopyCommitCommand } from './copy-commit-command.ts';
 import { registerInstall } from './install.ts';
 import { registerIssueLink } from './issue-link.ts';
 import { createNoAccessStates, registerDiagnose } from './no-access.ts';
@@ -125,7 +126,8 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   registerStoryMore(context);
   // The installs of the window, one at a time, whether a click on Install or the end of a Start asked for them.
   const installs = createInstallQueue(ports.install);
-  registerInstall(context, ports, output, reader, running, installs, unshallowing);
+  const installClick = registerInstall(context, ports, output, reader, running, installs, unshallowing);
+  registerCopyCommitCommand(context, output, reader, installClick);
   registerStartSubtask(context, ports, output, reader, references.reader, running, installs);
   registerAddExtraRepo(context, ports, output, reader, references.reader, running);
   registerDiagnose(context, output, noAccess);

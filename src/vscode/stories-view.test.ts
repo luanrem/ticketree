@@ -323,7 +323,7 @@ describe('the Stories view, a Sub-task with an extra worktree', () => {
     expect(story100.map((row) => [row.label, row.contextValue, row.collapsible])).toEqual([
       ['Doc', 'docLink', 'none'],
       ['Notes', 'notes', 'collapsed'],
-      ['101 billing-api', 'subtask', 'expanded'],
+      ['101 billing-api', 'subtask.commit', 'expanded'],
       ['101 web-app', 'subtask', 'expanded'],
       ['102 web-app', 'subtask.noWorktree', 'collapsed'],
     ]);

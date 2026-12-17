@@ -7,6 +7,7 @@ import { fileDiffOf } from './file-diff.ts';
 import { firstLineOfFailure } from './first-line.ts';
 import type { StoriesIdentity } from './file-identity.ts';
 import { HOOKS_MISSING_TOOLTIP, indicatorsOf, SEVERITY_COLORS } from './indicators.ts';
+import { commitApplies, commitUnavailableLines, type CommitTarget } from './commit.ts';
 import { installOfHooks, installUnavailableLine } from './install.ts';
 import { keyAndSummary } from './issue-file.ts';
 import { issueAddress } from './issue-link.ts';
@@ -99,6 +100,7 @@ function branchRow(rowKey: string, worktree: Worktree | undefined): Row | undefi
     finishUpdate: undefined,
     undoUpdate: undefined,
     update: undefined,
+    commit: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -167,6 +169,7 @@ function prRow(rowKey: string, worktree: Worktree | undefined, prs: PrReadings |
     finishUpdate: undefined,
     undoUpdate: undefined,
     update: undefined,
+    commit: undefined,
     addExtraRepo: undefined,
     link: look.link,
     jira: undefined,
@@ -205,6 +208,7 @@ function planRow(storyKey: string, subtask: Subtask): Row | undefined {
     finishUpdate: undefined,
     undoUpdate: undefined,
     update: undefined,
+    commit: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -254,6 +258,7 @@ function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | 
       finishUpdate: undefined,
       undoUpdate: undefined,
       update: undefined,
+      commit: undefined,
       addExtraRepo: undefined,
       link: undefined,
       jira: undefined,
@@ -338,6 +343,12 @@ function addExtraRepoTarget(subtask: Subtask, worktree: Worktree): AddExtraRepoT
   };
 }
 
+/** What the buttons of the Commit of the row of a worktree of the Sub-task need: the done lines are those of every plan ticket that is done, and the core chooses among them by the repo. */
+function commitTargetOf(subtask: Subtask, worktree: Worktree, repo: string): CommitTarget {
+  const doneLines = subtask.plan.flatMap(({ number, repo: planRepo, text }) => (text?.doneText === undefined ? [] : [{ number, repo: planRepo, text: text.doneText }]));
+  return { worktree: worktree.path, repo, shortKey: subtask.key.shortKey, subtaskKey: subtask.key.key, doneLines };
+}
+
 /**
  * The row of one worktree of a Sub-task, made with that worktree: its branch, pull request, changed files, indicators, kind and buttons. `worktree` is the primary or an
  * extra, and undefined for a Sub-task with no worktree. The row Plan is only under the primary, or under the row of a Sub-task with no worktree.
@@ -375,10 +386,11 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
   const finishUpdate = abortUpdate !== undefined && finishUpdateApplies(status) ? abortUpdate : undefined;
   const undoUpdate = worktree && undoUpdateApplies(status, worktrees.updatePoints?.get(worktree.path)) ? updateTarget : undefined;
   const update = updateApplies(status) ? updateTarget : undefined;
+  const commit = !running && worktree && commitApplies(status) ? commitTargetOf(subtask, worktree, repo) : undefined;
   // With no install command, the line of why goes under the line of `hooks missing`, whatever else the tooltip says.
   const unavailable = hooks?.kind === 'unavailable' ? installUnavailableLine(hooks.reason, repo) : undefined;
   const indicatorLines = (indicators?.tooltip ?? []).flatMap((line) => (line === HOOKS_MISSING_TOOLTIP && unavailable !== undefined ? [line, unavailable] : [line]));
-  // The lines of why the Update does not apply come after those of the indicators, and before the line of `no access`, which stays the last, as its piece is.
+  // The lines of why the Update and the Commit do not apply come after those of the indicators, in that order, and before the line of `no access`, which stays the last, as its piece is.
   const noAccessLines = status?.kind === 'read' && worktree !== undefined && worktrees.noAccess?.has(worktree.name) === true ? 1 : 0;
   return {
     id: subtaskRowId(rowKey),
@@ -401,6 +413,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
     finishUpdate,
     undoUpdate,
     update,
+    commit,
     addExtraRepo,
     link: undefined,
     // Opening the issue does not touch the worktree, so every kind of Sub-task has it, the one with no worktree and the one being pulled too.
@@ -409,7 +422,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
     addSubtaskStory: undefined,
     updateStory: undefined,
     fileClick: undefined,
-    tooltip: [tooltip, ...indicatorLines.slice(0, indicatorLines.length - noAccessLines), ...updateUnavailableLines(status), ...indicatorLines.slice(indicatorLines.length - noAccessLines)].join('\n'),
+    tooltip: [tooltip, ...indicatorLines.slice(0, indicatorLines.length - noAccessLines), ...updateUnavailableLines(status), ...commitUnavailableLines(status), ...indicatorLines.slice(indicatorLines.length - noAccessLines)].join('\n'),
     // A Sub-task with a worktree opens even when its branch could not be told: it has a worktree all the same. One with no worktree only has the row Plan, closed.
     initialState: withWorktree ? 'expanded' : plan ? 'collapsed' : 'none',
     children: [...(branch ? [branch] : []), ...(pr ? [pr] : []), ...(plan ? [plan] : []), ...changedFileRows(rowKey, subtask, worktree, status)],
@@ -440,6 +453,7 @@ function issueLinkRow(story: Story, issueUrlBase: string): Row {
     finishUpdate: undefined,
     undoUpdate: undefined,
     update: undefined,
+    commit: undefined,
     addExtraRepo: undefined,
     link: address,
     jira: undefined,
@@ -477,6 +491,7 @@ function docLinkRow(story: Story, docLinks: DocLinks): Row {
     finishUpdate: undefined,
     undoUpdate: undefined,
     update: undefined,
+    commit: undefined,
     addExtraRepo: undefined,
     link: link?.url,
     jira: undefined,
@@ -513,6 +528,7 @@ function noteFileRow(story: Story, path: string): Row {
     finishUpdate: undefined,
     undoUpdate: undefined,
     update: undefined,
+    commit: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -549,6 +565,7 @@ function notesRow(story: Story, notes: Notes): Row {
     finishUpdate: undefined,
     undoUpdate: undefined,
     update: undefined,
+    commit: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -598,6 +615,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     finishUpdate: undefined,
     undoUpdate: undefined,
     update: undefined,
+    commit: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -650,6 +668,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     finishUpdate: undefined,
     undoUpdate: undefined,
     update: undefined,
+    commit: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -685,6 +704,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     finishUpdate: undefined,
     undoUpdate: undefined,
     update: undefined,
+    commit: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,

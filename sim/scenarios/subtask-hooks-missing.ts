@@ -1,5 +1,5 @@
 // The Stories view with the example data, with the folder that Husky generates taken out of the worktree of ACME-101, and the mouse over its row 101 billing-api ↓3 ●2 hooks missing,
-// which shows its two buttons: Install and Sync this repo. The repo of billing-api has hooks of Husky and yarn.lock, so the Install applies; the row of 201 web-app, whose hooks are
+// which shows its three buttons: Install, Copy command and Sync this repo. The repo of billing-api has hooks of Husky and yarn.lock, so the Install applies; the row of 201 web-app, whose hooks are
 // installed, has only Sync this repo.
 
 import { start } from '../../src/vscode/start.ts';
