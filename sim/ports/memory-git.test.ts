@@ -488,6 +488,71 @@ describe('the in-memory git', () => {
     });
   });
 
+  describe('the undo of the merge of an Update in a worktree', () => {
+    const worktrees = { '/ws/a/web-app': { kind: 'branch', name: 'ACME-2-work' } } as const;
+    const behind: WorktreeStatus = {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-2-work' },
+      defaultBranch: 'main',
+      commit: '2b9c4e7a1d3f5b8c0e2a4d6f8b1c3e5a7d9f0b21',
+      defaultCommit: '7e3f5a1b2c4d6e8f0a9b1c3d5e7f2a4b6c8d0e02',
+      behindDefault: 5,
+      behindRemote: 0,
+      unpushed: 2,
+      localOnly: false,
+      localChanges: [],
+      shallow: false,
+      merging: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
+      lockfiles: [],
+      dependenciesCommitted: false,
+    };
+    const commitOf = async (git: ReturnType<typeof createMemoryGit>): Promise<string> => {
+      const status = await git.readWorktreeStatus('/ws/a/web-app');
+      return status.kind === 'read' ? status.commit : '';
+    };
+
+    it('takes the branch from the commit of the merge it made back to the commit of before, behind the default as it was', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': behind });
+      await git.mergeDefault('/ws/a/web-app', 'main');
+      expect(await git.undoMerge('/ws/a/web-app', { branch: 'ACME-2-work', before: '2b9c4e7a1d3f5b8c0e2a4d6f8b1c3e5a7d9f0b21', merge: await commitOf(git) })).toEqual({ kind: 'undone' });
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual(behind);
+    });
+
+    it('takes back a merge it made after a conflict, once the files in conflict were staged and the Finish made its commit', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': behind }, {}, {}, {}, {}, { '/ws/a/web-app': { kind: 'conflict', files: ['src/list.tsx'] } });
+      await git.mergeDefault('/ws/a/web-app', 'main');
+      git.stageConflicts('/ws/a/web-app');
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toMatchObject({ merging: true, localChanges: [{ path: 'src/list.tsx', code: 'M ' }] });
+      expect(await git.finishMerge('/ws/a/web-app')).toEqual({ kind: 'finished' });
+      expect(await git.undoMerge('/ws/a/web-app', { branch: 'ACME-2-work', before: '2b9c4e7a1d3f5b8c0e2a4d6f8b1c3e5a7d9f0b21', merge: await commitOf(git) })).toEqual({ kind: 'undone' });
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual(behind);
+    });
+
+    it('takes back a merge it did not make, given in the data, to the commit of before with one commit fewer not pushed and the rest as it was', async () => {
+      const merged: WorktreeStatus = { ...behind, commit: '5d7f9b1c3e5a7c9e1b3d5f7a9c1e3b5d7f9a1c32', behindDefault: 0, unpushed: 3, localChanges: [{ path: 'notes.md', oldPath: undefined, code: '??' }] };
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': merged });
+      expect(await git.undoMerge('/ws/a/web-app', { branch: 'ACME-2-work', before: '2b9c4e7a1d3f5b8c0e2a4d6f8b1c3e5a7d9f0b21', merge: '5d7f9b1c3e5a7c9e1b3d5f7a9c1e3b5d7f9a1c32' })).toEqual({ kind: 'undone' });
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual({ ...merged, commit: '2b9c4e7a1d3f5b8c0e2a4d6f8b1c3e5a7d9f0b21', unpushed: 2 });
+    });
+
+    it('refuses, as update-ref does, a branch no longer on the commit of the merge, and changes nothing', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': behind });
+      const result = await git.undoMerge('/ws/a/web-app', { branch: 'ACME-2-work', before: '0f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6', merge: '5d7f9b1c3e5a7c9e1b3d5f7a9c1e3b5d7f9a1c32' });
+      expect(result).toEqual({
+        kind: 'failed',
+        output: "fatal: update_ref failed for ref 'refs/heads/ACME-2-work': cannot lock ref 'refs/heads/ACME-2-work': is at 2b9c4e7a1d3f5b8c0e2a4d6f8b1c3e5a7d9f0b21 but expected 5d7f9b1c3e5a7c9e1b3d5f7a9c1e3b5d7f9a1c32",
+      });
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual(behind);
+    });
+
+    it('says it failed, as git does, for a folder that is no worktree', async () => {
+      expect(await createMemoryGit({}).undoMerge('/ws/missing', { branch: 'b', before: 'a1', merge: 'b2' })).toEqual({ kind: 'failed', output: 'fatal: not a git repository (or any of the parent directories): .git' });
+    });
+  });
+
   describe('the last fetch', () => {
     const clone: ReferenceReading = { kind: 'repo', branch: { kind: 'branch', name: 'main' }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false };
     const reading = createMemoryGit({}, { '/ws/billing-api': clone, '/ws/web-app': clone }, {}, {}, {}, {}, { '/ws/web-app/': { kind: 'never' } });

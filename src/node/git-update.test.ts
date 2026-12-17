@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { GIT_FAILED } from '../core/first-line.ts';
 import { indicatorsOf } from '../core/indicators.ts';
-import { abortUpdateRefused, finishUpdateRefused, update, updateRefused, type UpdatePorts, type UpdateTarget } from '../core/update.ts';
+import type { UpdatePoint } from '../core/update-point.ts';
+import { abortUpdateRefused, finishUpdateRefused, undoUpdateApplies, undoUpdateRefused, update, updateRefused, type UpdatePorts, type UpdateTarget } from '../core/update.ts';
 import { fakeGit } from './fake-git.ts';
 import { createNodeGit } from './git.ts';
 
@@ -367,6 +368,8 @@ describe('what the git adapter does to update a worktree with the default branch
         confirm: () => Promise.resolve(true),
         start: () => true,
         finish: () => undefined,
+        point: () => undefined,
+        keepPoint: () => Promise.resolve(),
       };
       const warning = await update(ports, { ...target101, worktree });
       expect(warning?.text).toBe('Update failed in billing-api (101). commit-msg: the message must start with a key');
@@ -424,5 +427,183 @@ describe('what the git adapter does to update a worktree with the default branch
       merging: undefined,
       conflicted: undefined,
     });
+  });
+});
+
+describe('what the git adapter does to undo the update of a worktree', () => {
+  let folder: string;
+  let sandbox: Sandbox;
+  // The commit of the merge needs a name and an email, which the machine's configuration would give and the hermetic one does not.
+  const git = createNodeGit({ env: { ...hermetic, GIT_AUTHOR_NAME: 'Sandbox', GIT_AUTHOR_EMAIL: 'sandbox@example.test', GIT_COMMITTER_NAME: 'Sandbox', GIT_COMMITTER_EMAIL: 'sandbox@example.test' } });
+  const BRANCH = 'ACME-101-late-fee';
+
+  /** The worktree of ACME-101, 3 commits behind main, with two files staged. The tests put it back where it was. */
+  const acme101 = (): string => sandbox.worktree('ACME-100', 'ACME-101', 'billing-api');
+  const target101: UpdateTarget = { worktree: '', repo: 'billing-api', shortKey: '101', extra: false };
+  const refOf = (path: string, ref: string): Promise<string> => sandbox.git(path, 'rev-parse', ref).then((text) => text.trim());
+  const descriptionOf = async (path: string): Promise<string> => indicatorsOf(await git.readWorktreeStatus(path), path).description;
+
+  /** ACME-101 with its two files committed, as the tests of the Update do, and then updated with main: the Update point of that Update. */
+  async function updateAcme101(): Promise<{ sandboxCommit: string; point: UpdatePoint & { merge: string } }> {
+    const worktree = acme101();
+    const sandboxCommit = await refOf(worktree, 'HEAD');
+    await sandbox.git(worktree, '-c', 'user.name=Sandbox', '-c', 'user.email=sandbox@example.test', 'commit', '--quiet', '-m', 'Add the late fee');
+    const before = await refOf(worktree, 'HEAD');
+    expect(await git.mergeDefault(worktree, 'main')).toEqual({ kind: 'merged' });
+    return { sandboxCommit, point: { branch: BRANCH, before, merge: await refOf(worktree, 'HEAD') } };
+  }
+
+  /** Takes ACME-101 back to the commit of the sandbox, with its two files staged as they were, and with no file of the test, whatever the test left. */
+  async function restoreAcme101(sandboxCommit: string, committed: string): Promise<void> {
+    await sandbox.git(acme101(), 'reset', '--quiet', '--hard', committed);
+    await sandbox.git(acme101(), 'clean', '--quiet', '-fd');
+    await sandbox.git(acme101(), 'reset', '--quiet', '--soft', sandboxCommit);
+  }
+
+  /** The files the merge of the point changed, against the commit of before. */
+  const touchedBy = async (point: UpdatePoint & { merge: string }): Promise<string[]> => (await sandbox.git(acme101(), 'diff', '--name-only', point.before, point.merge)).split('\n');
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-git-undo-'));
+    sandbox = await buildSandbox(join(folder, 'sandbox'));
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('takes the branch of ACME-101 back from the commit of the merge to the commit of before, and the row back to ↓3', async () => {
+    const worktree = acme101();
+    const { sandboxCommit, point } = await updateAcme101();
+    try {
+      expect(await descriptionOf(worktree)).toBe('↑2');
+      expect(await git.undoMerge(worktree, point)).toEqual({ kind: 'undone' });
+      expect(await refOf(worktree, `refs/heads/${BRANCH}`)).toBe(point.before);
+      expect(await refOf(worktree, 'HEAD')).toBe(point.before);
+      expect(await sandbox.git(worktree, 'reflog', '-1', '--format=%gs', `refs/heads/${BRANCH}`)).toBe('ticketree: undo update');
+      expect(await git.readWorktreeStatus(worktree)).toMatchObject({ kind: 'read', merging: false, localChanges: [] });
+      expect(await descriptionOf(worktree)).toBe('↓3 ↑1');
+    } finally {
+      await restoreAcme101(sandboxCommit, point.before);
+    }
+  });
+
+  it('keeps every change not committed after the Update in a file the merge did not touch: not staged stays not staged, staged stays staged, and a new file stays', async () => {
+    const worktree = acme101();
+    const { sandboxCommit, point } = await updateAcme101();
+    try {
+      expect(await touchedBy(point)).not.toEqual(expect.arrayContaining(['src/late-fee.ts']));
+      expect(await touchedBy(point)).not.toEqual(expect.arrayContaining(['src/late-fee.test.ts']));
+      await writeFile(join(worktree, 'src/late-fee.ts'), 'export const lateFee = 2;\n');
+      await writeFile(join(worktree, 'src/late-fee.test.ts'), 'test("late fee", () => {});\n');
+      await sandbox.git(worktree, 'add', 'src/late-fee.test.ts');
+      await writeFile(join(worktree, 'notes-of-mine.md'), 'Mine.\n');
+      expect(await git.undoMerge(worktree, point)).toEqual({ kind: 'undone' });
+      expect(await refOf(worktree, 'HEAD')).toBe(point.before);
+      const status = await git.readWorktreeStatus(worktree);
+      expect(status.kind === 'read' && [...status.localChanges].sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+        { path: 'notes-of-mine.md', oldPath: undefined, code: '??' },
+        { path: 'src/late-fee.test.ts', oldPath: undefined, code: 'M ' },
+        { path: 'src/late-fee.ts', oldPath: undefined, code: ' M' },
+      ]);
+      expect(await readFile(join(worktree, 'src/late-fee.ts'), 'utf8')).toBe('export const lateFee = 2;\n');
+      expect(await readFile(join(worktree, 'src/late-fee.test.ts'), 'utf8')).toBe('test("late fee", () => {});\n');
+      expect(await readFile(join(worktree, 'notes-of-mine.md'), 'utf8')).toBe('Mine.\n');
+    } finally {
+      await restoreAcme101(sandboxCommit, point.before);
+    }
+  });
+
+  it('refuses, and changes nothing, with a change not committed in a file the merge touched, staged or not', async () => {
+    const worktree = acme101();
+    const { sandboxCommit, point } = await updateAcme101();
+    try {
+      const [touched = ''] = await touchedBy(point);
+      for (const staged of [false, true]) {
+        await writeFile(join(worktree, touched), 'Mine.\n');
+        if (staged) await sandbox.git(worktree, 'add', touched);
+        const refusal = await git.undoMerge(worktree, point);
+        expect(refusal).toEqual({ kind: 'failed', output: expect.stringMatching(new RegExp(`^error: Entry '${touched}' (not uptodate|would be overwritten by merge)\\. Cannot merge\\.$`)) as string });
+        expect(await refOf(worktree, 'HEAD')).toBe(point.merge);
+        expect(await readFile(join(worktree, touched), 'utf8')).toBe('Mine.\n');
+        expect(await git.readWorktreeStatus(worktree)).toMatchObject({ kind: 'read', merging: false, localChanges: [{ path: touched, code: staged ? 'M ' : ' M' }] });
+        const target = { ...target101, worktree };
+        expect(refusal.kind === 'failed' && undoUpdateRefused(target, refusal).text).toMatch(new RegExp(`^Undo failed in billing-api \\(101\\)\\. error: Entry '${touched}' `));
+        await sandbox.git(worktree, 'reset', '--quiet', '--hard', point.merge);
+      }
+    } finally {
+      await restoreAcme101(sandboxCommit, point.before);
+    }
+  });
+
+  it('applies while the merge is the last commit of the branch and is not pushed, also with a change out of the way, and not after a push to the remote of the sandbox or a commit on top', async () => {
+    const worktree = acme101();
+    const { sandboxCommit, point } = await updateAcme101();
+    const remote = join(sandbox.remotes, 'billing-api.git');
+    const remoteBefore = await sandbox.git(remote, 'rev-parse', '--verify', '--quiet', `refs/heads/${BRANCH}`).catch(() => '');
+    const trackingBefore = await sandbox.git(worktree, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${BRANCH}`).catch(() => '');
+    try {
+      expect(undoUpdateApplies(await git.readWorktreeStatus(worktree), point)).toBe(true);
+      await writeFile(join(worktree, 'notes-of-mine.md'), 'Mine.\n');
+      expect(undoUpdateApplies(await git.readWorktreeStatus(worktree), point)).toBe(true);
+
+      await sandbox.git(worktree, 'push', '--quiet', 'origin', `HEAD:refs/heads/${BRANCH}`);
+      expect(await git.readWorktreeStatus(worktree)).toMatchObject({ commit: point.merge, unpushed: 0 });
+      expect(undoUpdateApplies(await git.readWorktreeStatus(worktree), point)).toBe(false);
+
+      await sandbox.git(worktree, 'add', 'notes-of-mine.md');
+      await sandbox.git(worktree, '-c', 'user.name=Sandbox', '-c', 'user.email=sandbox@example.test', 'commit', '--quiet', '-m', 'Add my notes');
+      expect(undoUpdateApplies(await git.readWorktreeStatus(worktree), point)).toBe(false);
+    } finally {
+      // The remote and what the worktree knows of it go back to where they were, so that no other test depends on the order they run in.
+      if (remoteBefore === '') await sandbox.git(remote, 'update-ref', '-d', `refs/heads/${BRANCH}`);
+      else await sandbox.git(remote, 'update-ref', `refs/heads/${BRANCH}`, remoteBefore);
+      if (trackingBefore === '') await sandbox.git(worktree, 'update-ref', '-d', `refs/remotes/origin/${BRANCH}`);
+      else await sandbox.git(worktree, 'update-ref', `refs/remotes/origin/${BRANCH}`, trackingBefore);
+      await restoreAcme101(sandboxCommit, point.before);
+    }
+  });
+
+  it('puts the files back on the commit of the merge, with the changes not committed, when the branch cannot be moved, and fails with the error of update-ref', async () => {
+    const worktree = acme101();
+    const { sandboxCommit, point } = await updateAcme101();
+    const lock = join(await refOf(worktree, '--git-common-dir').then((common) => (common.startsWith('/') ? common : join(worktree, common))), `refs/heads/${BRANCH}.lock`);
+    try {
+      await writeFile(join(worktree, 'notes-of-mine.md'), 'Mine.\n');
+      await writeFile(lock, '');
+      const refusal = await git.undoMerge(worktree, point);
+      expect(refusal).toEqual({ kind: 'failed', output: expect.stringMatching(new RegExp(`^fatal: update_ref failed for ref 'refs/heads/${BRANCH}': cannot lock ref 'refs/heads/${BRANCH}': Unable to create '.*${BRANCH}\\.lock': File exists\\.`)) as string });
+      expect(await refOf(worktree, 'HEAD')).toBe(point.merge);
+      expect(await git.readWorktreeStatus(worktree)).toMatchObject({ kind: 'read', merging: false, localChanges: [{ path: 'notes-of-mine.md', code: '??' }] });
+    } finally {
+      await rm(lock, { force: true });
+      await restoreAcme101(sandboxCommit, point.before);
+    }
+  });
+
+  it('runs read-tree -m -u HEAD {before}, then update-ref with its message and the old commit, in the folder of the worktree, with no prompt for a password even when the environment asks for one', async () => {
+    const log = join(folder, 'undo-calls.log');
+    const env = await fakeGit(folder, `echo "prompt=$GIT_TERMINAL_PROMPT cwd=\${PWD##*/} $*" >> '${log}'; exit 0`, hermetic);
+    const asked = createNodeGit({ env: { ...env, GIT_TERMINAL_PROMPT: '1' } });
+    expect(await asked.undoMerge(acme101(), { branch: BRANCH, before: 'b1', merge: 'm2' })).toEqual({ kind: 'undone' });
+    expect((await readFile(log, 'utf8')).trim().split('\n')).toEqual(['prompt=0 cwd=billing-api read-tree -m -u HEAD b1', `prompt=0 cwd=billing-api update-ref -m ticketree: undo update refs/heads/${BRANCH} b1 m2`]);
+  });
+
+  it('puts the files back with read-tree -m -u {before} {merge} when update-ref fails, and adds what git said of that to the output when it fails too', async () => {
+    const log = join(folder, 'undo-back-calls.log');
+    const script = `echo "$*" >> '${log}'; if [ "$1" = update-ref ]; then echo "fatal: cannot lock ref" >&2; exit 128; fi; if [ "$4" = b1 ]; then echo "fatal: could not put back" >&2; exit 128; fi; exit 0`;
+    const env = await fakeGit(folder, script, hermetic);
+    expect(await createNodeGit({ env }).undoMerge(acme101(), { branch: BRANCH, before: 'b1', merge: 'm2' })).toEqual({ kind: 'failed', output: 'fatal: cannot lock ref\nfatal: could not put back' });
+    expect((await readFile(log, 'utf8')).trim().split('\n')).toEqual(['read-tree -m -u HEAD b1', `update-ref -m ticketree: undo update refs/heads/${BRANCH} b1 m2`, 'read-tree -m -u b1 m2']);
+  });
+
+  it('has no limit of time: a git that takes a second, longer than the limit of the fetch, is waited for', async () => {
+    const env = await fakeGit(folder, 'sleep 1', hermetic);
+    expect(await createNodeGit({ env, fetchTimeoutMs: 200 }).undoMerge(acme101(), { branch: BRANCH, before: 'b1', merge: 'm2' })).toEqual({ kind: 'undone' });
+  });
+
+  it('fails, and does not throw, when git cannot run at all', async () => {
+    const without = createNodeGit({ env: { ...hermetic, PATH: join(folder, 'no-git-here') } });
+    expect(await without.undoMerge(acme101(), { branch: BRANCH, before: 'b1', merge: 'm2' })).toEqual({ kind: 'failed', output: expect.stringMatching(/\S/) as string });
   });
 });

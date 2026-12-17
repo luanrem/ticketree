@@ -239,6 +239,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
       'ticketree.syncAll',
       'ticketree.syncStory',
       'ticketree.syncSubtask',
+      'ticketree.undoUpdate',
       'ticketree.unshallow',
       'ticketree.update',
     ]);

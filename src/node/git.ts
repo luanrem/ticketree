@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { conflictedFiles } from '../core/conflicted-file.ts';
 import { GIT_FAILED } from '../core/first-line.ts';
 import { LOCKFILE_COMMANDS } from '../core/install.ts';
-import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchReading, ChangedFile, CommittedFileReading, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UndoMergeResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -399,6 +399,21 @@ export function createNodeGit(
       const answer = await guarded(folder, ['commit', '--no-edit']);
       if (answer.kind === 'done') return { kind: 'finished' };
       return { kind: 'failed', output: describeFailureInFull(answer.error) };
+    },
+
+    async undoMerge(folder, { branch, before, merge }): Promise<UndoMergeResult> {
+      // Not `reset --merge`, which drops what is staged in a file the merge did not touch, nor `reset --keep`, which unstages it: the read-tree of two trees is what a checkout
+      // does, and takes every change not committed along, staged or not, refusing with no change one in a file the merge touched. As in the Pull, git never stops to ask for a
+      // user or a password, and there is no limit of time: a read-tree cut in the middle would leave files half written.
+      const moved = await guarded(folder, ['read-tree', '-m', '-u', 'HEAD', before]);
+      if (moved.kind === 'failed') return { kind: 'failed', output: describeFailureInFull(moved.error) };
+      // The old commit makes git refuse to move a branch that is no longer on the commit of the merge.
+      const updated = await guarded(folder, ['update-ref', '-m', 'ticketree: undo update', `refs/heads/${branch}`, before, merge]);
+      if (updated.kind === 'done') return { kind: 'undone' };
+      // The branch stayed on the commit of the merge: its files go back too, so that the worktree is as it was. What git says of a failure of that goes to the end of the output.
+      const back = await guarded(folder, ['read-tree', '-m', '-u', before, merge]);
+      const output = [describeFailureInFull(updated.error), ...(back.kind === 'failed' ? [describeFailureInFull(back.error) || GIT_FAILED] : [])];
+      return { kind: 'failed', output: output.filter((text) => text !== '').join('\n') };
     },
 
     async unshallow(folder): Promise<UnshallowResult> {

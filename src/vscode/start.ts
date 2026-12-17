@@ -17,6 +17,7 @@ import { createNoAccessStates, registerDiagnose } from './no-access.ts';
 import { registerOpenCopy } from './open-copy.ts';
 import { registerOpenDiff } from './open-diff.ts';
 import { registerPull } from './pull.ts';
+import { createUpdatePointStore } from './update-points.ts';
 import { registerUpdate } from './update.ts';
 import { registerReferenceView } from './reference-view.ts';
 import { registerRestrictedModeNotices } from './restricted-mode.ts';
@@ -104,7 +105,9 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const running = createRunningStates(context);
   // The repos whose Unshallow runs or waits: the rows of the Reference and of their Sub-tasks say `unshallowing…` for them.
   const unshallowing = createUnshallowingStates(context);
-  const reader = createIdentityReader(context, ports, output, workspaceSettings, gitOpenRequests, noAccess, running, unshallowing);
+  // The Update points of the worktrees, kept in the workspaceState: the rows of the Stories get the Undo update from them.
+  const updatePoints = createUpdatePointStore(context, output);
+  const reader = createIdentityReader(context, ports, output, workspaceSettings, gitOpenRequests, noAccess, running, unshallowing, updatePoints);
   registerFileDecorations(context, ports, output, reader);
   const stories = registerStoriesView(context, reader);
   const references = registerReferenceView(context, ports, output, workspaceSettings, noAccess, unshallowing);
@@ -112,7 +115,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const queue = registerSync(context, ports, output, reader, references, noAccess);
   registerUnshallow(context, output, reader, references, queue, unshallowing, noAccess);
   registerPull(context, ports, output, reader, running, noAccess, unshallowing);
-  registerUpdate(context, ports, output, reader, running, noAccess, unshallowing);
+  registerUpdate(context, ports, output, reader, running, noAccess, unshallowing, updatePoints);
   // The installs of the window, one at a time, whether a click on Install or the end of a Start asked for them.
   const installs = createInstallQueue(ports.install);
   registerInstall(context, ports, output, reader, running, installs, unshallowing);

@@ -12,6 +12,7 @@ import type { PrReading } from './pr-watch.ts';
 import { contextValueOf, type Row } from './row.ts';
 import { DEFAULT_STORIES_SETTINGS, type StoriesSettings } from './settings.ts';
 import { buildStoriesView, loadStoriesView, storyRowOf, subtaskRowOf, type RunningAction, type StoriesView, type StoriesWorktrees } from './stories-view.ts';
+import type { UpdatePoint } from './update-point.ts';
 import type { WorktreeState } from './worktree-state.ts';
 
 const ROOT = '/workspace';
@@ -1181,6 +1182,36 @@ describe('buildStoriesView, the Install on the row of a Sub-task', () => {
     it('gives the Install nothing to take while the Pull runs either', async () => {
       expect(await row101({ status: read({ behindRemote: 4 }), running: 'pull' })).toMatchObject({ kind: 'subtask.running', description: 'pulling…', install: undefined });
     });
+  });
+});
+
+describe('buildStoriesView, the Undo update on the row of a Sub-task', () => {
+  const billingApi = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const example = EXAMPLE_WORKTREES.find(({ path }) => path.endsWith('/ACME-101/billing-api'))?.status as Extract<WorktreeStatus, { kind: 'read' }>;
+  /** ACME-101 committed and updated: on the commit of the merge, level with main, with the merge not pushed. */
+  const updated: Extract<WorktreeStatus, { kind: 'read' }> = { ...example, commit: '9c3e5a7b1d2f4a6c8e0b2d4f6a8c0e2b4d6f8a10', behindDefault: 0, unpushed: 2, localChanges: [] };
+  const point: UpdatePoint = { branch: 'ACME-101-late-fee', before: example.commit, merge: updated.commit };
+
+  async function row101(given: { status: WorktreeStatus; point?: UpdatePoint; running?: RunningAction }): Promise<Row | undefined> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
+      statuses: withoutPreviews([[billingApi, given.status]]),
+      ...(given.point && { updatePoints: new Map([[billingApi, given.point]]) }),
+      ...(given.running && { running: new Map([[billingApi, given.running]]) }),
+    });
+    return subtaskRows(view, 0)[0];
+  }
+
+  it('gives the row of ACME-101 updated what the Undo update takes: the folder of the worktree, the repo, the short key and that it is the primary', async () => {
+    const row = await row101({ status: updated, point });
+    expect([row?.kind, row?.description]).toEqual(['subtask', '↑2']);
+    expect(row?.undoUpdate).toEqual({ worktree: billingApi, repo: 'billing-api', shortKey: '101', extra: false });
+  });
+
+  it('gives the Undo update nothing to take with no Update point, with the branch pushed, or while an action runs on the row', async () => {
+    expect((await row101({ status: updated }))?.undoUpdate).toBeUndefined();
+    expect((await row101({ status: { ...updated, unpushed: 0 }, point }))?.undoUpdate).toBeUndefined();
+    expect(await row101({ status: updated, point, running: 'update' })).toMatchObject({ kind: 'subtask.running', undoUpdate: undefined });
   });
 });
 

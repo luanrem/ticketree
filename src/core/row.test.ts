@@ -92,6 +92,7 @@ describe('the contextValue of a row', () => {
     install: undefined,
     abortUpdate: undefined,
     finishUpdate: undefined,
+    undoUpdate: undefined,
     update: undefined,
     addExtraRepo: undefined,
     link: undefined,
@@ -137,6 +138,13 @@ describe('the contextValue of a row', () => {
     const install = { worktree: update.worktree, repo: 'web-app', shortKey: '201', command: 'npm ci' };
     expect((['subtask', 'subtask.behindRemote'] as const).map((kind) => contextValueOf({ ...row(kind, undefined), update }))).toEqual(['subtask.update', 'subtask.behindRemote.update']);
     expect(contextValueOf({ ...row('subtask.behindRemote', undefined), update, install })).toBe('subtask.behindRemote.update.install');
+  });
+
+  it('adds the mark .undo to the kind of a Sub-task whose button Undo update applies, after .finish and before .update and .install', () => {
+    const undoUpdate = { worktree: '/ws/z-tickets/ACME-100/ACME-101/billing-api', repo: 'billing-api', shortKey: '101', extra: false };
+    const install = { worktree: undoUpdate.worktree, repo: 'billing-api', shortKey: '101', command: 'yarn install --frozen-lockfile' };
+    expect((['subtask', 'subtask.behindRemote'] as const).map((kind) => contextValueOf({ ...row(kind, undefined), undoUpdate }))).toEqual(['subtask.undo', 'subtask.behindRemote.undo']);
+    expect(contextValueOf({ ...row('subtask', undefined), undoUpdate, update: undoUpdate, install })).toBe('subtask.undo.update.install');
   });
 
   it('is the kind of a copy of a Sub-task that has the copy of the Reference to compare with', () => {

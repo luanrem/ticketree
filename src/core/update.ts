@@ -2,6 +2,7 @@ import type { Confirmation } from './confirmation.ts';
 import { conflictedFiles } from './conflicted-file.ts';
 import { firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
 import type { GitPort, WorktreeStatus } from './ports.ts';
+import type { UpdatePoint } from './update-point.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 import type { WorktreeState } from './worktree-state.ts';
 
@@ -58,7 +59,7 @@ export function abortUpdateRefused(target: UpdateTarget, failure: { output: stri
   return { text: `Abort failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
 }
 
-/** What every button of the Update needs, besides git: the window's reading of the worktree, the clicks of the button in progress, and the worktrees on which an action runs. */
+/** What every button of the Update needs, besides git: the window's reading of the worktree, the clicks of the button in progress, the worktrees on which an action runs, and its Update point. */
 export interface UpdateClickPorts {
   /** Reads the worktree of the target again and gives the reading the rows are made with; undefined when it has none. */
   read(): Promise<WorktreeState | undefined>;
@@ -70,6 +71,10 @@ export interface UpdateClickPorts {
   busy(): boolean;
   /** Takes the worktree out of `running`. */
   finish(): void;
+  /** The Update point the workspaceState has for the worktree; undefined when it has none. */
+  point(): UpdatePoint | undefined;
+  /** Keeps `point` as the Update point of the worktree, or takes it away when undefined. It never rejects: a failure to keep it goes to the output channel, with no notice. */
+  keepPoint(point: UpdatePoint | undefined): Promise<void>;
 }
 
 /** What the Abort update needs: git, the modal, and putting the worktree in `running` with the reading of its click. */
@@ -84,8 +89,8 @@ export interface AbortUpdatePorts extends UpdateClickPorts {
 /**
  * The Abort update of the target, in this order: a worktree that another click of the Abort has, or that is busy, stops before anything; it reads the worktree again, because the
  * row may be old, and with no merge in progress any more it stops with no question; it asks the confirmation, and a cancel stops; then, if the worktree is still not busy, it
- * puts it in `running` and aborts the merge. Whether it worked or not, it reads the worktree again before taking it out of `running`, so its row never shows the merge of before.
- * Gives the error notice of a refusal, and nothing when it stopped or worked, because the row already shows the result.
+ * puts it in `running` and aborts the merge, and takes the Update point of the worktree away when that worked. Whether it worked or not, it reads the worktree again before taking it
+ * out of `running`, so its row never shows the merge of before. Gives the error notice of a refusal, and nothing when it stopped or worked, because the row already shows the result.
  */
 export async function abortUpdate(ports: AbortUpdatePorts, target: UpdateTarget): Promise<Warning | undefined> {
   if (!ports.claim()) return undefined;
@@ -98,6 +103,8 @@ export async function abortUpdate(ports: AbortUpdatePorts, target: UpdateTarget)
     if (ports.busy() || !ports.start(state)) return undefined;
     try {
       const result = await ports.git.abortMerge(target.worktree);
+      // With no merge in progress any more, the commit of before has nothing to wait for.
+      if (result.kind === 'aborted') await ports.keepPoint(undefined);
       await ports.read();
       return result.kind === 'failed' ? abortUpdateRefused(target, result) : undefined;
     } finally {
@@ -136,8 +143,9 @@ export interface FinishUpdatePorts extends UpdateClickPorts {
  * The Finish update of the target, in this order: a worktree that another click of the Finish has, or that is busy, stops before anything; it puts the worktree in `running` at
  * the click, so its row says `updating…` and no other button on it runs from then on; it reads the worktree again, because the row may be old, and with no merge in progress any
  * more, or with a file in conflict again, it takes the worktree out of `running` and the row shows that reading: this is what keeps a `git commit --no-edit` from running outside a
- * merge. Then, with no question, it commits the merge, and, whether it worked or not, reads the worktree again before taking it out of `running`. Gives the error notice of a
- * refusal, and nothing when it stopped or worked, because the row already shows the result.
+ * merge. Then, with no question, it commits the merge, and, whether it worked or not, reads the worktree again before taking it out of `running`. When it worked, and the Update
+ * point of the worktree has as its commit of before the commit the merge started on, the point gets the new commit, the one that reading gives, and the Undo update applies to it.
+ * Gives the error notice of a refusal, and nothing when it stopped or worked, because the row already shows the result.
  */
 export async function finishUpdate(ports: FinishUpdatePorts, target: UpdateTarget): Promise<Warning | undefined> {
   if (!ports.claim()) return undefined;
@@ -145,10 +153,16 @@ export async function finishUpdate(ports: FinishUpdatePorts, target: UpdateTarge
     if (ports.busy() || !ports.start()) return undefined;
     try {
       const state = await ports.read();
-      if (!finishUpdateApplies(state?.status)) return undefined;
+      if (state?.status.kind !== 'read' || !finishUpdateApplies(state.status)) return undefined;
+      // The commit the merge started on, which is the first parent of the commit the Finish makes.
+      const started = state.status.commit;
       const result = await ports.git.finishMerge(target.worktree);
-      await ports.read();
-      return result.kind === 'failed' ? finishUpdateRefused(target, result) : undefined;
+      const after = await ports.read();
+      if (result.kind === 'failed') return finishUpdateRefused(target, result);
+      // Only the point an Update kept for this very merge gets its commit, so that an old point never takes the Undo to a wrong commit, and a merge started anywhere else gets none.
+      const point = ports.point();
+      if (point?.before === started && after?.status.kind === 'read' && !after.status.merging) await ports.keepPoint({ ...point, merge: after.status.commit });
+      return undefined;
     } finally {
       ports.finish();
     }
@@ -233,10 +247,12 @@ export interface UpdatePorts extends UpdateClickPorts {
 /**
  * The Update of the target, in this order: a worktree that another click of the Update has, or that is busy, stops before anything; it reads the worktree and its preview again,
  * with no fetch, because the row may be old, and when the Update no longer applies it stops with no question, and the row shows that reading; it asks the confirmation, made with
- * that reading, and a cancel stops; then, if the worktree is still not busy, it puts it in `running` and merges `origin/{default}`. A merge that stops in conflict stays, with no
- * notice: the row shows it. A merge that stops with no file in conflict is one whose commit a hook refused: it is undone with the Abort, so nothing is left half done. A merge
- * whose stop could not be read again is not undone, as it may be in conflict, and gives the error notice. Whether it worked or not, it reads the worktree again before taking it
- * out of `running`. Gives the error notice of a refusal or of a hook, and nothing when it stopped, worked or is in conflict.
+ * that reading, and a cancel stops; then, if the worktree is still not busy, it puts it in `running`, keeps the Update point of the worktree, its branch and commit of before, in
+ * place of any other, and merges `origin/{default}`. A merge that stops in conflict stays, with no notice: the row shows it, and the point waits for the Finish. A merge that
+ * stops with no file in conflict is one whose commit a hook refused: it is undone with the Abort, so nothing is left half done, and the point goes. A refusal with no merge left
+ * takes the point away too. A merge whose stop could not be read again is not undone, as it may be in conflict, and gives the error notice. Whether it worked or not, it reads
+ * the worktree again before taking it out of `running`; a merge that worked gives the point the commit that reading has, and the Undo update applies to it. Gives the error notice
+ * of a refusal or of a hook, and nothing when it stopped, worked or is in conflict.
  */
 export async function update(ports: UpdatePorts, target: UpdateTarget): Promise<Warning | undefined> {
   if (!ports.claim()) return undefined;
@@ -244,19 +260,101 @@ export async function update(ports: UpdatePorts, target: UpdateTarget): Promise<
     if (ports.busy()) return undefined;
     const state = await ports.read();
     const confirmation = updateConfirmation(target, state);
-    const defaultBranch = state?.status.kind === 'read' ? state.status.defaultBranch : undefined;
-    if (confirmation === undefined || defaultBranch === undefined || !(await ports.confirm(confirmation))) return undefined;
+    const status = state?.status;
+    if (confirmation === undefined || status?.kind !== 'read' || status.branch.kind !== 'branch' || status.defaultBranch === undefined || !(await ports.confirm(confirmation))) return undefined;
     // The modal may have been open for long: an Unshallow or another action may have started on the worktree meanwhile.
     if (ports.busy() || !ports.start(state)) return undefined;
     try {
-      const result = await ports.git.mergeDefault(target.worktree, defaultBranch);
+      // Kept before the merge, in place of any point of an Update before: a merge that stops in conflict leaves it waiting for the Finish.
+      const waiting: UpdatePoint = { branch: status.branch.name, before: status.commit, merge: undefined };
+      await ports.keepPoint(waiting);
+      const result = await ports.git.mergeDefault(target.worktree, status.defaultBranch);
       let warning: Warning | undefined;
       if (result.kind === 'failed' && result.merging === true && result.conflicted === false) {
         const undone = await ports.git.abortMerge(target.worktree);
         warning = updateRefused(target, result, undone.kind === 'failed' ? undone : undefined);
-      } else if (result.kind === 'failed' && result.conflicted !== true) warning = updateRefused(target, result);
-      await ports.read();
+        await ports.keepPoint(undefined);
+      } else if (result.kind === 'failed' && result.conflicted !== true) {
+        warning = updateRefused(target, result);
+        // With no merge left, nothing waits; with what the merge left unknown, it may be in conflict, and the point waits for its Finish.
+        if (result.merging === false) await ports.keepPoint(undefined);
+      }
+      const after = await ports.read();
+      if (result.kind === 'merged' && after?.status.kind === 'read' && after.status.branch.kind === 'branch' && after.status.branch.name === waiting.branch && !after.status.merging) {
+        await ports.keepPoint({ ...waiting, merge: after.status.commit });
+      }
       return warning;
+    } finally {
+      ports.finish();
+    }
+  } finally {
+    ports.release();
+  }
+}
+
+/** The command of the button `Undo update`, on the row whose kind has the mark `.undo`; it takes the row, whose `undoUpdate` says which worktree (DESIGN.md C4). */
+export const UNDO_UPDATE = { command: 'ticketree.undoUpdate', title: 'Undo update' } as const;
+
+/**
+ * Whether the button `Undo update` is on the row of a worktree: there is an Update point for it with the commit of its merge, the worktree is on that commit, on the branch of the
+ * point, with no merge in progress, and the commit is not pushed. Not pushed is `↑` above 0: `↑` counts the commits no branch of the remote has, and the commit of the merge
+ * pushed sets it to 0. A commit on top of the merge, a push, or another branch take the button away, so the Undo never drops a commit of the user nor goes apart from the remote.
+ * A change not committed does not count: the Undo keeps it, and git refuses one in a file the merge touched.
+ */
+export function undoUpdateApplies(status: WorktreeStatus | undefined, point: UpdatePoint | undefined): boolean {
+  if (status?.kind !== 'read' || point?.merge === undefined) return false;
+  return status.commit === point.merge && status.branch.kind === 'branch' && status.branch.name === point.branch && !status.merging && status.unpushed > 0;
+}
+
+/**
+ * The confirmation of the Undo update (DESIGN.md C13), asked with the reading the click made of the worktree and its Update point: undefined, and nothing to ask, when that reading
+ * says the Undo no longer applies, as when the branch was pushed after the row was drawn.
+ */
+export function undoUpdateConfirmation(target: UpdateTarget, status: WorktreeStatus | undefined, point: UpdatePoint | undefined): Confirmation | undefined {
+  if (point === undefined || !undoUpdateApplies(status, point)) return undefined;
+  return { title: `Undo the update of ${nameOf(target)}?`, detail: `Moves ${point.branch} back to where it was before the update. Uncommitted changes stay.`, button: UNDO_UPDATE.title };
+}
+
+/**
+ * The error notice (DESIGN.md C11) of an Undo update that git refused, as with a change not committed in a file the merge touched, or that did not run: `Undo failed in {repo}
+ * ({shortKey}). {line}`, with the output channel as in the Abort.
+ */
+export function undoUpdateRefused(target: UpdateTarget, failure: { output: string }): Warning {
+  const line = firstLineOfRefusal(failure.output);
+  return { text: `Undo failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
+}
+
+/** What the Undo update needs: git, the modal, and putting the worktree in `running` with the reading of its click. */
+export interface UndoUpdatePorts extends UpdateClickPorts {
+  git: Pick<GitPort, 'undoMerge'>;
+  /** Asks the confirmation: true only when the user picks its button. */
+  confirm(confirmation: Confirmation): Promise<boolean>;
+  /** Puts the worktree in `running` with the Update, keeping `state`, the reading of the click, for the file item; false, and nothing runs, when it could not. */
+  start(state: WorktreeState | undefined): boolean;
+}
+
+/**
+ * The Undo update of the target, in this order: a worktree that another click of the Undo has, or that is busy, stops before anything; it reads the worktree again, because the
+ * row may be old, and when the Undo no longer applies, as after a push or a commit on top, it stops with no question; it asks the confirmation, and a cancel stops; then, if the
+ * worktree is still not busy, it puts it in `running` and takes the branch back to the commit of before, and takes the Update point away when that worked. Whether it worked or
+ * not, it reads the worktree again before taking it out of `running`. Gives the error notice of a refusal, and nothing when it stopped or worked, because the row already shows
+ * the result.
+ */
+export async function undoUpdate(ports: UndoUpdatePorts, target: UpdateTarget): Promise<Warning | undefined> {
+  if (!ports.claim()) return undefined;
+  try {
+    if (ports.busy()) return undefined;
+    const state = await ports.read();
+    const point = ports.point();
+    const confirmation = undoUpdateConfirmation(target, state?.status, point);
+    if (confirmation === undefined || point?.merge === undefined || !(await ports.confirm(confirmation))) return undefined;
+    // The modal may have been open for long: an Unshallow or another action may have started on the worktree meanwhile.
+    if (ports.busy() || !ports.start(state)) return undefined;
+    try {
+      const result = await ports.git.undoMerge(target.worktree, { branch: point.branch, before: point.before, merge: point.merge });
+      if (result.kind === 'undone') await ports.keepPoint(undefined);
+      await ports.read();
+      return result.kind === 'failed' ? undoUpdateRefused(target, result) : undefined;
     } finally {
       ports.finish();
     }
