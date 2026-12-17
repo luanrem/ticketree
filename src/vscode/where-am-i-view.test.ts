@@ -856,6 +856,7 @@ describe('the buttons and the click of the copies', () => {
       'ticketree.undoUpdate',
       'ticketree.unshallow',
       'ticketree.update',
+      'ticketree.updateStory',
     ]);
   });
 

@@ -242,6 +242,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
       'ticketree.undoUpdate',
       'ticketree.unshallow',
       'ticketree.update',
+      'ticketree.updateStory',
     ]);
   });
 
