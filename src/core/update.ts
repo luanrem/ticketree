@@ -74,8 +74,8 @@ export interface UpdateClickPorts {
   finish(): void;
   /** The Update point the workspaceState has for the worktree; undefined when it has none. */
   point(): UpdatePoint | undefined;
-  /** Keeps `point` as the Update point of the worktree, or takes it away when undefined. It never rejects: a failure to keep it goes to the output channel, with no notice. */
-  keepPoint(point: UpdatePoint | undefined): Promise<void>;
+  /** Keeps `point` as the Update point of the worktree, or takes it away when undefined. It never rejects: a failure to keep it goes to the output channel, with no notice. Gives whether it kept it. */
+  keepPoint(point: UpdatePoint | undefined): Promise<boolean>;
 }
 
 /** What the Abort update needs: git, the modal, and putting the worktree in `running` with the reading of its click. */
@@ -276,6 +276,7 @@ export type UpdateTurnPorts = Pick<UpdateClickPorts, 'read' | 'keepPoint'>;
  * row shows it, and the point waits for the Finish. A merge that stops with no file in conflict is one whose commit a hook refused: it is undone with the Abort, so nothing is left
  * half done, and the point goes. A refusal with no merge left takes the point away too. A merge whose stop could not be read again is not undone, as it may be in conflict, and gives
  * the error notice. Whether it worked or not, it reads the worktree again; a merge that worked gives the point the commit that reading has, and the Undo update applies to it.
+ * After a keeping of the point that failed, which writes its line to the channel, it tries no other, so that the line comes once for the Update.
  */
 export async function runUpdate(git: Pick<GitPort, 'mergeDefault' | 'abortMerge'>, ports: UpdateTurnPorts, target: UpdateTarget): Promise<UpdateOutcome> {
   const state = await ports.read();
@@ -285,21 +286,26 @@ export async function runUpdate(git: Pick<GitPort, 'mergeDefault' | 'abortMerge'
   if (status?.kind !== 'read' || status.branch.kind !== 'branch' || status.defaultBranch === undefined || !updateApplies(status)) return undefined;
   // Kept before the merge, in place of any point of an Update before: a merge that stops in conflict leaves it waiting for the Finish.
   const waiting: UpdatePoint = { branch: status.branch.name, before: status.commit, merge: undefined };
-  await ports.keepPoint(waiting);
+  // After a keeping that failed, the Update tries no other, so that the channel has the line of the failure once.
+  let keeping = true;
+  const keep = async (point: UpdatePoint | undefined): Promise<void> => {
+    if (keeping) keeping = await ports.keepPoint(point);
+  };
+  await keep(waiting);
   const result = await git.mergeDefault(target.worktree, status.defaultBranch);
   let warning: Warning | undefined;
   if (result.kind === 'failed' && result.merging === true && result.conflicted === false) {
     const undone = await git.abortMerge(target.worktree);
     warning = updateRefused(target, result, undone.kind === 'failed' ? undone : undefined);
-    await ports.keepPoint(undefined);
+    await keep(undefined);
   } else if (result.kind === 'failed' && result.conflicted !== true) {
     warning = updateRefused(target, result);
     // With no merge left, nothing waits; with what the merge left unknown, it may be in conflict, and the point waits for its Finish.
-    if (result.merging === false) await ports.keepPoint(undefined);
+    if (result.merging === false) await keep(undefined);
   }
   const after = await ports.read();
   if (result.kind === 'merged' && after?.status.kind === 'read' && after.status.branch.kind === 'branch' && after.status.branch.name === waiting.branch && !after.status.merging) {
-    await ports.keepPoint({ ...waiting, merge: after.status.commit });
+    await keep({ ...waiting, merge: after.status.commit });
   }
   return warning;
 }

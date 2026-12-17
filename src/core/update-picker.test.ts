@@ -338,7 +338,7 @@ function window(log: string[], at: { busy?: string[]; refuses?: string[]; turn?:
     finish: ({ repo }) => void log.push(`finish ${repo}`),
     turn: (target) => ({
       read: () => Promise.resolve({ status: at.turn?.[target.repo] ?? status({ commit: BEFORE }), preview: CLEAN }),
-      keepPoint: (point) => (points.push(point), Promise.resolve()),
+      keepPoint: (point) => (points.push(point), Promise.resolve(true)),
     }),
     tell: (outcome) => void log.push(`tell ${outcome.text}`),
     points,

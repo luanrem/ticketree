@@ -17,6 +17,7 @@ import { StatusBarAlignment } from '../../sim/vscode/types.ts';
 import type { GitPort, UndoMergeResult, WorktreeStatus } from '../core/ports.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { UNSHALLOW } from '../core/unshallow.ts';
+import { UPDATE_POINTS_KEY } from '../core/update-point.ts';
 import { ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, UPDATE } from '../core/update.ts';
 import { start } from './start.ts';
 
@@ -233,11 +234,19 @@ describe('the Undo update after the Finish, the Abort and a merge started anywhe
     const git = createExampleGit('/workspace');
     const context = await open(git);
     await updateRow('201 web-app');
-    expect(context.workspaceState.get('ticketree.updatePoints')).toMatchObject({ [ACME_201]: { branch: 'ACME-201-invoice-filters' } });
-    const { done } = await press(ABORT_UPDATE.command, '201 web-app');
+    expect(context.workspaceState.get(UPDATE_POINTS_KEY)).toMatchObject({ [ACME_201]: { branch: 'ACME-201-invoice-filters' } });
+    const aborting = await press(ABORT_UPDATE.command, '201 web-app');
     answerModal('Abort update');
-    await done;
-    expect(context.workspaceState.get('ticketree.updatePoints')).toBeUndefined();
+    await aborting.done;
+    expect(context.workspaceState.get(UPDATE_POINTS_KEY)).toBeUndefined();
+    // A git merge in a terminal, on the commit the Update started on, with nothing in conflict, which the window sees when it reads the worktree again.
+    git.startMerge(ACME_201);
+    host.fireWatchers('changed', `${ACME_201}/src/invoices/list.tsx`);
+    for (let tries = 0; tries < 200 && !(await commandsOf('201 web-app')).includes(FINISH_UPDATE.command); tries++) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect((await snapshot('201 web-app')).description).toContain('merging · ready to finish');
+    await (await press(FINISH_UPDATE.command, '201 web-app')).done;
+    expect(await snapshot('201 web-app')).toMatchObject({ contextValue: 'subtask', description: '↑3' });
+    expect(await commandsOf('201 web-app')).not.toContain(UNDO_UPDATE.command);
   });
 });
 
@@ -281,7 +290,7 @@ describe('the Update point in the workspaceState', () => {
     expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask', description: '↑2' });
     expect(await commandsOf('101 billing-api')).not.toContain(UNDO_UPDATE.command);
     expect(notices()).toEqual([]);
-    expect(host.outputLines('Ticketree')).toContain(`${ACME_101}: disk full`);
+    expect(host.outputLines('Ticketree').filter((line) => line.startsWith(ACME_101))).toEqual([`${ACME_101}: disk full`]);
   });
 });
 

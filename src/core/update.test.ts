@@ -150,7 +150,7 @@ function imitated(options: { readings?: WorktreeStatus[]; confirm?: boolean; bus
     start: (state) => (done.push(`start ${state?.status.kind === 'read' && state.status.merging ? 'merging' : 'other'}`), options.start ?? true),
     finish: () => void done.push('finish'),
     point: () => options.point,
-    keepPoint: (point) => (done.push(pointDone(point)), Promise.resolve()),
+    keepPoint: (point) => (done.push(pointDone(point)), Promise.resolve(true)),
   };
   return { ports, done };
 }
@@ -230,7 +230,7 @@ describe('the Abort update, in order', () => {
       abortMerge: () => Promise.resolve({ kind: 'aborted' }),
     };
     const queue = createUpdateQueue(held);
-    const other = queue.request(EXTRA, { read: () => Promise.resolve({ status: status(), preview: undefined }), keepPoint: () => Promise.resolve() });
+    const other = queue.request(EXTRA, { read: () => Promise.resolve({ status: status(), preview: undefined }), keepPoint: () => Promise.resolve(true) });
     const { ports, done } = imitatedUpdate({ queue });
     const request = update(ports, PRIMARY);
     for (let tries = 0; tries < 20; tries++) await Promise.resolve();
@@ -313,7 +313,7 @@ function imitatedFinish(options: { readings?: WorktreeStatus[]; busy?: boolean; 
     start: () => (done.push('start'), options.start ?? true),
     finish: () => void done.push('finish'),
     point: () => options.point,
-    keepPoint: (point) => (done.push(pointDone(point)), Promise.resolve()),
+    keepPoint: (point) => (done.push(pointDone(point)), Promise.resolve(true)),
   };
   return { ports, done };
 }
@@ -490,12 +490,15 @@ function imitatedUpdate(
     abort?: AbortMergeResult;
     point?: UpdatePoint;
     queue?: UpdatePorts['queue'];
+    /** What each keeping of the Update point gives, in order: whether it worked; true for those that are not here. */
+    keeps?: boolean[];
   } = {},
 ): { ports: UpdatePorts; git: Parameters<typeof createUpdateQueue>[0]; done: string[] } {
   const done: string[] = [];
   // The readings of the click, of the turn in the queue, and of the end.
   const readings = [...(options.readings ?? [status(), status(), status({ commit: MERGE_COMMIT, behindDefault: 0, unpushed: 3 })])];
   const busy = [...(options.busy ?? [])];
+  const keeps = [...(options.keeps ?? [])];
   const git: Parameters<typeof createUpdateQueue>[0] = {
     mergeDefault: (folder, defaultBranch) => (done.push(`merge origin/${defaultBranch} into ${folder}`), Promise.resolve(options.merge ?? { kind: 'merged' })),
     abortMerge: (folder) => (done.push(`abort ${folder}`), Promise.resolve(options.abort ?? { kind: 'aborted' })),
@@ -510,7 +513,7 @@ function imitatedUpdate(
     start: (state) => (done.push(`start ${state?.status.kind === 'read' ? `↓${state.status.behindDefault}` : 'other'}`), options.start ?? true),
     finish: () => void done.push('finish'),
     point: () => options.point,
-    keepPoint: (point) => (done.push(pointDone(point)), Promise.resolve()),
+    keepPoint: (point) => (done.push(pointDone(point)), Promise.resolve(keeps.shift() ?? true)),
   };
   return { ports, git, done };
 }
@@ -591,6 +594,40 @@ describe('the Update, in order', () => {
     const { ports, done } = imitatedUpdate({ merge: { kind: 'failed', output: 'commit-msg: no', merging: true, conflicted: false }, abort: { kind: 'failed', output: 'fatal: could not reset index file' } });
     expect(await update(ports, PRIMARY)).toMatchObject({ moreOutputLines: ['commit-msg: no', `${PRIMARY.worktree}: fatal: could not reset index file`] });
     expect(done).toContain('point gone');
+  });
+
+  describe('when the Update point cannot be kept', () => {
+    const refused: MergeDefaultResult = { kind: 'failed', output: 'error: nope', merging: false, conflicted: false };
+    const hook: MergeDefaultResult = { kind: 'failed', output: 'commit-msg: no', merging: true, conflicted: false };
+
+    it.each<[string, MergeDefaultResult | undefined]>([
+      ['a merge that worked', undefined],
+      ['a merge that git refused with no merge left', refused],
+      ['a merge that a hook stopped', hook],
+    ])('tries to keep it once, and no more, after %s', async (_name, merge) => {
+      const { ports, done } = imitatedUpdate({ merge, keeps: [false] });
+      await update(ports, PRIMARY);
+      expect(done.filter((step) => step.startsWith('point'))).toEqual([pointDone(WAITING)]);
+    });
+
+    it('gives the same notice and undoes the same, only without trying again', async () => {
+      const { ports, done } = imitatedUpdate({ merge: hook, keeps: [false] });
+      expect((await update(ports, PRIMARY))?.text).toBe('Update failed in web-app (201). commit-msg: no');
+      expect(done).toContain(`abort ${PRIMARY.worktree}`);
+      expect(done.slice(-2)).toEqual(['finish', 'release']);
+    });
+
+    it('tries both the one before the merge and the one after it when the first worked and the last fails', async () => {
+      const { ports, done } = imitatedUpdate({ keeps: [true, false] });
+      await update(ports, PRIMARY);
+      expect(done.filter((step) => step.startsWith('point'))).toEqual([pointDone(WAITING), pointDone(DONE)]);
+    });
+
+    it('tries the one that takes the point away after a refusal when the first worked', async () => {
+      const { ports, done } = imitatedUpdate({ merge: refused, keeps: [true, false] });
+      await update(ports, PRIMARY);
+      expect(done.filter((step) => step.startsWith('point'))).toEqual([pointDone(WAITING), 'point gone']);
+    });
   });
 
   it('does nothing, not even a reading, for a click while another click of the Update on the worktree is not over, or on a worktree that is busy', async () => {
@@ -704,7 +741,7 @@ function imitatedUndo(
     start: (state) => (done.push(`start ${state?.status.kind === 'read' ? `↑${state.status.unpushed}` : 'other'}`), options.start ?? true),
     finish: () => void done.push('finish'),
     point: () => (options.point === null ? undefined : (options.point ?? DONE)),
-    keepPoint: (point) => (done.push(pointDone(point)), Promise.resolve()),
+    keepPoint: (point) => (done.push(pointDone(point)), Promise.resolve(true)),
   };
   return { ports, done };
 }
