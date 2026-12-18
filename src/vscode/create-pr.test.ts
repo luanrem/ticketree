@@ -183,3 +183,118 @@ describe('the click on Create PR', () => {
     expect(notices()).toEqual([]);
   });
 });
+
+/** The recorded answer of the branch of ACME-101, which has a pull request, as gh would answer the branch of ACME-202 once the user created it in the browser. */
+const CREATED_BRANCH = 'ACME-101-late-fee';
+
+/** A gh that records the questions about pull requests, with the folder of each, and gives ACME-202 the pull request #220 once `created.value` is true. */
+function ghAskedAboutPrs(created: { value: boolean }): Asked {
+  const inner = createExampleGh();
+  const calls: string[] = [];
+  const gh: GhPort = {
+    ...inner,
+    listBranchPrs(worktree, branch) {
+      calls.push(worktree);
+      return inner.listBranchPrs(worktree, created.value && worktree === SHARED_TYPES ? CREATED_BRANCH : branch);
+    },
+  };
+  return { gh, calls };
+}
+
+describe('the return of the focus to the window after the page was opened', () => {
+  it('asks gh about the worktree of ACME-202 only, and the row no PR becomes the pull request that gh gives', async () => {
+    const created = { value: false };
+    const asked = ghAskedAboutPrs(created);
+    await open(asked.gh);
+    await pressCreatePr();
+    created.value = true;
+    asked.calls.length = 0;
+    host.setWindowFocused(true);
+    await settle();
+    expect(asked.calls).toEqual([SHARED_TYPES]);
+    expect((await snapshot('202 shared-types')).children.map((row) => row.label)).toContain('PR #220');
+  });
+
+  it('asks nothing the second time the window gets the focus back', async () => {
+    const created = { value: false };
+    const asked = ghAskedAboutPrs(created);
+    await open(asked.gh);
+    await pressCreatePr();
+    created.value = true;
+    host.setWindowFocused(true);
+    await settle();
+    asked.calls.length = 0;
+    host.setWindowFocused(false);
+    host.setWindowFocused(true);
+    await settle();
+    expect(asked.calls).toEqual([]);
+  });
+
+  it('keeps the row no PR, and asks no more, when gh does not know the pull request yet at the return', async () => {
+    const created = { value: false };
+    const asked = ghAskedAboutPrs(created);
+    await open(asked.gh);
+    await pressCreatePr();
+    asked.calls.length = 0;
+    host.setWindowFocused(true);
+    await settle();
+    expect(asked.calls).toEqual([SHARED_TYPES]);
+    expect((await snapshot('202 shared-types')).children.map((row) => row.label)).toContain('no PR');
+    created.value = true;
+    asked.calls.length = 0;
+    host.setWindowFocused(false);
+    host.setWindowFocused(true);
+    await settle();
+    expect(asked.calls).toEqual([]);
+    expect((await snapshot('202 shared-types')).children.map((row) => row.label)).toContain('no PR');
+  });
+
+  it('asks nothing at the return when the user refused the question of VS Code about opening the site', async () => {
+    const created = { value: false };
+    const asked = ghAskedAboutPrs(created);
+    await open(asked.gh);
+    host.refuseExternal(true);
+    await pressCreatePr();
+    created.value = true;
+    asked.calls.length = 0;
+    host.setWindowFocused(true);
+    await settle();
+    expect(asked.calls).toEqual([]);
+  });
+
+  it('asks nothing at the return when VS Code rejected the request to open the page', async () => {
+    const created = { value: false };
+    const asked = ghAskedAboutPrs(created);
+    await open(asked.gh);
+    host.failExternal('No browser to open the page.');
+    await pressCreatePr();
+    created.value = true;
+    asked.calls.length = 0;
+    host.setWindowFocused(true);
+    await settle();
+    expect(asked.calls).toEqual([]);
+  });
+
+  it('asks nothing at the return after Push the branch first.', async () => {
+    const created = { value: false };
+    const asked = ghAskedAboutPrs(created);
+    await open(asked.gh, changed('ACME-202/shared-types', { localOnly: true, unpushed: 2 }));
+    await pressCreatePr();
+    created.value = true;
+    asked.calls.length = 0;
+    host.setWindowFocused(true);
+    await settle();
+    expect(asked.calls).toEqual([]);
+  });
+
+  it('asks nothing when the window gets the focus back and no page was opened', async () => {
+    const created = { value: false };
+    const asked = ghAskedAboutPrs(created);
+    await open(asked.gh);
+    asked.calls.length = 0;
+    host.setWindowFocused(true);
+    await settle();
+    expect(asked.calls).toEqual([]);
+  });
+});
+
