@@ -1,6 +1,6 @@
 import type { Confirmation } from './confirmation.ts';
-import { firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
-import type { GitPort, WorktreeStatus } from './ports.ts';
+import { firstLineOfFailure, firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
+import type { CommittedFileReading, GitPort, WorktreeStatus } from './ports.ts';
 import type { UpdateTarget } from './update.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 import type { WorktreeState } from './worktree-state.ts';
@@ -29,15 +29,48 @@ function branchOf(status: WorktreeStatus | undefined): string | undefined {
   return status?.kind === 'read' && status.branch.kind === 'branch' && pushApplies(status) ? status.branch.name : undefined;
 }
 
+/** What the line of alpha of the confirmation and the output channel take from the `package.json` of the last commit: the version to warn about, and the line of the channel when the file does not read. Both are undefined for a version with no alpha, or a file the last commit does not have. */
+export interface AlphaReading {
+  version: string | undefined;
+  outputLine: string | undefined;
+}
+
+/** What git says, by the first line of its error, for a path that the last commit does not have: it is not in the tree, or it is on the disk and not in the commit. Git writes it in the language of the machine; any other text is a failure of its own and goes to the channel. */
+const NOT_IN_COMMIT = /^fatal: path '.*' (?:does not exist in|exists on disk, but not in) 'HEAD'$/;
+
+/**
+ * The alpha warning (DESIGN.md C13) from the reading of `package.json` in the last commit of the worktree, never the disk. The version is the field `version` of the root manifest, and it is
+ * to warn about when it is text that holds `alpha`, in any combination of cases, as it is written. A manifest the last commit does not have gives nothing and says nothing; a manifest that
+ * does not read, as JSON that is broken, a `version` that is missing or is not text, or a failure of git, gives nothing for the confirmation and the line `{folder}: package.json: {error}` for the output channel.
+ */
+export function alphaVersionOf(worktree: string, reading: CommittedFileReading): AlphaReading {
+  const unreadable = (error: string): AlphaReading => ({ version: undefined, outputLine: `${worktree}: package.json: ${error}` });
+  if (reading.kind === 'failed') return NOT_IN_COMMIT.test(reading.detail.trim()) ? { version: undefined, outputLine: undefined } : unreadable(firstLineOfFailure(reading.detail));
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(new TextDecoder().decode(reading.bytes));
+  } catch (error) {
+    return unreadable(firstLineOfFailure(error));
+  }
+  const version = typeof manifest === 'object' && manifest !== null && !Array.isArray(manifest) ? (manifest as Record<string, unknown>).version : undefined;
+  if (version === undefined) return unreadable('version is missing');
+  if (typeof version !== 'string') return unreadable('version is not text');
+  return { version: /alpha/i.test(version) ? version : undefined, outputLine: undefined };
+}
+
 /**
  * The confirmation of the Push (DESIGN.md C13), asked with the reading the click made of the worktree: the title with the branch and the remote, then one fact per line of the detail, how
- * many commits are not on the remote yet, which is no line with none, and that the branch is created on the remote when it is not there. Undefined, and nothing to ask, when that reading says
- * the Push no longer applies, as when the branch was pushed in the terminal after the row was drawn.
+ * many commits are not on the remote yet, which is no line with none, that the branch is created on the remote when it is not there, and, last, the alpha warning when there is a version of it.
+ * Undefined, and nothing to ask, when that reading says the Push no longer applies, as when the branch was pushed in the terminal after the row was drawn.
  */
-export function pushConfirmation(status: WorktreeStatus | undefined): Confirmation | undefined {
+export function pushConfirmation(status: WorktreeStatus | undefined, alphaVersion?: string): Confirmation | undefined {
   const branch = branchOf(status);
   if (status?.kind !== 'read' || branch === undefined) return undefined;
-  const lines = [...(status.unpushed > 0 ? [`${plural(status.unpushed, 'commit', 'commits')} not on the remote yet.`] : []), ...(status.localOnly ? ['Creates the branch on the remote.'] : [])];
+  const lines = [
+    ...(status.unpushed > 0 ? [`${plural(status.unpushed, 'commit', 'commits')} not on the remote yet.`] : []),
+    ...(status.localOnly ? ['Creates the branch on the remote.'] : []),
+    ...(alphaVersion !== undefined ? [`Version ${alphaVersion} contains "alpha": this push may publish a package.`] : []),
+  ];
   return { title: `Push ${branch} to origin?`, detail: lines.join('\n'), button: PUSH.title };
 }
 
@@ -55,9 +88,9 @@ export function pushRefused(target: PushTarget, failure: { output: string }): Wa
   return { text, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
 }
 
-/** What the Push needs: git, the reading of the worktree, the modal, and the guards of the worktree. */
+/** What the Push needs: git, the reading of the worktree, the modal, the output channel, and the guards of the worktree. */
 export interface PushPorts {
-  git: Pick<GitPort, 'push'>;
+  git: Pick<GitPort, 'push' | 'readCommittedFile'>;
   /** Reads the worktree of the target again and gives the reading the rows are made with; undefined when it has none. */
   read(): Promise<WorktreeState | undefined>;
   /** Takes the worktree for this click until `release`: false when another click of the Push on it is not over, from its click to its end, which includes the modal. */
@@ -66,6 +99,8 @@ export interface PushPorts {
   release(): void;
   /** Whether the worktree cannot be touched now: an action already runs on it, or its repo is in `unshallowing`. */
   busy(): boolean;
+  /** Writes a line in the output channel. */
+  log(line: string): void;
   /** Asks the confirmation: true only when the user picks its button. */
   confirm(confirmation: Confirmation): Promise<boolean>;
   /** Puts the worktree in `running` with the Push, keeping `state`, the reading of the click, for the file item; false, and nothing runs, when it could not. */
@@ -76,7 +111,7 @@ export interface PushPorts {
 
 /**
  * The Push of the target, in this order: a worktree that another click of the Push has, or that is busy, stops before anything; it reads the worktree again, because the row may be old,
- * and with the Push no longer applying it stops with no question and no notice, and the row shows that reading; it asks the confirmation, made with that reading, and a cancel stops; then,
+ * and with the Push no longer applying it stops with no question and no notice, and the row shows that reading; it reads the version of the last commit for the alpha line, and asks the confirmation, made with that reading, and a cancel stops; then,
  * if the worktree is still not busy, it puts it in `running`, so its row says `pushing…` from the confirmation, and pushes the branch the confirmation showed, whatever the worktree is on by
  * then. Whether it worked or not, it reads the worktree again before taking it out of `running`, so its row never shows the `↑{n}` or the `local only` of before. Gives the error notice of a
  * refusal, and nothing when it stopped or worked, because the row already shows the result.
@@ -86,9 +121,13 @@ export async function push(ports: PushPorts, target: PushTarget): Promise<Warnin
   try {
     if (ports.busy()) return undefined;
     const state = await ports.read();
-    const confirmation = pushConfirmation(state?.status);
     const branch = branchOf(state?.status);
-    if (confirmation === undefined || branch === undefined || !(await ports.confirm(confirmation))) return undefined;
+    if (branch === undefined) return undefined;
+    // The version is the one of the last commit, read after the worktree, and a manifest that does not read leaves the usual question and a line in the channel.
+    const alpha = alphaVersionOf(target.worktree, await ports.git.readCommittedFile(target.worktree, 'package.json'));
+    if (alpha.outputLine !== undefined) ports.log(alpha.outputLine);
+    const confirmation = pushConfirmation(state?.status, alpha.version);
+    if (confirmation === undefined || !(await ports.confirm(confirmation))) return undefined;
     // The modal may have been open for long: an Unshallow or another action may have started on the worktree meanwhile.
     if (ports.busy() || !ports.start(state)) return undefined;
     try {

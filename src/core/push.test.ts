@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { indicatorsOf } from './indicators.ts';
-import type { PushResult, WorktreeStatus } from './ports.ts';
-import { push, pushApplies, pushConfirmation, pushRefused, type PushPorts, type PushTarget } from './push.ts';
+import type { CommittedFileReading, PushResult, WorktreeStatus } from './ports.ts';
+import { alphaVersionOf, push, pushApplies, pushConfirmation, pushRefused, type PushPorts, type PushTarget } from './push.ts';
 
 type Read = Extract<WorktreeStatus, { kind: 'read' }>;
 
@@ -81,12 +81,84 @@ describe('the confirmation of the Push', () => {
     expect(pushConfirmation(status({ unpushed: 3, localOnly: true }))?.detail).toBe('3 commits not on the remote yet.\nCreates the branch on the remote.');
   });
 
+  it('ends the detail with the alpha line, after the count and the new branch, with the version as it is written', () => {
+    const alpha = 'Version 1.4.0-alpha.2 contains "alpha": this push may publish a package.';
+    expect(pushConfirmation(status({ unpushed: 2 }), '1.4.0-alpha.2')?.detail).toBe(`2 commits not on the remote yet.\n${alpha}`);
+    expect(pushConfirmation(status({ unpushed: 3, localOnly: true }), '1.4.0-alpha.2')?.detail).toBe(`3 commits not on the remote yet.\nCreates the branch on the remote.\n${alpha}`);
+    expect(pushConfirmation(status({ unpushed: 0, localOnly: true }), '1.4.0-ALPHA.2')?.detail).toBe('Creates the branch on the remote.\nVersion 1.4.0-ALPHA.2 contains "alpha": this push may publish a package.');
+  });
+
+  it('has no alpha line with no version to warn about', () => {
+    expect(pushConfirmation(status({ unpushed: 2 }), undefined)?.detail).toBe('2 commits not on the remote yet.');
+  });
+
   it('says nothing about the tracking of the branch', () => {
     expect(JSON.stringify(pushConfirmation(status()))).not.toMatch(/track|upstream/i);
   });
 
   it('is undefined when the Push no longer applies', () => {
     for (const [name, reading, applies] of CASES) if (!applies) expect(pushConfirmation(reading), name).toBeUndefined();
+  });
+});
+
+describe('the version of the package the Push warns about', () => {
+  const WORKTREE = TARGET.worktree;
+
+  it.each([
+    ['an alpha version', '{"name":"shared-types","version":"1.4.0-alpha.2"}', '1.4.0-alpha.2'],
+    ['an ALPHA version, as it is written', '{"version":"1.4.0-ALPHA.2"}', '1.4.0-ALPHA.2'],
+    ['an Alpha version, as it is written', '{"version":"2.0.0-Alpha"}', '2.0.0-Alpha'],
+    ['alpha anywhere in the version', '{"version":"alpha"}', 'alpha'],
+    ['a manifest with more than the version', '{"name":"x","private":true,"version":"0.1.0-alpha","scripts":{}}', '0.1.0-alpha'],
+    ['a manifest that begins with a byte order mark', '\uFEFF{"version":"1.0.0-alpha.1"}', '1.0.0-alpha.1'],
+  ])('warns for %s', (_name, text, version) => {
+    expect(alphaVersionOf(WORKTREE, manifestOf(text))).toEqual({ version, outputLine: undefined });
+  });
+
+  it.each([
+    ['a stable version', '{"version":"1.4.0"}'],
+    ['a beta version', '{"version":"1.4.0-beta.1"}'],
+    ['an alpha in another field, not in the version', '{"name":"alpha-kit","version":"1.4.0","description":"alpha"}'],
+  ])('does not warn for %s, and says nothing in the channel', (_name, text) => {
+    expect(alphaVersionOf(WORKTREE, manifestOf(text))).toEqual({ version: undefined, outputLine: undefined });
+  });
+
+  it.each<[string, CommittedFileReading]>([
+    ['a path that the last commit does not have', { kind: 'failed', detail: "fatal: path 'package.json' does not exist in 'HEAD'" }],
+    ['a path that is on the disk only', { kind: 'failed', detail: "fatal: path 'package.json' exists on disk, but not in 'HEAD'" }],
+  ])('does not warn and says nothing in the channel for %s', (_name, reading) => {
+    expect(alphaVersionOf(WORKTREE, reading)).toEqual({ version: undefined, outputLine: undefined });
+  });
+
+  it('does not warn, and writes {folder}: package.json: {error} in the channel, for a manifest that is not JSON', () => {
+    const { version, outputLine } = alphaVersionOf(WORKTREE, manifestOf('{"version": "1.4.0-alpha.2",}'));
+    expect(version).toBeUndefined();
+    expect(outputLine).toMatch(new RegExp(`^${WORKTREE}: package\\.json: \\S`));
+  });
+
+  it('does not warn, and says the version is missing, for a manifest with no version, or one that is not an object', () => {
+    for (const text of ['{}', '{"name":"x"}', '[]', 'null', '"1.4.0-alpha"', '42']) {
+      expect(alphaVersionOf(WORKTREE, manifestOf(text)), text).toEqual({ version: undefined, outputLine: `${WORKTREE}: package.json: version is missing` });
+    }
+  });
+
+  it('does not warn, and says the version is not text, for a version that is not a string, even one that holds alpha', () => {
+    for (const text of ['{"version":1}', '{"version":null}', '{"version":["1.4.0-alpha"]}', '{"version":{"alpha":true}}', '{"version":false}']) {
+      expect(alphaVersionOf(WORKTREE, manifestOf(text)), text).toEqual({ version: undefined, outputLine: `${WORKTREE}: package.json: version is not text` });
+    }
+  });
+
+  it('does not warn, and writes the first line of the error in the channel, for any other failure of git', () => {
+    expect(alphaVersionOf(WORKTREE, { kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' })).toEqual({
+      version: undefined,
+      outputLine: `${WORKTREE}: package.json: fatal: not a git repository (or any of the parent directories): .git`,
+    });
+    expect(alphaVersionOf(WORKTREE, { kind: 'failed', detail: 'git failed' }).outputLine).toBe(`${WORKTREE}: package.json: git failed`);
+  });
+
+  it('takes the user and the password of an address out of the channel line', () => {
+    const { outputLine } = alphaVersionOf(WORKTREE, { kind: 'failed', detail: "fatal: unable to access 'https://usuario:segredo@host/r.git/'" });
+    expect(outputLine).not.toMatch(/usuario|segredo/);
   });
 });
 
@@ -137,30 +209,42 @@ describe('the error notice of a Push that git refused', () => {
   });
 });
 
+/** What git says for a `package.json` that the last commit does not have. */
+const MISSING: CommittedFileReading = { kind: 'failed', detail: "fatal: path 'package.json' does not exist in 'HEAD'" };
+
+/** The `package.json` of the last commit, with this text. */
+const manifestOf = (text: string): CommittedFileReading => ({ kind: 'bytes', bytes: new TextEncoder().encode(text) });
+
 /** The Push with git, the reading, the modal and the guards imitated: each thing it does goes to `done`, in order, and each call to the port of git to `calls`, with every argument. */
-function imitated(options: { readings?: WorktreeStatus[]; confirm?: boolean; busy?: boolean[]; claimed?: boolean; start?: boolean; push?: PushResult } = {}): { ports: PushPorts; done: string[]; calls: unknown[][] } {
+function imitated(options: { readings?: WorktreeStatus[]; confirm?: boolean; busy?: boolean[]; claimed?: boolean; start?: boolean; push?: PushResult; manifest?: CommittedFileReading } = {}): { ports: PushPorts; done: string[]; calls: unknown[][]; lines: string[]; confirmations: { title: string; detail: string }[] } {
   const done: string[] = [];
   const calls: unknown[][] = [];
+  const lines: string[] = [];
+  const confirmations: { title: string; detail: string }[] = [];
   const readings = [...(options.readings ?? [status(), status({ unpushed: 0 })])];
   const busy = [...(options.busy ?? [])];
   const ports: PushPorts = {
-    git: { push: (...args: unknown[]) => (calls.push(args), done.push(`push ${String(args[0])} ${String(args[1])}`), Promise.resolve(options.push ?? { kind: 'done' })) },
+    git: {
+      push: (...args: unknown[]) => (calls.push(args), done.push(`push ${String(args[0])} ${String(args[1])}`), Promise.resolve(options.push ?? { kind: 'done' })),
+      readCommittedFile: (worktree, path) => (done.push(`readCommittedFile ${worktree} ${path}`), Promise.resolve(options.manifest ?? MISSING)),
+    },
+    log: (line) => (done.push('log'), void lines.push(line)),
     read: () => (done.push('read'), Promise.resolve(readings.length > 0 ? { status: readings.shift() as WorktreeStatus, preview: undefined } : undefined)),
     claim: () => (done.push('claim'), !(options.claimed ?? false)),
     release: () => void done.push('release'),
-    confirm: (confirmation) => (done.push(`confirm ${confirmation.title}`), Promise.resolve(options.confirm ?? true)),
+    confirm: (confirmation) => (done.push(`confirm ${confirmation.title}`), confirmations.push(confirmation), Promise.resolve(options.confirm ?? true)),
     busy: () => busy.shift() ?? false,
     start: (state) => (done.push(`start ${state?.status.kind === 'read' ? state.status.unpushed : 'other'}`), options.start ?? true),
     finish: () => void done.push('finish'),
   };
-  return { ports, done, calls };
+  return { ports, done, calls, lines, confirmations };
 }
 
 describe('the Push, in order', () => {
   it('reads the worktree, asks, puts it in running with the reading of the click, pushes the branch the question showed, reads it again, and takes it out of running, with no notice', async () => {
     const { ports, done } = imitated();
     expect(await push(ports, TARGET)).toBeUndefined();
-    expect(done).toEqual(['claim', 'read', 'confirm Push ACME-201-invoice-filters to origin?', 'start 2', `push ${TARGET.worktree} ACME-201-invoice-filters`, 'read', 'finish', 'release']);
+    expect(done).toEqual(['claim', 'read', `readCommittedFile ${TARGET.worktree} package.json`, 'confirm Push ACME-201-invoice-filters to origin?', 'start 2', `push ${TARGET.worktree} ACME-201-invoice-filters`, 'read', 'finish', 'release']);
   });
 
   it('calls git with the worktree and the branch and nothing else, never an option to force', async () => {
@@ -168,6 +252,36 @@ describe('the Push, in order', () => {
     await push(ports, TARGET);
     expect(calls).toEqual([[TARGET.worktree, 'ACME-201-invoice-filters']]);
     expect(JSON.stringify(calls)).not.toMatch(/force|--|\+/);
+  });
+
+  it('reads the package.json of the last commit after the reading of the worktree and before the question, and puts the alpha line at the end of the detail', async () => {
+    const { ports, done, confirmations, lines } = imitated({ manifest: manifestOf('{"version":"1.4.0-alpha.2"}') });
+    await push(ports, TARGET);
+    expect(done.slice(0, 4)).toEqual(['claim', 'read', `readCommittedFile ${TARGET.worktree} package.json`, 'confirm Push ACME-201-invoice-filters to origin?']);
+    expect(confirmations[0]?.detail).toBe('2 commits not on the remote yet.\nVersion 1.4.0-alpha.2 contains "alpha": this push may publish a package.');
+    expect(lines).toEqual([]);
+  });
+
+  it('asks the usual question, with no alpha line and nothing in the channel, when the last commit has no package.json', async () => {
+    const { ports, confirmations, lines } = imitated();
+    await push(ports, TARGET);
+    expect(confirmations[0]?.detail).toBe('2 commits not on the remote yet.');
+    expect(lines).toEqual([]);
+  });
+
+  it('asks the usual question and writes {folder}: package.json: {error} in the channel, once, before the question, for a package.json that cannot be read', async () => {
+    const { ports, done, confirmations, lines } = imitated({ manifest: manifestOf('{"version":7}') });
+    expect(await push(ports, TARGET)).toBeUndefined();
+    expect(confirmations[0]?.detail).toBe('2 commits not on the remote yet.');
+    expect(lines).toEqual([`${TARGET.worktree}: package.json: version is not text`]);
+    expect(done.indexOf('log')).toBeLessThan(done.findIndex((line) => line.startsWith('confirm')));
+    expect(done.filter((line) => line.startsWith('push '))).toHaveLength(1);
+  });
+
+  it('does not read the package.json when the Push no longer applies', async () => {
+    const { ports, done } = imitated({ readings: [status({ unpushed: 0 })] });
+    await push(ports, TARGET);
+    expect(done.some((line) => line.startsWith('readCommittedFile'))).toBe(false);
   });
 
   it('stops after the reading, with no question, no push and no notice, when there is nothing to send any more', async () => {
@@ -185,13 +299,13 @@ describe('the Push, in order', () => {
   it('stops after the question, with no push and nothing in running, when the modal is cancelled', async () => {
     const { ports, done } = imitated({ confirm: false });
     expect(await push(ports, TARGET)).toBeUndefined();
-    expect(done).toEqual(['claim', 'read', 'confirm Push ACME-201-invoice-filters to origin?', 'release']);
+    expect(done).toEqual(['claim', 'read', `readCommittedFile ${TARGET.worktree} package.json`, 'confirm Push ACME-201-invoice-filters to origin?', 'release']);
   });
 
   it('gives the error notice of the refusal after reading the worktree again, and takes it out of running', async () => {
     const { ports, done } = imitated({ readings: [status(), status()], push: { kind: 'failed', output: 'fatal: nope' } });
     expect((await push(ports, TARGET))?.text).toBe('Push failed in web-app (201). fatal: nope');
-    expect(done).toEqual(['claim', 'read', 'confirm Push ACME-201-invoice-filters to origin?', 'start 2', `push ${TARGET.worktree} ACME-201-invoice-filters`, 'read', 'finish', 'release']);
+    expect(done).toEqual(['claim', 'read', `readCommittedFile ${TARGET.worktree} package.json`, 'confirm Push ACME-201-invoice-filters to origin?', 'start 2', `push ${TARGET.worktree} ACME-201-invoice-filters`, 'read', 'finish', 'release']);
   });
 
   it('does nothing, not even a reading, for a click while another click of the Push on the worktree is not over', async () => {

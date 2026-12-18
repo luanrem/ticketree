@@ -167,6 +167,53 @@ describe('the button Push, with the example data', () => {
     expect(modals()[0]?.[2]).toBe('2 commits not on the remote yet.\nCreates the branch on the remote.');
   });
 
+  describe('the alpha line, from the package.json of the last commit', () => {
+    const ALPHA_LINE = 'Version 1.4.0-alpha.2 contains "alpha": this push may publish a package.';
+
+    /** The example worktrees, with this `package.json` in the last commit of the worktree of ACME-201. */
+    const withManifest = (text: string): ExampleWorktree[] => EXAMPLE_WORKTREES.map((worktree) => (worktree.path.endsWith('ACME-201/web-app') ? { ...worktree, committed: { 'package.json': text } } : worktree));
+
+    it('ends the detail with the line of the alpha version, as it is written, and nothing in the channel', async () => {
+      await open(createExampleGit('/workspace', withManifest('{"name":"web-app","version":"1.4.0-alpha.2"}')));
+      await pressPush('201 web-app');
+      expect(modals()).toEqual([['warning', TITLE, `2 commits not on the remote yet.\n${ALPHA_LINE}`, true, ['Push']]]);
+      expect(host.outputLines('Ticketree')).toEqual([]);
+    });
+
+    it('has the line for 1.4.0-ALPHA.2, with the version as it is written, and none for 1.4.0', async () => {
+      await open(createExampleGit('/workspace', withManifest('{"version":"1.4.0-ALPHA.2"}')));
+      await pressPush('201 web-app');
+      expect(modals()[0]?.[2]).toBe('2 commits not on the remote yet.\nVersion 1.4.0-ALPHA.2 contains "alpha": this push may publish a package.');
+      answerModal(undefined);
+      await settle();
+      host.reset();
+      host.loadConfigurationDefaults(manifest);
+      await open(createExampleGit('/workspace', withManifest('{"version":"1.4.0"}')));
+      await pressPush('201 web-app');
+      expect(modals()[0]?.[2]).toBe('2 commits not on the remote yet.');
+    });
+
+    it('asks the usual question, with no error and nothing in the channel, for a worktree with no package.json in the last commit', async () => {
+      await open(createExampleGit('/workspace'));
+      await pressPush('201 web-app');
+      expect(modals()).toEqual([['warning', TITLE, '2 commits not on the remote yet.', true, ['Push']]]);
+      expect(notices()).toEqual([]);
+      expect(host.outputLines('Ticketree')).toEqual([]);
+    });
+
+    it.each([
+      ['a package.json that is not JSON', '{"version": "1.4.0-alpha.2",}', /^\/workspace\/z-tickets\/ACME-200\/ACME-201\/web-app: package\.json: \S/],
+      ['a version that is not text', '{"version": 14}', /^\/workspace\/z-tickets\/ACME-200\/ACME-201\/web-app: package\.json: version is not text$/],
+      ['no version', '{"name":"web-app"}', /^\/workspace\/z-tickets\/ACME-200\/ACME-201\/web-app: package\.json: version is missing$/],
+    ])('asks the usual question and writes {folder}: package.json: {error} in the channel for %s', async (_name, text, line) => {
+      await open(createExampleGit('/workspace', withManifest(text)));
+      await pressPush('201 web-app');
+      expect(modals()).toEqual([['warning', TITLE, '2 commits not on the remote yet.', true, ['Push']]]);
+      expect(notices()).toEqual([]);
+      expect(host.outputLines('Ticketree')).toEqual([expect.stringMatching(line)]);
+    });
+  });
+
   it('changes nothing when the modal is cancelled: no push, no notice, and the row as it was, with its button', async () => {
     const spy = spyOn(createExampleGit('/workspace'));
     await open(spy.git);
