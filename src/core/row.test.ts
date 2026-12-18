@@ -96,6 +96,7 @@ describe('the contextValue of a row', () => {
     update: undefined,
     commit: undefined,
     push: undefined,
+    createPr: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,

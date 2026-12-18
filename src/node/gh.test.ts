@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readPrList } from '../core/gh-pr-list.ts';
 import { readPrView } from '../core/gh-pr-view.ts';
+import { readRepoUrl } from '../core/gh-repo-url.ts';
 import { fakeGh } from './fake-gh.ts';
 import { createNodeGh } from './gh.ts';
 
@@ -191,6 +192,78 @@ describe('what the gh adapter says about the pull request of an address', () => 
     const gh = await ghRunning('exec sleep 30', 400);
     const started = Date.now();
     expect(await gh.readPr(stories, URL)).toEqual({ kind: 'failed', detail: 'timed out after 30 seconds' });
+    expect(Date.now() - started).toBeLessThan(10_000);
+  });
+});
+
+describe('what the gh adapter says about the address of the repo of a worktree', () => {
+  let folder: string;
+  let worktree: string;
+
+  beforeAll(async () => {
+    folder = await realpath(await mkdtemp(join(tmpdir(), 'ticketree-gh-repo-')));
+    worktree = join(folder, 'ACME-202', 'shared-types');
+    await mkdir(worktree, { recursive: true });
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  async function ghRunning(body: string, timeoutMs?: number): Promise<ReturnType<typeof createNodeGh>> {
+    return createNodeGh({ env: await fakeGh(folder, body, process.env), timeoutMs });
+  }
+
+  it('gives, for the recorded answer of shared-types, the address of the repo that the core reads from it', async () => {
+    const gh = await ghRunning(`cat '${join(FIXTURES, 'repo-view-shared-types.json')}'`);
+    const reading = await gh.repoUrl(worktree);
+    expect(reading).toEqual(readRepoUrl(await readFile(join(FIXTURES, 'repo-view-shared-types.json'), 'utf8')));
+    expect(reading).toEqual({ kind: 'url', url: 'https://github.example/acme/shared-types' });
+  });
+
+  it('runs only gh repo view with the field url, in the folder of the worktree', async () => {
+    const asked = join(folder, 'asked.txt');
+    const gh = await ghRunning(`pwd > '${asked}'; printf '%s\\n' "$@" >> '${asked}'; cat '${join(FIXTURES, 'repo-view-shared-types.json')}'`);
+    await gh.repoUrl(worktree);
+    expect((await readFile(asked, 'utf8')).split('\n')).toEqual([worktree, 'repo', 'view', '--json', 'url', '']);
+  });
+
+  it('runs gh with GH_PROMPT_DISABLED=1, whatever the environment it was given', async () => {
+    const { GH_PROMPT_DISABLED: _asked, ...without } = await fakeGh(folder, 'echo "prompt disabled=$GH_PROMPT_DISABLED" >&2; exit 1', process.env);
+    expect(await createNodeGh({ env: without }).repoUrl(worktree)).toEqual({ kind: 'failed', detail: 'prompt disabled=1' });
+  });
+
+  it('fails with the first line with text of the error gh wrote, trimmed', async () => {
+    const gh = await ghRunning(`printf '\\n  none of the git remotes point to a known GitHub host  \\nsecond line\\n' >&2; exit 1`);
+    expect(await gh.repoUrl(worktree)).toEqual({ kind: 'failed', detail: 'none of the git remotes point to a known GitHub host' });
+  });
+
+  it('fails with gh failed when gh exits with a code other than 0 and writes nothing', async () => {
+    const gh = await ghRunning(`cat '${join(FIXTURES, 'repo-view-shared-types.json')}'; exit 1`);
+    expect(await gh.repoUrl(worktree)).toEqual({ kind: 'failed', detail: 'gh failed' });
+  });
+
+  it('fails with unexpected answer from gh when gh answers with something that is not the address of a repo', async () => {
+    const gh = await ghRunning(`echo '[]'`);
+    expect(await gh.repoUrl(worktree)).toEqual({ kind: 'failed', detail: 'unexpected answer from gh' });
+  });
+
+  it('fails with worktree folder not found, and does not run gh, when the folder of the worktree does not exist', async () => {
+    const asked = join(folder, 'asked-missing.txt');
+    const gh = await ghRunning(`echo ran > '${asked}'; cat '${join(FIXTURES, 'repo-view-shared-types.json')}'`);
+    expect(await gh.repoUrl(join(folder, 'gone'))).toEqual({ kind: 'failed', detail: 'worktree folder not found' });
+    await expect(access(asked)).rejects.toThrow();
+  });
+
+  it('fails with gh is not installed when gh does not start (ENOENT), with a PATH that has no gh', async () => {
+    const gh = createNodeGh({ env: { ...process.env, PATH: join(folder, 'no-gh-here') } });
+    expect(await gh.repoUrl(worktree)).toEqual({ kind: 'failed', detail: 'gh is not installed' });
+  });
+
+  it('stops a question that takes longer than the limit, and fails with timed out after 30 seconds, whatever the limit of the test', async () => {
+    const gh = await ghRunning('exec sleep 30', 400);
+    const started = Date.now();
+    expect(await gh.repoUrl(worktree)).toEqual({ kind: 'failed', detail: 'timed out after 30 seconds' });
     expect(Date.now() - started).toBeLessThan(10_000);
   });
 });

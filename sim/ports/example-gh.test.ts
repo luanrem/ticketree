@@ -50,3 +50,19 @@ describe('the example gh, by the address of a pull request', () => {
     expect(await gh.readPr('/workspace/z-tickets', 'https://github.example/acme/web-app/pull/999')).toEqual({ kind: 'failed', detail: 'HTTP 404: Not Found' });
   });
 });
+
+describe('the example gh, by the address of the repo of a worktree', () => {
+  it('answers for a worktree of shared-types with its recorded address, in any folder', async () => {
+    const gh = createExampleGh();
+    expect(await gh.repoUrl('/workspace/z-tickets/ACME-200/ACME-202/shared-types')).toEqual({ kind: 'url', url: 'https://github.example/acme/shared-types' });
+    expect(await gh.repoUrl('/tmp/sandbox/z-tickets/ACME-200/ACME-202/shared-types')).toEqual({ kind: 'url', url: 'https://github.example/acme/shared-types' });
+  });
+
+  it('fails with HTTP 404: Not Found for a repo with no recorded answer', async () => {
+    expect(await createExampleGh().repoUrl('/workspace/z-tickets/ACME-200/ACME-201/web-app')).toEqual({ kind: 'failed', detail: 'HTTP 404: Not Found' });
+  });
+
+  it('fails with the given error for a worktree of a failing repo', async () => {
+    expect(await createExampleGh({ 'shared-types': 'HTTP 403: Forbidden' }).repoUrl('/workspace/z-tickets/ACME-200/ACME-202/shared-types')).toEqual({ kind: 'failed', detail: 'HTTP 403: Forbidden' });
+  });
+});

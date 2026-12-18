@@ -1,6 +1,7 @@
 import type { AddExtraRepoTarget } from './add-extra-repo.ts';
 import type { CommitTarget } from './commit.ts';
 import type { CopyTarget } from './copy-target.ts';
+import type { CreatePrTarget } from './create-pr.ts';
 import type { FileDiff } from './file-diff.ts';
 import type { FileClick } from './file-click.ts';
 import type { InstallTarget } from './install.ts';
@@ -34,7 +35,7 @@ export type RowKind =
   | 'branch'
   /** The row of the pull request of the branch of a Sub-task, which a click and its button `Open` open in the browser. */
   | 'pr'
-  /** The row `no PR`: the branch has no pull request, and the row has no button and no click, which only the `contextValue` can take off. */
+  /** The row `no PR`: the branch has no pull request, and the row has the button `Create PR` and no click. */
   | 'pr.none'
   /** The row `PR  no access`: the last question to gh about the branch failed. */
   | 'pr.noAccess'
@@ -123,6 +124,11 @@ export interface Row {
    * layer then hands the row to the command of the button, and the `contextValue` of the row gets `.push`.
    */
   push: PushTarget | undefined;
+  /**
+   * What the button `Create PR` of the row needs, in a `pr.none` row; undefined for any other. The thin layer then hands the row to the command of the button, and the `contextValue` of
+   * the row, its kind, is what puts the button on it.
+   */
+  createPr: CreatePrTarget | undefined;
   /**
    * What the item `Add extra repo…` of the menu of the row needs, in a `subtask` row with a worktree and no action running; undefined for any other. The thin layer then hands
    * the row to the command of the item.

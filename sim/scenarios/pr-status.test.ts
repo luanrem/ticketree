@@ -58,10 +58,10 @@ describe('the pr-status scenario', () => {
     ]);
   });
 
-  it('shows 102 open, with a worktree of web-app on a branch with no pull request, and shows it no PR, dimmed, with no tooltip, no button and no click', async () => {
+  it('shows 102 open, with a worktree of web-app on a branch with no pull request, and shows it no PR, dimmed, with no tooltip, the button Create PR and no click', async () => {
     await prStatus.setup();
     expect(findRow(await stories(), '102 web-app')?.collapsible).toBe('expanded');
-    expect(shown(rowOf(await stories(), '102 web-app', 'no PR'))).toEqual(['pr.none', 'git-pull-request', 'disabledForeground', 'no PR', '', '', '', []]);
+    expect(shown(rowOf(await stories(), '102 web-app', 'no PR'))).toEqual(['pr.none', 'git-pull-request', 'disabledForeground', 'no PR', '', '', '', [['Create PR', 'git-pull-request-create']]]);
   });
 
   it('shows 202 with no access, in the error color, with the error of gh for shared-types in the tooltip, no button and no click', async () => {
@@ -75,8 +75,11 @@ describe('the pr-status scenario', () => {
     expect(host.messages).toEqual([]);
   });
 
-  it('draws the row of #220 as if the mouse were over it, so that the capture shows the button Open', async () => {
+  it('draws the row of #220 and the row no PR as if the mouse were over them, so that the capture shows the buttons Open and Create PR', async () => {
     await prStatus.setup();
-    expect(prStatus.hover).toEqual([{ view: 'ticketree.stories', path: rowOf(await stories(), '101 billing-api', 'PR #220')?.path }]);
+    expect(prStatus.hover).toEqual([
+      { view: 'ticketree.stories', path: rowOf(await stories(), '101 billing-api', 'PR #220')?.path },
+      { view: 'ticketree.stories', path: rowOf(await stories(), '102 web-app', 'no PR')?.path },
+    ]);
   });
 });

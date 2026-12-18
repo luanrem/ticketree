@@ -103,6 +103,7 @@ function branchRow(rowKey: string, worktree: Worktree | undefined): Row | undefi
     update: undefined,
     commit: undefined,
     push: undefined,
+    createPr: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -143,11 +144,12 @@ function prLook(reading: PrListReading): Pick<Row, 'kind' | 'label' | 'descripti
 
 /**
  * The row of the pull request of the branch of a Sub-task: the one that counts (`branchPrOf`), whose address a click opens, `no PR`, or `no access` when the last question
- * failed. Undefined with no branch, and before gh answered for the branch the worktree is on now: an answer for another branch is never shown, and nothing says loading.
+ * failed. Undefined with no branch, and before gh answered for the branch the worktree is on now: an answer for another branch is never shown, and nothing says loading. The row `no PR` takes the
+ * worktree, the repo and the short key of its Sub-task for the button `Create PR`.
  */
-function prRow(rowKey: string, worktree: Worktree | undefined, prs: PrReadings | undefined): Row | undefined {
+function prRow(rowKey: string, worktree: Worktree | undefined, prs: PrReadings | undefined, repo: string, shortKey: string): Row | undefined {
   const reading = worktree && prs && currentPrReading(prs, worktree);
-  if (reading === undefined) return undefined;
+  if (worktree === undefined || reading === undefined) return undefined;
   const look = prLook(reading);
   return {
     // The same id whatever the row says, so that VS Code keeps the place of the row when the pull request changes.
@@ -173,6 +175,7 @@ function prRow(rowKey: string, worktree: Worktree | undefined, prs: PrReadings |
     update: undefined,
     commit: undefined,
     push: undefined,
+    createPr: look.kind === 'pr.none' ? { worktree: worktree.path, repo, shortKey } : undefined,
     addExtraRepo: undefined,
     link: look.link,
     jira: undefined,
@@ -213,6 +216,7 @@ function planRow(storyKey: string, subtask: Subtask): Row | undefined {
     update: undefined,
     commit: undefined,
     push: undefined,
+    createPr: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -264,6 +268,7 @@ function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | 
       update: undefined,
       commit: undefined,
       push: undefined,
+      createPr: undefined,
       addExtraRepo: undefined,
       link: undefined,
       jira: undefined,
@@ -365,7 +370,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
   // The repo of the row is the one of its worktree, which for the primary is the repo of the Sub-task.
   const repo = worktree?.name ?? subtask.repo;
   const branch = branchRow(rowKey, worktree);
-  const pr = prRow(rowKey, worktree, worktrees.prs);
+  const pr = prRow(rowKey, worktree, worktrees.prs, repo, shortKey);
   const plan = worktree === subtask.worktree ? planRow(storyKey, subtask) : undefined;
   // A worktree that was not read yet, or whose reading failed, shows no indicators: the row is as it is without them.
   const state = worktree && worktrees.statuses?.get(worktree.path);
@@ -421,6 +426,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
     update,
     commit,
     push,
+    createPr: undefined,
     addExtraRepo,
     link: undefined,
     // Opening the issue does not touch the worktree, so every kind of Sub-task has it, the one with no worktree and the one being pulled too.
@@ -462,6 +468,7 @@ function issueLinkRow(story: Story, issueUrlBase: string): Row {
     update: undefined,
     commit: undefined,
     push: undefined,
+    createPr: undefined,
     addExtraRepo: undefined,
     link: address,
     jira: undefined,
@@ -501,6 +508,7 @@ function docLinkRow(story: Story, docLinks: DocLinks): Row {
     update: undefined,
     commit: undefined,
     push: undefined,
+    createPr: undefined,
     addExtraRepo: undefined,
     link: link?.url,
     jira: undefined,
@@ -539,6 +547,7 @@ function noteFileRow(story: Story, path: string): Row {
     update: undefined,
     commit: undefined,
     push: undefined,
+    createPr: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -577,6 +586,7 @@ function notesRow(story: Story, notes: Notes): Row {
     update: undefined,
     commit: undefined,
     push: undefined,
+    createPr: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -628,6 +638,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     update: undefined,
     commit: undefined,
     push: undefined,
+    createPr: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -682,6 +693,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     update: undefined,
     commit: undefined,
     push: undefined,
+    createPr: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -719,6 +731,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     update: undefined,
     commit: undefined,
     push: undefined,
+    createPr: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,

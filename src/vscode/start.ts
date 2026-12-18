@@ -13,6 +13,7 @@ import { registerFirstRun } from './first-run.ts';
 import { createGitOpenRequests } from './git-open-requests.ts';
 import { createIdentityReader } from './identity.ts';
 import { registerCommit } from './commit.ts';
+import { registerCreatePr } from './create-pr.ts';
 import { registerPush } from './push.ts';
 import { registerCopyCommitCommand } from './copy-commit-command.ts';
 import { registerInstall } from './install.ts';
@@ -139,6 +140,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   registerOpenDiff(context, ports.git, output);
   registerOpenCopy(context, whereAmI.editorCopies);
   registerIssueLink(context);
+  registerCreatePr(context, ports, output, reader);
   registerDocLink(context, ports.disk, output, reader);
   registerAddStory(context, ports.disk, output, reader, stories.treeView);
   registerAddSubtask(context, ports.disk, ports.gh, output, reader, stories.treeView);

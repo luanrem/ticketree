@@ -1949,6 +1949,17 @@ describe('buildStoriesView, the row of the pull request of a Sub-task', () => {
     expect(row).toMatchObject({ id: 'pr:ACME-200/ACME-202', kind: 'pr.none', label: 'no PR', description: '', icon: 'git-pull-request', iconColor: 'disabledForeground', tooltip: undefined, link: undefined });
   });
 
+  it('gives the row no PR of ACME-202 what the Create PR takes: the folder of the worktree, the repo of the row and the short key', async () => {
+    const row = prRowOf(subtaskRows(await withPrs([[sharedTypes, listed('ACME-202-filter-types')]]), 1)[1]);
+    expect(row?.createPr).toEqual({ worktree: sharedTypes, repo: 'shared-types', shortKey: '202' });
+  });
+
+  it('gives the Create PR nothing to take to the row of a pull request, which has the button Open, and to the row no access', async () => {
+    expect(prRowOf(subtaskRows(await withPrs([[billing, listed('ACME-101-late-fee', pr())]]))[0])).toMatchObject({ kind: 'pr', createPr: undefined });
+    const view = await withPrs([[billing, { branch: 'ACME-101-late-fee', reading: { kind: 'failed', detail: 'HTTP 404: Not Found' } }]]);
+    expect(prRowOf(subtaskRows(view)[0])).toMatchObject({ kind: 'pr.noAccess', createPr: undefined });
+  });
+
   it('gives no PR to a branch whose only pull request comes from a fork', async () => {
     const row = prRowOf(subtaskRows(await withPrs([[billing, listed('ACME-101-late-fee', pr({ isCrossRepository: true }))]]))[0]);
     expect(row?.kind).toBe('pr.none');

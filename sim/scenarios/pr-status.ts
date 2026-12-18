@@ -1,6 +1,6 @@
 // The row PR in its four states, side by side: 101 with its pull request #220 open and its checks passing, 201 with its draft #58 and a check failing, 102 with a
-// worktree of web-app on a branch with no pull request (no PR), mounted only here, and 202 with no access, because gh fails for shared-types. The row of #220 is drawn
-// as if the mouse were over it, which shows its button "Open".
+// worktree of web-app on a branch with no pull request (no PR), mounted only here, and 202 with no access, because gh fails for shared-types. The row of #220 and the row no PR
+// are drawn as if the mouse were over them, which shows their buttons "Open" and "Create PR".
 
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
@@ -30,8 +30,11 @@ const NO_ACCESS = 'HTTP 404: Not Found';
 export const prStatus: Scenario = {
   id: 'pr-status',
   title: 'PR status',
-  // In the Story 100: Doc, Notes, 101 billing-api, and inside it Branch, then PR.
-  hover: [{ view: 'ticketree.stories', path: '0/2/1' }],
+  // In the Story 100: Doc, Notes, 101 billing-api, and inside it Branch, then PR; then 102 web-app, and inside it Branch, then no PR.
+  hover: [
+    { view: 'ticketree.stories', path: '0/2/1' },
+    { view: 'ticketree.stories', path: '0/3/1' },
+  ],
   async setup() {
     host.setWorkspaceFolders(['/workspace']);
     const disk = createExampleDisk('/workspace', { [`/workspace/${ACME_102.path}/${ACME_102.file}`]: '' });

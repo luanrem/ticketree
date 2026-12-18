@@ -416,7 +416,8 @@ export const workspace = {
 export const env = {
   openExternal(target: Uri): Promise<boolean> {
     state.openedExternal.push(target.toString());
-    return Promise.resolve(true);
+    if (state.externalError) return Promise.reject(state.externalError);
+    return Promise.resolve(!state.externalRefused);
   },
 
   clipboard: {
