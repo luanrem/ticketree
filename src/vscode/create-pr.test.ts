@@ -209,6 +209,7 @@ describe('the return of the focus to the window after the page was opened', () =
     await pressCreatePr();
     created.value = true;
     asked.calls.length = 0;
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await settle();
     expect(asked.calls).toEqual([SHARED_TYPES]);
@@ -221,6 +222,7 @@ describe('the return of the focus to the window after the page was opened', () =
     await open(asked.gh);
     await pressCreatePr();
     created.value = true;
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await settle();
     asked.calls.length = 0;
@@ -236,6 +238,7 @@ describe('the return of the focus to the window after the page was opened', () =
     await open(asked.gh);
     await pressCreatePr();
     asked.calls.length = 0;
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await settle();
     expect(asked.calls).toEqual([SHARED_TYPES]);
@@ -249,39 +252,19 @@ describe('the return of the focus to the window after the page was opened', () =
     expect((await snapshot('202 shared-types')).children.map((row) => row.label)).toContain('no PR');
   });
 
-  it('asks nothing at the return when the user refused the question of VS Code about opening the site', async () => {
+  it.each([
+    ['the user refused the question of VS Code about opening the site', () => host.refuseExternal(true), undefined],
+    ['VS Code rejected the request to open the page', () => host.failExternal('No browser to open the page.'), undefined],
+    ['the branch was not on the remote yet (Push the branch first.)', () => undefined, changed('ACME-202/shared-types', { localOnly: true, unpushed: 2 })],
+  ])('asks nothing at the return when %s', async (_case, arrange, state) => {
     const created = { value: false };
     const asked = ghAskedAboutPrs(created);
-    await open(asked.gh);
-    host.refuseExternal(true);
+    await open(asked.gh, state);
+    arrange();
     await pressCreatePr();
     created.value = true;
     asked.calls.length = 0;
-    host.setWindowFocused(true);
-    await settle();
-    expect(asked.calls).toEqual([]);
-  });
-
-  it('asks nothing at the return when VS Code rejected the request to open the page', async () => {
-    const created = { value: false };
-    const asked = ghAskedAboutPrs(created);
-    await open(asked.gh);
-    host.failExternal('No browser to open the page.');
-    await pressCreatePr();
-    created.value = true;
-    asked.calls.length = 0;
-    host.setWindowFocused(true);
-    await settle();
-    expect(asked.calls).toEqual([]);
-  });
-
-  it('asks nothing at the return after Push the branch first.', async () => {
-    const created = { value: false };
-    const asked = ghAskedAboutPrs(created);
-    await open(asked.gh, changed('ACME-202/shared-types', { localOnly: true, unpushed: 2 }));
-    await pressCreatePr();
-    created.value = true;
-    asked.calls.length = 0;
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await settle();
     expect(asked.calls).toEqual([]);
@@ -292,6 +275,7 @@ describe('the return of the focus to the window after the page was opened', () =
     const asked = ghAskedAboutPrs(created);
     await open(asked.gh);
     asked.calls.length = 0;
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await settle();
     expect(asked.calls).toEqual([]);

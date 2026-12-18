@@ -56,7 +56,7 @@ export interface PrWatch {
    */
   worktrees(list: readonly BranchWorktree[]): void;
   /**
-   * Takes the worktrees of a repo that the Sync the user asked for fetched, by the path of each, and asks again for each whatever its reading, in the order given: one that
+   * Takes the worktrees of a repo that the Sync the user asked for fetched, or that the return of the focus to the window points at, by the path of each, and asks again for each whatever its reading, in the order given: one that
    * waits in the queue does not enter again, and one whose question is on is asked again after the answer. A path that is not a worktree on a branch of the last reading of the
    * Stories is not asked.
    */
