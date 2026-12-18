@@ -107,6 +107,31 @@ Decisões técnicas, decorrentes das respostas:
 - **A releitura do seletor** é a mesma da árvore, então as linhas da Story também mudam com ela.
 - **O título do "More…"** sem título no issue file é só o `shortKey`, como o rótulo da linha.
 
+## Correções da feature 26 (SOF-653)
+
+Sete achados da entrega (SOF-648, SOF-641, SOF-642, SOF-649, SOF-643, SOF-644 e SOF-650) viraram a feature de correções SOF-653, que não tem documento próprio: o que ela mudou fica aqui. Spec e tickets estão nas issues SOF-653, SOF-654 (planejamento), SOF-658 (PR #282) e SOF-659 (PR #283). O dono decidiu em 2026-12-17, num cartão do planejamento (SOF-654). Na tela mudam dois avisos novos, em dois casos raros de leitura que falha.
+
+Do dono:
+
+1. **O Update pulado por leitura que falhou tem aviso** (SOF-641, SOF-658). Na vez de um Update na fila, o worktree cuja leitura falhou ou não chegou (a pasta foi apagada, por exemplo) é pulado com `Update skipped in {repo} ({shortKey}): could not read the worktree.`, como `Update skipped in shared-types (202): could not read the worktree.`: aviso comum, sem botão, no formato dos outros pulos. O Update não roda, nada muda no worktree e a fila segue com o próximo. Vale para o Update da linha e para o do seletor. O aviso não escreve no canal de saída: o erro do git vai para lá pela leitura (C5, "Leitura que falhou"). Antes, a linha só saía de `updating…`, calada.
+2. **O seletor do `Update…` fecha com aviso de erro quando a releitura falha por inteiro** (SOF-648, SOF-658). Com o seletor aberto, ele fecha e sai `Could not read the worktrees of Story {shortKey}.`, como `Could not read the worktrees of Story 200.`, com o botão `Show output`; o canal recebe `Could not read the worktrees: {primeira linha do erro}` uma vez, e o comando não sai com erro. Antes, o seletor ficava aberto, ocupado e vazio até o Esc, com o erro genérico do VS Code.
+
+Do planejamento, por ser detalhe que não muda o que se vê ou não apaga dado:
+
+3. **Seletor já fechado:** se a pessoa fechou o seletor (Esc, clique fora) antes de a releitura falhar, nenhum aviso aparece, só a linha no canal. É a regra de antes para a leitura que chega depois do Esc.
+4. **De onde vem o motivo do aviso de pulo** (SOF-642, SOF-658). O motivo é o primeiro das linhas `Update unavailable: …` do tooltip da linha (feature 25): `detached HEAD` e `local changes` só contam numa linha com `↓`, `shallow clone` em todo clone raso, e, sem nenhuma dessas linhas, `merging`, que não tem linha no tooltip. Um clone raso com alteração local sai `shallow clone`. O código já fazia assim, como a spec da feature 26 manda; o C11 é que descrevia uma ordem fixa. O `DESIGN.md` passou a dizer o que o código faz, sem mudar o código.
+5. **`could not read the worktree` não é motivo do `updateSkipReason`** (SOF-641, SOF-658). O motivo também é o do texto de ajuda do seletor, e o seletor continua sem contar o worktree cuja leitura falhou um a um. O pulo na fila vê esse caso depois do motivo de ficar fora e antes do pulo calado de quem deixou de estar atrás da default. O seletor com um worktree ilegível é o achado SOF-655, no backlog.
+6. **O motivo do pulo é um tipo fechado** (SOF-649, SOF-659). O núcleo do Update exporta a lista dos motivos (`detached HEAD`, `local changes`, `shallow clone`, `merging`) e o tipo feito dela; `updateSkipReason` devolve esse tipo. A lista do texto de ajuda do seletor é feita dessa lista mais `busy`: um motivo novo no pulo que não entre nela é erro de tipo. Nada muda na tela.
+7. **Um `showNotice` só** (SOF-643, SOF-659): o do primeiro uso passou a usar o da camada fina, e a cópia local saiu. A linha `Could not show a notice: …` fica num lugar só.
+8. **Os testes do Update** (SOF-644, SOF-659): os três do Update da linha que estavam no bloco do Abort update foram para o bloco do Update, e os do Update e os da fila esperam o fim por uma volta do laço de eventos (como o `settle` da fila do Sync), sem contar voltas de `Promise.resolve()`. Nenhum caso sumiu e nenhuma expectativa mudou.
+9. **A vírgula sobrando da linha "Update queue" do `GLOSSARY.md`** saiu (SOF-650, SOF-658), e a linha diz também o pulo com aviso por leitura que falhou.
+10. **Sem cenário novo, sem teste no VS Code de verdade e sem roteiro de validação novo** (dono): as duas leituras que falham não se provocam no workspace de exemplo. `docs/validation/26-update-picker.md` não mudou, e as imagens do `pnpm shot` não mudaram.
+11. **Dois tickets em fila:** as leituras que falham e os documentos (SOF-658, PR #282), e depois a limpeza do código (SOF-659, PR #283), porque os dois mexem no núcleo do Update e nos testes da fila.
+
+Fora do escopo, por decisão do planejamento: o seletor contar ou explicar o worktree cuja leitura falhou um a um (SOF-655); a leitura que rejeita por inteiro na vez da fila; mudar o pulo calado de quem deixou de estar atrás da default; outras esperas com voltas fixas fora do Update (a fila do Install, por exemplo).
+
+Mudou: o `DESIGN.md` (C11, "Aviso do Update pulado" e o aviso novo da releitura do seletor; C12, "O seletor do `Update…`") e o `GLOSSARY.md` ("Update queue"). Nenhum termo novo no glossário, e `fixtures/README.md`, `docs/reference/`, `docs/validation/26-update-picker.md` e `docs/README.md` (a feature 26 continua `entregue`) ficaram como estavam.
+
 ## Notas
 
 - **O que o dono confere:** `docs/validation/26-update-picker.md`, partes 1 a 6 no sandbox e parte 7 numa Story de verdade com três repos. A feature só passa a "validada" na tabela de `docs/validation/README.md` quando o dono marcar.
