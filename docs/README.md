@@ -32,7 +32,7 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/24-validation-run-corrections.md`: corrigir o que a rodada dos roteiros 04, 05, 11 e 20 de 2026-12-16 achou: o rótulo da Sub-task que não troca de cor entre Atenção e Erro, a busca da abertura que não rodou no exemplo recém-montado, e quatro trechos de roteiro que pedem o que o produto não promete. Estado: entregue.
 - `docs/features/25-update.md`: o Update de uma Sub-task com a default, com Abort, Finish e Undo. Estado: entregue.
 - `docs/features/26-update-picker.md`: o "Update…" da Story, que deixa escolher quais worktrees atualizar. Estado: entregue.
-- `docs/features/27-commit.md`: comitar o que está staged com a mensagem sugerida, ou copiar o comando. Estado: em implementação.
+- `docs/features/27-commit.md`: comitar o que está staged com a mensagem sugerida, ou copiar o comando. Estado: entregue.
 - `docs/features/28-push-and-create-pr.md`: o Push, com aviso de versão alpha, e a criação do PR. Estado: rascunho.
 - `docs/features/29-remove-worktree.md`: remover o worktree de uma Sub-task e fechar uma Story. Estado: rascunho.
 - `docs/features/30-move-under-story.md`: levar uma pasta de "Other folders" para dentro de uma Story. Estado: rascunho.
