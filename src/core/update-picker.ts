@@ -5,7 +5,7 @@ import type { WorktreeStatus } from './ports.ts';
 import type { Story } from './stories.ts';
 import { worktreesOf } from './stories.ts';
 import type { RunningActions, UnshallowingRepos, WorktreeStatuses } from './stories-view.ts';
-import { updateApplies, updateConfirmation, updateSkipReason, type UpdateOutcome, type UpdateTarget, type UpdateTurnPorts } from './update.ts';
+import { UPDATE_SKIP_REASONS, updateApplies, updateConfirmation, updateSkipReason, type UpdateOutcome, type UpdateSkipReason, type UpdateTarget, type UpdateTurnPorts } from './update.ts';
 import type { UpdateQueue } from './update-queue.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 import type { WorktreeState } from './worktree-state.ts';
@@ -67,8 +67,8 @@ export interface UpdatePicker {
   help: string;
 }
 
-/** Why a worktree is left out of the picker, in the order the help text lists them: the first four are those of `updateSkipReason`. */
-const REASONS = ['detached HEAD', 'local changes', 'shallow clone', 'merging', 'busy'] as const;
+/** Why a worktree is left out of the picker, in the order the help text lists them: those of `updateSkipReason`, then `busy`. */
+const REASONS = [...UPDATE_SKIP_REASONS, 'busy'] as const;
 
 /**
  * The picker of the Update of a Story (DESIGN.md C12), from what the window read of the worktrees: the worktrees of the Sub-tasks of this Story behind the default, as the row has the
@@ -80,7 +80,7 @@ const REASONS = ['detached HEAD', 'local changes', 'shallow clone', 'merging', '
  */
 export function updatePickerOf(story: Story, readings: WorktreeStatuses, running: RunningActions, unshallowing: UnshallowingRepos): UpdatePicker {
   const items: UpdatePickerItem[] = [];
-  const left: string[] = [];
+  const left: (UpdateSkipReason | 'busy')[] = [];
   for (const subtask of story.subtasks) {
     for (const worktree of worktreesOf(subtask)) {
       const state = readings.get(worktree.path);

@@ -180,6 +180,12 @@ function showsBehind(status: Extract<WorktreeStatus, { kind: 'read' }>): boolean
   return !status.shallow && !status.merging && status.defaultBranch !== undefined && status.behindDefault > 0;
 }
 
+/** Why a worktree is left out of an Update that is asked for, in the order the help text of the picker lists them: the first three are those of the tooltip of the row, then `merging`. */
+export const UPDATE_SKIP_REASONS = ['detached HEAD', 'local changes', 'shallow clone', 'merging'] as const;
+
+/** One of `UPDATE_SKIP_REASONS`. A reading that failed has none: it is not a reason of this type. */
+export type UpdateSkipReason = (typeof UPDATE_SKIP_REASONS)[number];
+
 /** What the line of the tooltip of a row says before the reason of why the Update does not apply (DESIGN.md C4, "Botão desabilitado"). */
 const UNAVAILABLE_PREFIX = 'Update unavailable: ';
 
@@ -187,9 +193,13 @@ const UNAVAILABLE_PREFIX = 'Update unavailable: ';
  * Why the Update does not apply to a worktree, in the order of the tooltip of its row: `detached HEAD` and `local changes` on a row with `↓`, as with no `↓` there is nothing to
  * update; `shallow clone` on every worktree of a shallow clone, with or without `↓`, as a shallow clone does not count it.
  */
-function unavailableReasons(status: Extract<WorktreeStatus, { kind: 'read' }>): string[] {
+function unavailableReasons(status: Extract<WorktreeStatus, { kind: 'read' }>): UpdateSkipReason[] {
   const behind = showsBehind(status);
-  return [...(behind && status.branch.kind !== 'branch' ? ['detached HEAD'] : []), ...(behind && status.localChanges.length > 0 ? ['local changes'] : []), ...(status.shallow ? ['shallow clone'] : [])];
+  return [
+    ...(behind && status.branch.kind !== 'branch' ? ['detached HEAD' as const] : []),
+    ...(behind && status.localChanges.length > 0 ? ['local changes' as const] : []),
+    ...(status.shallow ? ['shallow clone' as const] : []),
+  ];
 }
 
 /**
@@ -206,7 +216,7 @@ export function updateUnavailableLines(status: WorktreeStatus | undefined): stri
  * The reason that leaves a worktree out of an Update that is asked for: the first of those of the lines of the tooltip, and then `merging` for a merge in progress, whose row has
  * no line of its own for it. Undefined when there is none, and for a reading that failed or did not arrive.
  */
-export function updateSkipReason(status: WorktreeStatus | undefined): string | undefined {
+export function updateSkipReason(status: WorktreeStatus | undefined): UpdateSkipReason | undefined {
   if (status?.kind !== 'read') return undefined;
   return unavailableReasons(status)[0] ?? (status.merging ? 'merging' : undefined);
 }

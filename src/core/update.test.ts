@@ -73,6 +73,9 @@ function pointDone(point: UpdatePoint | undefined): string {
 const PRIMARY: UpdateTarget = { worktree: '/workspace/z-tickets/ACME-200/ACME-201/web-app', repo: 'web-app', shortKey: '201', extra: false };
 const EXTRA: UpdateTarget = { worktree: '/workspace/z-tickets/ACME-100/ACME-101/web-app', repo: 'web-app', shortKey: '101', extra: true };
 
+/** Lets the promises that are due run: one turn of the event loop. */
+const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
 describe('when the Abort update applies to a worktree', () => {
   it.each<[string, WorktreeStatus | undefined, boolean]>([
     ['a merge in progress with files in conflict', status({ merging: true, localChanges: CONFLICTED }), true],
@@ -200,56 +203,6 @@ describe('the Abort update, in order', () => {
       expect(done).not.toContain('finish');
       expect(done.at(-1)).toBe('release');
     }
-  });
-
-  it('puts the worktree in running at the confirmation, before the queue is asked, and takes it out only when the Update of the queue is over, so its row says updating… all the while it waits', async () => {
-    let turn: () => void = () => undefined;
-    const done: string[] = [];
-    const queue: UpdatePorts['queue'] = {
-      request: () => (done.push('queue asked'), new Promise((resolve) => (turn = () => resolve(undefined)))),
-    };
-    const ports: UpdatePorts = {
-      ...imitatedUpdate({ queue }).ports,
-      confirm: () => (done.push('confirm'), Promise.resolve(true)),
-      start: () => (done.push('start'), true),
-      finish: () => void done.push('finish'),
-    };
-    const request = update(ports, PRIMARY);
-    for (let tries = 0; tries < 20; tries++) await Promise.resolve();
-    expect(done).toEqual(['confirm', 'start', 'queue asked']);
-    turn();
-    await request;
-    expect(done).toEqual(['confirm', 'start', 'queue asked', 'finish']);
-  });
-
-  it('waits in the same queue as the Update asked for before, with the worktree in running, and merges only when that one is over', async () => {
-    const merged: string[] = [];
-    let end: () => void = () => undefined;
-    const held: Parameters<typeof createUpdateQueue>[0] = {
-      mergeDefault: (folder) => (merged.push(folder), new Promise((resolve) => (end = () => resolve({ kind: 'merged' })))),
-      abortMerge: () => Promise.resolve({ kind: 'aborted' }),
-    };
-    const queue = createUpdateQueue(held);
-    const other = queue.request(EXTRA, { read: () => Promise.resolve({ status: status(), preview: undefined }), keepPoint: () => Promise.resolve(true) });
-    const { ports, done } = imitatedUpdate({ queue });
-    const request = update(ports, PRIMARY);
-    for (let tries = 0; tries < 20; tries++) await Promise.resolve();
-    expect(merged).toEqual([EXTRA.worktree]);
-    expect(done).toContain('start ↓5');
-    expect(done).not.toContain('finish');
-    end();
-    await other;
-    for (let tries = 0; tries < 20; tries++) await Promise.resolve();
-    expect(merged).toEqual([EXTRA.worktree, PRIMARY.worktree]);
-    end();
-    expect(await request).toBeUndefined();
-    expect(done.at(-2)).toBe('finish');
-  });
-
-  it('gives the notice of the skip when the worktree got a local change while the Update waited its turn, and merges nothing', async () => {
-    const { ports, done } = imitatedUpdate({ readings: [status(), status({ localChanges: [{ path: 'docs/note.md', oldPath: undefined, code: ' M' }] })] });
-    expect(await update(ports, PRIMARY)).toEqual({ text: 'Update skipped in web-app (201): local changes.' });
-    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', 'read', 'finish', 'release']);
   });
 
   it('takes the worktree out of running and lets go of the click when git throws', async () => {
@@ -647,6 +600,56 @@ describe('the Update, in order', () => {
       expect(done).not.toContain('finish');
       expect(done.at(-1)).toBe('release');
     }
+  });
+
+  it('puts the worktree in running at the confirmation, before the queue is asked, and takes it out only when the Update of the queue is over, so its row says updating… all the while it waits', async () => {
+    let turn: () => void = () => undefined;
+    const done: string[] = [];
+    const queue: UpdatePorts['queue'] = {
+      request: () => (done.push('queue asked'), new Promise((resolve) => (turn = () => resolve(undefined)))),
+    };
+    const ports: UpdatePorts = {
+      ...imitatedUpdate({ queue }).ports,
+      confirm: () => (done.push('confirm'), Promise.resolve(true)),
+      start: () => (done.push('start'), true),
+      finish: () => void done.push('finish'),
+    };
+    const request = update(ports, PRIMARY);
+    await settle();
+    expect(done).toEqual(['confirm', 'start', 'queue asked']);
+    turn();
+    await request;
+    expect(done).toEqual(['confirm', 'start', 'queue asked', 'finish']);
+  });
+
+  it('waits in the same queue as the Update asked for before, with the worktree in running, and merges only when that one is over', async () => {
+    const merged: string[] = [];
+    let end: () => void = () => undefined;
+    const held: Parameters<typeof createUpdateQueue>[0] = {
+      mergeDefault: (folder) => (merged.push(folder), new Promise((resolve) => (end = () => resolve({ kind: 'merged' })))),
+      abortMerge: () => Promise.resolve({ kind: 'aborted' }),
+    };
+    const queue = createUpdateQueue(held);
+    const other = queue.request(EXTRA, { read: () => Promise.resolve({ status: status(), preview: undefined }), keepPoint: () => Promise.resolve(true) });
+    const { ports, done } = imitatedUpdate({ queue });
+    const request = update(ports, PRIMARY);
+    await settle();
+    expect(merged).toEqual([EXTRA.worktree]);
+    expect(done).toContain('start ↓5');
+    expect(done).not.toContain('finish');
+    end();
+    await other;
+    await settle();
+    expect(merged).toEqual([EXTRA.worktree, PRIMARY.worktree]);
+    end();
+    expect(await request).toBeUndefined();
+    expect(done.at(-2)).toBe('finish');
+  });
+
+  it('gives the notice of the skip when the worktree got a local change while the Update waited its turn, and merges nothing', async () => {
+    const { ports, done } = imitatedUpdate({ readings: [status(), status({ localChanges: [{ path: 'docs/note.md', oldPath: undefined, code: ' M' }] })] });
+    expect(await update(ports, PRIMARY)).toEqual({ text: 'Update skipped in web-app (201): local changes.' });
+    expect(done).toEqual(['claim', 'read', 'confirm Update 201 with main?', 'start ↓5', 'read', 'finish', 'release']);
   });
 
   it('takes the worktree out of running and lets go of the click when git throws', async () => {
