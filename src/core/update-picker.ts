@@ -1,11 +1,13 @@
 import type { Confirmation } from './confirmation.ts';
 import { behindDescription } from './indicators.ts';
+import { worktreesReadingFailureLine } from './output-lines.ts';
 import type { WorktreeStatus } from './ports.ts';
 import type { Story } from './stories.ts';
 import { worktreesOf } from './stories.ts';
 import type { RunningActions, UnshallowingRepos, WorktreeStatuses } from './stories-view.ts';
 import { updateApplies, updateConfirmation, updateSkipReason, type UpdateOutcome, type UpdateTarget, type UpdateTurnPorts } from './update.ts';
 import type { UpdateQueue } from './update-queue.ts';
+import { SHOW_OUTPUT, type Warning } from './warning.ts';
 import type { WorktreeState } from './worktree-state.ts';
 
 function plural(count: number, one: string, other: string): string {
@@ -27,6 +29,14 @@ export interface UpdateStoryTarget {
 /** The title of the picker of the Update of a Story: what is going to happen and with whom (DESIGN.md C12). */
 export function updatePickerTitle(shortKey: string): string {
   return `Update ${shortKey} with the default branch`;
+}
+
+/**
+ * The error notice (DESIGN.md C11) of the picker whose reading of the worktrees failed as a whole: `Could not read the worktrees of Story {shortKey}.`, with the output channel as in
+ * the tree (`worktreesReadingFailureLine`), which has the first line of the error of git.
+ */
+export function updatePickerReadingFailure(shortKey: string, firstLine: string): Warning {
+  return { text: `Could not read the worktrees of Story ${shortKey}.`, button: SHOW_OUTPUT, outputLine: worktreesReadingFailureLine(firstLine) };
 }
 
 /** The folder of each worktree of the Sub-tasks of the Story, in the order of the picker: the ones the picker reads again when it opens. */
