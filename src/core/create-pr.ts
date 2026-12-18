@@ -1,3 +1,4 @@
+import type { AwaitingPr } from './awaiting-pr.ts';
 import { firstLineOfFailure } from './first-line.ts';
 import type { GhPort } from './ports.ts';
 import { SHOW_OUTPUT, type Notice, type Warning } from './warning.ts';
@@ -39,13 +40,16 @@ export interface CreatePrPorts {
   read(): Promise<WorktreeState | undefined>;
   /** Asks VS Code to open the address in the browser: false when the user refused the question of VS Code about opening the site, and a rejection when it could not. */
   openExternal(address: string): Promise<boolean>;
+  /** Where the worktree is marked as awaiting its pull request, once VS Code opened the page. */
+  awaiting: Pick<AwaitingPr, 'pageOpened'>;
 }
 
 /**
  * The Create PR of the target, in this order: it reads the worktree again, because the row may be old; on no branch it stops with no notice; with the branch not on the remote it stops with the notice
  * `Push the branch first.`, with no question to gh and no page; else it asks gh for the address of the repo, also when the branch has commits not on the remote yet, which the next Push sends, builds
  * the address of the page of the branch and asks VS Code to open it. The user creates the pull request there: nothing here writes to gh. Gives the error notice when gh does not say the repo or
- * VS Code could not open the page, and nothing when the page was opened or the user refused to open the site, which is no failure.
+ * VS Code could not open the page, and nothing when the page was opened or the user refused to open the site, which is no failure. Only a page that was opened marks the worktree as awaiting its pull request,
+ * for the next return of the focus to the window: a refusal, an error and the notice to push first mark nothing.
  */
 export async function createPr(ports: CreatePrPorts, target: CreatePrTarget): Promise<Warning | Notice | undefined> {
   const status = (await ports.read())?.status;
@@ -54,7 +58,7 @@ export async function createPr(ports: CreatePrPorts, target: CreatePrTarget): Pr
   try {
     const reading = await ports.gh.repoUrl(target.worktree);
     if (reading.kind === 'failed') return createPrRefused(target, reading.detail);
-    await ports.openExternal(createPrAddress(reading.url, status.branch.name));
+    if (await ports.openExternal(createPrAddress(reading.url, status.branch.name))) ports.awaiting.pageOpened(target.worktree);
     return undefined;
   } catch (error) {
     return createPrRefused(target, firstLineOfFailure(error));

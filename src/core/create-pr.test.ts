@@ -59,9 +59,10 @@ describe('the error notice of a Create PR that could not open the page', () => {
 /** The ports of a Create PR with the worktree read as `reading`, a gh that answers `repoUrl` and a VS Code that answers `open`, which records what it is asked. */
 function imitated(
   options: { reading?: WorktreeStatus | undefined; repoUrl?: RepoUrlReading | Error; open?: boolean | Error } = {},
-): { ports: CreatePrPorts; asked: string[]; opened: string[] } {
+): { ports: CreatePrPorts; asked: string[]; opened: string[]; marked: string[] } {
   const asked: string[] = [];
   const opened: string[] = [];
+  const marked: string[] = [];
   const reading = 'reading' in options ? options.reading : status();
   const repoUrl = options.repoUrl ?? { kind: 'url', url: REPO_URL };
   const open = options.open ?? true;
@@ -77,8 +78,9 @@ function imitated(
       opened.push(address);
       return open instanceof Error ? Promise.reject(open) : Promise.resolve(open);
     },
+    awaiting: { pageOpened: (worktree) => void marked.push(worktree) },
   };
-  return { ports, asked, opened };
+  return { ports, asked, opened, marked };
 }
 
 describe('the Create PR, in order', () => {
@@ -148,5 +150,43 @@ describe('the Create PR, in order', () => {
     const { ports, opened } = imitated({ open: false });
     expect(await createPr(ports, TARGET)).toBeUndefined();
     expect(opened).toHaveLength(1);
+  });
+});
+
+describe('the mark of the worktree that awaits the pull request', () => {
+  it('marks the worktree when VS Code opened the page', async () => {
+    const { ports, marked } = imitated();
+    await createPr(ports, TARGET);
+    expect(marked).toEqual([TARGET.worktree]);
+  });
+
+  it('marks nothing when the user refused the question of VS Code about opening the site', async () => {
+    const { ports, marked } = imitated({ open: false });
+    await createPr(ports, TARGET);
+    expect(marked).toEqual([]);
+  });
+
+  it('marks nothing when VS Code rejects the request to open the page', async () => {
+    const { ports, marked } = imitated({ open: new Error('No browser to open the page') });
+    await createPr(ports, TARGET);
+    expect(marked).toEqual([]);
+  });
+
+  it('marks nothing when gh does not say the address of the repo', async () => {
+    const { ports, marked } = imitated({ repoUrl: { kind: 'failed', detail: 'gh is not installed' } });
+    await createPr(ports, TARGET);
+    expect(marked).toEqual([]);
+  });
+
+  it('marks nothing for the notice Push the branch first', async () => {
+    const { ports, marked } = imitated({ reading: status({ localOnly: true }) });
+    await createPr(ports, TARGET);
+    expect(marked).toEqual([]);
+  });
+
+  it('marks nothing for a worktree on no branch', async () => {
+    const { ports, marked } = imitated({ reading: status({ branch: { kind: 'detachedHead' } }) });
+    await createPr(ports, TARGET);
+    expect(marked).toEqual([]);
   });
 });
