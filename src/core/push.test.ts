@@ -66,27 +66,27 @@ describe('when the Push applies to a worktree', () => {
 
 describe('the confirmation of the Push', () => {
   it('names the branch and the remote, has the button Push, and counts the commits that are not on the remote', () => {
-    expect(pushConfirmation(TARGET, status({ unpushed: 2 }))).toEqual({ title: 'Push ACME-201-invoice-filters to origin?', detail: '2 commits not on the remote yet.', button: 'Push' });
+    expect(pushConfirmation(status({ unpushed: 2 }))).toEqual({ title: 'Push ACME-201-invoice-filters to origin?', detail: '2 commits not on the remote yet.', button: 'Push' });
   });
 
   it('says 1 commit, in the singular', () => {
-    expect(pushConfirmation(TARGET, status({ unpushed: 1 }))?.detail).toBe('1 commit not on the remote yet.');
+    expect(pushConfirmation(status({ unpushed: 1 }))?.detail).toBe('1 commit not on the remote yet.');
   });
 
   it('says only that it creates the branch for a new branch with no commit of its own, with no line of zero commits', () => {
-    expect(pushConfirmation(TARGET, status({ unpushed: 0, localOnly: true }))?.detail).toBe('Creates the branch on the remote.');
+    expect(pushConfirmation(status({ unpushed: 0, localOnly: true }))?.detail).toBe('Creates the branch on the remote.');
   });
 
   it('says the count first and then that it creates the branch, for a new branch with commits', () => {
-    expect(pushConfirmation(TARGET, status({ unpushed: 3, localOnly: true }))?.detail).toBe('3 commits not on the remote yet.\nCreates the branch on the remote.');
+    expect(pushConfirmation(status({ unpushed: 3, localOnly: true }))?.detail).toBe('3 commits not on the remote yet.\nCreates the branch on the remote.');
   });
 
   it('says nothing about the tracking of the branch', () => {
-    expect(JSON.stringify(pushConfirmation(TARGET, status()))).not.toMatch(/track|upstream/i);
+    expect(JSON.stringify(pushConfirmation(status()))).not.toMatch(/track|upstream/i);
   });
 
   it('is undefined when the Push no longer applies', () => {
-    for (const [name, reading, applies] of CASES) if (!applies) expect(pushConfirmation(TARGET, reading), name).toBeUndefined();
+    for (const [name, reading, applies] of CASES) if (!applies) expect(pushConfirmation(reading), name).toBeUndefined();
   });
 });
 

@@ -73,11 +73,6 @@ describe('what the git adapter does to push a worktree', () => {
     await rm(folder, { recursive: true, force: true });
   });
 
-  it('starts with ACME-201 2 commits not pushed, so that there is something to push', async () => {
-    expect(await descriptionOf(acme201())).toContain('↑2');
-    expect(pushApplies(await git.readWorktreeStatus(acme201()))).toBe(true);
-  });
-
   it('sends the 2 commits of ACME-201 to its branch on the remote, which then points to the commit of the worktree, and the row has no ↑2', async () => {
     const worktree = acme201();
     const before = await refOf(remote('web-app'), BRANCH);

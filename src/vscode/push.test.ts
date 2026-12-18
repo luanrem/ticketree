@@ -119,7 +119,7 @@ describe('the button Push, with the example data', () => {
     expect((await buttonsOf('201 web-app')).map(([command]) => command)).toContain(PUSH.command);
   });
 
-  it('takes the button Push out during a merge, which keeps the ↑2, and keeps it when the repo has no access', async () => {
+  it('takes the button Push out during a merge, which keeps the ↑2', async () => {
     await open(createExampleGit('/workspace', changed('ACME-201/web-app', { merging: true })));
     expect(await snapshot('201 web-app')).toMatchObject({ description: expect.stringContaining('↑2') as string });
     expect((await buttonsOf('201 web-app')).map(([command]) => command)).not.toContain(PUSH.command);

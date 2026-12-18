@@ -34,7 +34,7 @@ function branchOf(status: WorktreeStatus | undefined): string | undefined {
  * many commits are not on the remote yet, which is no line with none, and that the branch is created on the remote when it is not there. Undefined, and nothing to ask, when that reading says
  * the Push no longer applies, as when the branch was pushed in the terminal after the row was drawn.
  */
-export function pushConfirmation(_target: PushTarget, status: WorktreeStatus | undefined): Confirmation | undefined {
+export function pushConfirmation(status: WorktreeStatus | undefined): Confirmation | undefined {
   const branch = branchOf(status);
   if (status?.kind !== 'read' || branch === undefined) return undefined;
   const lines = [...(status.unpushed > 0 ? [`${plural(status.unpushed, 'commit', 'commits')} not on the remote yet.`] : []), ...(status.localOnly ? ['Creates the branch on the remote.'] : [])];
@@ -86,7 +86,7 @@ export async function push(ports: PushPorts, target: PushTarget): Promise<Warnin
   try {
     if (ports.busy()) return undefined;
     const state = await ports.read();
-    const confirmation = pushConfirmation(target, state?.status);
+    const confirmation = pushConfirmation(state?.status);
     const branch = branchOf(state?.status);
     if (confirmation === undefined || branch === undefined || !(await ports.confirm(confirmation))) return undefined;
     // The modal may have been open for long: an Unshallow or another action may have started on the worktree meanwhile.
