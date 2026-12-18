@@ -41,6 +41,7 @@ export function registerPush(context: vscode.ExtensionContext, ports: Ports, out
           },
           release: () => void clicks.delete(worktree),
           busy: () => unshallowing.all().has(repo) || running.all().has(worktree),
+          log: (line) => output.appendLine(line),
           confirm: (confirmation) => confirm(confirmation, output),
           start: (state) => running.start(worktree, 'push', state && { state, noAccess: noAccess.all().get(repo) }),
           finish: () => running.finish(worktree),

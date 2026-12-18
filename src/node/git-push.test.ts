@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { indicatorsOf } from '../core/indicators.ts';
-import { pushApplies, pushRefused, type PushTarget } from '../core/push.ts';
+import { alphaVersionOf, pushApplies, pushRefused, type PushTarget } from '../core/push.ts';
 import { fakeGit } from './fake-git.ts';
 import { createNodeGit } from './git.ts';
 
@@ -92,6 +92,46 @@ describe('what the git adapter does to push a worktree', () => {
       await git.fetch(worktree);
     }
     expect(await descriptionOf(worktree)).toContain('↑2');
+  });
+
+  describe('the version the alpha warning reads', () => {
+    const manifestText = (version: string): string => `${JSON.stringify({ name: 'web-app', version }, null, 2)}\n`;
+    const alphaOf = async (path: string): Promise<ReturnType<typeof alphaVersionOf>> => alphaVersionOf(path, await git.readCommittedFile(path, 'package.json'));
+
+    it('gives no warning when 1.4.0 is committed and 1.4.0-alpha.2 is only on the disk', async () => {
+      const { path } = await scratchWorktree();
+      await commitIn(path, 'package.json', manifestText('1.4.0'));
+      await writeFile(join(path, 'package.json'), manifestText('1.4.0-alpha.2'));
+      expect(await sandbox.git(path, 'status', '--porcelain')).toContain('package.json');
+      expect(await alphaOf(path)).toEqual({ version: undefined, outputLine: undefined });
+    });
+
+    it('warns with the version of the last commit, whatever the disk says', async () => {
+      const { path } = await scratchWorktree();
+      await commitIn(path, 'package.json', manifestText('1.4.0-alpha.2'));
+      await writeFile(join(path, 'package.json'), manifestText('1.4.0'));
+      expect(await alphaOf(path)).toEqual({ version: '1.4.0-alpha.2', outputLine: undefined });
+    });
+
+    it('warns for the shared-types of the sandbox, which keeps 1.4.0-alpha.2 in the commit of its main, and not for web-app, which keeps 0.9.1', async () => {
+      expect(await alphaOf(sandbox.reference('shared-types'))).toEqual({ version: '1.4.0-alpha.2', outputLine: undefined });
+      expect(await alphaOf(acme201())).toEqual({ version: undefined, outputLine: undefined });
+    });
+
+    it('says nothing, with no line in the channel, for a worktree whose last commit has no package.json, with or without one on the disk', async () => {
+      const { path } = await scratchWorktree();
+      await sandbox.git(path, 'rm', '--quiet', 'package.json');
+      await sandbox.git(path, 'commit', '--quiet', '--no-verify', '-m', 'Take the manifest out');
+      expect(await alphaOf(path)).toEqual({ version: undefined, outputLine: undefined });
+      await writeFile(join(path, 'package.json'), manifestText('1.4.0-alpha.2'));
+      expect(await alphaOf(path)).toEqual({ version: undefined, outputLine: undefined });
+    });
+
+    it('puts a line in the channel for a folder that git cannot read, and no version', async () => {
+      const reading = await alphaOf(join(folder, 'not-a-repo'));
+      expect(reading.version).toBeUndefined();
+      expect(reading.outputLine).toMatch(/not-a-repo: package\.json: \S/);
+    });
   });
 
   it('creates a branch that the remote does not have, with no commit of its own, and the row goes from local only to nothing', async () => {
