@@ -246,6 +246,68 @@ describe('Update… of the Story, when the picker is closed with nothing chosen'
   });
 });
 
+describe('Update… of the Story, when the reading of the worktrees fails as a whole', () => {
+  /**
+   * A git whose calculation of the preview throws, with no promise, once `breakNow` is called, which no reading survives (a promise that rejects is a preview that failed, and the reading
+   * goes on): the one of 201 web-app, the only worktree of the Story 200 that needs it, which gets a new commit then, as the window remembers the preview of the old pair. The readings
+   * of the status wait for the promise that `breakNow` is given, if any.
+   */
+  function breakable(): { git: GitPort; breakNow: (hold?: Promise<void>) => void } {
+    const inner = createExampleGit('/workspace');
+    let broken = false;
+    let hold: Promise<void> | undefined;
+    const git: GitPort = {
+      ...inner,
+      async readWorktreeStatus(path) {
+        await hold;
+        const status = await inner.readWorktreeStatus(path);
+        return broken && status.kind === 'read' ? { ...status, commit: '9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b' } : status;
+      },
+      previewConflicts(path, pair) {
+        if (!broken) return inner.previewConflicts(path, pair);
+        throw new Error('fatal: unable to read the index\nhint: the second line stays in git');
+      },
+    };
+    return {
+      git,
+      breakNow: (held) => {
+        broken = true;
+        hold = held;
+      },
+    };
+  }
+
+  it('closes the picker and shows Could not read the worktrees of Story 200. with Show output, writes the line to the channel once, and the command does not reject', async () => {
+    const { git, breakNow } = breakable();
+    await open(git);
+    const before = host.outputLines('Ticketree').length;
+    breakNow();
+    const { done } = await pressUpdate(STORY_200);
+    await expect(done).resolves.toBeUndefined();
+    expect(host.quickPicks).toHaveLength(1);
+    expect(host.quickPicks[0]).toMatchObject({ items: [], open: false });
+    expect(notices()).toEqual([['error', 'Could not read the worktrees of Story 200.', ['Show output']]]);
+    expect(host.outputLines('Ticketree').slice(before).filter((line) => line === 'Could not read the worktrees: fatal: unable to read the index')).toHaveLength(1);
+    expect(host.openMessages.filter((message) => message.modal)).toEqual([]);
+  });
+
+  it('shows nothing, and only writes the line to the channel, when Esc came before the reading failed', async () => {
+    const { git, breakNow } = breakable();
+    await open(git);
+    const before = host.outputLines('Ticketree').length;
+    let fail: () => void = () => undefined;
+    breakNow(new Promise<void>((resolve) => (fail = resolve)));
+    host.answerQuickPicks(undefined);
+    const { done } = await pressUpdate(STORY_200);
+    expect(host.quickPicks[0]).toMatchObject({ busy: true, open: false });
+    fail();
+    await expect(done).resolves.toBeUndefined();
+    await settle();
+    expect(notices()).toEqual([]);
+    expect(host.outputLines('Ticketree').slice(before).filter((line) => line === 'Could not read the worktrees: fatal: unable to read the index')).toHaveLength(1);
+  });
+});
+
 describe('Update… of the Story, with one worktree chosen', () => {
   it('asks the confirmation of the Update of the row, with the files it expects in conflict, and merges only that worktree once confirmed', async () => {
     const spy = spyOn(createExampleGit('/workspace'));

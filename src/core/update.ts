@@ -268,10 +268,17 @@ export type UpdateOutcome = Warning | Notice | undefined;
 /** What the turn of an Update in the queue needs of its worktree: its reading and its Update point. */
 export type UpdateTurnPorts = Pick<UpdateClickPorts, 'read' | 'keepPoint'>;
 
+/** The notice of an Update that left the worktree out, in the same mold for every reason (DESIGN.md C11, "Aviso do Update pulado"). */
+function skipped(target: UpdateTarget, reason: string): Notice {
+  return { text: `Update skipped in ${target.repo} (${target.shortKey}): ${reason}.` };
+}
+
 /**
  * The turn of the Update of the target in the queue, which asked for it when the worktree was last read: it reads the worktree and its preview again, with no fetch, because
  * others waited before it, and a worktree that got a reason to be left out, in the order of `updateSkipReason`, is skipped with the notice `Update skipped in {repo} ({shortKey}):
- * {reason}.`, and one that is no longer behind the default, or whose reading failed, with none: there is nothing to merge, and the row shows that reading. Otherwise it keeps the
+ * {reason}.`, and so is one whose reading failed or did not arrive, with the reason `could not read the worktree`: the Update does not run on a worktree it cannot see, and the
+ * error of git is already in the channel, written by the reading. One that is no longer behind the default is skipped with no notice: there is nothing to merge, and the row shows
+ * that reading. Otherwise it keeps the
  * Update point of the worktree, its branch and commit of before, in place of any other, and merges `origin/{default}`. A merge that stops in conflict stays, with no notice: the
  * row shows it, and the point waits for the Finish. A merge that stops with no file in conflict is one whose commit a hook refused: it is undone with the Abort, so nothing is left
  * half done, and the point goes. A refusal with no merge left takes the point away too. A merge whose stop could not be read again is not undone, as it may be in conflict, and gives
@@ -282,8 +289,10 @@ export async function runUpdate(git: Pick<GitPort, 'mergeDefault' | 'abortMerge'
   const state = await ports.read();
   const status = state?.status;
   const reason = updateSkipReason(status);
-  if (reason !== undefined) return { text: `Update skipped in ${target.repo} (${target.shortKey}): ${reason}.` };
-  if (status?.kind !== 'read' || status.branch.kind !== 'branch' || status.defaultBranch === undefined || !updateApplies(status)) return undefined;
+  if (reason !== undefined) return skipped(target, reason);
+  // A reading that failed or did not arrive says nothing of the worktree, and the Update does not run on it; the error of git went to the channel with the reading.
+  if (status?.kind !== 'read') return skipped(target, 'could not read the worktree');
+  if (status.branch.kind !== 'branch' || status.defaultBranch === undefined || !updateApplies(status)) return undefined;
   // Kept before the merge, in place of any point of an Update before: a merge that stops in conflict leaves it waiting for the Finish.
   const waiting: UpdatePoint = { branch: status.branch.name, before: status.commit, merge: undefined };
   // After a keeping that failed, the Update tries no other, so that the channel has the line of the failure once.

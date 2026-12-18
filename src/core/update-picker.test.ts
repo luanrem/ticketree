@@ -5,7 +5,7 @@ import type { RunningActions } from './stories-view.ts';
 import { parseIssueKey } from './issue-key.ts';
 import { createUpdateQueue } from './update-queue.ts';
 import type { UpdatePoint } from './update-point.ts';
-import { UPDATE_PICKER_HELP, UPDATE_STORY, updateChosen, updatePickerConfirmation, updatePickerOf, updatePickerPaths, updatePickerTitle, type UpdateChosenPorts, type UpdatePickerItem } from './update-picker.ts';
+import { UPDATE_PICKER_HELP, UPDATE_STORY, updateChosen, updatePickerConfirmation, updatePickerOf, updatePickerPaths, updatePickerReadingFailure, updatePickerTitle, type UpdateChosenPorts, type UpdatePickerItem } from './update-picker.ts';
 import type { ConflictPreview } from './ports.ts';
 import type { WorktreeState } from './worktree-state.ts';
 
@@ -76,6 +76,16 @@ const NO_UNSHALLOWING: ReadonlySet<string> = new Set();
 describe('updatePickerTitle', () => {
   it('names the Story by its short key and says it is updated with the default branch', () => {
     expect(updatePickerTitle('200')).toBe('Update 200 with the default branch');
+  });
+});
+
+describe('updatePickerReadingFailure', () => {
+  it('says Could not read the worktrees of Story 200. with Show output, and gives the channel the line of the failure to read the worktrees', () => {
+    expect(updatePickerReadingFailure('200', 'fatal: unable to read the index')).toEqual({
+      text: 'Could not read the worktrees of Story 200.',
+      button: 'Show output',
+      outputLine: 'Could not read the worktrees: fatal: unable to read the index',
+    });
   });
 });
 

@@ -419,6 +419,23 @@ describe('the row of the Sub-task while its Update runs', () => {
     expect(await snapshot('101 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, description: '↓2 ●1' });
   });
 
+  it('skips the Update that waited in the queue and found its worktree unreadable, with the notice Update skipped in web-app (101): could not read the worktree. with no button, and merges nothing in it', async () => {
+    const update = stalled([...COMMITTED, EXTRA_BEHIND]);
+    await opened(update.git, { [`${EXTRA}/${EXTRA_WORKTREE_101.file}`]: '' });
+    const first = await clickAndConfirm('101 billing-api');
+    const second = await clickAndConfirm('101 web-app');
+    // The folder of the extra is taken away while it waits.
+    const readable = { ...update.git };
+    update.git.readWorktreeStatus = (path) => (path === EXTRA ? Promise.reject(new Error('fatal: cannot change to the folder: No such file or directory')) : readable.readWorktreeStatus(path));
+
+    update.finish();
+    await first.done;
+    await second.done;
+    expect(update.merged).toEqual([ACME_101]);
+    expect(notices()).toEqual([['info', 'Update skipped in web-app (101): could not read the worktree.', []]]);
+    expect(await snapshot('101 web-app')).toMatchObject({ iconSpin: false });
+  });
+
   it('keeps the file item as it was at the click during the Update, also when a reading with no ↓ arrives, and changes it with the row at the end', async () => {
     const update = stalled();
     host.openTab(new vscode.TabInputText(vscode.Uri.file(`${ACME_101}/src/late-fee.ts`)));

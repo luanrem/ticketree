@@ -255,11 +255,30 @@ describe('the queue of the Updates of the window', () => {
   it.each<[string, WorktreeStatus | undefined]>([
     ['failed', { kind: 'failed', detail: 'fatal: index file corrupt' }],
     ['did not arrive', undefined],
-    ['has no default branch', status(BEFORE_201, { defaultBranch: undefined })],
-  ])('skips with no notice and no merge the worktree whose reading at its turn %s', async (_name, reading) => {
+  ])('skips with the notice that it could not read the worktree, and no merge, the worktree whose reading at its turn %s', async (_name, reading) => {
     const held = heldGit();
     const mine: UpdateTurnPorts = { read: () => Promise.resolve(reading && { status: reading, preview: undefined }), keepPoint: () => Promise.resolve(true) };
-    expect(await createUpdateQueue(held.git).request(ACME_201, mine)).toBeUndefined();
+    expect(await createUpdateQueue(held.git).request(ACME_201, mine)).toEqual({ text: 'Update skipped in web-app (201): could not read the worktree.' });
+    expect(held.merged).toEqual([]);
+  });
+
+  it('goes on with the next Update when the first is skipped for a reading that failed', async () => {
+    const held = heldGit();
+    const queue = createUpdateQueue(held.git);
+    const unread: UpdateTurnPorts = { read: () => Promise.resolve({ status: { kind: 'failed', detail: 'fatal: not a git repository' }, preview: undefined }), keepPoint: () => Promise.resolve(true) };
+    const first = queue.request(ACME_201, unread);
+    const second = queue.request(ACME_101, window(status(BEFORE_101)).ports);
+    expect(await first).toEqual({ text: 'Update skipped in web-app (201): could not read the worktree.' });
+    await settled();
+    expect(held.merged).toEqual([ACME_101.worktree]);
+    held.end();
+    expect(await second).toBeUndefined();
+  });
+
+  it('skips with no notice and no merge the worktree whose reading at its turn has no default branch', async () => {
+    const held = heldGit();
+    const mine = window(status(BEFORE_201, { defaultBranch: undefined }));
+    expect(await createUpdateQueue(held.git).request(ACME_201, mine.ports)).toBeUndefined();
     expect(held.merged).toEqual([]);
   });
 

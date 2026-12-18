@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { firstLineOfFailure } from '../core/first-line.ts';
 import { worktreesReadingFailureLine } from '../core/output-lines.ts';
 import type { Row } from '../core/row.ts';
-import { UPDATE_PICKER_HELP, UPDATE_STORY, updateChosen, updatePickerConfirmation, updatePickerOf, updatePickerPaths, updatePickerTitle, type UpdatePicker, type UpdateStoryTarget } from '../core/update-picker.ts';
+import { UPDATE_PICKER_HELP, UPDATE_STORY, updateChosen, updatePickerConfirmation, updatePickerOf, updatePickerPaths, updatePickerReadingFailure, updatePickerTitle, type UpdatePicker, type UpdateStoryTarget } from '../core/update-picker.ts';
 import type { UpdateQueue } from '../core/update-queue.ts';
 import { confirm } from './confirmation.ts';
 import type { IdentityReader } from './identity.ts';
@@ -28,7 +28,8 @@ async function readPicker(window: UpdateWindow, target: UpdateStoryTarget): Prom
 /**
  * Registers `Update…`, the item of the menu of the row `story` (DESIGN.md C12 and C14): a picker of many items, with no `ignoreFocusOut`, that opens at once, busy, while the
  * worktrees of the Story and their preview are read again with no fetch, and then lists them, with the ones whose preview is clean checked. Esc, a click outside and OK with nothing
- * checked do nothing, and Esc while the worktrees are read drops what is read after it. With items checked, the confirmation of the core, one question for all of them, and, once
+ * checked do nothing, and Esc while the worktrees are read drops what is read after it. A reading that fails as a whole closes the picker with the error notice of the core, and with
+ * the picker closed already it only writes the line to the output channel; the command never rejects for it. With items checked, the confirmation of the core, one question for all of them, and, once
  * confirmed, the worktrees go to the queue of the Updates in the order of the list, each in `running` with the Update from the confirmation; the notice each Update leaves is shown
  * when it is over, and there is no summary at the end. It decides nothing. Everything it creates goes to `context.subscriptions`.
  */
@@ -66,10 +67,26 @@ export function registerUpdatePicker(
         });
       });
       quickPick.show();
-      const reading = readPicker(window, target);
-      // A reading that arrives after Esc is dropped; one that fails then goes to the output channel, as those of the tree do.
-      reading.catch((error: unknown) => output.appendLine(worktreesReadingFailureLine(firstLineOfFailure(error))));
-      const picker = await Promise.race([reading, answered.then(() => undefined)]);
+      // The reading never rejects, so that its failure is told here, once, whether the picker is still open or not.
+      const reading = readPicker(window, target).then(
+        (picker) => ({ picker }),
+        (error: unknown) => ({ failure: firstLineOfFailure(error) }),
+      );
+      const read = await Promise.race([reading, answered.then(() => undefined)]);
+      if (read === undefined) {
+        // A reading that arrives after Esc is dropped; one that fails then goes to the output channel, as those of the tree do, with no notice for a list the user closed.
+        void reading.then((result) => {
+          if ('failure' in result) output.appendLine(worktreesReadingFailureLine(result.failure));
+        });
+        quickPick.dispose();
+        return;
+      }
+      if ('failure' in read) {
+        quickPick.dispose();
+        showWarning(updatePickerReadingFailure(target.shortKey, read.failure), output);
+        return;
+      }
+      const { picker } = read;
       if (picker === undefined) {
         quickPick.dispose();
         return;
