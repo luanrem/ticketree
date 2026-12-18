@@ -141,6 +141,12 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.push",
+        "title": "Push",
+        "icon": "$(repo-push)",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.updateStory",
         "title": "Update…",
         "category": "Ticketree"
@@ -250,47 +256,52 @@
         },
         {
           "command": "ticketree.install",
-          "when": "view == ticketree.stories && viewItem =~ /\\.install$/",
+          "when": "view == ticketree.stories && viewItem =~ /\\.install(\\.push)?$/",
           "group": "inline@2"
         },
         {
           "command": "ticketree.abortUpdate",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?\\.merging(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?\\.merging(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/",
           "group": "inline@3"
         },
         {
           "command": "ticketree.finishUpdate",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?\\.finish(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?\\.finish(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/",
           "group": "inline@4"
         },
         {
           "command": "ticketree.undoUpdate",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?\\.undo(\\.update)?(\\.commit)?(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?\\.undo(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/",
           "group": "inline@5"
         },
         {
           "command": "ticketree.pull",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask\\.behindRemote(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask\\.behindRemote(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/",
           "group": "inline@6"
         },
         {
           "command": "ticketree.update",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?\\.update(\\.commit)?(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?\\.update(\\.commit)?(\\.install)?(\\.push)?$/",
           "group": "inline@7"
         },
         {
           "command": "ticketree.commit",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?\\.commit(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?\\.commit(\\.install)?(\\.push)?$/",
           "group": "inline@8"
         },
         {
           "command": "ticketree.copyCommitCommand",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?\\.commit(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?\\.commit(\\.install)?(\\.push)?$/",
           "group": "inline@9"
         },
         {
+          "command": "ticketree.push",
+          "when": "view == ticketree.stories && viewItem =~ /\\.push$/",
+          "group": "inline@10"
+        },
+        {
           "command": "ticketree.syncSubtask",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/",
           "group": "inline@11"
         },
         {
@@ -330,12 +341,12 @@
         },
         {
           "command": "ticketree.addExtraRepo",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/",
           "group": "navigation@4"
         },
         {
           "command": "ticketree.unshallow",
-          "when": "view == ticketree.stories && viewItem =~ /^subtask\\.shallow(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?$/",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask\\.shallow(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/",
           "group": "navigation@5"
         },
         {
@@ -408,6 +419,10 @@
         },
         {
           "command": "ticketree.copyCommitCommand",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.push",
           "when": "false"
         },
         {

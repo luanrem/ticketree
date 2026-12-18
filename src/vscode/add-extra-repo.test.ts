@@ -170,7 +170,7 @@ describe('the Add extra repo of web-app to ACME-101', () => {
     expect(await subtaskLabels()).toEqual(['101 billing-api', '101 web-app', '102 web-app']);
     const row = await snapshot('101 web-app');
     // The Add asks for no install: the new worktree shows hooks missing and the button Install, as any other (feature 21).
-    expect(row).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only hooks missing', contextValue: 'subtask.install' });
+    expect(row).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only hooks missing', contextValue: 'subtask.install.push' });
     expect(row.children.map((child) => [child.contextValue, child.label])).toContainEqual(['branch', 'ACME-101-invoice']);
     expect(host.messages).toEqual([]);
   });

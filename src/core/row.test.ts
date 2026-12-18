@@ -95,6 +95,7 @@ describe('the contextValue of a row', () => {
     undoUpdate: undefined,
     update: undefined,
     commit: undefined,
+    push: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -150,6 +151,16 @@ describe('the contextValue of a row', () => {
     expect(contextValueOf({ ...row('subtask', undefined), update, commit })).toBe('subtask.update.commit');
     expect(contextValueOf({ ...row('subtask.behindRemote', undefined), update, commit, install })).toBe('subtask.behindRemote.update.commit.install');
     expect(contextValueOf({ ...row('subtask', undefined), commit, install })).toBe('subtask.commit.install');
+  });
+
+  it('adds the mark .push to the kind of a Sub-task whose button Push applies, after .install, the last of the marks', () => {
+    const push = { worktree: '/ws/z-tickets/ACME-200/ACME-201/web-app', repo: 'web-app', shortKey: '201', extra: false };
+    const update = push;
+    const commit = { worktree: push.worktree, repo: 'web-app', shortKey: '201', subtaskKey: 'ACME-201', doneLines: [] };
+    const install = { worktree: push.worktree, repo: 'web-app', shortKey: '201', command: 'npm ci' };
+    expect((['subtask', 'subtask.behindRemote', 'subtask.shallow'] as const).map((kind) => contextValueOf({ ...row(kind, undefined), push }))).toEqual(['subtask.push', 'subtask.behindRemote.push', 'subtask.shallow.push']);
+    expect(contextValueOf({ ...row('subtask', undefined), install, push })).toBe('subtask.install.push');
+    expect(contextValueOf({ ...row('subtask.behindRemote', undefined), update, commit, install, push })).toBe('subtask.behindRemote.update.commit.install.push');
   });
 
   it('adds the mark .undo to the kind of a Sub-task whose button Undo update applies, after .finish and before .update and .install', () => {

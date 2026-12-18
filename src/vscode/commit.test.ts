@@ -266,7 +266,7 @@ describe('a click on the button Commit that goes on to the end', () => {
     await commitIt();
     expect(host.messages.filter((message) => !message.modal)).toEqual([]);
     expect(host.openMessages).toEqual([]);
-    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', iconSpin: false, contextValue: 'subtask.update', description: '↓3 · no conflicts ↑1' });
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', iconSpin: false, contextValue: 'subtask.update.push', description: '↓3 · no conflicts ↑1' });
     expect((await buttonsOf('101 billing-api')).map(([command]) => command)).not.toContain(COMMIT.command);
   });
 

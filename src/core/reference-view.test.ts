@@ -293,6 +293,7 @@ describe('loading the Reference view', () => {
       fetch: () => Promise.reject(new Error('not asked')),
       advanceReference: () => Promise.reject(new Error('not asked')),
       pull: () => Promise.reject(new Error('not asked')),
+      push: () => Promise.reject(new Error('not asked')),
       abortMerge: () => Promise.reject(new Error('not asked')),
       finishMerge: () => Promise.reject(new Error('not asked')),
       commit: () => Promise.reject(new Error('not asked')),

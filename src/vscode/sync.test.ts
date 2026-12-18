@@ -139,7 +139,7 @@ describe('Sync this repo, with the example data', () => {
     const withButton = walk(rows).filter((row) => row.actions.some(({ command }) => command === SYNC_SUBTASK.command));
     expect(withButton.map((row) => [row.contextValue, row.label])).toEqual([
       ['subtask.commit', '101 billing-api'],
-      ['subtask.update', '201 web-app'],
+      ['subtask.update.push', '201 web-app'],
       ['subtask.behindRemote', '202 shared-types'],
     ]);
   });

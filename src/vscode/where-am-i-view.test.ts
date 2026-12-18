@@ -849,6 +849,7 @@ describe('the buttons and the click of the copies', () => {
       'ticketree.openInReference',
       'ticketree.openLink',
       'ticketree.pull',
+      'ticketree.push',
       'ticketree.runSetupAgain',
       'ticketree.setDocLink',
       'ticketree.startSubtask',

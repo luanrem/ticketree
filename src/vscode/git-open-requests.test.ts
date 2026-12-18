@@ -81,6 +81,7 @@ async function openChanging(): Promise<ReturnType<typeof start>> {
     fetch: (folder) => now().fetch(folder),
     advanceReference: (folder, defaultBranch) => now().advanceReference(folder, defaultBranch),
     pull: (folder) => now().pull(folder),
+    push: (folder, branch) => now().push(folder, branch),
     abortMerge: (folder) => now().abortMerge(folder),
     finishMerge: (folder) => now().finishMerge(folder),
     commit: (folder, message) => now().commit(folder, message),

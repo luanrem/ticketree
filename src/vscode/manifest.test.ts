@@ -14,6 +14,7 @@ import { INSTALL, INSTALL_COMMANDS_SETTING } from '../core/install.ts';
 import { OPEN_IN_JIRA, OPEN_LINK } from '../core/issue-link.ts';
 import { DIAGNOSE } from '../core/no-access.ts';
 import { PULL } from '../core/pull.ts';
+import { PUSH } from '../core/push.ts';
 import { RESTRICTED_MODE_NOTICE } from '../core/restricted-mode.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
 import { DEFAULT_BRANCH_NAME_TEMPLATE } from '../core/branch-name.ts';
@@ -279,6 +280,7 @@ describe('the manifest', () => {
       { command: 'ticketree.update', title: 'Update', icon: '$(git-merge)', category: 'Ticketree' },
       { command: 'ticketree.commit', title: 'Commit', icon: '$(git-commit)', category: 'Ticketree' },
       { command: 'ticketree.copyCommitCommand', title: 'Copy command', icon: '$(copy)', category: 'Ticketree' },
+      { command: 'ticketree.push', title: 'Push', icon: '$(repo-push)', category: 'Ticketree' },
       { command: 'ticketree.updateStory', title: 'Update…', category: 'Ticketree' },
       { command: 'ticketree.storyMore', title: 'More…', icon: '$(ellipsis)', category: 'Ticketree' },
       { command: 'ticketree.unshallow', title: 'Unshallow', icon: '$(cloud-download)', category: 'Ticketree' },
@@ -305,7 +307,7 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, COMMIT, COPY_COMMIT_COMMAND, UPDATE_STORY, STORY_MORE, UNSHALLOW, ADD_EXTRA_REPO, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK, RUN_SETUP_AGAIN, CHOOSE_REFERENCE_REPOS].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, COMMIT, COPY_COMMIT_COMMAND, PUSH, UPDATE_STORY, STORY_MORE, UNSHALLOW, ADD_EXTRA_REPO, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK, RUN_SETUP_AGAIN, CHOOSE_REFERENCE_REPOS].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -314,7 +316,7 @@ describe('the manifest', () => {
 
   it('puts Sync this repo as the button of the kinds of Sub-task with a worktree and no action running, with or without any of the marks, in the Stories view, and as the last of its buttons', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.syncSubtask')).toEqual([
-      { command: 'ticketree.syncSubtask', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?$/', group: 'inline@11' },
+      { command: 'ticketree.syncSubtask', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/', group: 'inline@11' },
     ]);
   });
 
@@ -323,7 +325,7 @@ describe('the manifest', () => {
   });
 
   it('puts Install as the button of a row with the mark .install, in the Stories view, after Start and before Pull', () => {
-    expect(buttons().filter((item) => item.command === 'ticketree.install')).toEqual([{ command: 'ticketree.install', when: 'view == ticketree.stories && viewItem =~ /\\.install$/', group: 'inline@2' }]);
+    expect(buttons().filter((item) => item.command === 'ticketree.install')).toEqual([{ command: 'ticketree.install', when: 'view == ticketree.stories && viewItem =~ /\\.install(\\.push)?$/', group: 'inline@2' }]);
     const group = (command: string): number => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]);
     expect(group('ticketree.startSubtask')).toBeLessThan(group('ticketree.install'));
     expect(group('ticketree.install')).toBeLessThan(group('ticketree.pull'));
@@ -331,7 +333,7 @@ describe('the manifest', () => {
 
   it('puts Abort update as the button of a row with the mark .merging, with or without the other marks, in the Stories view, after Install and before Pull', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.abortUpdate')).toEqual([
-      { command: 'ticketree.abortUpdate', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?\\.merging(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?$/', group: 'inline@3' },
+      { command: 'ticketree.abortUpdate', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?\\.merging(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/', group: 'inline@3' },
     ]);
     const group = (command: string): number => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]);
     expect(group('ticketree.install')).toBeLessThan(group('ticketree.abortUpdate'));
@@ -340,7 +342,7 @@ describe('the manifest', () => {
 
   it('puts Finish update as the button of a row with the mark .finish, with or without the other marks, in the Stories view, after Abort update and before Pull', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.finishUpdate')).toEqual([
-      { command: 'ticketree.finishUpdate', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?\\.finish(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?$/', group: 'inline@4' },
+      { command: 'ticketree.finishUpdate', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?\\.finish(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/', group: 'inline@4' },
     ]);
     const group = (command: string): number => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]);
     expect(group('ticketree.abortUpdate')).toBeLessThan(group('ticketree.finishUpdate'));
@@ -349,7 +351,7 @@ describe('the manifest', () => {
 
   it('puts Undo update as the button of a row with the mark .undo, with or without the other marks, in the Stories view, after Finish update and before Pull', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.undoUpdate')).toEqual([
-      { command: 'ticketree.undoUpdate', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?\\.undo(\\.update)?(\\.commit)?(\\.install)?$/', group: 'inline@5' },
+      { command: 'ticketree.undoUpdate', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?\\.undo(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/', group: 'inline@5' },
     ]);
     const group = (command: string): number => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]);
     expect(group('ticketree.finishUpdate')).toBeLessThan(group('ticketree.undoUpdate'));
@@ -357,14 +359,14 @@ describe('the manifest', () => {
   });
 
   it('puts Pull as the button of a subtask.behindRemote row, the kind of a Sub-task behind its remote branch, with or without any of the marks, in the Stories view, before Sync this repo', () => {
-    expect(buttons().filter((item) => item.command === 'ticketree.pull')).toEqual([{ command: 'ticketree.pull', when: 'view == ticketree.stories && viewItem =~ /^subtask\\.behindRemote(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?$/', group: 'inline@6' }]);
+    expect(buttons().filter((item) => item.command === 'ticketree.pull')).toEqual([{ command: 'ticketree.pull', when: 'view == ticketree.stories && viewItem =~ /^subtask\\.behindRemote(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/', group: 'inline@6' }]);
     const group = (command: string): number => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]);
     expect(group('ticketree.pull')).toBeLessThan(group('ticketree.syncSubtask'));
   });
 
   it('puts Update as the button of a row with the mark .update, with or without the other marks, in the Stories view, after Pull and before Sync this repo', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.update')).toEqual([
-      { command: 'ticketree.update', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?\\.update(\\.commit)?(\\.install)?$/', group: 'inline@7' },
+      { command: 'ticketree.update', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?\\.update(\\.commit)?(\\.install)?(\\.push)?$/', group: 'inline@7' },
     ]);
     const group = (command: string): number => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]);
     expect(group('ticketree.pull')).toBeLessThan(group('ticketree.update'));
@@ -373,7 +375,7 @@ describe('the manifest', () => {
 
   it('puts Commit as the button of a row with the mark .commit, with or without the other marks, in the Stories view, after Update and before Copy command, and keeps it out of the command palette', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.commit')).toEqual([
-      { command: 'ticketree.commit', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?\\.commit(\\.install)?$/', group: 'inline@8' },
+      { command: 'ticketree.commit', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?\\.commit(\\.install)?(\\.push)?$/', group: 'inline@8' },
     ]);
     const group = (command: string): number => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]);
     expect(group('ticketree.update')).toBeLessThan(group('ticketree.commit'));
@@ -384,7 +386,7 @@ describe('the manifest', () => {
 
   it('puts Copy command as the button of a row with the mark .commit, with or without the other marks, in the Stories view, after Commit and before Sync this repo, and keeps it out of the command palette', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.copyCommitCommand')).toEqual([
-      { command: 'ticketree.copyCommitCommand', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?\\.commit(\\.install)?$/', group: 'inline@9' },
+      { command: 'ticketree.copyCommitCommand', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?\\.commit(\\.install)?(\\.push)?$/', group: 'inline@9' },
     ]);
     const group = (command: string): number => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]);
     expect(group('ticketree.update')).toBeLessThan(group('ticketree.copyCommitCommand'));
@@ -393,15 +395,29 @@ describe('the manifest', () => {
     expect(menus.commandPalette?.filter((item) => item.command === 'ticketree.copyCommitCommand')).toEqual([{ command: 'ticketree.copyCommitCommand', when: 'false' }]);
   });
 
-  it('orders the buttons of a Sub-task as the table C4: Install, Abort update, Finish update, Undo update, Pull, Update, Commit, Copy command, Sync this repo', () => {
-    const order = [INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, COMMIT, COPY_COMMIT_COMMAND, SYNC_SUBTASK].map(({ command }) => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]));
+  it('puts Push as the button of a row with the mark .push, with or without the other marks, in the Stories view, after Copy command and before Sync this repo, and keeps it out of the command palette', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.push')).toEqual([{ command: 'ticketree.push', when: 'view == ticketree.stories && viewItem =~ /\\.push$/', group: 'inline@10' }]);
+    const group = (command: string): number => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]);
+    expect(group('ticketree.copyCommitCommand')).toBeLessThan(group('ticketree.push'));
+    expect(group('ticketree.push')).toBeLessThan(group('ticketree.syncSubtask'));
+    const menus = (manifest.contributes as { menus: Record<string, { command: string; when?: string }[]> }).menus;
+    expect(menus.commandPalette?.filter((item) => item.command === 'ticketree.push')).toEqual([{ command: 'ticketree.push', when: 'false' }]);
+  });
+
+  it('declares no command, and no button, with force in its name: nothing in the extension force-pushes', () => {
+    const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
+    expect(commands.filter(({ command, title }) => /force/i.test(`${command} ${title}`))).toEqual([]);
+  });
+
+  it('orders the buttons of a Sub-task as the table C4: Install, Abort update, Finish update, Undo update, Pull, Update, Commit, Copy command, Push, Sync this repo', () => {
+    const order = [INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, COMMIT, COPY_COMMIT_COMMAND, PUSH, SYNC_SUBTASK].map(({ command }) => Number(buttons().find((item) => item.command === command)?.group?.split('@')[1]));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(new Set(order).size).toBe(order.length);
   });
 
   describe('the kinds of Sub-task row each entry of a Sub-task takes, by its when', () => {
     /** The marks a kind of Sub-task row may have after it, in this order (DESIGN.md C4). */
-    const MARKS = ['.merging', '.finish', '.undo', '.update', '.commit', '.install'];
+    const MARKS = ['.merging', '.finish', '.undo', '.update', '.commit', '.install', '.push'];
     /** Each combination of the marks, in their order, from none to all of them. */
     const COMBINATIONS = MARKS.reduce<string[]>((combinations, mark) => [...combinations, ...combinations.map((combination) => combination + mark)], ['']);
     const marked = (base: string): string[] => COMBINATIONS.map((marks) => base + marks);
@@ -412,7 +428,8 @@ describe('the manifest', () => {
       KINDS.filter((viewItem) => buttons().some((item) => item.command === command && evaluateWhen(item.when, { view: 'ticketree.stories', viewItem, 'ticketree.issueUrlBaseValid': true })));
 
     it.each<[string, string, string[]]>([
-      [INSTALL.command, 'every kind with a worktree and the mark .install', WITH_WORKTREE.filter((kind) => kind.endsWith('.install'))],
+      [INSTALL.command, 'every kind with a worktree and the mark .install', WITH_WORKTREE.filter((kind) => kind.includes('.install'))],
+      [PUSH.command, 'every kind with a worktree and the mark .push', WITH_WORKTREE.filter((kind) => kind.endsWith('.push'))],
       [ABORT_UPDATE.command, 'every kind with a worktree and the mark .merging', WITH_WORKTREE.filter((kind) => kind.includes('.merging'))],
       [FINISH_UPDATE.command, 'every kind with a worktree and the mark .finish', WITH_WORKTREE.filter((kind) => kind.includes('.finish'))],
       [UNDO_UPDATE.command, 'every kind with a worktree and the mark .undo', WITH_WORKTREE.filter((kind) => kind.includes('.undo'))],
@@ -483,7 +500,7 @@ describe('the manifest', () => {
   it('puts Unshallow as the one button of a referenceRepo.shallow row, the kind of a Reference up to date and shallow, in the Reference view, and in the menu of a subtask.shallow row, after Open in Jira, and on no row whose action runs', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.unshallow')).toEqual([
       { command: 'ticketree.unshallow', when: 'view == ticketree.reference && viewItem == referenceRepo.shallow', group: 'inline' },
-      { command: 'ticketree.unshallow', when: 'view == ticketree.stories && viewItem =~ /^subtask\\.shallow(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?$/', group: 'navigation@5' },
+      { command: 'ticketree.unshallow', when: 'view == ticketree.stories && viewItem =~ /^subtask\\.shallow(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/', group: 'navigation@5' },
     ]);
     const order = (command: string): number => Number(buttons().find((item) => item.command === command && item.when?.includes('ticketree.stories'))?.group?.split('@')[1]);
     expect(order('ticketree.openInJira')).toBeLessThan(order('ticketree.unshallow'));
@@ -491,7 +508,7 @@ describe('the manifest', () => {
 
   it('puts Add extra repo… in the menu of a Sub-task row with a worktree and no action running, after Open in Jira and before Unshallow', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.addExtraRepo')).toEqual([
-      { command: 'ticketree.addExtraRepo', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?$/', group: 'navigation@4' },
+      { command: 'ticketree.addExtraRepo', when: 'view == ticketree.stories && viewItem =~ /^subtask(\\.behindRemote|\\.shallow)?(\\.merging)?(\\.finish)?(\\.undo)?(\\.update)?(\\.commit)?(\\.install)?(\\.push)?$/', group: 'navigation@4' },
     ]);
     const order = (command: string): number => Number(buttons().find((item) => item.command === command && item.when?.includes('ticketree.stories'))?.group?.split('@')[1]);
     expect(order('ticketree.openInJira')).toBeLessThan(order('ticketree.addExtraRepo'));
@@ -569,6 +586,7 @@ describe('the manifest', () => {
       { command: 'ticketree.update', when: 'false' },
       { command: 'ticketree.commit', when: 'false' },
       { command: 'ticketree.copyCommitCommand', when: 'false' },
+      { command: 'ticketree.push', when: 'false' },
       { command: 'ticketree.updateStory', when: 'false' },
       { command: 'ticketree.storyMore', when: 'false' },
       { command: 'ticketree.syncSubtask', when: 'false' },

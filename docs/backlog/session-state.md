@@ -20,6 +20,7 @@ Cada linha de sessão passa a dizer em que pé o Claude está: trabalhando, espe
   - a sessão terminou ou o terminal fechou: `ended`. A linha continua na árvore.
 - As linhas em `needs permission` e `your turn` têm o botão `terminal` "View session".
 - Sem o hook instalado, as sessões funcionam e as linhas ficam sem estado, como em `sessions-open.md`.
+- O Push com uma sessão `working` na Sub-task é permitido: a confirmação ganha, no detalhe, a linha `1 session is working here.` (C13, decisão 3 do grill da feature 28). Hoje a confirmação do Push não tem essa linha, como a do Commit, porque as sessões ainda não existem na árvore.
 - A árvore se atualiza quando um registro novo chega, e a cada minuto enquanto houver sessão `working`.
 
 ## Critérios de aceitação

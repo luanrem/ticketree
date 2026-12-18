@@ -16,6 +16,7 @@ import type {
   MergeDefaultResult,
   PrepareBranchResult,
   PullResult,
+  PushResult,
   ReferenceReading,
   RemoteBranchesReading,
   RemovalResult,
@@ -260,6 +261,14 @@ export function createMemoryGit(
         told.set(root, { ...status, behindRemote: 0, commit: (status.commit.startsWith('f') ? '0' : 'f') + status.commit.slice(1) });
       }
       return Promise.resolve({ kind: 'pulled' });
+    },
+    push(folder): Promise<PushResult> {
+      const root = normalize(folder);
+      if (!known.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      // What the remote has now is what the worktree has: the branch is on it, with every commit. Nothing else of the reading changes, and the branch is not told by the call, as the port holds data.
+      const status = told.get(root);
+      if (status?.kind === 'read') told.set(root, { ...status, unpushed: 0, localOnly: false });
+      return Promise.resolve({ kind: 'done' });
     },
     mergeDefault(folder): Promise<MergeDefaultResult> {
       const root = normalize(folder);

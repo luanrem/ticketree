@@ -659,6 +659,7 @@ function openChanging(files: Record<string, string>, worktrees: Record<string, B
     fetch: (folder) => createMemoryGit(worktrees).fetch(folder),
     advanceReference: (folder, defaultBranch) => createMemoryGit(worktrees).advanceReference(folder, defaultBranch),
     pull: (folder) => createMemoryGit(worktrees).pull(folder),
+    push: (folder, branch) => createMemoryGit(worktrees).push(folder, branch),
     abortMerge: (folder) => createMemoryGit(worktrees).abortMerge(folder),
     finishMerge: (folder) => createMemoryGit(worktrees).finishMerge(folder),
     commit: (folder, message) => createMemoryGit(worktrees).commit(folder, message),

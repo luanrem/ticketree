@@ -152,7 +152,7 @@ describe('the button Abort update, with the example data', () => {
     expect(spy.aborted).toEqual([ACME_201]);
     expect(spy.read).toEqual([ACME_201]);
     const row = await snapshot('201 web-app');
-    expect(row).toMatchObject({ icon: 'repo', contextValue: 'subtask.update' });
+    expect(row).toMatchObject({ icon: 'repo', contextValue: 'subtask.update.push' });
     expect(row.description).not.toContain('merging');
     expect(row.description).toContain('↓5');
     expect((await buttonsOf('201 web-app')).map(([command]) => command)).not.toContain(ABORT_UPDATE.command);
@@ -305,7 +305,7 @@ describe('the row of the Sub-task while its Abort update runs', () => {
     abort.readsHeld.release();
     abort.readsHeld.hold = false;
     await done;
-    expect(await snapshot('201 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, contextValue: 'subtask.update' });
+    expect(await snapshot('201 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, contextValue: 'subtask.update.push' });
   });
 
   it('keeps the label, the color of the label and the tooltip of the reading on the row in updating…', async () => {

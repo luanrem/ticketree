@@ -237,6 +237,15 @@ export type PullResult =
    */
   | { kind: 'failed'; output: string };
 
+/** What `git` says about pushing the branch of a worktree to the branch of the same name on `origin`. */
+export type PushResult =
+  | { kind: 'done' }
+  /**
+   * `git` did not run, or refused: `output` is all of its error, as git said it, and empty when git ran and said nothing. The line to show of it is chosen by the core
+   * (`firstLineOfRefusal`), and a refusal because the remote is ahead is told by `pushRefused`.
+   */
+  | { kind: 'failed'; output: string };
+
 /** What `git` says about aborting the merge in progress in a worktree: going back to where the worktree was before the merge. */
 export type AbortMergeResult =
   | { kind: 'aborted' }
@@ -373,6 +382,12 @@ export interface GitPort {
    * a result, not an exception.
    */
   pull(folder: string): Promise<PullResult>;
+  /**
+   * Pushes `branch` of the worktree in this folder to the branch of the same name on `origin`, and makes it the branch the worktree tracks: `git push -u origin <branch>`. The branch is
+   * the one the caller names, and not the one the worktree is on when this is called. It takes no option: it never forces, it never rewrites what the remote has, and a remote ahead is a
+   * refusal. It never waits for a password, has no limit of time and runs the hooks of the repo (`pre-push`). A refusal is a result, not an exception.
+   */
+  push(worktree: string, branch: string): Promise<PushResult>;
   /**
    * Merges `origin/<defaultBranch>`, as the last fetch left it, into the branch of the worktree in this folder, with the default message of git: it never rebases and never asks the
    * remote. It never takes a local change along (no autostash): git refuses, with no change, one in the way. It never waits for a password, has no limit of time and runs the hooks

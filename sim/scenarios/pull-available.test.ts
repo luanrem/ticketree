@@ -36,6 +36,6 @@ describe('the pull-available scenario', () => {
       ['Pull', 'repo-pull'],
       ['Sync this repo', 'sync'],
     ]);
-    expect(findRow(rows, '201 web-app')?.actions.map(({ title }) => title)).toEqual(['Update', 'Sync this repo']);
+    expect(findRow(rows, '201 web-app')?.actions.map(({ title }) => title)).toEqual(['Update', 'Push', 'Sync this repo']);
   });
 });

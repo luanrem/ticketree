@@ -16,6 +16,7 @@ import { StatusBarAlignment } from '../../sim/vscode/types.ts';
 import type { FinishMergeResult, GitPort, WorktreeStatus } from '../core/ports.ts';
 import { PULL } from '../core/pull.ts';
 import { COMMIT, COPY_COMMIT_COMMAND } from '../core/commit.ts';
+import { PUSH } from '../core/push.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { UNSHALLOW } from '../core/unshallow.ts';
 import { ABORT_UPDATE, FINISH_UPDATE } from '../core/update.ts';
@@ -114,8 +115,8 @@ describe('the button Finish update, with the example data', () => {
     expect(spy.read).toEqual([ACME_201, ACME_201]);
     expect(host.messages).toEqual([]);
     const row = await snapshot('201 web-app');
-    expect(row).toMatchObject({ icon: 'repo', contextValue: 'subtask', description: '↑3' });
-    expect((await buttonsOf('201 web-app')).map(([command]) => command)).toEqual([SYNC_SUBTASK.command]);
+    expect(row).toMatchObject({ icon: 'repo', contextValue: 'subtask.push', description: '↑3' });
+    expect((await buttonsOf('201 web-app')).map(([command]) => command)).toEqual([PUSH.command, SYNC_SUBTASK.command]);
   });
 
   it.each<[string, ExampleWorktree[], string]>([
@@ -245,7 +246,7 @@ describe('the row of the Sub-task while its Finish update runs', () => {
     finish.readsHeld.release();
     finish.readsHeld.hold = false;
     await done;
-    expect(await snapshot('201 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, contextValue: 'subtask', description: '↑3' });
+    expect(await snapshot('201 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, contextValue: 'subtask.push', description: '↑3' });
   });
 
   it('keeps the label, the color of the label and the tooltip of the reading on the row in updating…', async () => {
@@ -312,7 +313,7 @@ describe('the row of the Sub-task while its Finish update runs', () => {
     await done;
     expect(finish.finished).toEqual([ACME_201]);
     expect(host.messages).toEqual([]);
-    expect(await snapshot('201 web-app')).toMatchObject({ icon: 'repo', contextValue: 'subtask', description: '↑3' });
+    expect(await snapshot('201 web-app')).toMatchObject({ icon: 'repo', contextValue: 'subtask.push', description: '↑3' });
   });
 
   it('goes back to the icon repo after a refusal, with the merge and the buttons as they were, and shows the error notice', async () => {
