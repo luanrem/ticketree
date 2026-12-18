@@ -210,6 +210,12 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.createPr",
+        "title": "Create PR",
+        "icon": "$(git-pull-request-create)",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.addStory",
         "title": "Add a Story…",
         "icon": "$(add)",
@@ -358,6 +364,11 @@
           "command": "ticketree.openLink",
           "when": "view == ticketree.stories && viewItem == pr",
           "group": "inline"
+        },
+        {
+          "command": "ticketree.createPr",
+          "when": "view == ticketree.stories && viewItem == pr.none",
+          "group": "inline"
         }
       ],
       "view/title": [
@@ -463,6 +474,10 @@
         },
         {
           "command": "ticketree.openLink",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.createPr",
           "when": "false"
         },
         {

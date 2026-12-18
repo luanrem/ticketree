@@ -136,7 +136,7 @@ describe('the row of the pull request of a Sub-task, with the recorded answers o
     expect(await prRowOf('201 web-app')).toMatchObject({ label: 'PR #58', description: 'draft · CI failing', icon: 'git-pull-request-draft', iconColor: '', contextValue: 'pr' });
   });
 
-  it('gives ACME-202, whose branch has no pull request, the row no PR, faded, with no description, no tooltip, no button and no click', async () => {
+  it('gives ACME-202, whose branch has no pull request, the row no PR, faded, with no description, no tooltip, the button Create PR and no click', async () => {
     await settle(open());
     expect(await prRowOf('202 shared-types')).toMatchObject({
       label: 'no PR',
@@ -146,7 +146,7 @@ describe('the row of the pull request of a Sub-task, with the recorded answers o
       tooltip: '',
       contextValue: 'pr.none',
       command: '',
-      actions: [],
+      actions: [{ command: 'ticketree.createPr', title: 'Create PR', icon: 'git-pull-request-create' }],
     });
   });
 

@@ -444,6 +444,16 @@ export const host = {
     return state.openedExternal;
   },
 
+  /** Makes every `env.openExternal` answer false, as when the user refuses the question of VS Code about opening the site, or true again. The address it was asked to open is kept either way. */
+  refuseExternal(refused: boolean): void {
+    state.externalRefused = refused;
+  },
+
+  /** Makes every `env.openExternal` reject with this message, which wins over a refusal; undefined stops it. The address it was asked to open is kept. */
+  failExternal(message: string | undefined): void {
+    state.externalError = message === undefined ? undefined : new Error(message);
+  },
+
   get clipboard(): string {
     return state.clipboard;
   },

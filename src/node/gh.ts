@@ -3,7 +3,8 @@ import { stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { readPrList } from '../core/gh-pr-list.ts';
 import { readPrView } from '../core/gh-pr-view.ts';
-import type { GhPort, PrListReading, PrViewReading } from '../core/ports.ts';
+import { readRepoUrl } from '../core/gh-repo-url.ts';
+import type { GhPort, PrListReading, PrViewReading, RepoUrlReading } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -56,7 +57,7 @@ async function surelyNoFolder(path: string): Promise<boolean> {
 }
 
 /**
- * `gh` on this machine. It only reads: the only commands it runs are `gh pr list` and `gh pr view`. `env` is the environment gh runs with, from which it takes its token;
+ * `gh` on this machine. It only reads: the only commands it runs are `gh pr list`, `gh pr view` and `gh repo view`. `env` is the environment gh runs with, from which it takes its token;
  * `timeoutMs` is how long a question may take, 30 seconds unless a test makes it short.
  */
 export function createNodeGh(options: { env?: NodeJS.ProcessEnv; timeoutMs?: number } = {}): GhPort {
@@ -99,6 +100,17 @@ export function createNodeGh(options: { env?: NodeJS.ProcessEnv; timeoutMs?: num
       // The whole address tells gh the repo, so the remote of the folder does not count.
       const answer = await ask(folder, ['pr', 'view', url, '--json', VIEW_FIELDS]);
       return 'failure' in answer ? { kind: 'failed', detail: describeFailure(answer.failure) } : readPrView(answer.stdout);
+    },
+
+    async repoUrl(worktree): Promise<RepoUrlReading> {
+      // As in `listBranchPrs`: gh finds the repo by the remote of the folder it runs in, and a folder that is not there is checked before gh is asked.
+      if (await surelyNoFolder(worktree)) return { kind: 'failed', detail: FOLDER_NOT_FOUND };
+      const answer = await ask(worktree, ['repo', 'view', '--json', 'url']);
+      if ('failure' in answer) {
+        if (typeof answer.failure.code === 'string' && (await surelyNoFolder(worktree))) return { kind: 'failed', detail: FOLDER_NOT_FOUND };
+        return { kind: 'failed', detail: describeFailure(answer.failure) };
+      }
+      return readRepoUrl(answer.stdout);
     },
   };
 }

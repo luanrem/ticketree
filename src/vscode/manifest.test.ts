@@ -13,6 +13,7 @@ import { CHOOSE_REFERENCE_REPOS, RUN_SETUP_AGAIN } from '../core/first-run.ts';
 import { INSTALL, INSTALL_COMMANDS_SETTING } from '../core/install.ts';
 import { OPEN_IN_JIRA, OPEN_LINK } from '../core/issue-link.ts';
 import { DIAGNOSE } from '../core/no-access.ts';
+import { CREATE_PR } from '../core/create-pr.ts';
 import { PULL } from '../core/pull.ts';
 import { PUSH } from '../core/push.ts';
 import { RESTRICTED_MODE_NOTICE } from '../core/restricted-mode.ts';
@@ -292,6 +293,7 @@ describe('the manifest', () => {
       { command: 'ticketree.openInJira', title: 'Open in Jira', category: 'Ticketree' },
       { command: 'ticketree.setDocLink', title: 'Set doc link…', icon: '$(edit)', category: 'Ticketree' },
       { command: 'ticketree.openLink', title: 'Open', icon: '$(link-external)', category: 'Ticketree' },
+      { command: 'ticketree.createPr', title: 'Create PR', icon: '$(git-pull-request-create)', category: 'Ticketree' },
       { command: 'ticketree.addStory', title: 'Add a Story…', icon: '$(add)', category: 'Ticketree' },
       { command: 'ticketree.addExistingSubtask', title: 'Add existing Sub-task…', icon: '$(add)', category: 'Ticketree' },
       { command: 'ticketree.runSetupAgain', title: 'Run setup again', category: 'Ticketree' },
@@ -307,7 +309,7 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, COMMIT, COPY_COMMIT_COMMAND, PUSH, UPDATE_STORY, STORY_MORE, UNSHALLOW, ADD_EXTRA_REPO, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, ADD_STORY, ADD_EXISTING_SUBTASK, RUN_SETUP_AGAIN, CHOOSE_REFERENCE_REPOS].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, COMMIT, COPY_COMMIT_COMMAND, PUSH, UPDATE_STORY, STORY_MORE, UNSHALLOW, ADD_EXTRA_REPO, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, CREATE_PR, ADD_STORY, ADD_EXISTING_SUBTASK, RUN_SETUP_AGAIN, CHOOSE_REFERENCE_REPOS].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -529,6 +531,15 @@ describe('the manifest', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.openLink')).toEqual([{ command: 'ticketree.openLink', when: 'view == ticketree.stories && viewItem == pr', group: 'inline' }]);
   });
 
+  it('puts Create PR as the one button of a pr.none row, the kind of a Sub-task branch with no pull request, in the Stories view, and on no pr or pr.noAccess row, and keeps it out of the command palette', () => {
+    expect(buttons().filter((item) => item.command === 'ticketree.createPr')).toEqual([{ command: 'ticketree.createPr', when: 'view == ticketree.stories && viewItem == pr.none', group: 'inline' }]);
+    const viewItems = (command: string): string[] => ['pr', 'pr.none', 'pr.noAccess'].filter((viewItem) => buttons().some((item) => item.command === command && evaluateWhen(item.when, { view: 'ticketree.stories', viewItem })));
+    expect(viewItems('ticketree.createPr')).toEqual(['pr.none']);
+    expect(viewItems('ticketree.openLink')).toEqual(['pr']);
+    const menus = (manifest.contributes as { menus: Record<string, { command: string; when?: string }[]> }).menus;
+    expect(menus.commandPalette?.filter((item) => item.command === 'ticketree.createPr')).toEqual([{ command: 'ticketree.createPr', when: 'false' }]);
+  });
+
   it('puts Add a Story… and then Sync all repos in the title of the Stories view, in the group navigation, Add a Story… only with the workspace trusted, and nothing else in the title of a view', () => {
     const menus = (manifest.contributes as { menus?: Record<string, { command: string; when?: string; group?: string }[]> }).menus;
     expect(menus?.['view/title']).toEqual([
@@ -597,6 +608,7 @@ describe('the manifest', () => {
       { command: 'ticketree.openInJira', when: 'false' },
       { command: 'ticketree.setDocLink', when: 'false' },
       { command: 'ticketree.openLink', when: 'false' },
+      { command: 'ticketree.createPr', when: 'false' },
       { command: 'ticketree.addExistingSubtask', when: 'false' },
       { command: 'ticketree.chooseReferenceRepos', when: 'false' },
       { command: 'ticketree.openInReference', when: REFERENCE_COPY_KEY },

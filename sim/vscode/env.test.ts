@@ -12,6 +12,46 @@ describe('env.openExternal', () => {
   });
 });
 
+describe('env.openExternal, when the stage makes it refuse or fail', () => {
+  beforeEach(() => host.reset());
+  const address = 'https://github.example/acme/shared-types/compare/ACME-202-filter-types?expand=1';
+
+  it('answers false, as when the user refuses the question of VS Code about opening the site, and still keeps the address it was asked to open', async () => {
+    host.refuseExternal(true);
+    await expect(vscode.env.openExternal(vscode.Uri.parse(address))).resolves.toBe(false);
+    expect(host.openedExternal).toEqual([address]);
+  });
+
+  it('answers true again when the stage stops refusing', async () => {
+    host.refuseExternal(true);
+    host.refuseExternal(false);
+    await expect(vscode.env.openExternal(vscode.Uri.parse(address))).resolves.toBe(true);
+  });
+
+  it('rejects with the message of the stage, and keeps the address it was asked to open, when the stage makes it fail', async () => {
+    host.failExternal('No browser to open the page.');
+    await expect(vscode.env.openExternal(vscode.Uri.parse(address))).rejects.toThrow('No browser to open the page.');
+    expect(host.openedExternal).toEqual([address]);
+    host.failExternal(undefined);
+    await expect(vscode.env.openExternal(vscode.Uri.parse(address))).resolves.toBe(true);
+  });
+
+  it('rejects, and does not answer false, when the stage makes it both refuse and fail', async () => {
+    host.refuseExternal(true);
+    host.failExternal('No browser to open the page.');
+    await expect(vscode.env.openExternal(vscode.Uri.parse(address))).rejects.toThrow('No browser to open the page.');
+  });
+
+  it('answers true again when the stage is reset', async () => {
+    host.refuseExternal(true);
+    host.reset();
+    await expect(vscode.env.openExternal(vscode.Uri.parse(address))).resolves.toBe(true);
+    host.failExternal('No browser to open the page.');
+    host.reset();
+    await expect(vscode.env.openExternal(vscode.Uri.parse(address))).resolves.toBe(true);
+  });
+});
+
 describe('env.clipboard', () => {
   beforeEach(() => host.reset());
 

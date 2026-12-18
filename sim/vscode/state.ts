@@ -395,6 +395,10 @@ export interface HostState {
   /** Undefined when the user is in no text editor: a terminal, an image, or nothing open. */
   activeTextEditor: FakeTextEditor | undefined;
   openedExternal: string[];
+  /** Whether `env.openExternal` answers false, as when the user refuses the question of VS Code about opening the site. */
+  externalRefused: boolean;
+  /** The error `env.openExternal` rejects with, or undefined when it does not. */
+  externalError: Error | undefined;
   clipboard: string;
   /** The error `env.clipboard.writeText` rejects with, as when the system does not give the clipboard; undefined when it works. */
   clipboardError: Error | undefined;
@@ -473,6 +477,8 @@ function createState(): HostState {
     activeTabGroup: firstGroup,
     activeTextEditor: undefined,
     openedExternal: [],
+    externalRefused: false,
+    externalError: undefined,
     clipboard: '',
     clipboardError: undefined,
     documents: [],

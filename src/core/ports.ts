@@ -515,6 +515,13 @@ export type PrViewReading =
   /** As in `PrListReading`: the error as gh wrote it, whole, or the text of the extension for the cases gh does not say. */
   | { kind: 'failed'; detail: string };
 
+/** What `gh` says about the address of the repo of a worktree. */
+export type RepoUrlReading =
+  /** `url` is the address of the repo on GitHub, as `gh repo view --json url` gives it, such as `https://github.example/acme/shared-types`. */
+  | { kind: 'url'; url: string }
+  /** As in `PrListReading`: the error as gh wrote it, whole, or the text of the extension for the cases gh does not say. */
+  | { kind: 'failed'; detail: string };
+
 /** `gh`, as the core sees it. It only reads: nothing here writes to a pull request. */
 export interface GhPort {
   /**
@@ -527,6 +534,11 @@ export interface GhPort {
    * not count. A failure of `gh` is a reading, not an exception.
    */
   readPr(folder: string, url: string): Promise<PrViewReading>;
+  /**
+   * The address of the repo on GitHub, asked in the folder of the worktree, whose remote tells gh which repo it is, as `listBranchPrs` does. A failure of `gh` is a reading, not an
+   * exception.
+   */
+  repoUrl(worktree: string): Promise<RepoUrlReading>;
 }
 
 /** What running an install command in a folder gave. */
