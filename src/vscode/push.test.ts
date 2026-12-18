@@ -180,17 +180,13 @@ describe('the button Push, with the example data', () => {
       expect(host.outputLines('Ticketree')).toEqual([]);
     });
 
-    it('has the line for 1.4.0-ALPHA.2, with the version as it is written, and none for 1.4.0', async () => {
-      await open(createExampleGit('/workspace', withManifest('{"version":"1.4.0-ALPHA.2"}')));
+    it.each([
+      ['1.4.0-ALPHA.2', '2 commits not on the remote yet.\nVersion 1.4.0-ALPHA.2 contains "alpha": this push may publish a package.'],
+      ['1.4.0', '2 commits not on the remote yet.'],
+    ])('shows the detail for the version %s, as it is written', async (version, detail) => {
+      await open(createExampleGit('/workspace', withManifest(`{"version":"${version}"}`)));
       await pressPush('201 web-app');
-      expect(modals()[0]?.[2]).toBe('2 commits not on the remote yet.\nVersion 1.4.0-ALPHA.2 contains "alpha": this push may publish a package.');
-      answerModal(undefined);
-      await settle();
-      host.reset();
-      host.loadConfigurationDefaults(manifest);
-      await open(createExampleGit('/workspace', withManifest('{"version":"1.4.0"}')));
-      await pressPush('201 web-app');
-      expect(modals()[0]?.[2]).toBe('2 commits not on the remote yet.');
+      expect(modals()[0]?.[2]).toBe(detail);
     });
 
     it('asks the usual question, with no error and nothing in the channel, for a worktree with no package.json in the last commit', async () => {
