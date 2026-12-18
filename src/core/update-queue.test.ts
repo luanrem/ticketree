@@ -76,10 +76,8 @@ function heldGit(): { git: Parameters<typeof createUpdateQueue>[0]; merged: stri
   };
 }
 
-/** Lets the promises that are due run. */
-const settled = async (): Promise<void> => {
-  for (let tries = 0; tries < 10; tries++) await Promise.resolve();
-};
+/** Lets the promises that are due run: one turn of the event loop. */
+const settled = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 const CONFLICT: MergeDefaultResult = { kind: 'failed', output: 'CONFLICT (content): Merge conflict in src/invoices/list.tsx', merging: true, conflicted: true };
 const MODIFIED = [{ path: 'src/invoices/list.tsx', oldPath: undefined, code: ' M' }];

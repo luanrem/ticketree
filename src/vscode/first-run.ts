@@ -19,7 +19,7 @@ import { referenceRepos } from '../core/reference-repos.ts';
 import type { IdentityReader } from './identity.ts';
 import type { Ports } from './start.ts';
 import { currentSettings } from './stories-settings.ts';
-import { showWarning } from './warning.ts';
+import { showNotice, showWarning } from './warning.ts';
 
 /**
  * Shows the picker of Reference repos (DESIGN.md C12): many items, each only the name of a repo, the ones the core says checked, and clicking outside does not close it. It
@@ -101,10 +101,6 @@ export function registerFirstRun(
       },
     );
 
-  const showNotice = (text: string): void => {
-    vscode.window.showInformationMessage(text).then(undefined, (error: unknown) => output.appendLine(noticeFailureLine(firstLineOfFailure(error))));
-  };
-
   const runFlow = (mode: FirstRunMode, workspaceRoot: string): void => {
     flowOpen = true;
     runFirstRun({
@@ -122,7 +118,7 @@ export function registerFirstRun(
         saveReferenceRepos: async (names) => vscode.workspace.getConfiguration('ticketree').update('referenceRepos', names, vscode.ConfigurationTarget.Workspace),
         askStoriesFolder,
         chooseFolder,
-        showNotice,
+        showNotice: (text) => showNotice({ text }, output),
         saveStoriesFolder: async (value) => vscode.workspace.getConfiguration('ticketree').update('storiesFolder', value, vscode.ConfigurationTarget.Workspace),
         readStoriesAgain: () => reader.readAgain(),
         showError: (warning) => showWarning(warning, output),
