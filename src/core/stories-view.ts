@@ -20,6 +20,7 @@ import { readPrBranches } from './pr-branches.ts';
 import { readPrimaryRepos } from './primary-repos.ts';
 import { currentPrReading, type PrReadings } from './pr-watch.ts';
 import { pullApplies } from './pull.ts';
+import { pushApplies } from './push.ts';
 import type { WorktreeState } from './worktree-state.ts';
 import type { Row } from './row.ts';
 import type { StoriesSettings } from './settings.ts';
@@ -101,6 +102,7 @@ function branchRow(rowKey: string, worktree: Worktree | undefined): Row | undefi
     undoUpdate: undefined,
     update: undefined,
     commit: undefined,
+    push: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -170,6 +172,7 @@ function prRow(rowKey: string, worktree: Worktree | undefined, prs: PrReadings |
     undoUpdate: undefined,
     update: undefined,
     commit: undefined,
+    push: undefined,
     addExtraRepo: undefined,
     link: look.link,
     jira: undefined,
@@ -209,6 +212,7 @@ function planRow(storyKey: string, subtask: Subtask): Row | undefined {
     undoUpdate: undefined,
     update: undefined,
     commit: undefined,
+    push: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -259,6 +263,7 @@ function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | 
       undoUpdate: undefined,
       update: undefined,
       commit: undefined,
+      push: undefined,
       addExtraRepo: undefined,
       link: undefined,
       jira: undefined,
@@ -276,7 +281,7 @@ function changedFileRows(rowKey: string, subtask: Subtask, worktree: Worktree | 
 export type NoAccessByRepo = ReadonlyMap<string, NoAccess>;
 
 /** An action of a button or of the menu of the row of a Sub-task, which the row shows while it runs: `commit` is the Commit, `update` is any of the Update, the Abort, the Finish and the Undo; the Add extra repo with the repo it adds. */
-export type RunningAction = 'pull' | 'start' | 'install' | 'update' | 'commit' | { add: string };
+export type RunningAction = 'pull' | 'start' | 'install' | 'update' | 'commit' | 'push' | { add: string };
 
 /**
  * The worktrees on which an action is running, by the path of their folder, with the action. The Start runs on the worktree it creates, by the path it will have, in the folder of
@@ -297,7 +302,7 @@ export function runningActionOf(running: RunningActions | undefined, folder: str
 }
 
 /** What the row of a Sub-task says while each action runs (DESIGN.md C3). */
-const RUNNING_DESCRIPTIONS = { pull: 'pulling…', start: 'starting…', install: 'installing…', update: 'updating…', commit: 'committing…' } as const;
+const RUNNING_DESCRIPTIONS = { pull: 'pulling…', start: 'starting…', install: 'installing…', update: 'updating…', commit: 'committing…', push: 'pushing…' } as const;
 
 function runningDescription(action: RunningAction): string {
   return typeof action === 'string' ? RUNNING_DESCRIPTIONS[action] : `adding ${action.add}…`;
@@ -387,6 +392,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
   const undoUpdate = worktree && undoUpdateApplies(status, worktrees.updatePoints?.get(worktree.path)) ? updateTarget : undefined;
   const update = updateApplies(status) ? updateTarget : undefined;
   const commit = !running && worktree && commitApplies(status) ? commitTargetOf(subtask, worktree, repo) : undefined;
+  const push = pushApplies(status) ? updateTarget : undefined;
   // With no install command, the line of why goes under the line of `hooks missing`, whatever else the tooltip says.
   const unavailable = hooks?.kind === 'unavailable' ? installUnavailableLine(hooks.reason, repo) : undefined;
   const indicatorLines = (indicators?.tooltip ?? []).flatMap((line) => (line === HOOKS_MISSING_TOOLTIP && unavailable !== undefined ? [line, unavailable] : [line]));
@@ -414,6 +420,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
     undoUpdate,
     update,
     commit,
+    push,
     addExtraRepo,
     link: undefined,
     // Opening the issue does not touch the worktree, so every kind of Sub-task has it, the one with no worktree and the one being pulled too.
@@ -454,6 +461,7 @@ function issueLinkRow(story: Story, issueUrlBase: string): Row {
     undoUpdate: undefined,
     update: undefined,
     commit: undefined,
+    push: undefined,
     addExtraRepo: undefined,
     link: address,
     jira: undefined,
@@ -492,6 +500,7 @@ function docLinkRow(story: Story, docLinks: DocLinks): Row {
     undoUpdate: undefined,
     update: undefined,
     commit: undefined,
+    push: undefined,
     addExtraRepo: undefined,
     link: link?.url,
     jira: undefined,
@@ -529,6 +538,7 @@ function noteFileRow(story: Story, path: string): Row {
     undoUpdate: undefined,
     update: undefined,
     commit: undefined,
+    push: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -566,6 +576,7 @@ function notesRow(story: Story, notes: Notes): Row {
     undoUpdate: undefined,
     update: undefined,
     commit: undefined,
+    push: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -616,6 +627,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     undoUpdate: undefined,
     update: undefined,
     commit: undefined,
+    push: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -669,6 +681,7 @@ function otherFolderRow(folder: OtherFolder): Row {
     undoUpdate: undefined,
     update: undefined,
     commit: undefined,
+    push: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,
@@ -705,6 +718,7 @@ function otherFoldersRow(folders: OtherFolder[]): Row {
     undoUpdate: undefined,
     update: undefined,
     commit: undefined,
+    push: undefined,
     addExtraRepo: undefined,
     link: undefined,
     jira: undefined,

@@ -14,6 +14,7 @@ import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
 import type { GitPort, MergeDefaultResult, WorktreeStatus } from '../core/ports.ts';
+import { PUSH } from '../core/push.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { UNSHALLOW } from '../core/unshallow.ts';
 import { ABORT_UPDATE, UNDO_UPDATE, UPDATE } from '../core/update.ts';
@@ -96,9 +97,10 @@ async function pressUpdate(label: string): Promise<{ done: Promise<void> }> {
 describe('the button Update, with the example data', () => {
   it('gives ACME-201, clean and ↓5, the button Update with the icon git-merge, before Sync this repo, and gives ACME-202, with no ↓, none', async () => {
     await open(createExampleGit('/workspace'));
-    expect(await snapshot('201 web-app')).toMatchObject({ contextValue: 'subtask.update', description: '↓5 · conflict in 2 files ↑2' });
+    expect(await snapshot('201 web-app')).toMatchObject({ contextValue: 'subtask.update.push', description: '↓5 · conflict in 2 files ↑2' });
     expect(await buttonsOf('201 web-app')).toEqual([
       [UPDATE.command, 'Update', 'git-merge'],
+      [PUSH.command, 'Push', 'repo-push'],
       [SYNC_SUBTASK.command, 'Sync this repo', 'sync'],
     ]);
     expect((await buttonsOf('202 shared-types')).map(([command]) => command)).not.toContain(UPDATE.command);
@@ -138,7 +140,7 @@ describe('the button Update, with the example data', () => {
     await done;
     expect(spy.merged).toEqual([]);
     expect(notices()).toEqual([]);
-    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.update', description: before.description });
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.update.push', description: before.description });
   });
 
   it('merges origin/main into the worktree of the row, and only it, once confirmed, reads it again, and the row loses ↓ and the button and gets Undo update, with no notice', async () => {
@@ -152,8 +154,8 @@ describe('the button Update, with the example data', () => {
     // The reading of the click, the one of the turn in the queue, and the one of the end.
     expect(spy.read).toEqual([ACME_101, ACME_101, ACME_101]);
     expect(notices()).toEqual([]);
-    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo', description: '↑2' });
-    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([UNDO_UPDATE.command, SYNC_SUBTASK.command]);
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo.push', description: '↑2' });
+    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([UNDO_UPDATE.command, PUSH.command, SYNC_SUBTASK.command]);
   });
 
   it('leaves ACME-201 with the merge in progress once confirmed, with no notice: the row says merging · conflict in 2 files ↑2 and offers Abort update', async () => {
@@ -221,7 +223,7 @@ describe('the button Update, with the example data', () => {
         'Please move or remove them before you merge.',
         'Aborting',
       ]);
-      expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.update', description: '↓3 · no conflicts ↑1' });
+      expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.update.push', description: '↓3 · no conflicts ↑1' });
     });
 
     it('undoes the merge a hook stopped with the Abort, and shows the line of the hook', async () => {
@@ -324,7 +326,7 @@ describe('the row of the Sub-task while its Update runs', () => {
     update.readsHeld.release();
     update.readsHeld.hold = false;
     await done;
-    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', iconSpin: false, contextValue: 'subtask.undo', description: '↑2' });
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', iconSpin: false, contextValue: 'subtask.undo.push', description: '↑2' });
     expect(notices()).toEqual([]);
   });
 
@@ -372,7 +374,7 @@ describe('the row of the Sub-task while its Update runs', () => {
     const { done } = await clickAndConfirm('101 web-app');
     expect(await snapshot('101 web-app')).toMatchObject({ icon: 'loading', description: 'updating…', contextValue: 'subtask.running' });
     expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', description: '↓3 · no conflicts ↑1' });
-    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([UPDATE.command, SYNC_SUBTASK.command]);
+    expect((await buttonsOf('101 billing-api')).map(([command]) => command)).toEqual([UPDATE.command, PUSH.command, SYNC_SUBTASK.command]);
     update.finish();
     await done;
   });
@@ -393,11 +395,11 @@ describe('the row of the Sub-task while its Update runs', () => {
     await first.done;
     await vi.advanceTimersByTimeAsync(0);
     expect(update.merged).toEqual([ACME_101, EXTRA]);
-    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo' });
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo.push' });
     expect(await snapshot('101 web-app')).toMatchObject({ description: 'updating…' });
     update.finish();
     await second.done;
-    expect(await snapshot('101 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, contextValue: 'subtask.undo' });
+    expect(await snapshot('101 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, contextValue: 'subtask.undo.push' });
     expect(notices()).toEqual([]);
   });
 

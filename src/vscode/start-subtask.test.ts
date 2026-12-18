@@ -235,7 +235,7 @@ describe('the creation', () => {
     host.answerInputBoxes('ACME-102-show-late-fee');
     await pressStart('102 web-app');
     const row = await snapshot('102 web-app');
-    expect(row).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only', contextValue: 'subtask' });
+    expect(row).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only', contextValue: 'subtask.push' });
     expect(row.children.map((child) => [child.contextValue, child.label])).toContainEqual(['branch', 'ACME-102-show-late-fee']);
     expect(host.messages).toEqual([]);
   });

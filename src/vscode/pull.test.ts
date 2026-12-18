@@ -170,7 +170,7 @@ describe('the button Pull, with the example data', () => {
         return { ...worktree, status: { ...worktree.status, unpushed: 1 } };
       });
       await open(createExampleGit('/workspace', worktrees));
-      expect(await snapshot('202 shared-types')).toMatchObject({ contextValue: 'subtask.behindRemote', description: '⇣4 from remote ↑1' });
+      expect(await snapshot('202 shared-types')).toMatchObject({ contextValue: 'subtask.behindRemote.push', description: '⇣4 from remote ↑1' });
       await pressPull('202 shared-types');
       expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Pull failed in shared-types (202). fatal: Not possible to fast-forward, aborting.', ['Show output']]]);
       const lines = host.outputLines('Ticketree');
@@ -178,7 +178,7 @@ describe('the button Pull, with the example data', () => {
       expect(at).toBeGreaterThanOrEqual(0);
       expect(lines.slice(at)).toEqual([`${ACME_202}: fatal: Not possible to fast-forward, aborting.`, 'fatal: Not possible to fast-forward, aborting.']);
       expect(lines.filter((line) => line.startsWith('hint:'))).toEqual([]);
-      expect(await snapshot('202 shared-types')).toMatchObject({ contextValue: 'subtask.behindRemote', description: '⇣4 from remote ↑1' });
+      expect(await snapshot('202 shared-types')).toMatchObject({ contextValue: 'subtask.behindRemote.push', description: '⇣4 from remote ↑1' });
     });
 
     it('writes the folder and the first line to the output channel Ticketree, and then the whole error with no hint, in order', async () => {

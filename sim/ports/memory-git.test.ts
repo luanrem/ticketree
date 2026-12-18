@@ -316,6 +316,47 @@ describe('the in-memory git', () => {
     });
   });
 
+  describe('the push of a worktree', () => {
+    const unpushed: WorktreeStatus = {
+      kind: 'read',
+      branch: { kind: 'branch', name: 'ACME-2-work' },
+      defaultBranch: 'main',
+      commit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01',
+      defaultCommit: '5e1a9c3b7d2f4a6c8e0b1d3f5a7c9e2b4d6f8a01',
+      behindDefault: 0,
+      behindRemote: 0,
+      unpushed: 2,
+      localOnly: true,
+      localChanges: [{ path: 'src/a.ts', oldPath: undefined, code: ' M' }],
+      shallow: false,
+      merging: false,
+      huskyCommitted: false,
+      huskyGenerated: false,
+      hooksPath: undefined,
+      lockfiles: [],
+      dependenciesCommitted: false,
+    };
+    const worktrees = { '/ws/a/web-app': { kind: 'branch', name: 'ACME-2-work' } } as const;
+
+    it('puts the commits and the branch on the remote: no unpushed and not local only, with the commit and the local changes as they were', async () => {
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': unpushed });
+      expect(await git.push('/ws/a/web-app', 'ACME-2-work')).toEqual({ kind: 'done' });
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual({ ...unpushed, unpushed: 0, localOnly: false });
+    });
+
+    it('says it pushed, and changes nothing, for a worktree with nothing to send or with no status given', async () => {
+      const level: WorktreeStatus = { ...unpushed, unpushed: 0, localOnly: false };
+      const git = createMemoryGit(worktrees, {}, { '/ws/a/web-app': level });
+      expect(await git.push('/ws/a/web-app', 'ACME-2-work')).toEqual({ kind: 'done' });
+      expect(await git.readWorktreeStatus('/ws/a/web-app')).toEqual(level);
+      expect(await createMemoryGit(worktrees).push('/ws/a/web-app', 'ACME-2-work')).toEqual({ kind: 'done' });
+    });
+
+    it('says it failed, as git does, for a folder that is no worktree', async () => {
+      expect(await createMemoryGit({}).push('/ws/missing', 'ACME-2-work')).toEqual({ kind: 'failed', output: 'fatal: not a git repository (or any of the parent directories): .git' });
+    });
+  });
+
   describe('the abort of a merge in a worktree', () => {
     const worktrees = { '/ws/a/web-app': { kind: 'branch', name: 'ACME-2-work' } } as const;
     const level: WorktreeStatus = {

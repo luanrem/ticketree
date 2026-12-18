@@ -13,6 +13,7 @@ import { registerFirstRun } from './first-run.ts';
 import { createGitOpenRequests } from './git-open-requests.ts';
 import { createIdentityReader } from './identity.ts';
 import { registerCommit } from './commit.ts';
+import { registerPush } from './push.ts';
 import { registerCopyCommitCommand } from './copy-commit-command.ts';
 import { registerInstall } from './install.ts';
 import { registerIssueLink } from './issue-link.ts';
@@ -129,6 +130,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   const installs = createInstallQueue(ports.install);
   const installClick = registerInstall(context, ports, output, reader, running, installs, unshallowing);
   registerCommit(context, ports, output, reader, running, noAccess, unshallowing, installClick);
+  registerPush(context, ports, output, reader, running, noAccess, unshallowing);
   registerCopyCommitCommand(context, ports, output, reader, installClick);
   registerStartSubtask(context, ports, output, reader, references.reader, running, installs);
   registerAddExtraRepo(context, ports, output, reader, references.reader, running);

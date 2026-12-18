@@ -37,6 +37,10 @@ describe('a git that fails at everything', () => {
     expect(await git.undoMerge('/a', { branch: 'ACME-1-x', before: 'a1', merge: 'b2' })).toEqual({ kind: 'failed', output: 'some detail' });
   });
 
+  it('fails the push with the detail as the whole output', async () => {
+    expect(await git.push('/a', 'ACME-1-x')).toEqual({ kind: 'failed', output: 'some detail' });
+  });
+
   it('fails the commit with the detail as the whole output', async () => {
     expect(await git.commit('/a', 'ACME-1: x')).toEqual({ kind: 'failed', output: 'some detail' });
   });

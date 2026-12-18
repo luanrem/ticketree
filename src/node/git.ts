@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { conflictedFiles } from '../core/conflicted-file.ts';
 import { GIT_FAILED } from '../core/first-line.ts';
 import { LOCKFILE_COMMANDS } from '../core/install.ts';
-import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchMessagesReading, BranchReading, ChangedFile, CommittedFileReading, CommitResult, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UndoMergeResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchMessagesReading, BranchReading, ChangedFile, CommittedFileReading, CommitResult, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, PushResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UndoMergeResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
 const run = promisify(execFile);
 
@@ -364,6 +364,16 @@ export function createNodeGit(
       // and `--no-autostash` keeps it so when the autostash of the user's git is on.
       const answer = await guarded(folder, ['merge', '--ff-only', '--no-autostash', `origin/${branch.name}`]);
       if (answer.kind === 'done') return { kind: 'pulled' };
+      return { kind: 'failed', output: describeFailureInFull(answer.error) };
+    },
+
+    async push(worktree, branch): Promise<PushResult> {
+      // The branch is the one the confirmation showed, written in the command, so that what was confirmed is what goes, whatever the worktree is on by now. A name and nothing else: `-u`
+      // makes the branch track the one of the same name on `origin`, and so mends a branch that tracked `origin/main`. The command has no `--force`, no `-f`, no `--force-with-lease`
+      // and no refspec with `+`: a remote ahead is a refusal. As in the Pull, git never stops to ask for a user or a password, there is no limit of time, and the hooks of the repo
+      // (`pre-push`) run as they do in a terminal.
+      const answer = await guarded(worktree, ['push', '-u', 'origin', branch]);
+      if (answer.kind === 'done') return { kind: 'done' };
       return { kind: 'failed', output: describeFailureInFull(answer.error) };
     },
 

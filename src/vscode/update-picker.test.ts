@@ -390,12 +390,12 @@ describe('Update… of the Story, with two worktrees chosen', () => {
     update.end();
     await settle();
     expect(update.merged).toEqual([ACME_101, EXTRA]);
-    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo' });
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo.push' });
     expect(await snapshot('101 web-app')).toMatchObject({ icon: 'loading', description: 'updating…' });
 
     update.end();
     await done;
-    expect(await snapshot('101 web-app')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo' });
+    expect(await snapshot('101 web-app')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo.push' });
     // No summary at the end: each row says how it ended.
     expect(notices()).toEqual([]);
   });

@@ -2438,3 +2438,73 @@ describe('buildStoriesView, the Commit on the row of a Sub-task', () => {
     expect(row?.commit).toBeUndefined();
   });
 });
+
+describe('buildStoriesView, the Push on the row of a Sub-task', () => {
+  const acme101 = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const acme201 = `${ROOT}/z-tickets/ACME-200/ACME-201/web-app`;
+  type Read = Extract<WorktreeStatus, { kind: 'read' }>;
+  const exampleOf = (path: string): Read => EXAMPLE_WORKTREES.find((worktree) => path.endsWith(worktree.path))?.status as Read;
+
+  async function rowsWith(statuses: [string, WorktreeStatus][], given: { running?: RunningAction; unshallowing?: boolean; noAccess?: boolean } = {}): Promise<Row[]> {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], {
+      statuses: withoutPreviews(statuses),
+      ...(given.running && { running: new Map(statuses.map(([path]) => [path, given.running as RunningAction])) }),
+      ...(given.unshallowing && { unshallowing: new Set(['web-app', 'billing-api']) }),
+      ...(given.noAccess && { noAccess: new Map([['web-app', { detail: 'fatal: Authentication failed', folder: '/workspace/web-app', output: 'fatal: Authentication failed' }]]) }),
+    });
+    return [...subtaskRows(view, 0), ...subtaskRows(view, 1)];
+  }
+  const rowOf = (rows: Row[], label: string): Row | undefined => rows.find((row) => row.label === label);
+
+  it('gives the row of ACME-201, with ↑2, what the Push takes, and the mark .push last', async () => {
+    const row = rowOf(await rowsWith([[acme201, exampleOf(acme201)]]), '201 web-app');
+    expect(row?.push).toEqual({ worktree: acme201, repo: 'web-app', shortKey: '201', extra: false });
+    expect(row && contextValueOf(row)).toBe('subtask.update.push');
+  });
+
+  it('gives the row of ACME-101, with nothing to send, no Push', async () => {
+    const row = rowOf(await rowsWith([[acme101, exampleOf(acme101)]]), '101 billing-api');
+    expect(row?.push).toBeUndefined();
+    expect(row && contextValueOf(row)).not.toContain('.push');
+  });
+
+  it('gives the Push to a branch that is not on the remote, with no commit of its own', async () => {
+    const localOnly = { ...exampleOf(acme201), unpushed: 0, localOnly: true };
+    expect(rowOf(await rowsWith([[acme201, localOnly]]), '201 web-app')).toMatchObject({ description: expect.stringContaining('local only') as string, push: { worktree: acme201 } });
+  });
+
+  it('keeps the Push on the row of a repo with no access, which says no access in the description and keeps the commits it counted', async () => {
+    expect(rowOf(await rowsWith([[acme201, exampleOf(acme201)]], { noAccess: true }), '201 web-app')?.push).toBeDefined();
+  });
+
+  it('gives the Push nothing to take with a merge in progress, with a shallow clone or with a detached HEAD', async () => {
+    const base = exampleOf(acme201);
+    for (const changes of [{ merging: true }, { shallow: true }, { branch: { kind: 'detachedHead' as const } }]) {
+      expect(rowOf(await rowsWith([[acme201, { ...base, ...changes }]]), '201 web-app')?.push).toBeUndefined();
+    }
+  });
+
+  it('keeps the piece ↑2 in the description of the row during a merge, with no button', async () => {
+    expect(rowOf(await rowsWith([[acme201, { ...exampleOf(acme201), merging: true }]]), '201 web-app')).toMatchObject({ description: expect.stringContaining('↑2') as string, push: undefined });
+  });
+
+  it('gives the Push nothing to take while an action runs on the row or its repo is in unshallowing…', async () => {
+    for (const given of [{ running: 'pull' as const }, { unshallowing: true }]) {
+      expect(rowOf(await rowsWith([[acme201, exampleOf(acme201)]], given), '201 web-app')).toMatchObject({ kind: 'subtask.running', push: undefined });
+    }
+  });
+
+  it('gives the row of ACME-201 the icon loading~spin, the description pushing…, the kind with no buttons and nothing for the Push to take while its Push runs, and keeps its label, color, tooltip and children', async () => {
+    const before = rowOf(await rowsWith([[acme201, exampleOf(acme201)]]), '201 web-app');
+    const running = rowOf(await rowsWith([[acme201, exampleOf(acme201)]], { running: 'push' }), '201 web-app');
+    expect(running).toMatchObject({ kind: 'subtask.running', icon: 'loading~spin', description: 'pushing…', push: undefined, pull: undefined, update: undefined, commit: undefined });
+    expect(running).toMatchObject({ label: before?.label, labelColor: before?.labelColor, tooltip: before?.tooltip, id: before?.id });
+    expect(running?.children).toEqual(before?.children);
+  });
+
+  it('keeps the row in pushing… when the reading no longer has a commit to send, so that it leaves only when the Push is over', async () => {
+    const pushed = { ...exampleOf(acme201), unpushed: 0 };
+    expect(rowOf(await rowsWith([[acme201, pushed]], { running: 'push' }), '201 web-app')).toMatchObject({ kind: 'subtask.running', description: 'pushing…' });
+  });
+});

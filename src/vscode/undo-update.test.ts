@@ -15,6 +15,7 @@ import type { MemoryGit } from '../../sim/ports/memory-git.ts';
 import { host } from '../../sim/vscode/host.ts';
 import { StatusBarAlignment } from '../../sim/vscode/types.ts';
 import type { GitPort, UndoMergeResult, WorktreeStatus } from '../core/ports.ts';
+import { PUSH } from '../core/push.ts';
 import { SYNC_SUBTASK } from '../core/sync-repos.ts';
 import { UNSHALLOW } from '../core/unshallow.ts';
 import { UPDATE_POINTS_KEY } from '../core/update-point.ts';
@@ -110,9 +111,10 @@ describe('the button Undo update, with the example data', () => {
     await open(createExampleGit('/workspace', COMMITTED));
     for (const label of ['101 billing-api', '201 web-app', '202 shared-types']) expect(await commandsOf(label), label).not.toContain(UNDO_UPDATE.command);
     await updateRow('101 billing-api');
-    expect(await snapshot('101 billing-api')).toMatchObject({ contextValue: 'subtask.undo', description: '↑2' });
+    expect(await snapshot('101 billing-api')).toMatchObject({ contextValue: 'subtask.undo.push', description: '↑2' });
     expect(await buttonsOf('101 billing-api')).toEqual([
       [UNDO_UPDATE.command, 'Undo update', 'discard'],
+      [PUSH.command, 'Push', 'repo-push'],
       [SYNC_SUBTASK.command, 'Sync this repo', 'sync'],
     ]);
   });
@@ -139,7 +141,7 @@ describe('the button Undo update, with the example data', () => {
     await done;
     expect(spy.undone).toEqual([]);
     expect(notices()).toEqual([]);
-    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo', description: '↑2' });
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo.push', description: '↑2' });
   });
 
   it('takes the branch of the row, and only it, from the commit of the merge back to the commit of before once confirmed: the row is back to ↓3 with the Update, and no Undo, with no notice', async () => {
@@ -152,8 +154,8 @@ describe('the button Undo update, with the example data', () => {
     await done;
     expect(spy.undone).toEqual([`${ACME_101} ACME-101-late-fee ${merge.commit}..${COMMITTED_101}`]);
     expect(notices()).toEqual([]);
-    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.update', description: '↓3 · no conflicts ↑1' });
-    expect(await commandsOf('101 billing-api')).toEqual([UPDATE.command, SYNC_SUBTASK.command]);
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.update.push', description: '↓3 · no conflicts ↑1' });
+    expect(await commandsOf('101 billing-api')).toEqual([UPDATE.command, PUSH.command, SYNC_SUBTASK.command]);
   });
 
   it('reads the worktree again at the click, and opens no modal, undoes nothing and shows no notice when the branch was pushed after the last reading; the row loses the Undo', async () => {
@@ -197,7 +199,7 @@ describe('the button Undo update, with the example data', () => {
     await done;
     expect(notices()).toEqual([['error', "Undo failed in billing-api (101). error: Entry 'docs/CHANGELOG.md' not uptodate. Cannot merge.", ['Show output']]]);
     expect(host.outputLines('Ticketree').slice(-2)).toEqual([`${ACME_101}: error: Entry 'docs/CHANGELOG.md' not uptodate. Cannot merge.`, "error: Entry 'docs/CHANGELOG.md' not uptodate. Cannot merge."]);
-    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo', description: '↑2' });
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.undo.push', description: '↑2' });
   });
 });
 
@@ -212,7 +214,7 @@ describe('the Undo update after the Finish, the Abort and a merge started anywhe
     host.fireWatchers('changed', `${ACME_201}/src/invoices/list.tsx`);
     for (let tries = 0; tries < 200 && !(await commandsOf('201 web-app')).includes(FINISH_UPDATE.command); tries++) await new Promise((resolve) => setTimeout(resolve, 10));
     await (await press(FINISH_UPDATE.command, '201 web-app')).done;
-    expect(await snapshot('201 web-app')).toMatchObject({ contextValue: 'subtask.undo', description: '↑3' });
+    expect(await snapshot('201 web-app')).toMatchObject({ contextValue: 'subtask.undo.push', description: '↑3' });
     const { done } = await press(UNDO_UPDATE.command, '201 web-app');
     expect(modals()).toEqual([['warning', 'Undo the update of 201?', 'Moves ACME-201-invoice-filters back to where it was before the update. Uncommitted changes stay.', true, ['Undo update']]]);
     answerModal('Undo update');
@@ -226,7 +228,7 @@ describe('the Undo update after the Finish, the Abort and a merge started anywhe
     );
     await open(createExampleGit('/workspace', merging));
     await (await press(FINISH_UPDATE.command, '201 web-app')).done;
-    expect(await snapshot('201 web-app')).toMatchObject({ contextValue: 'subtask', description: '↑3' });
+    expect(await snapshot('201 web-app')).toMatchObject({ contextValue: 'subtask.push', description: '↑3' });
     expect(await commandsOf('201 web-app')).not.toContain(UNDO_UPDATE.command);
   });
 
@@ -245,7 +247,7 @@ describe('the Undo update after the Finish, the Abort and a merge started anywhe
     for (let tries = 0; tries < 200 && !(await commandsOf('201 web-app')).includes(FINISH_UPDATE.command); tries++) await new Promise((resolve) => setTimeout(resolve, 10));
     expect((await snapshot('201 web-app')).description).toContain('merging · ready to finish');
     await (await press(FINISH_UPDATE.command, '201 web-app')).done;
-    expect(await snapshot('201 web-app')).toMatchObject({ contextValue: 'subtask', description: '↑3' });
+    expect(await snapshot('201 web-app')).toMatchObject({ contextValue: 'subtask.push', description: '↑3' });
     expect(await commandsOf('201 web-app')).not.toContain(UNDO_UPDATE.command);
   });
 });
@@ -279,7 +281,7 @@ describe('the Update point in the workspaceState', () => {
     const context = await open(git);
     await updateRow('101 billing-api');
     await open(git, {}, closeWindow(context));
-    expect(await snapshot('101 billing-api')).toMatchObject({ contextValue: 'subtask.undo', description: '↑2' });
+    expect(await snapshot('101 billing-api')).toMatchObject({ contextValue: 'subtask.undo.push', description: '↑2' });
     expect(await commandsOf('101 billing-api')).toContain(UNDO_UPDATE.command);
   });
 
@@ -287,7 +289,7 @@ describe('the Update point in the workspaceState', () => {
     await open(createExampleGit('/workspace', COMMITTED));
     host.failWorkspaceState('disk full\nat Memento.update');
     await updateRow('101 billing-api');
-    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask', description: '↑2' });
+    expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', contextValue: 'subtask.push', description: '↑2' });
     expect(await commandsOf('101 billing-api')).not.toContain(UNDO_UPDATE.command);
     expect(notices()).toEqual([]);
     expect(host.outputLines('Ticketree').filter((line) => line.startsWith(ACME_101))).toEqual([`${ACME_101}: disk full`]);
@@ -382,7 +384,7 @@ describe('the row of the Sub-task while its Undo update runs', () => {
     const { done } = await updateThenUndo('101 web-app');
     expect(await snapshot('101 web-app')).toMatchObject({ icon: 'loading', description: 'updating…', contextValue: 'subtask.running' });
     expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'repo', description: '↓3 · no conflicts ↑1' });
-    expect(await commandsOf('101 billing-api')).toEqual([UPDATE.command, SYNC_SUBTASK.command]);
+    expect(await commandsOf('101 billing-api')).toEqual([UPDATE.command, PUSH.command, SYNC_SUBTASK.command]);
     undo.finish();
     await done;
   });

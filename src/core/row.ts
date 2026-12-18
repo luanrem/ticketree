@@ -5,6 +5,7 @@ import type { FileDiff } from './file-diff.ts';
 import type { FileClick } from './file-click.ts';
 import type { InstallTarget } from './install.ts';
 import type { PullTarget } from './pull.ts';
+import type { PushTarget } from './push.ts';
 import type { StartTarget } from './start-subtask.ts';
 import type { SyncScope } from './sync-repos.ts';
 import type { UpdateStoryTarget } from './update-picker.ts';
@@ -28,7 +29,7 @@ export type RowKind =
   | 'subtask.behindRemote'
   /** A Sub-task whose worktree is read in a shallow clone, with no action running (`unshallowAppliesToSubtask`): the item "Unshallow" of its menu can only be put on it by the `contextValue`, and it keeps "Sync this repo". */
   | 'subtask.shallow'
-  /** A Sub-task on which an action is running (`pulling…`, `updating…`, `committing…`, `installing…`, `unshallowing…`, `adding {repo}…`, and `starting…`, which runs on one with no worktree, as `installing…` may): it has no button at all, and only the `contextValue` can take them off. */
+  /** A Sub-task on which an action is running (`pulling…`, `updating…`, `committing…`, `pushing…`, `installing…`, `unshallowing…`, `adding {repo}…`, and `starting…`, which runs on one with no worktree, as `installing…` may): it has no button at all, and only the `contextValue` can take them off. */
   | 'subtask.running'
   | 'branch'
   /** The row of the pull request of the branch of a Sub-task, which a click and its button `Open` open in the browser. */
@@ -118,6 +119,11 @@ export interface Row {
    */
   commit: CommitTarget | undefined;
   /**
+   * What the button `Push` of the row needs, in a `subtask` row with a worktree on which the Push applies (`pushApplies`), and no action running; undefined for any other. The thin
+   * layer then hands the row to the command of the button, and the `contextValue` of the row gets `.push`.
+   */
+  push: PushTarget | undefined;
+  /**
    * What the item `Add extra repo…` of the menu of the row needs, in a `subtask` row with a worktree and no action running; undefined for any other. The thin layer then hands
    * the row to the command of the item.
    */
@@ -147,12 +153,12 @@ export interface Row {
  * The `contextValue` of the row, which is all the menus of VS Code can tell the rows apart by (DESIGN.md C4): its kind; for the copy of a Sub-task that has
  * no copy of the Reference to compare with, `copySubtask.noReference`, so that the button `Compare with Reference` can be left out of it; and for a row of a Sub-task, its kind
  * with a mark after it for each of its buttons that only a mark can put on it, in this order: `.merging` when `Abort update` applies, `.finish` when `Finish update` applies,
- * `.undo` when `Undo update` applies, `.update` when `Update` applies, `.commit` when the buttons of the Commit apply, `.install` when `Install` applies (`subtask.merging`, `subtask.merging.finish`, `subtask.undo`,
- * `subtask.update`, `subtask.behindRemote.update.commit.install`, `subtask.shallow.merging.install`).
+ * `.undo` when `Undo update` applies, `.update` when `Update` applies, `.commit` when the buttons of the Commit apply, `.install` when `Install` applies, `.push` when `Push` applies (`subtask.merging`, `subtask.merging.finish`, `subtask.undo`,
+ * `subtask.update`, `subtask.behindRemote.update.commit.install.push`, `subtask.shallow.merging.install`).
  */
 export function contextValueOf(row: Row): string {
   if (row.kind === 'copySubtask' && row.copy?.compare === undefined) return 'copySubtask.noReference';
-  const marks = [...(row.abortUpdate === undefined ? [] : ['.merging']), ...(row.finishUpdate === undefined ? [] : ['.finish']), ...(row.undoUpdate === undefined ? [] : ['.undo']), ...(row.update === undefined ? [] : ['.update']), ...(row.commit === undefined ? [] : ['.commit']), ...(row.install === undefined ? [] : ['.install'])];
+  const marks = [...(row.abortUpdate === undefined ? [] : ['.merging']), ...(row.finishUpdate === undefined ? [] : ['.finish']), ...(row.undoUpdate === undefined ? [] : ['.undo']), ...(row.update === undefined ? [] : ['.update']), ...(row.commit === undefined ? [] : ['.commit']), ...(row.install === undefined ? [] : ['.install']), ...(row.push === undefined ? [] : ['.push'])];
   return `${row.kind}${marks.join('')}`;
 }
 

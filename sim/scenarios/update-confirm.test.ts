@@ -27,9 +27,10 @@ describe('the update-confirm scenario', () => {
   it('leaves the row 101 billing-api as it was, ↓3 · no conflicts ↑1 with the button Update, and the mouse over it', async () => {
     await updateConfirm.setup();
     const row = findRow(await stories(), '101 billing-api');
-    expect(row).toMatchObject({ description: '↓3 · no conflicts ↑1', contextValue: 'subtask.update' });
+    expect(row).toMatchObject({ description: '↓3 · no conflicts ↑1', contextValue: 'subtask.update.push' });
     expect(row?.actions.map(({ title, icon }) => [title, icon])).toEqual([
       ['Update', 'git-merge'],
+      ['Push', 'repo-push'],
       ['Sync this repo', 'sync'],
     ]);
     expect(updateConfirm.hover).toEqual([{ view: 'ticketree.stories', path: row?.path }]);

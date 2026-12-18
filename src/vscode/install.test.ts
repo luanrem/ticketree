@@ -545,7 +545,7 @@ describe('the install after a Start', () => {
     expect(spinning.filter((description, index) => description !== spinning[index - 1])).toEqual(['starting…', 'installing…']);
     install.release();
     await done;
-    expect(await snapshot('102 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only', contextValue: 'subtask' });
+    expect(await snapshot('102 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only', contextValue: 'subtask.push' });
     expect(host.messages).toEqual([]);
   });
 
@@ -567,7 +567,7 @@ describe('the install after a Start', () => {
     install.release();
     await Promise.all([done, clicked]);
     expect(install.runs).toEqual([{ folder: ACME_102, command: 'npm ci' }]);
-    expect(await snapshot('102 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only', contextValue: 'subtask' });
+    expect(await snapshot('102 web-app')).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only', contextValue: 'subtask.push' });
     expect(host.messages).toEqual([]);
   });
 
@@ -578,7 +578,7 @@ describe('the install after a Start', () => {
     expect(await git.isWorktreeRoot(ACME_102)).toEqual({ root: true });
     expect(await git.listLocalBranches('/workspace/web-app')).toMatchObject({ names: expect.arrayContaining(['ACME-102-show-late-fee']) as unknown });
     const row = await snapshot('102 web-app');
-    expect(row).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only hooks missing', contextValue: 'subtask.install' });
+    expect(row).toMatchObject({ icon: 'repo', iconSpin: false, description: 'local only hooks missing', contextValue: 'subtask.install.push' });
     expect(row.children.map((child) => [child.contextValue, child.label])).toContainEqual(['branch', 'ACME-102-show-late-fee']);
   });
 
@@ -588,7 +588,7 @@ describe('the install after a Start', () => {
     await (await pressStartOf102()).done;
     expect(install.runs).toEqual([]);
     expect(host.messages).toEqual([]);
-    expect(await snapshot('102 web-app')).toMatchObject({ icon: 'repo', description: 'local only hooks missing', contextValue: 'subtask' });
+    expect(await snapshot('102 web-app')).toMatchObject({ icon: 'repo', description: 'local only hooks missing', contextValue: 'subtask.push' });
   });
 
   it('does nothing on a click on Install of the row while the install after its Start runs', async () => {
