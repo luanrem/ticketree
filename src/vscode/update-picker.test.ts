@@ -308,6 +308,73 @@ describe('Update… of the Story, when the reading of the worktrees fails as a w
   });
 });
 
+describe('Update… of the Story, when the reading of a worktree of the Story fails', () => {
+  const UNREADABLE_202 = `${ACME_202}: left out of the Update of Story 200: could not read the worktree`;
+
+  /** A git whose reading of 202 shared-types fails once `breakNow` is called, after `hold`, if any. */
+  function failing202(): { git: GitPort; breakNow: (hold?: Promise<void>) => void } {
+    const inner = createExampleGit('/workspace');
+    let broken = false;
+    let hold: Promise<void> | undefined;
+    const git: GitPort = {
+      ...inner,
+      async readWorktreeStatus(path) {
+        await hold;
+        return broken && path === ACME_202 ? { kind: 'failed', detail: 'fatal: not a git repository' } : inner.readWorktreeStatus(path);
+      },
+    };
+    return {
+      git,
+      breakNow: (held) => {
+        broken = true;
+        hold = held;
+      },
+    };
+  }
+
+  it('counts it in the help text, and writes the line of the picker to the channel after the line of the reading, once the list is shown', async () => {
+    const { git, breakNow } = failing202();
+    await open(git);
+    const before = host.outputLines('Ticketree').length;
+    breakNow();
+    await pressUpdate(STORY_200);
+    expect(host.quickPicks[0]).toMatchObject({ placeholder: 'Pick worktrees · 1 not available (could not read the worktree)', busy: false, open: true });
+    expect(host.quickPicks[0]?.items).toEqual([{ label: '201 web-app', description: '↓5 · conflict in 2 files' }]);
+    expect(host.outputLines('Ticketree').slice(before)).toEqual([`${ACME_202}: fatal: not a git repository`, UNREADABLE_202]);
+  });
+
+  it('writes the line again at each opening of the picker', async () => {
+    const { git, breakNow } = failing202();
+    await open(git);
+    breakNow();
+    await pressUpdate(STORY_200);
+    await pressUpdate(STORY_200);
+    expect(host.outputLines('Ticketree').filter((line) => line === UNREADABLE_202)).toHaveLength(2);
+  });
+
+  it('writes no line of the picker when Esc came before the reading ended', async () => {
+    const { git, breakNow } = failing202();
+    await open(git);
+    const before = host.outputLines('Ticketree').length;
+    let finish: () => void = () => undefined;
+    breakNow(new Promise<void>((resolve) => (finish = resolve)));
+    host.answerQuickPicks(undefined);
+    const { done } = await pressUpdate(STORY_200);
+    expect(host.quickPicks[0]).toMatchObject({ busy: true, open: false });
+    finish();
+    await expect(done).resolves.toBeUndefined();
+    await settle();
+    expect(host.outputLines('Ticketree').slice(before)).toEqual([`${ACME_202}: fatal: not a git repository`]);
+  });
+
+  it('writes no line to the channel when every worktree was read', async () => {
+    await open(createExampleGit('/workspace'));
+    const before = host.outputLines('Ticketree').length;
+    await pressUpdate(STORY_200);
+    expect(host.outputLines('Ticketree').slice(before)).toEqual([]);
+  });
+});
+
 describe('Update… of the Story, with one worktree chosen', () => {
   it('asks the confirmation of the Update of the row, with the files it expects in conflict, and merges only that worktree once confirmed', async () => {
     const spy = spyOn(createExampleGit('/workspace'));

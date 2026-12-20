@@ -29,7 +29,8 @@ async function readPicker(window: UpdateWindow, target: UpdateStoryTarget): Prom
  * Registers `Update…`, the item of the menu of the row `story` (DESIGN.md C12 and C14): a picker of many items, with no `ignoreFocusOut`, that opens at once, busy, while the
  * worktrees of the Story and their preview are read again with no fetch, and then lists them, with the ones whose preview is clean checked. Esc, a click outside and OK with nothing
  * checked do nothing, and Esc while the worktrees are read drops what is read after it. A reading that fails as a whole closes the picker with the error notice of the core, and with
- * the picker closed already it only writes the line to the output channel; the command never rejects for it. With items checked, the confirmation of the core, one question for all of them, and, once
+ * the picker closed already it only writes the line to the output channel; the command never rejects for it. The lines the core gives for the worktrees that could not be read go to the
+ * channel when the list is shown, and not when the picker was closed before. With items checked, the confirmation of the core, one question for all of them, and, once
  * confirmed, the worktrees go to the queue of the Updates in the order of the list, each in `running` with the Update from the confirmation; the notice each Update leaves is shown
  * when it is over, and there is no summary at the end. It decides nothing. Everything it creates goes to `context.subscriptions`.
  */
@@ -95,6 +96,8 @@ export function registerUpdatePicker(
       quickPick.selectedItems = quickPick.items.filter(({ label }) => picker.items.some((item) => item.label === label && item.picked));
       quickPick.placeholder = picker.help;
       quickPick.busy = false;
+      // Written only here, with the reading over and the picker still open: one closed before never counted the worktrees that could not be read.
+      for (const line of picker.outputLines) output.appendLine(line);
       const labels = await answered;
       const chosen = picker.items.filter(({ label }) => labels?.includes(label));
       const confirmation = updatePickerConfirmation(chosen);
