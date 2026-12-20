@@ -718,6 +718,7 @@ describe('the Reference view, keeping up with the Reference', () => {
     for (const subscription of context.subscriptions) subscription.dispose();
     reads.length = 0;
     host.fireWatchers('changed', '/workspace/billing-api/.git/HEAD');
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await settle();
     expect(reads).toEqual([]);

@@ -136,6 +136,7 @@ describe('the row Notes of a Story and its notes', () => {
     await notesRow();
 
     failing = true;
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(host.outputLines('Ticketree')).toEqual(['Could not read z-tickets: EACCES: permission denied']);
@@ -158,6 +159,7 @@ describe('the row Notes of a Story and its notes', () => {
     const line = `${failing}: EACCES: permission denied, scandir '${failing}'`;
     expect(host.outputLines('Ticketree')).toEqual([line]);
 
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(host.outputLines('Ticketree')).toEqual([line, line]);

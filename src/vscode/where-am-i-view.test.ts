@@ -285,6 +285,7 @@ describe('the Where am I view, with the example data', () => {
       open(disk);
       await settle();
       read.length = 0;
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await settle();
       expect(read).toContain(`${ACME_101}/src/late-fee.ts`);
@@ -306,6 +307,7 @@ describe('the Where am I view, with the example data', () => {
       open();
       await settle();
       const [before] = await firstLevelIds();
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await settle();
       expect(await firstLevelIds()).toEqual([before]);

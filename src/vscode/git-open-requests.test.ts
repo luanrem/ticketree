@@ -42,6 +42,7 @@ async function openExampleWithReference(): Promise<void> {
 
 /** Acts as the return of the focus of the window, which reads the Stories folder again, and waits for that reading. Needs fake timers. */
 async function readAgain(): Promise<void> {
+  host.setWindowFocused(false);
   host.setWindowFocused(true);
   await vi.advanceTimersByTimeAsync(10_000);
 }

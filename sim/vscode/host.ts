@@ -289,7 +289,9 @@ export const host = {
     return [...state.gitMembersRead];
   },
 
+  /** Moves the focus of the window. Like VS Code, it only tells about a change: the value it already has says nothing. */
   setWindowFocused(focused: boolean): void {
+    if (state.windowFocused === focused) return;
     state.windowFocused = focused;
     state.windowStateChanged.fire({ focused });
   },

@@ -63,6 +63,7 @@ async function open(ports = countingPorts(), folders = ['/workspace'], list: str
 
 /** Acts as the return of the focus of the window, which reads both again, and waits for the readings. Needs fake timers. */
 async function readAgain(): Promise<void> {
+  host.setWindowFocused(false);
   host.setWindowFocused(true);
   await vi.advanceTimersByTimeAsync(10_000);
 }
