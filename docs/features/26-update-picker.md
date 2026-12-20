@@ -120,7 +120,7 @@ Do planejamento, por ser detalhe que não muda o que se vê ou não apaga dado:
 
 3. **Seletor já fechado:** se a pessoa fechou o seletor (Esc, clique fora) antes de a releitura falhar, nenhum aviso aparece, só a linha no canal. É a regra de antes para a leitura que chega depois do Esc.
 4. **De onde vem o motivo do aviso de pulo** (SOF-642, SOF-658). O motivo é o primeiro das linhas `Update unavailable: …` do tooltip da linha (feature 25): `detached HEAD` e `local changes` só contam numa linha com `↓`, `shallow clone` em todo clone raso, e, sem nenhuma dessas linhas, `merging`, que não tem linha no tooltip. Um clone raso com alteração local sai `shallow clone`. O código já fazia assim, como a spec da feature 26 manda; o C11 é que descrevia uma ordem fixa. O `DESIGN.md` passou a dizer o que o código faz, sem mudar o código.
-5. **`could not read the worktree` não é motivo do `updateSkipReason`** (SOF-641, SOF-658). O motivo também é o do texto de ajuda do seletor, e o seletor continua sem contar o worktree cuja leitura falhou um a um. O pulo na fila vê esse caso depois do motivo de ficar fora e antes do pulo calado de quem deixou de estar atrás da default. O seletor com um worktree ilegível é o achado SOF-655, no backlog.
+5. **`could not read the worktree` não é motivo do `updateSkipReason`** (SOF-641, SOF-658). O motivo também é o do texto de ajuda do seletor, e o seletor continua sem contar o worktree cuja leitura falhou um a um. O pulo na fila vê esse caso depois do motivo de ficar fora e antes do pulo calado de quem deixou de estar atrás da default. O seletor com um worktree ilegível era o achado SOF-655, resolvido na rodada seguinte (seção abaixo).
 6. **O motivo do pulo é um tipo fechado** (SOF-649, SOF-659). O núcleo do Update exporta a lista dos motivos (`detached HEAD`, `local changes`, `shallow clone`, `merging`) e o tipo feito dela; `updateSkipReason` devolve esse tipo. A lista do texto de ajuda do seletor é feita dessa lista mais `busy`: um motivo novo no pulo que não entre nela é erro de tipo. Nada muda na tela.
 7. **Um `showNotice` só** (SOF-643, SOF-659): o do primeiro uso passou a usar o da camada fina, e a cópia local saiu. A linha `Could not show a notice: …` fica num lugar só.
 8. **Os testes do Update** (SOF-644, SOF-659): os três do Update da linha que estavam no bloco do Abort update foram para o bloco do Update, e os do Update e os da fila esperam o fim por uma volta do laço de eventos (como o `settle` da fila do Sync), sem contar voltas de `Promise.resolve()`. Nenhum caso sumiu e nenhuma expectativa mudou.
@@ -128,9 +128,37 @@ Do planejamento, por ser detalhe que não muda o que se vê ou não apaga dado:
 10. **Sem cenário novo, sem teste no VS Code de verdade e sem roteiro de validação novo** (dono): as duas leituras que falham não se provocam no workspace de exemplo. `docs/validation/26-update-picker.md` não mudou, e as imagens do `pnpm shot` não mudaram.
 11. **Dois tickets em fila:** as leituras que falham e os documentos (SOF-658, PR #282), e depois a limpeza do código (SOF-659, PR #283), porque os dois mexem no núcleo do Update e nos testes da fila.
 
-Fora do escopo, por decisão do planejamento: o seletor contar ou explicar o worktree cuja leitura falhou um a um (SOF-655); a leitura que rejeita por inteiro na vez da fila; mudar o pulo calado de quem deixou de estar atrás da default; outras esperas com voltas fixas fora do Update (a fila do Install, por exemplo).
+Fora do escopo, por decisão do planejamento: o seletor contar ou explicar o worktree cuja leitura falhou um a um (SOF-655, feito na rodada seguinte); a leitura que rejeita por inteiro na vez da fila; mudar o pulo calado de quem deixou de estar atrás da default; outras esperas com voltas fixas fora do Update (a fila do Install, por exemplo).
 
 Mudou: o `DESIGN.md` (C11, "Aviso do Update pulado" e o aviso novo da releitura do seletor; C12, "O seletor do `Update…`") e o `GLOSSARY.md` ("Update queue"). Nenhum termo novo no glossário, e `fixtures/README.md`, `docs/reference/`, `docs/validation/26-update-picker.md` e `docs/README.md` (a feature 26 continua `entregue`) ficaram como estavam.
+
+## Correções da feature 26, segunda rodada (SOF-685)
+
+Um achado, o SOF-655, registrado nas correções da SOF-653 e aprovado na triagem SOF-677, virou a feature de correções SOF-685, que também não tem documento próprio: o que ela mudou fica aqui. Spec e ticket estão nas issues SOF-685, SOF-686 (planejamento) e SOF-702 (PR #290). O dono decidiu em 2026-12-20, em dois cartões do planejamento (SOF-686). Na tela mudam o texto de ajuda do seletor do `Update…` e o canal de saída `Ticketree`.
+
+Antes, o worktree cuja leitura falhou ou não chegou quando o seletor terminou de reler a Story sumia calado: não virava item e não entrava na contagem. Com só ele, o seletor dizia `Nothing to update.`, como se a Story estivesse em dia.
+
+Do dono:
+
+1. **O seletor conta o worktree ilegível entre os indisponíveis** (SOF-655, SOF-702), com o motivo `could not read the worktree`, o mesmo do aviso de pulo da fila: `Pick worktrees · 1 not available (could not read the worktree)`; sem nenhum item, `Nothing to update · 1 not available (could not read the worktree)`.
+2. **O motivo sai depois de `merging` e antes de `busy`.** A ordem é `detached HEAD`, `local changes`, `shallow clone`, `merging`, `could not read the worktree`, `busy`, como `Pick worktrees · 3 not available (local changes, could not read the worktree, busy)`. Cada motivo sai uma vez, e `{n}` conta worktrees.
+3. **O worktree sem leitura nenhuma conta igual** ao que deu erro, como a fila já faz.
+4. **O seletor escreve uma linha no canal de saída por esse worktree:** `{caminho do worktree}: left out of the Update of Story {shortKey}: could not read the worktree`, como `/workspace/z-tickets/ACME-200/ACME-202/shared-types: left out of the Update of Story 200: could not read the worktree`, sem ponto final.
+5. **Uma linha por worktree, na ordem do seletor** (a da árvore), inclusive para o que não tem leitura nenhuma: nele, ela é a única pista no canal. Sai quando o seletor mostra a lista, depois da linha que a própria leitura escreveu, e a cada abertura enquanto a falha durar.
+6. **Seletor fechado antes de a leitura terminar: a linha não sai.** Com Esc ou clique fora durante a releitura, o seletor descarta o que a leitura traz, como antes, e a leitura continua escrevendo o erro dela no canal.
+7. **Sem cenário novo, sem teste no VS Code de verdade e sem roteiro de validação novo** (dono): a leitura que falha não se provoca no simulador nem no workspace de exemplo sem estragá-lo à mão. `docs/validation/26-update-picker.md` não mudou, e as imagens do `pnpm shot` (`update-picker` e `update-picker-empty`) não mudaram.
+8. **Um ticket só**, com o código, o `DESIGN.md` e o glossário (SOF-702, PR #290).
+
+Do planejamento, por ser detalhe que não muda o que se vê ou não apaga dado:
+
+9. **`could not read the worktree` continua fora do `updateSkipReason`** e do tipo `UpdateSkipReason`: o motivo também é o do tooltip da linha (`Update unavailable: …`), que não muda. Os de fora do seletor têm o tipo `UpdateSkipReason | 'could not read the worktree' | 'busy'`, e a lista do texto de ajuda é feita de `UPDATE_SKIP_REASONS` mais os dois; um motivo do pulo que não esteja na lista continua sendo erro de tipo (SOF-649).
+10. **O texto do motivo é uma constante só no código** (`UNREADABLE_REASON`), compartilhada entre a fila (`runUpdate`) e o seletor, para os dois não se separarem.
+11. **O worktree ilegível não é olhado para `busy`:** sem leitura, não há resposta para "está atrás da default?", e o motivo dele é sempre `could not read the worktree`.
+12. **As linhas do canal saem do núcleo**, no resultado do seletor (`UpdatePicker`), e a camada fina só as escreve quando mostra a lista (ADR 0003). A releitura que falha por inteiro (`Could not read the worktrees of Story {shortKey}.`) e a Story que saiu da árvore não mudam e não escrevem a linha.
+
+Fora do escopo: dar ao worktree ilegível um item no seletor ou um botão para ler de novo; mudar o aviso de pulo da fila, o tooltip da linha ou o `updateSkipReason`; mudar a linha que a leitura escreve no canal ou evitar que ela se repita a cada leitura; cenário no simulador que faça uma leitura falhar, teste no VS Code de verdade e passo novo no roteiro de validação.
+
+Mudou: o `DESIGN.md` (C11, "Linhas de falha do canal de saída"; C12, "O seletor do `Update…`" e "Vazio") e o `GLOSSARY.md` ("Update picker"). Nenhum termo novo no glossário, e `fixtures/README.md`, `docs/reference/`, `docs/validation/26-update-picker.md` e `docs/README.md` (a feature 26 continua `entregue`) ficaram como estavam.
 
 ## Notas
 
