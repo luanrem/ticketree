@@ -124,11 +124,11 @@ export function createNodeGit(
   const git = (cwd: string, ...args: string[]): Promise<string> =>
     run('git', args, { cwd, env: options.env ?? process.env, maxBuffer: Infinity }).then(({ stdout }) => stdout);
 
-  /** Like `git`, with the output as bytes: a file is not always text, and text decoding would scramble the rest. */
-  const gitBytes = async (cwd: string, ...args: string[]): Promise<Uint8Array> => {
+  /** Like `git`, with the output as bytes: a file is not always text, and text decoding would scramble the rest. `env` is the environment of this command alone. */
+  const gitBytes = async (cwd: string, env: NodeJS.ProcessEnv, ...args: string[]): Promise<Uint8Array> => {
     try {
       // A file may be as big as the repo allows, so the limit of the output is lifted.
-      const { stdout } = await run('git', args, { cwd, env: options.env ?? process.env, encoding: 'buffer', maxBuffer: Infinity });
+      const { stdout } = await run('git', args, { cwd, env, encoding: 'buffer', maxBuffer: Infinity });
       return new Uint8Array(stdout);
     } catch (error) {
       // With the output as bytes the message comes as bytes too; the failure goes up with it as text, like that of `git`.
@@ -304,7 +304,10 @@ export function createNodeGit(
     async readCommittedFile(worktree, path): Promise<CommittedFileReading> {
       // `cat-file` gives the object as it is stored, where `show` or a checkout would apply the filters of the repo. `HEAD:{path}` is read from
       // the root of the repo whatever the folder git runs in. It exits 128 for a path the last commit does not have, like any failure.
-      return gitBytes(worktree, 'cat-file', 'blob', `HEAD:${path}`).then(
+      // Only this reading asks git for English: the alpha warning tells "the last commit does not have it" from a failure by the words of the error. `LC_ALL=C` beats the
+      // language of the machine. `LANGUAGE` is dropped because GNU gettext ignores it when the language is `C`, but another translation library may not; with a git that has no translation it changes nothing. The command is the same and every other git runs as the machine has it.
+      const { LANGUAGE: _language, ...machine } = options.env ?? process.env;
+      return gitBytes(worktree, { ...machine, LC_ALL: 'C' }, 'cat-file', 'blob', `HEAD:${path}`).then(
         (bytes): CommittedFileReading => ({ kind: 'bytes', bytes }),
         (error: unknown): CommittedFileReading => ({ kind: 'failed', detail: describeFailure(error) }),
       );

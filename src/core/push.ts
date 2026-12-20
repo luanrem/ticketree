@@ -35,7 +35,7 @@ export interface AlphaReading {
   outputLine: string | undefined;
 }
 
-/** What git says, by the first line of its error, for a path that the last commit does not have: it is not in the tree, or it is on the disk and not in the commit. Git writes it in the language of the machine; any other text is a failure of its own and goes to the channel. */
+/** What git says, by the first line of its error, for a path that the last commit does not have: it is not in the tree, or it is on the disk and not in the commit. The adapter asks git for that reading in English (`LC_ALL=C`, no `LANGUAGE`), so the two lines are always the English ones; any other text is a failure of its own and goes to the channel. */
 const NOT_IN_COMMIT = /^fatal: path '.*' (?:does not exist in|exists on disk, but not in) 'HEAD'$/;
 
 /**

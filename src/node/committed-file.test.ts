@@ -6,6 +6,7 @@ import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import type { CommittedFileReading } from '../core/ports.ts';
+import { fakeGit } from './fake-git.ts';
 import { createNodeGit } from './git.ts';
 
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -182,5 +183,48 @@ describe('what the git adapter reads of a file in the last commit of a worktree'
     const after = [await fingerprint(tree, [join(tree, '.git')]), await fingerprint(gitDir)];
     expect(after).toEqual(before);
     expect(Object.keys(before[1] ?? {}).some((path) => path.endsWith('/index'))).toBe(true);
+  });
+});
+
+describe('the language git speaks when it reads a file of the last commit', () => {
+  let folder: string;
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-committed-file-env-'));
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  /** The environment the fake git received, as it wrote it, and the arguments it was called with. */
+  async function asked(given: NodeJS.ProcessEnv): Promise<{ env: Map<string, string>; args: string }> {
+    const envFile = join(folder, 'env.txt');
+    const argsFile = join(folder, 'args.txt');
+    // A git that writes the environment it was given and the arguments it was called with, and then answers with one byte.
+    const env = await fakeGit(folder, 'env > "$FAKE_GIT_ENV"\nprintf "%s\\n" "$*" > "$FAKE_GIT_ARGS"\nprintf x', { ...given, FAKE_GIT_ENV: envFile, FAKE_GIT_ARGS: argsFile });
+    const git = createNodeGit({ env });
+    expect(await git.readCommittedFile(folder, 'package.json')).toEqual({ kind: 'bytes', bytes: new TextEncoder().encode('x') });
+    const seen = new Map<string, string>();
+    for (const line of (await readFile(envFile, 'utf8')).split('\n')) {
+      const at = line.indexOf('=');
+      if (at > 0) seen.set(line.slice(0, at), line.slice(at + 1));
+    }
+    return { env: seen, args: (await readFile(argsFile, 'utf8')).trim() };
+  }
+
+  it('reads it with LC_ALL=C and without LANGUAGE, whatever other language the environment has, and leaves the rest of the environment as it is', async () => {
+    const { env, args } = await asked({ LANG: 'pt_BR.UTF-8', LC_ALL: 'pt_BR.UTF-8', LANGUAGE: 'pt_BR:pt', GIT_AUTHOR_NAME: 'Someone' });
+    expect(env.get('LC_ALL')).toBe('C');
+    expect(env.has('LANGUAGE')).toBe(false);
+    expect(env.get('LANG')).toBe('pt_BR.UTF-8');
+    expect(env.get('GIT_AUTHOR_NAME')).toBe('Someone');
+    expect(args).toBe('cat-file blob HEAD:package.json');
+  });
+
+  it('reads it with LC_ALL=C when the environment has no language at all', async () => {
+    const { env } = await asked({});
+    expect(env.get('LC_ALL')).toBe('C');
+    expect(env.has('LANGUAGE')).toBe(false);
   });
 });
