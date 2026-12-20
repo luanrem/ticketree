@@ -96,6 +96,7 @@ async function settle(api: TestApi): Promise<void> {
 
 /** Acts as the return of the focus of the window, which reads the Stories folder again, and waits for that reading. */
 async function readAgain(): Promise<void> {
+  host.setWindowFocused(false);
   host.setWindowFocused(true);
   await vi.advanceTimersByTimeAsync(10_000);
 }

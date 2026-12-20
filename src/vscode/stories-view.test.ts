@@ -28,6 +28,7 @@ const VIEW = 'ticketree.stories';
 
 /** Acts as the return of the focus of the window, which reads the Stories folder again, and waits for that reading. Needs fake timers. */
 async function readAgain(): Promise<void> {
+  host.setWindowFocused(false);
   host.setWindowFocused(true);
   await vi.advanceTimersByTimeAsync(10_000);
 }
@@ -776,6 +777,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     await openSettled();
     const changes = countTreeChanges();
     host.fireWatchers('created', '/workspace/z-tickets/ACME-100/ACME-110');
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(changes.count).toBe(1);
@@ -808,6 +810,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     openWithBranchOfAcme101({ kind: 'detachedHead' });
     await readView(VIEW, manifest);
     for (let times = 0; times < 2; times++) {
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await vi.advanceTimersByTimeAsync(10_000);
       await readView(VIEW, manifest);
@@ -908,6 +911,7 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     const changes = countChanges();
 
     expect(host.fireWatchers('created', '/workspace/z-tickets/ACME-1')).toBe(0);
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(changes.count).toBe(0);

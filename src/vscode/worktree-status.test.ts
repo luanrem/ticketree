@@ -160,6 +160,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
 
       const waiting = deferred<WorktreeStatus>();
       answer = () => waiting.promise;
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await settle();
       expect(await subtask('101 billing-api')).toMatchObject({ description: '↓3 ●2', labelColor: 'list.warningForeground', icon: 'repo' });
@@ -179,6 +180,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       expect((await subtask('101 billing-api'))?.description).toBe('●1');
 
       delete files['/workspace/z-tickets/ACME-100/ACME-101/billing-api/x'];
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await settle();
       expect(await subtask('101')).toMatchObject({ description: 'no worktree' });
@@ -186,6 +188,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       const waiting = deferred<WorktreeStatus>();
       answer = () => waiting.promise;
       files['/workspace/z-tickets/ACME-100/ACME-101/billing-api/x'] = '';
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await settle();
       expect((await subtask('101 billing-api'))?.description).toBe('');
@@ -262,6 +265,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
         }),
       );
       await settle();
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await settle();
       expect(calls).toBe(1);
@@ -294,6 +298,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       const asked = listenToChangedAddresses();
 
       answer = read({ behindDefault: 1 });
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await settle();
 
@@ -388,6 +393,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       expect(await subtask('101 billing-api')).toMatchObject({ description: '↓3 ●2', labelColor: 'list.warningForeground' });
 
       answer = broken;
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await settle();
       expect(await subtask('101 billing-api')).toMatchObject({ description: '', labelColor: '' });
@@ -397,12 +403,14 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       let answer: WorktreeStatus = broken;
       open(gitWith({ [ACME_101]: () => Promise.resolve(answer) }));
       await settle();
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await settle();
       const lines = (): string[] => host.outputLines('Ticketree').filter((line) => line === `${ACME_101}: fatal: index file smaller than expected`);
       expect(lines()).toHaveLength(2);
 
       answer = read({ behindDefault: 3 });
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await settle();
       expect(lines()).toHaveLength(2);
@@ -602,6 +610,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
       const seen = watched();
       await opened(seen.git);
       seen.reads.length = 0;
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await after(10_000);
       expect([...seen.reads].sort()).toEqual([ACME_101, ACME_201, ACME_202]);
@@ -709,6 +718,7 @@ describe('the indicators on the rows of the Sub-tasks', () => {
         delete files[`${ACME_101}/x`];
         files[`${ACME_201}/x`] = '';
         files['/workspace/z-tickets/ACME-200/ACME-201/notes.md'] = '';
+        host.setWindowFocused(false);
         host.setWindowFocused(true);
         await settle();
         expect(touch(`${ACME_101}/src/a.ts`)).toBe(0);

@@ -51,6 +51,7 @@ async function open(disk: DiskPort = createExampleDisk('/workspace'), git: GitPo
 
 /** Acts as the return of the focus of the window, which reads the Stories folder again, and waits for that reading. Needs fake timers. */
 async function readAgain(): Promise<void> {
+  host.setWindowFocused(false);
   host.setWindowFocused(true);
   await vi.advanceTimersByTimeAsync(10_000);
 }
@@ -340,6 +341,7 @@ describe('the tab labels, with the real adapters and the sandbox', () => {
     expect(Object.keys(workspaceLabels() as object)).toHaveLength(4);
 
     await own.git(own.reference('web-app'), 'worktree', 'remove', own.worktree('ACME-200', 'ACME-201', 'web-app'));
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await vi.waitFor(() => expect(workspaceLabels()).toEqual({ 'workspace/notes/**': 'notes', [P101]: V101, [P202]: V202 }), { timeout: 10_000 });
   });

@@ -232,6 +232,7 @@ describe('the file item of the status bar', () => {
       expect(shownOnTheLeft()).toEqual([]);
 
       readable = true;
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await vi.advanceTimersByTimeAsync(10_000);
       expect(shownOnTheLeft().map((item) => item.text)).toEqual([BLUE_101.text]);
@@ -593,6 +594,7 @@ describe('the file item of the status bar, with the indicators of the worktree',
     expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●2`]);
 
     status = read({ behindDefault: 3, localChanges: changedFiles(3) });
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await settle();
     expect(shownText()).toEqual([`${BLUE_101.text} · ↓3 ●3`]);
@@ -605,6 +607,7 @@ describe('the file item of the status bar, with the indicators of the worktree',
     await settle();
 
     status = read();
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await settle();
     expect(shownOnTheLeft().map((item) => [item.text, item.color])).toEqual([[BLUE_101.text, BLUE_101.color]]);

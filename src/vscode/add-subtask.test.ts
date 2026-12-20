@@ -284,6 +284,7 @@ describe('the repo saved for a Sub-task, read from pr-branches.json', () => {
     files[FILE] = '{ nope';
     openStory200();
     await rows();
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await vi.advanceTimersByTimeAsync(10_000);
     await rows();

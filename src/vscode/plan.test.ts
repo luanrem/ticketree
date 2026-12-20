@@ -138,6 +138,7 @@ describe('the row Plan of a Sub-task', () => {
 
   /** Reads the Stories folder again, as the window coming back to focus does, and waits for it. */
   async function readAgain(): Promise<void> {
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await vi.advanceTimersByTimeAsync(10_000);
   }

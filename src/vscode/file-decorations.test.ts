@@ -206,6 +206,7 @@ describe('the decoration of the files of a worktree', () => {
     open({ ...base, list: (path) => (broken ? Promise.reject(new Error('EIO')) : base.list(path)) });
     expect(await decorationOf(`${ACME_101}/src/late-fee.ts`)).toBeUndefined();
     broken = false;
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await vi.waitFor(async () => expect((await decorationOf(`${ACME_101}/src/late-fee.ts`))?.badge).toBe('01'));
   });
@@ -296,6 +297,7 @@ describe('the decoration of the files of a worktree, keeping up with the Stories
     await decorationOf(`${ACME_101}/src/late-fee.ts`);
     const changes = countDecorationChanges();
     host.fireWatchers('changed', `${STORIES}/ACME-100/ticket.md`);
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(changes.count).toBe(0);
@@ -324,6 +326,7 @@ describe('the decoration of the files of a worktree, keeping up with the Stories
     for (const subscription of context.subscriptions) subscription.dispose();
     worktrees[`${SUBTASK}/web-app`] = { kind: 'branch', name: 'work' };
     host.fireWatchers('created', `${SUBTASK}/web-app/.git`);
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(changes.count).toBe(0);

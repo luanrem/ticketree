@@ -77,6 +77,7 @@ describe('the preview of a conflict on the rows of the Sub-tasks, with the examp
     const shown: Promise<string | undefined>[] = [];
     host.view(VIEW)?.provider.onDidChangeTreeData?.(() => shown.push(subtask('101 billing-api').then((row) => row?.description)));
     answer = read({ unpushed: 1 });
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await settle();
 
@@ -125,6 +126,7 @@ describe('the preview of a conflict on the rows of the Sub-tasks, with the examp
     await settle();
     const lines = (): string[] => host.outputLines('Ticketree').filter((line) => line.endsWith(': fatal: broken'));
     expect(lines()).toEqual([`${ACME_201}: fatal: broken`]);
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await settle();
     expect(lines()).toEqual([`${ACME_201}: fatal: broken`, `${ACME_201}: fatal: broken`]);
@@ -196,6 +198,7 @@ describe('the preview of a conflict on the tooltip of the rows of the Sub-tasks,
     const tree = sandbox.worktree('ACME-100', 'ACME-101', 'billing-api');
     await sandbox.git(tree, 'commit', '--quiet', '-m', 'Add the late fee');
     // The window getting the focus back reads every worktree again.
+    host.setWindowFocused(false);
     host.setWindowFocused(true);
     await vi.waitFor(async () => expect(await tooltipOf('101 billing-api')).toContain('3 commits behind main, no conflicts expected'), { timeout: 30_000, interval: 100 });
     const lines = await tooltipOf('101 billing-api');

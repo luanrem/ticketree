@@ -133,6 +133,7 @@ describe('the row Jira of a Story and Open in Jira of a Sub-task', () => {
     async (value) => {
       open(value);
       await readView(VIEW, manifest);
+      host.setWindowFocused(false);
       host.setWindowFocused(true);
       await vi.advanceTimersByTimeAsync(10_000);
       await readView(VIEW, manifest);
