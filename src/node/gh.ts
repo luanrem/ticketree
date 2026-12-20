@@ -81,19 +81,23 @@ export function createNodeGh(options: { env?: NodeJS.ProcessEnv; timeoutMs?: num
         (error: unknown) => ({ failure: error as GhFailure }),
       );
 
+  /**
+   * What gh wrote for these arguments, asked in the folder of a worktree, or the text of how it failed. The error of a gh that does not start is the same for a gh that is not installed and for a
+   * folder that does not exist (`spawn gh ENOENT`), and a folder that is a file makes Node throw `spawn ENOTDIR` at once (docs/reference/git-commands.md): so the folder is checked before, and again
+   * when gh does not start, which is a folder that went away after the first check. gh finds the repo by the remote of the folder it runs in.
+   */
+  const askInWorktree = async (worktree: string, args: string[]): Promise<{ stdout: string } | { detail: string }> => {
+    if (await surelyNoFolder(worktree)) return { detail: FOLDER_NOT_FOUND };
+    const answer = await ask(worktree, args);
+    if (!('failure' in answer)) return answer;
+    if (typeof answer.failure.code === 'string' && (await surelyNoFolder(worktree))) return { detail: FOLDER_NOT_FOUND };
+    return { detail: describeFailure(answer.failure) };
+  };
+
   return {
     async listBranchPrs(worktree, branch): Promise<PrListReading> {
-      // The error of a gh that does not start is the same for a gh that is not installed and for a folder that does not exist (`spawn gh ENOENT`), and a folder that is a file
-      // makes Node throw `spawn ENOTDIR` at once (docs/reference/git-commands.md): so the folder is checked before, and again when gh does not start.
-      if (await surelyNoFolder(worktree)) return { kind: 'failed', detail: FOLDER_NOT_FOUND };
-      // gh finds the repo by the remote of the folder it runs in.
-      const answer = await ask(worktree, ['pr', 'list', '--head', branch, '--state', 'all', '--limit', '100', '--json', FIELDS]);
-      if ('failure' in answer) {
-        // A gh that did not start, in a folder that went away after the check.
-        if (typeof answer.failure.code === 'string' && (await surelyNoFolder(worktree))) return { kind: 'failed', detail: FOLDER_NOT_FOUND };
-        return { kind: 'failed', detail: describeFailure(answer.failure) };
-      }
-      return readPrList(answer.stdout);
+      const answer = await askInWorktree(worktree, ['pr', 'list', '--head', branch, '--state', 'all', '--limit', '100', '--json', FIELDS]);
+      return 'detail' in answer ? { kind: 'failed', detail: answer.detail } : readPrList(answer.stdout);
     },
 
     async readPr(folder, url): Promise<PrViewReading> {
@@ -103,14 +107,8 @@ export function createNodeGh(options: { env?: NodeJS.ProcessEnv; timeoutMs?: num
     },
 
     async repoUrl(worktree): Promise<RepoUrlReading> {
-      // As in `listBranchPrs`: gh finds the repo by the remote of the folder it runs in, and a folder that is not there is checked before gh is asked.
-      if (await surelyNoFolder(worktree)) return { kind: 'failed', detail: FOLDER_NOT_FOUND };
-      const answer = await ask(worktree, ['repo', 'view', '--json', 'url']);
-      if ('failure' in answer) {
-        if (typeof answer.failure.code === 'string' && (await surelyNoFolder(worktree))) return { kind: 'failed', detail: FOLDER_NOT_FOUND };
-        return { kind: 'failed', detail: describeFailure(answer.failure) };
-      }
-      return readRepoUrl(answer.stdout);
+      const answer = await askInWorktree(worktree, ['repo', 'view', '--json', 'url']);
+      return 'detail' in answer ? { kind: 'failed', detail: answer.detail } : readRepoUrl(answer.stdout);
     },
   };
 }
