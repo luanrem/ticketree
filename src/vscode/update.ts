@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
 import type { UpdateQueue } from '../core/update-queue.ts';
 import { ABORT_UPDATE, abortUpdate, FINISH_UPDATE, finishUpdate, UNDO_UPDATE, undoUpdate, UPDATE, update, type UpdateClickPorts, type UpdateTarget, type UpdateTurnPorts } from '../core/update.ts';
-import type { WorktreeState } from '../core/worktree-state.ts';
+import { guardsOf } from './click-guards.ts';
 import { confirm } from './confirmation.ts';
 import type { IdentityReader } from './identity.ts';
 import type { NoAccessStates } from './no-access.ts';
@@ -34,35 +34,17 @@ export function turnPortsOf(window: UpdateWindow, target: UpdateTarget): UpdateT
   };
 }
 
-/** Whether the worktree of the target cannot be touched now: an action already runs on it, or its repo is in `unshallowing…`. */
-export function busyOf(window: UpdateWindow, target: UpdateTarget): boolean {
-  return window.unshallowing.all().has(target.repo) || window.running.all().has(target.worktree);
-}
-
 /**
- * The ports every button of the Update shares, for the worktree of the target: the reading of the window, the clicks of the button not over yet (`clicks`, one set per button), and
- * the worktrees on which an action runs.
+ * The ports every button of the Update shares, for the worktree of the target: the reading of the window, the guards of the worktree (`clicks` is the set of the clicks of the button not over yet, one set per
+ * button), and the Update point.
  */
 function portsOf(window: UpdateWindow, target: UpdateTarget, clicks: Set<string>): UpdateClickPorts {
-  const { running, points } = window;
-  const { worktree } = target;
+  const { points } = window;
   return {
     ...turnPortsOf(window, target),
-    claim() {
-      if (clicks.has(worktree)) return false;
-      clicks.add(worktree);
-      return true;
-    },
-    release: () => void clicks.delete(worktree),
-    busy: () => busyOf(window, target),
-    finish: () => running.finish(worktree),
-    point: () => points.all().get(worktree),
+    ...guardsOf(window, target, 'update', clicks),
+    point: () => points.all().get(target.worktree),
   };
-}
-
-/** Puts the worktree of the target in `running`, with the Update, keeping for the file item `state`, what the worktree had read, and the `no access` its repo had. */
-export function startOf(window: UpdateWindow, target: UpdateTarget, state: WorktreeState | undefined): boolean {
-  return window.running.start(target.worktree, 'update', state && { state, noAccess: window.noAccess.all().get(target.repo) });
 }
 
 /**
@@ -95,7 +77,7 @@ export function registerUpdate(
     vscode.commands.registerCommand(UPDATE.command, async (row?: Row) => {
       if (row?.update === undefined) return;
       const target = row.update;
-      const outcome = await update({ ...portsOf(window, target, updating), queue, confirm: (confirmation) => confirm(confirmation, output), start: (state) => startOf(window, target, state) }, target);
+      const outcome = await update({ ...portsOf(window, target, updating), queue, confirm: (confirmation) => confirm(confirmation, output) }, target);
       // A notice with a button is the error notice of the Update; the other is the notice of a skip.
       if (outcome !== undefined && 'button' in outcome) showWarning(outcome, output);
       else if (outcome !== undefined) showNotice(outcome, output);
@@ -107,7 +89,7 @@ export function registerUpdate(
       if (row?.abortUpdate === undefined) return;
       const target = row.abortUpdate;
       const warning = await abortUpdate(
-        { ...portsOf(window, target, aborting), git: ports.git, confirm: (confirmation) => confirm(confirmation, output), start: (state) => startOf(window, target, state) },
+        { ...portsOf(window, target, aborting), git: ports.git, confirm: (confirmation) => confirm(confirmation, output) },
         target,
       );
       if (warning !== undefined) showWarning(warning, output);
@@ -119,7 +101,8 @@ export function registerUpdate(
       if (row?.finishUpdate === undefined) return;
       const target = row.finishUpdate;
       // The file item keeps the reading the window has at the click, as in the Pull.
-      const warning = await finishUpdate({ ...portsOf(window, target, finishing), git: ports.git, start: () => startOf(window, target, reader.statuses().get(target.worktree)) }, target);
+      const finishPorts = portsOf(window, target, finishing);
+      const warning = await finishUpdate({ ...finishPorts, git: ports.git, start: () => finishPorts.start(reader.statuses().get(target.worktree)) }, target);
       if (warning !== undefined) showWarning(warning, output);
       await reader.latest();
     }),
@@ -128,7 +111,7 @@ export function registerUpdate(
       if (row?.undoUpdate === undefined) return;
       const target = row.undoUpdate;
       const warning = await undoUpdate(
-        { ...portsOf(window, target, undoing), git: ports.git, confirm: (confirmation) => confirm(confirmation, output), start: (state) => startOf(window, target, state) },
+        { ...portsOf(window, target, undoing), git: ports.git, confirm: (confirmation) => confirm(confirmation, output) },
         target,
       );
       if (warning !== undefined) showWarning(warning, output);

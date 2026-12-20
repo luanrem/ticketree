@@ -154,14 +154,13 @@ describe('the button Push, with the example data', () => {
     expect(modals()[0]?.[2]).toBe('1 commit not on the remote yet.');
   });
 
-  it('says only that it creates the branch for a new branch with no commit, and the count and then the line of the branch for one with commits', async () => {
+  it('says only that it creates the branch for a new branch with no commit', async () => {
     await open(createExampleGit('/workspace', changed('ACME-201/web-app', { unpushed: 0, localOnly: true })));
     await pressPush('201 web-app');
     expect(modals()[0]?.[2]).toBe('Creates the branch on the remote.');
-    answerModal(undefined);
-    await settle();
-    host.reset();
-    host.loadConfigurationDefaults(manifest);
+  });
+
+  it('says the count and then the line of the branch for a new branch with commits', async () => {
     await open(createExampleGit('/workspace', changed('ACME-201/web-app', { unpushed: 2, localOnly: true })));
     await pressPush('201 web-app');
     expect(modals()[0]?.[2]).toBe('2 commits not on the remote yet.\nCreates the branch on the remote.');

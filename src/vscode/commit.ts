@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { COMMIT, commit, commitMessageProblem } from '../core/commit.ts';
 import type { Row } from '../core/row.ts';
+import { guardsOf } from './click-guards.ts';
 import { confirm } from './confirmation.ts';
 import { showHooksNotice } from './copy-commit-command.ts';
 import type { IdentityReader } from './identity.ts';
@@ -39,7 +40,7 @@ export function registerCommit(
     vscode.commands.registerCommand(COMMIT.command, async (row?: Row) => {
       if (row?.commit === undefined) return;
       const target = row.commit;
-      const { worktree, repo } = target;
+      const { worktree } = target;
       const outcome = await commit(
         {
           git: ports.git,
@@ -47,19 +48,11 @@ export function registerCommit(
             await reader.readWorktrees([worktree]);
             return reader.statuses().get(worktree);
           },
-          claim() {
-            if (clicks.has(worktree)) return false;
-            clicks.add(worktree);
-            return true;
-          },
-          release: () => void clicks.delete(worktree),
-          busy: () => unshallowing.all().has(repo) || running.all().has(worktree),
+          ...guardsOf({ running, noAccess, unshallowing }, target, 'commit', clicks),
           installCommands: currentInstallCommands,
           template: currentCommitMessageTemplate,
           ask: (box) => Promise.resolve(vscode.window.showInputBox({ ...box, validateInput: commitMessageProblem })),
           confirm: (confirmation) => confirm(confirmation, output),
-          start: (state) => running.start(worktree, 'commit', state && { state, noAccess: noAccess.all().get(repo) }),
-          finish: () => running.finish(worktree),
           log: (line) => output.appendLine(line),
         },
         target,

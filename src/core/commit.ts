@@ -1,3 +1,4 @@
+import type { ClickPorts } from './click-ports.ts';
 import type { Confirmation } from './confirmation.ts';
 import { firstLineOfFailure, firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
 import { isConflicted } from './conflicted-file.ts';
@@ -5,7 +6,6 @@ import { installOfHooks, type InstallTarget } from './install.ts';
 import { splitDoneText } from './plan-ticket.ts';
 import type { ChangedFile, GitPort, WorktreeStatus } from './ports.ts';
 import { SHOW_OUTPUT, type Notice, type Warning } from './warning.ts';
-import type { WorktreeState } from './worktree-state.ts';
 
 /** The command of the button `Commit`, on the row whose kind has the mark `.commit`; it takes the row, whose `commit` says which worktree (DESIGN.md C4). */
 export const COMMIT = { command: 'ticketree.commit', title: 'Commit' } as const;
@@ -262,16 +262,8 @@ export function commitRefused(target: Pick<CommitTarget, 'worktree' | 'repo' | '
 }
 
 /** What the Commit needs: git, the reading of the worktree, the settings, the box and the modal, and the guards of the worktree. */
-export interface CommitPorts {
+export interface CommitPorts extends ClickPorts {
   git: Pick<GitPort, 'commit' | 'readBranchMessages'>;
-  /** Reads the worktree of the target again and gives the reading the rows are made with; undefined when it has none. */
-  read(): Promise<WorktreeState | undefined>;
-  /** Takes the worktree for this click until `release`: false when another click of the Commit on it is not over, from its click to its end, which includes the box and the modal. */
-  claim(): boolean;
-  /** Lets go of what `claim` took. */
-  release(): void;
-  /** Whether the worktree cannot be touched now: an action already runs on it, it waits in the queue of the Updates, or its repo is in `unshallowing`. */
-  busy(): boolean;
   /** The value of `ticketree.installCommands` as it is now. */
   installCommands(): unknown;
   /** The value of `ticketree.commitMessageTemplate` as it is now. */
@@ -280,10 +272,6 @@ export interface CommitPorts {
   ask(box: CommitInputBox): Promise<string | undefined>;
   /** Asks the confirmation: true only when the user picks its button. */
   confirm(confirmation: Confirmation): Promise<boolean>;
-  /** Puts the worktree in `running` with the Commit, keeping `state`, the reading of the click, for the file item; false, and nothing runs, when it could not. */
-  start(state: WorktreeState | undefined): boolean;
-  /** Takes the worktree out of `running`. */
-  finish(): void;
   /** Writes a line in the output channel. */
   log(line: string): void;
 }

@@ -1,9 +1,9 @@
+import type { ClickPorts } from './click-ports.ts';
 import type { Confirmation } from './confirmation.ts';
 import { firstLineOfFailure, firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
 import type { CommittedFileReading, GitPort, WorktreeStatus } from './ports.ts';
 import type { UpdateTarget } from './update.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
-import type { WorktreeState } from './worktree-state.ts';
 
 /** The command of the button `Push`, on the row whose kind has the mark `.push`; it takes the row, whose `push` says which worktree (DESIGN.md C4). */
 export const PUSH = { command: 'ticketree.push', title: 'Push' } as const;
@@ -89,24 +89,12 @@ export function pushRefused(target: PushTarget, failure: { output: string }): Wa
 }
 
 /** What the Push needs: git, the reading of the worktree, the modal, the output channel, and the guards of the worktree. */
-export interface PushPorts {
+export interface PushPorts extends ClickPorts {
   git: Pick<GitPort, 'push' | 'readCommittedFile'>;
-  /** Reads the worktree of the target again and gives the reading the rows are made with; undefined when it has none. */
-  read(): Promise<WorktreeState | undefined>;
-  /** Takes the worktree for this click until `release`: false when another click of the Push on it is not over, from its click to its end, which includes the modal. */
-  claim(): boolean;
-  /** Lets go of what `claim` took. */
-  release(): void;
-  /** Whether the worktree cannot be touched now: an action already runs on it, or its repo is in `unshallowing`. */
-  busy(): boolean;
   /** Writes a line in the output channel. */
   log(line: string): void;
   /** Asks the confirmation: true only when the user picks its button. */
   confirm(confirmation: Confirmation): Promise<boolean>;
-  /** Puts the worktree in `running` with the Push, keeping `state`, the reading of the click, for the file item; false, and nothing runs, when it could not. */
-  start(state: WorktreeState | undefined): boolean;
-  /** Takes the worktree out of `running`. */
-  finish(): void;
 }
 
 /**
