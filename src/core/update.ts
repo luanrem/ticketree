@@ -186,6 +186,12 @@ export const UPDATE_SKIP_REASONS = ['detached HEAD', 'local changes', 'shallow c
 /** One of `UPDATE_SKIP_REASONS`. A reading that failed has none: it is not a reason of this type. */
 export type UpdateSkipReason = (typeof UPDATE_SKIP_REASONS)[number];
 
+/**
+ * Why a worktree whose reading failed, or did not arrive, is left out: the Update does not run on a worktree it cannot see. It is the reason of the notice of the skip of the queue and
+ * of the help text of the picker, and it is no `UpdateSkipReason`: it is not one of the tooltip of the row.
+ */
+export const UNREADABLE_REASON = 'could not read the worktree';
+
 /** What the line of the tooltip of a row says before the reason of why the Update does not apply (DESIGN.md C4, "Botão desabilitado"). */
 const UNAVAILABLE_PREFIX = 'Update unavailable: ';
 
@@ -300,7 +306,7 @@ export async function runUpdate(git: Pick<GitPort, 'mergeDefault' | 'abortMerge'
   const reason = updateSkipReason(status);
   if (reason !== undefined) return skipped(target, reason);
   // A reading that failed or did not arrive says nothing of the worktree, and the Update does not run on it; a reading that failed wrote the error of git to the channel.
-  if (status?.kind !== 'read') return skipped(target, 'could not read the worktree');
+  if (status?.kind !== 'read') return skipped(target, UNREADABLE_REASON);
   if (status.branch.kind !== 'branch' || status.defaultBranch === undefined || !updateApplies(status)) return undefined;
   // Kept before the merge, in place of any point of an Update before: a merge that stops in conflict leaves it waiting for the Finish.
   const waiting: UpdatePoint = { branch: status.branch.name, before: status.commit, merge: undefined };

@@ -1,11 +1,11 @@
 import type { Confirmation } from './confirmation.ts';
 import { behindDescription } from './indicators.ts';
-import { worktreesReadingFailureLine } from './output-lines.ts';
+import { updatePickerUnreadableLine, worktreesReadingFailureLine } from './output-lines.ts';
 import type { WorktreeStatus } from './ports.ts';
 import type { Story } from './stories.ts';
 import { worktreesOf } from './stories.ts';
 import type { RunningActions, UnshallowingRepos, WorktreeStatuses } from './stories-view.ts';
-import { UPDATE_SKIP_REASONS, updateApplies, updateConfirmation, updateSkipReason, type UpdateOutcome, type UpdateSkipReason, type UpdateTarget, type UpdateTurnPorts } from './update.ts';
+import { UNREADABLE_REASON, UPDATE_SKIP_REASONS, updateApplies, updateConfirmation, updateSkipReason, type UpdateOutcome, type UpdateSkipReason, type UpdateTarget, type UpdateTurnPorts } from './update.ts';
 import type { UpdateQueue } from './update-queue.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 import type { WorktreeState } from './worktree-state.ts';
@@ -61,30 +61,38 @@ export interface UpdatePickerItem {
   state: ReadState;
 }
 
-/** What the picker of the Update shows once the worktrees are read: the items in order, and the help text, which counts the worktrees left out. */
+/** What the picker of the Update shows once the worktrees are read: the items in order, the help text, which counts the worktrees left out, and the lines of the output channel. */
 export interface UpdatePicker {
   items: UpdatePickerItem[];
   help: string;
+  /** One line for each worktree that could not be read, in the order of the items (DESIGN.md C11): the thin layer writes them when it shows the list. */
+  outputLines: string[];
 }
 
-/** Why a worktree is left out of the picker, in the order the help text lists them: those of `updateSkipReason`, then `busy`. */
-const REASONS = [...UPDATE_SKIP_REASONS, 'busy'] as const;
+/** Why a worktree is left out of the picker, in the order the help text lists them: those of `updateSkipReason`, then that of a worktree that could not be read, then `busy`. */
+const REASONS = [...UPDATE_SKIP_REASONS, UNREADABLE_REASON, 'busy'] as const;
 
 /**
  * The picker of the Update of a Story (DESIGN.md C12), from what the window read of the worktrees: the worktrees of the Sub-tasks of this Story behind the default, as the row has the
  * button Update (`updateApplies`), in the order of the tree, the Sub-tasks by number and each one's primary worktree before its extras. An item is checked only when its preview is
  * clean. A worktree behind the default that cannot be updated now is left out, and so is every worktree of a shallow clone and every one with a merge in progress, behind the default or
  * not: the help text counts them, once each, with the reasons once each, in the order of `REASONS`, and a worktree with more than one is counted by the first. A worktree that was
- * not read, or whose reading failed, is nowhere: there is nothing to say of it. `running` and `unshallowing` say which are busy: a worktree behind the default on which an action runs,
- * or in the queue of the Updates, or whose repo is being unshallowed.
+ * not read, or whose reading failed, is left out and counted too, always by `could not read the worktree` and never looked at for busy, and gets a line of `outputLines`; a Sub-task
+ * with no worktree is nowhere. `running` and `unshallowing` say which are busy: a worktree behind the default on which an action runs, or in the queue of the Updates, or whose repo is
+ * being unshallowed.
  */
 export function updatePickerOf(story: Story, readings: WorktreeStatuses, running: RunningActions, unshallowing: UnshallowingRepos): UpdatePicker {
   const items: UpdatePickerItem[] = [];
-  const left: (UpdateSkipReason | 'busy')[] = [];
+  const left: (UpdateSkipReason | typeof UNREADABLE_REASON | 'busy')[] = [];
+  const outputLines: string[] = [];
   for (const subtask of story.subtasks) {
     for (const worktree of worktreesOf(subtask)) {
       const state = readings.get(worktree.path);
-      if (state === undefined) continue;
+      if (state === undefined || state.status.kind === 'failed') {
+        left.push(UNREADABLE_REASON);
+        outputLines.push(updatePickerUnreadableLine(worktree.path, story.key.shortKey));
+        continue;
+      }
       const { status } = state;
       const skip = updateSkipReason(status);
       if (skip !== undefined) {
@@ -109,7 +117,7 @@ export function updatePickerOf(story: Story, readings: WorktreeStatuses, running
   const reasons = REASONS.filter((reason) => left.includes(reason));
   const notAvailable = `${left.length} not available (${reasons.join(', ')})`;
   const lead = items.length === 0 ? 'Nothing to update' : UPDATE_PICKER_HELP;
-  return { items, help: left.length === 0 ? (items.length === 0 ? `${lead}.` : lead) : `${lead} · ${notAvailable}` };
+  return { items, help: left.length === 0 ? (items.length === 0 ? `${lead}.` : lead) : `${lead} · ${notAvailable}`, outputLines };
 }
 
 /** What the confirmation says of an item, after its label: how many commits come in, and what the preview expects. */

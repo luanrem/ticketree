@@ -179,22 +179,15 @@ describe('updatePickerOf, the items', () => {
     expect(picker.items.map(({ label }) => label)).toEqual(['201 web-app']);
   });
 
-  it('leaves out a worktree level with the default, one not read, one whose reading failed and one with no worktree, with no count and no reason', () => {
+  it('leaves out, with no count and no reason, a worktree level with the default and a Sub-task with no worktree', () => {
     const level = subtask(200, 201, ['web-app']);
-    const notRead = subtask(200, 202, ['shared-types']);
-    const failed = subtask(200, 203, ['docs-site']);
     const none: Subtask = { ...subtask(200, 204, []), worktree: undefined };
-    const picker = updatePickerOf(
-      story(200, [level, notRead, failed, none]),
-      readings([level.worktree as Worktree, status({ behindDefault: 0 }), undefined], [failed.worktree as Worktree, { kind: 'failed', detail: 'git failed' }, undefined]),
-      NOTHING_RUNNING,
-      NO_UNSHALLOWING,
-    );
-    expect(picker).toEqual({ items: [], help: 'Nothing to update.' });
+    const picker = updatePickerOf(story(200, [level, none]), readings([level.worktree as Worktree, status({ behindDefault: 0 }), undefined]), NOTHING_RUNNING, NO_UNSHALLOWING);
+    expect(picker).toEqual({ items: [], help: 'Nothing to update.', outputLines: [] });
   });
 
   it('gives Nothing to update. for a Story with no Sub-task at all', () => {
-    expect(updatePickerOf(story(300, []), new Map(), NOTHING_RUNNING, NO_UNSHALLOWING)).toEqual({ items: [], help: 'Nothing to update.' });
+    expect(updatePickerOf(story(300, []), new Map(), NOTHING_RUNNING, NO_UNSHALLOWING)).toEqual({ items: [], help: 'Nothing to update.', outputLines: [] });
   });
 });
 
@@ -206,7 +199,7 @@ describe('updatePickerOf, the worktrees left out', () => {
   }
 
   it('leaves out and counts a worktree with local changes', () => {
-    expect(lone(status({ localChanges: [{ path: 'src/a.ts', oldPath: undefined, code: 'M ' }] }))).toEqual({ items: [], help: 'Nothing to update · 1 not available (local changes)' });
+    expect(lone(status({ localChanges: [{ path: 'src/a.ts', oldPath: undefined, code: 'M ' }] }))).toEqual({ items: [], help: 'Nothing to update · 1 not available (local changes)', outputLines: [] });
   });
 
   it('leaves out and counts a worktree behind the default on a detached HEAD', () => {
@@ -296,6 +289,71 @@ describe('updatePickerOf, the worktrees left out', () => {
     const trees = subtasks.map((one) => one.worktree as Worktree);
     const picker = updatePickerOf(story(100, subtasks), readings(...trees.map((tree) => [tree, status({ localChanges: changed }), CLEAN] as [Worktree, WorktreeStatus, ConflictPreview])), NOTHING_RUNNING, NO_UNSHALLOWING);
     expect(picker.help).toBe('Nothing to update · 3 not available (local changes)');
+  });
+});
+
+describe('updatePickerOf, the worktrees that could not be read', () => {
+  const FAILED: WorktreeStatus = { kind: 'failed', detail: 'fatal: not a git repository' };
+
+  it('counts a worktree whose reading failed, with the reason could not read the worktree, next to an item', () => {
+    const behind = subtask(200, 201, ['web-app']);
+    const failed = subtask(200, 202, ['shared-types']);
+    const picker = updatePickerOf(story(200, [behind, failed]), readings([behind.worktree as Worktree, status(), CLEAN], [failed.worktree as Worktree, FAILED, undefined]), NOTHING_RUNNING, NO_UNSHALLOWING);
+    expect(picker.items.map(({ label }) => label)).toEqual(['201 web-app']);
+    expect(picker.help).toBe('Pick worktrees · 1 not available (could not read the worktree)');
+  });
+
+  it('counts a worktree with no reading the same, and says Nothing to update · when it is the only one', () => {
+    const notRead = subtask(200, 202, ['shared-types']);
+    const picker = updatePickerOf(story(200, [notRead]), new Map(), NOTHING_RUNNING, NO_UNSHALLOWING);
+    expect(picker.items).toEqual([]);
+    expect(picker.help).toBe('Nothing to update · 1 not available (could not read the worktree)');
+  });
+
+  it('says the reason once for two worktrees, and counts the worktrees', () => {
+    const failed = subtask(200, 201, ['web-app']);
+    const notRead = subtask(200, 202, ['shared-types']);
+    const picker = updatePickerOf(story(200, [failed, notRead]), readings([failed.worktree as Worktree, FAILED, undefined]), NOTHING_RUNNING, NO_UNSHALLOWING);
+    expect(picker.help).toBe('Nothing to update · 2 not available (could not read the worktree)');
+  });
+
+  it('does not look at a worktree it could not read for busy', () => {
+    const failed = subtask(200, 201, ['web-app']);
+    const picker = updatePickerOf(story(200, [failed]), readings([failed.worktree as Worktree, FAILED, undefined]), new Map([[(failed.worktree as Worktree).path, 'update']]), new Set(['web-app']));
+    expect(picker.help).toBe('Nothing to update · 1 not available (could not read the worktree)');
+  });
+
+  it('lists the reason after local changes and before busy, and after merging', () => {
+    const subtasks = [subtask(100, 101, ['a']), subtask(100, 102, ['b']), subtask(100, 103, ['c']), subtask(100, 104, ['d'])];
+    const [busy, failed, local, merging] = subtasks.map((one) => one.worktree as Worktree) as [Worktree, Worktree, Worktree, Worktree];
+    const changed = [{ path: 'a', oldPath: undefined, code: 'M ' }];
+    const among = updatePickerOf(
+      story(100, subtasks.slice(0, 3)),
+      readings([busy, status(), CLEAN], [failed, FAILED, undefined], [local, status({ localChanges: changed }), CLEAN]),
+      new Map([[busy.path, 'update']]),
+      NO_UNSHALLOWING,
+    );
+    expect(among.help).toBe('Nothing to update · 3 not available (local changes, could not read the worktree, busy)');
+    const withMerge = updatePickerOf(story(100, [subtasks[3] as Subtask, subtasks[1] as Subtask]), readings([merging, status({ merging: true }), undefined], [failed, FAILED, undefined]), NOTHING_RUNNING, NO_UNSHALLOWING);
+    expect(withMerge.help).toBe('Nothing to update · 2 not available (merging, could not read the worktree)');
+  });
+
+  it('gives a line of the channel for each worktree that could not be read, the one that failed and the one not read, in the order of the tree', () => {
+    const failed = subtask(200, 201, ['web-app']);
+    const fine = subtask(200, 202, ['shared-types']);
+    const notRead = subtask(200, 203, ['docs-site']);
+    const picker = updatePickerOf(story(200, [failed, fine, notRead]), readings([failed.worktree as Worktree, FAILED, undefined], [fine.worktree as Worktree, status(), CLEAN]), NOTHING_RUNNING, NO_UNSHALLOWING);
+    expect(picker.outputLines).toEqual([
+      '/workspace/z-tickets/ACME-200/ACME-201/web-app: left out of the Update of Story 200: could not read the worktree',
+      '/workspace/z-tickets/ACME-200/ACME-203/docs-site: left out of the Update of Story 200: could not read the worktree',
+    ]);
+  });
+
+  it('gives no line of the channel when every worktree was read', () => {
+    const behind = subtask(200, 201, ['web-app']);
+    const level = subtask(200, 202, ['shared-types']);
+    const picker = updatePickerOf(story(200, [behind, level]), readings([behind.worktree as Worktree, status(), CLEAN], [level.worktree as Worktree, status({ behindDefault: 0 }), undefined]), NOTHING_RUNNING, NO_UNSHALLOWING);
+    expect(picker.outputLines).toEqual([]);
   });
 });
 

@@ -1,5 +1,6 @@
 import { FIRST_RUN_DONE_KEY } from './first-run.ts';
 import { LAST_FETCH_KEY } from './last-fetch.ts';
+import { UNREADABLE_REASON } from './update.ts';
 import { OWNED_ENTRIES_FOLDER_KEY } from './workspace-settings.ts';
 
 /*
@@ -86,6 +87,11 @@ export function worktreesWatchingFailureLine(firstLine: string): string {
 /** When git fails on a worktree: its status, its git folders, or the preview of conflict (C5); and when a question to gh about the pull requests of a worktree fails (C4, `pr`). */
 export function worktreeFailureLine(worktree: string, firstLine: string): string {
   return `${worktree}: ${firstLine}`;
+}
+
+/** When the picker of the Update of a Story shows its list with a worktree of the Story whose reading failed or did not arrive, one line for each: `{folder of the worktree}: left out of the Update of Story 200: could not read the worktree` (DESIGN.md C11). */
+export function updatePickerUnreadableLine(worktree: string, shortKey: string): string {
+  return `${worktree}: left out of the Update of Story ${shortKey}: ${UNREADABLE_REASON}`;
 }
 
 /** When the workspace state does not keep that the First run is done. */

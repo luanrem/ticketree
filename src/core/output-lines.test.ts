@@ -15,6 +15,7 @@ import {
   setupFailureLine,
   storiesFolderReadingFailureLine,
   syncProgressFailureLine,
+  updatePickerUnreadableLine,
   updatePointStoringFailureLine,
   workspaceRootReadingFailureLine,
   workspaceSettingsFailureLine,
@@ -134,5 +135,11 @@ describe('the lines of failure of the output channel', () => {
 
   it('keeps the line with nothing after the colon for an error with no text', () => {
     expect(noticeFailureLine('')).toBe('Could not show a notice: ');
+  });
+
+  it('says the worktree was left out of the Update of the Story because it could not be read, with no full stop', () => {
+    expect(updatePickerUnreadableLine('/workspace/z-tickets/ACME-200/ACME-202/shared-types', '200')).toBe(
+      '/workspace/z-tickets/ACME-200/ACME-202/shared-types: left out of the Update of Story 200: could not read the worktree',
+    );
   });
 });
