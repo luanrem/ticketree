@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -6,6 +6,7 @@ import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import type { CommittedFileReading } from '../core/ports.ts';
+import { fakeGit } from './fake-git.ts';
 import { createNodeGit } from './git.ts';
 
 // The machine's git configuration never counts (CODING_STANDARDS.md 15).
@@ -190,11 +191,6 @@ describe('the language git speaks when it reads a file of the last commit', () =
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'ticketree-committed-file-env-'));
-    // A git that writes the environment it was given and the arguments it was called with, and then answers with one byte.
-    const bin = join(folder, 'bin');
-    await mkdir(bin);
-    await writeFile(join(bin, 'git'), '#!/bin/sh\n/usr/bin/env > "$FAKE_GIT_ENV"\nprintf "%s\\n" "$*" > "$FAKE_GIT_ARGS"\nprintf x\n');
-    await chmod(join(bin, 'git'), 0o755);
   });
 
   afterAll(async () => {
@@ -205,14 +201,16 @@ describe('the language git speaks when it reads a file of the last commit', () =
   async function asked(given: NodeJS.ProcessEnv): Promise<{ env: Map<string, string>; args: string }> {
     const envFile = join(folder, 'env.txt');
     const argsFile = join(folder, 'args.txt');
-    const git = createNodeGit({ env: { ...given, PATH: join(folder, 'bin'), FAKE_GIT_ENV: envFile, FAKE_GIT_ARGS: argsFile } });
+    // A git that writes the environment it was given and the arguments it was called with, and then answers with one byte.
+    const env = await fakeGit(folder, 'env > "$FAKE_GIT_ENV"\nprintf "%s\\n" "$*" > "$FAKE_GIT_ARGS"\nprintf x', { ...given, FAKE_GIT_ENV: envFile, FAKE_GIT_ARGS: argsFile });
+    const git = createNodeGit({ env });
     expect(await git.readCommittedFile(folder, 'package.json')).toEqual({ kind: 'bytes', bytes: new TextEncoder().encode('x') });
-    const env = new Map<string, string>();
+    const seen = new Map<string, string>();
     for (const line of (await readFile(envFile, 'utf8')).split('\n')) {
       const at = line.indexOf('=');
-      if (at > 0) env.set(line.slice(0, at), line.slice(at + 1));
+      if (at > 0) seen.set(line.slice(0, at), line.slice(at + 1));
     }
-    return { env, args: (await readFile(argsFile, 'utf8')).trim() };
+    return { env: seen, args: (await readFile(argsFile, 'utf8')).trim() };
   }
 
   it('reads it with LC_ALL=C and without LANGUAGE, whatever other language the environment has, and leaves the rest of the environment as it is', async () => {
