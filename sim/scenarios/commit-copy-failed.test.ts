@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
-import { collectWorkbench } from '../host/snapshot.ts';
+import { collectWorkbench, findRow, type RowSnapshot } from '../host/snapshot.ts';
 import { host } from '../vscode/host.ts';
 import { commitCopyFailed } from './commit-copy-failed.ts';
 import { scenarios } from './index.ts';
 
 describe('the commit-copy-failed scenario', () => {
+  const stories = async (): Promise<RowSnapshot[]> => (await collectWorkbench(manifest)).containers[0]?.views[1]?.rows ?? [];
+
   beforeEach(() => {
     host.reset();
     host.loadConfigurationDefaults(manifest);
@@ -28,7 +30,10 @@ describe('the commit-copy-failed scenario', () => {
     expect(host.clipboard).toBe('');
   });
 
-  it('puts the mouse over the row 101 billing-api, which shows its buttons', () => {
-    expect(commitCopyFailed.hover).toEqual([{ view: 'ticketree.stories', path: '0/2' }]);
+  it('puts the mouse over the row 101 billing-api, which shows its buttons', async () => {
+    await commitCopyFailed.setup();
+    const row = findRow(await stories(), '101 billing-api');
+    expect(row?.actions.map(({ title }) => title)).toContain('Copy command');
+    expect(commitCopyFailed.hover).toEqual([{ view: 'ticketree.stories', path: row?.path }]);
   });
 });
