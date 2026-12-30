@@ -118,6 +118,8 @@ export function registerReferenceView(
   // (git is asked with no lock on the index), so it does not wake the watcher it comes from.
   const readAgain = (): void => {
     latest = latest.then(async (previous) => {
+      // A reading that comes to its turn with the extension off reads nothing.
+      if (disposed) return previous;
       const { view, findings, clones, items } = await readOnce();
       if (disposed) return { view, clones, items };
       show(view);
