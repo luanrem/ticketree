@@ -162,6 +162,13 @@ describe('the box of the message of the Commit', () => {
     expect(host.inputBoxes[0]).toMatchObject({ title: 'Commit 101 in billing-api', prompt: 'Commit message', value: 'ACME-101: ', valueSelection: [10, 10], placeHolder: undefined });
   });
 
+  it('opens with ignoreFocusOut, so that a click outside does not close it', async () => {
+    await open(spyOn(createExampleGit('/workspace')).git);
+    host.answerInputBoxes(undefined);
+    await pressCommit('101 billing-api');
+    expect(host.inputBoxes[0]?.ignoreFocusOut).toBe(true);
+  });
+
   it('opens with the message of the done line of the plan, with the cursor at its end', async () => {
     await open(spyOn(createExampleGit('/workspace', changed('ACME-201/web-app', { localChanges: [{ path: 'src/invoices/filters.tsx', oldPath: undefined, code: 'M ' }] }))).git);
     host.answerInputBoxes(undefined);

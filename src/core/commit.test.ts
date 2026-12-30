@@ -161,6 +161,15 @@ describe('the suggested commit message', () => {
   });
 
   it.each([
+    ['a space at the end', '[{subtaskKey}] ', '[ACME-101] '],
+    ['a space at the start and at the end', ' {subtaskKey}: ', ' ACME-101: '],
+    ['spaces after the last placeholder', '{subtaskKey}: {message}  ', 'ACME-101:   '],
+    ['a tab at the end', '{subtaskKey}:\t', 'ACME-101:\t'],
+  ])('uses a format of its own as it was written, with %s', (_name, template, expected) => {
+    expect(suggest([], { template })).toBe(expected);
+  });
+
+  it.each([
     ['empty', ''],
     ['only spaces', '   '],
     ['not a text', 42],
@@ -379,17 +388,20 @@ describe('Copy command', () => {
     expect(run.asked).toEqual([]);
   });
 
-  it('says no copy and gives the first line of the error for the channel when the clipboard fails', async () => {
+  it('gives the error notice with Show output and the first line of the error for the channel when the clipboard fails', async () => {
     const run = ports(status(), {
       copy: () => Promise.reject(new Error('The clipboard is locked.\nTry again.')),
     });
-    expect(await copyCommitCommand(run.ports, TARGET)).toEqual({ kind: 'copyFailed', outputLine: 'Could not copy the commit command: The clipboard is locked.' });
+    expect(await copyCommitCommand(run.ports, TARGET)).toEqual({
+      kind: 'copyFailed',
+      warning: { text: 'Could not copy the commit command.', button: 'Show output', outputLine: 'Could not copy the commit command: The clipboard is locked.' },
+    });
   });
 });
 
 describe('the box of the message of the Commit', () => {
   it('has the title Commit {shortKey} in {repo}, the help text Commit message, the suggestion as the value and the cursor at its end with nothing selected', () => {
-    expect(commitInputBox(TARGET, 'ACME-101: ')).toEqual({ title: 'Commit 101 in billing-api', prompt: 'Commit message', value: 'ACME-101: ', valueSelection: [10, 10] });
+    expect(commitInputBox(TARGET, 'ACME-101: ')).toEqual({ title: 'Commit 101 in billing-api', prompt: 'Commit message', value: 'ACME-101: ', valueSelection: [10, 10], ignoreFocusOut: true });
   });
 
   it('puts the cursor at the end of a longer suggestion, and names the repo of an extra worktree', () => {

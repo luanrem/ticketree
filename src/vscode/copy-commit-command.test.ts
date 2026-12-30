@@ -230,11 +230,11 @@ describe('a click on the button Copy command', () => {
   });
 
   describe('when the clipboard fails', () => {
-    it('does not say Commit command copied., and the output channel gets the first line of the error', async () => {
+    it('shows the error Could not copy the commit command. with Show output, and the output channel gets the first line of the error, and not Commit command copied.', async () => {
       await openWith();
       host.failClipboard('The clipboard is locked.\nTry again.');
       await pressCopyCommand('101 billing-api');
-      expect(host.messages).toEqual([]);
+      expect(host.messages.map((message) => [message.severity, message.text, message.buttons, message.modal])).toEqual([['error', 'Could not copy the commit command.', ['Show output'], false]]);
       expect(host.outputLines('Ticketree')).toContain('Could not copy the commit command: The clipboard is locked.');
       expect(await clipboard()).toBe('');
     });

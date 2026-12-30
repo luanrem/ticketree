@@ -83,7 +83,7 @@ describe('Add a Story…, with the example data', () => {
   it('opens a box titled Add a Story, with the prompt Story key, like ACME-400, empty and with no placeholder', async () => {
     open(liveDisk(files, example));
     await addStory(undefined);
-    expect(host.inputBoxes).toEqual([{ title: 'Add a Story', prompt: 'Story key, like ACME-400', placeHolder: undefined, value: '', rejected: [], answer: undefined, open: false }]);
+    expect(host.inputBoxes).toEqual([{ title: 'Add a Story', prompt: 'Story key, like ACME-400', placeHolder: undefined, value: '', ignoreFocusOut: false, rejected: [], answer: undefined, open: false }]);
   });
 
   it('creates the folder ACME-400, empty, in the Stories folder, for acme-400 typed in lower case', async () => {

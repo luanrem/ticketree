@@ -239,6 +239,8 @@ export interface ShownInputBox {
   value: string | undefined;
   /** The two offsets of `value` the box was given to select (`valueSelection`): both the same is the cursor, with nothing selected; undefined when it was given none. */
   valueSelection: [number, number] | undefined;
+  /** Whether the box was given `ignoreFocusOut`: a click outside would not close it. Only kept; the simulator does not click outside. */
+  ignoreFocusOut: boolean;
   /** Each answer `validateInput` refused, with its message, in order; the box stayed open after each. */
   rejected: { value: string; message: string }[];
   /** The text that closed the box; undefined while open or when closed with Esc. */

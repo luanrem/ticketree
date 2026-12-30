@@ -70,9 +70,9 @@ export function commitUnavailableLines(status: WorktreeStatus | undefined): stri
   return ['Commit unavailable: detached HEAD'];
 }
 
-/** The format of the setting: a text, without the spaces of the ends; empty, only spaces or not a text is the format of the factory. */
+/** The format of the setting: a text with something besides spaces, as it was written, with the spaces of the ends; empty, only spaces or not a text is the format of the factory. */
 function resolveTemplate(raw: unknown): string {
-  return typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : DEFAULT_COMMIT_MESSAGE_TEMPLATE;
+  return typeof raw === 'string' && raw.trim() !== '' ? raw : DEFAULT_COMMIT_MESSAGE_TEMPLATE;
 }
 
 /** The done line that counts: the one with the most recent date, the plan ticket of the greater number when the dates are the same, and a line with no date as the oldest of all. */
@@ -159,17 +159,17 @@ export interface CopyCommitPorts {
   log(line: string): void;
 }
 
-/** What Copy command did: nothing, because the Commit no longer applies; stopped at the hooks missing; copied; or could not copy, with the line for the output channel. */
+/** What Copy command did: nothing, because the Commit no longer applies; stopped at the hooks missing; copied; or could not copy, with its error notice. */
 export type CopyCommitOutcome =
   | { kind: 'skipped' }
   | { kind: 'hooksMissing'; notice: CommitHooksNotice }
   | { kind: 'copied'; notice: Notice }
-  | { kind: 'copyFailed'; outputLine: string };
+  | { kind: 'copyFailed'; warning: Warning };
 
 /**
  * Copy command of the target, in this order: it reads the worktree again, because the row may be old, and with the Commit no longer applying it stops with nothing said; with the
  * hooks missing it stops with their notice, since the command pasted would commit with no check; else it reads the messages of the commits of the branch, to suggest by them, and copies
- * `git -C '{folder}' commit -m '{message}'`, with the suggested message, and says `Commit command copied.`. It runs nothing, takes no worktree and never throws: a clipboard that fails gives the line for the output channel, and no notice.
+ * `git -C '{folder}' commit -m '{message}'`, with the suggested message, and says `Commit command copied.`. It runs nothing, takes no worktree and never throws: a clipboard that fails gives the error notice `Could not copy the commit command.` with `Show output`, and the line for the output channel, and not `Commit command copied.`.
  */
 export async function copyCommitCommand(ports: CopyCommitPorts, target: CommitTarget): Promise<CopyCommitOutcome> {
   const status = await ports.read();
@@ -180,7 +180,7 @@ export async function copyCommitCommand(ports: CopyCommitPorts, target: CommitTa
   try {
     await ports.copy(commitCommandText(target.worktree, message));
   } catch (error) {
-    return { kind: 'copyFailed', outputLine: `Could not copy the commit command: ${firstLineOfFailure(error)}` };
+    return { kind: 'copyFailed', warning: { text: 'Could not copy the commit command.', button: SHOW_OUTPUT, outputLine: `Could not copy the commit command: ${firstLineOfFailure(error)}` } };
   }
   return { kind: 'copied', notice: { text: 'Commit command copied.' } };
 }
@@ -201,11 +201,13 @@ export interface CommitInputBox {
   value: string;
   /** The two offsets of the value to select: both at its end, which is the cursor, with nothing selected. */
   valueSelection: [number, number];
+  /** Always true: a click outside the box does not close it, and Enter confirms and Esc cancels (DESIGN.md C12). */
+  ignoreFocusOut: true;
 }
 
 /** The box of the Commit of the target, with the suggestion as the value and the cursor at the end of it, so that `ACME-101: ` is completed and the key is not deleted. */
 export function commitInputBox(target: Pick<CommitTarget, 'shortKey' | 'repo'>, suggestion: string): CommitInputBox {
-  return { title: `Commit ${target.shortKey} in ${target.repo}`, prompt: 'Commit message', value: suggestion, valueSelection: [suggestion.length, suggestion.length] };
+  return { title: `Commit ${target.shortKey} in ${target.repo}`, prompt: 'Commit message', value: suggestion, valueSelection: [suggestion.length, suggestion.length], ignoreFocusOut: true };
 }
 
 /** What the box of the Commit says under a message it does not accept, which is one with no text, or only spaces; undefined when it accepts it. A message that is only the key (`ACME-101:`) has text, and passes. */

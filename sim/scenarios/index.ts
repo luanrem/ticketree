@@ -2,6 +2,7 @@ import { addStoryNew } from './add-story-new.ts';
 import { addSubtaskFromPr } from './add-subtask-from-pr.ts';
 import { changedFiles } from './changed-files.ts';
 import { commitConfirm } from './commit-confirm.ts';
+import { commitCopyFailed } from './commit-copy-failed.ts';
 import { conflictPreview } from './conflict-preview.ts';
 import { extraRepoTree } from './extra-repo-tree.ts';
 import { fileIdentity } from './file-identity.ts';
@@ -37,4 +38,4 @@ import { worktreeStatus } from './worktree-status.ts';
 
 // Every scenario here gets a button in the simulator and two images from `pnpm shot`.
 // A feature that shows something adds its scenarios to this list, after the test card.
-export const scenarios: Scenario[] = [testCard, storiesBasic, fileIdentity, referenceBasic, worktreeStatus, changedFiles, whereAmI, restrictedMode, syncProgress, syncNoAccess, statusBarFetched, conflictPreview, pullAvailable, pullRunning, storyLinks, planProgress, prStatus, referenceShallow, unshallowRunning, addStoryNew, addSubtaskFromPr, startPickRepo, startPickBranch, restrictedModeSync, subtaskHooksMissing, subtaskInstalling, extraRepoTree, firstRunReferencePick, updateConflict, updateConfirm, updatePicker, updatePickerEmpty, commitConfirm, pushConfirm, pushConfirmAlpha];
+export const scenarios: Scenario[] = [testCard, storiesBasic, fileIdentity, referenceBasic, worktreeStatus, changedFiles, whereAmI, restrictedMode, syncProgress, syncNoAccess, statusBarFetched, conflictPreview, pullAvailable, pullRunning, storyLinks, planProgress, prStatus, referenceShallow, unshallowRunning, addStoryNew, addSubtaskFromPr, startPickRepo, startPickBranch, restrictedModeSync, subtaskHooksMissing, subtaskInstalling, extraRepoTree, firstRunReferencePick, updateConflict, updateConfirm, updatePicker, updatePickerEmpty, commitConfirm, commitCopyFailed, pushConfirm, pushConfirmAlpha];

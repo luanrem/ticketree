@@ -107,7 +107,7 @@ describe('Add existing Sub-task…, by the key, with the example data', () => {
     open(liveDisk(files));
     await addSubtask(STORY_300, undefined);
     expect(host.inputBoxes).toEqual([
-      { title: 'Add existing Sub-task to 300', prompt: 'Sub-task key or pull request URL', placeHolder: undefined, value: '', rejected: [], answer: undefined, open: false },
+      { title: 'Add existing Sub-task to 300', prompt: 'Sub-task key or pull request URL', placeHolder: undefined, value: '', ignoreFocusOut: false, rejected: [], answer: undefined, open: false },
     ]);
   });
 

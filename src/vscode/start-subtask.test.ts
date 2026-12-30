@@ -139,8 +139,8 @@ describe('the box of the name', () => {
     host.answerQuickPicks('web-app');
     host.answerInputBoxes(undefined);
     await pressStart('102 web-app');
-    expect(host.inputBoxes.map(({ title, prompt, value }) => ({ title, prompt, value }))).toEqual([
-      { title: 'Start 102', prompt: 'Name the new branch, made from origin/main', value: 'ACME-102-show-late-fee' },
+    expect(host.inputBoxes.map(({ title, prompt, value, ignoreFocusOut }) => ({ title, prompt, value, ignoreFocusOut }))).toEqual([
+      { title: 'Start 102', prompt: 'Name the new branch, made from origin/main', value: 'ACME-102-show-late-fee', ignoreFocusOut: false },
     ]);
   });
 
