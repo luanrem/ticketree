@@ -1,3 +1,4 @@
+import type { Credential } from './call-environment.ts';
 import { GIT_FAILED } from './first-line.ts';
 import type { FetchResult, UnshallowResult } from './ports.ts';
 
@@ -5,6 +6,8 @@ import type { FetchResult, UnshallowResult } from './ports.ts';
 export interface NoAccess {
   /** The folder where the fetch ran: the Reference, or else the first worktree. */
   folder: string;
+  /** The credential that the fetch ran with, which is what the Diagnose says and not the value that the setting has now. None when git did not run, so there is none to tell. */
+  credential?: Credential;
   /** The first line of the error, with no secret in it. It is what the tooltips and the output channel show. */
   detail: string;
   /** All of the error, with no secret in it. It is what the Diagnose shows. */
@@ -36,8 +39,10 @@ export function noAccessAfterFetch(known: ReadonlyMap<string, NoAccess>, repo: {
     return next;
   }
   const before = known.get(repo.name);
-  if (before?.folder === repo.folder && before.detail === fetch.detail && before.output === fetch.output) return known;
-  return new Map(known).set(repo.name, { folder: repo.folder, detail: fetch.detail, output: fetch.output });
+  if (before?.folder === repo.folder && before.credential === fetch.credential && before.detail === fetch.detail && before.output === fetch.output) return known;
+  const lost: NoAccess = { folder: repo.folder, detail: fetch.detail, output: fetch.output };
+  if (fetch.credential) lost.credential = fetch.credential;
+  return new Map(known).set(repo.name, lost);
 }
 
 /**
@@ -54,16 +59,19 @@ export function noAccessAfterUnshallow(known: ReadonlyMap<string, NoAccess>, rep
 /** The command of the button `Diagnose`, on the `referenceAlert.noAccess` row; it takes the row, whose label is the repo. The title is the tooltip of the button (DESIGN.md C4). */
 export const DIAGNOSE = { command: 'ticketree.diagnose', title: 'Diagnose' } as const;
 
+/** What the line of the credential says, by where the credential of the fetch came from. */
+const CREDENTIAL_TEXT: Record<Credential, string> = { ownGhLogin: 'your gh login', environmentToken: 'environment token' };
+
 /** The command that the Sync runs in every repo, which is the one the Diagnose says failed (docs/reference/git-commands.md). */
 const FETCH_COMMAND = 'git fetch --prune origin';
 
 /**
  * The lines that the button "Diagnose" writes at the end of the output channel for a repo with no access (DESIGN.md C11): the repo, the folder where the fetch ran,
- * the command, and the whole error of the last fetch that failed, one line for each of its lines. The error is cleaned of secret again, though the queue already did it,
- * so that no way of getting here shows a user, a password or a token. The account that the environment uses is not shown. An error with no text, from a git that said nothing, is the line `git failed`.
+ * the command, the credential the fetch ran with, and the whole error of the last fetch that failed, one line for each of its lines. The error is cleaned of secret again, though the queue already did it,
+ * so that no way of getting here shows a user, a password or a token. The credential is said by where it came from, `your gh login` or `environment token`, and never by the account, the user or the token; a fetch with none to tell, because git did not run, has no line. An error with no text, from a git that said nothing, is the line `git failed`.
  */
 export function diagnoseBlock(repo: string, noAccess: NoAccess): string[] {
   const error = withoutSecret(noAccess.output).split(/\r?\n/);
   while (error.at(-1)?.trim() === '') error.pop();
-  return [`Diagnose ${repo}`, `Folder: ${noAccess.folder}`, `Command: ${FETCH_COMMAND}`, ...(error.length > 0 ? error : [GIT_FAILED])];
+  return [`Diagnose ${repo}`, `Folder: ${noAccess.folder}`, `Command: ${FETCH_COMMAND}`, ...(noAccess.credential ? [`Credentials: ${CREDENTIAL_TEXT[noAccess.credential]}`] : []), ...(error.length > 0 ? error : [GIT_FAILED])];
 }

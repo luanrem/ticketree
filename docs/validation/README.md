@@ -134,3 +134,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 26 Update picker | `docs/validation/26-update-picker.md` | não |
 | 27 Commit | `docs/validation/27-commit.md` | não |
 | 28 Push and create PR | `docs/validation/28-push-and-create-pr.md` | não |
+| 33 Own GitHub login | `docs/validation/33-own-github-login.md` | não |

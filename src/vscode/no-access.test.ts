@@ -196,6 +196,13 @@ describe('a repo whose fetch failed, with the example data', () => {
       expect(host.outputShown('Ticketree')).toBe(true);
     });
 
+    it('says the environment token in the block of the example data, because the fetch ran with the setting off', async () => {
+      await open(createExampleGit(ROOT));
+      await pressAll();
+      await vscode.commands.executeCommand(DIAGNOSE.command, await treeRow('ticketree.reference', 'legacy-reports'));
+      expect(host.outputLines('Ticketree').slice(-4, -2)).toEqual(['Command: git fetch --prune origin', 'Credentials: environment token']);
+    });
+
     it('writes the block again at each click, and the block of admin-tools with the folder where its fetch ran', async () => {
       await open(fetching({ [`${ROOT}/admin-tools`]: () => failure(MISSING) }));
       await pressAll();

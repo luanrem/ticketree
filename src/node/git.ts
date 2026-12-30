@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readdir, realpath, rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { CallEnvironmentSource } from '../core/call-environment.ts';
+import type { CallEnvironmentSource, Credential } from '../core/call-environment.ts';
 import { conflictedFiles } from '../core/conflicted-file.ts';
 import { firstLineOfFailure, GIT_FAILED } from '../core/first-line.ts';
 import { LOCKFILE_COMMANDS } from '../core/install.ts';
@@ -66,7 +66,10 @@ function describeFailureInFull(error: unknown): string {
 }
 
 /** What a guarded request gives: git worked, with what it wrote, or it failed with `error`, and `timedOut` says whether it was the limit of time that stopped it. */
-type GuardedAnswer = { kind: 'done'; stdout: string } | { kind: 'failed'; timedOut: boolean; error: unknown };
+type GuardedAnswer =
+  | { kind: 'done'; stdout: string }
+  // `credential` is the one of the source for that call, and none when there was no source, or it failed and git did not run.
+  | { kind: 'failed'; timedOut: boolean; error: unknown; credential?: Credential };
 
 /**
  * The files of `status --porcelain -z`: each entry is `XY path` ended by NUL. A rename or a copy is followed by one more entry, the path it
@@ -122,13 +125,13 @@ export function createNodeGit(
   options: { environment?: CallEnvironmentSource; env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number; previewTimeoutMs?: number; advanceTimeoutMs?: number; unshallowTimeoutMs?: number; remoteBranchesTimeoutMs?: number } = {},
 ): GitPort {
   /**
-   * The environment of this call, from the source when there is one. A source that fails gives a failure shaped like one of git, whose error output is the first line of its error, so that every
+   * The environment of this call, and the credential that goes with it, from the source when there is one. A source that fails gives a failure shaped like one of git, whose error output is the first line of its error, so that every
    * request tells it as it tells a failure of git: git did not run, and the reason is the line.
    */
-  const callEnvironment = (): NodeJS.ProcessEnv => {
-    if (!options.environment) return options.env ?? process.env;
+  const callOf = (): { environment: NodeJS.ProcessEnv; credential?: Credential } => {
+    if (!options.environment) return { environment: options.env ?? process.env };
     try {
-      return options.environment().environment;
+      return options.environment();
     } catch (error) {
       throw Object.assign(new Error('The environment of the call could not be read.'), { stderr: firstLineOfFailure(error) });
     }
@@ -136,6 +139,8 @@ export function createNodeGit(
 
   // The limit of output that Node puts on a child process (1 MB) is lifted: a big output is not a failure of the repo. The status of a worktree with thousands of new files, or the
   // merge of a Reference thousands of files behind, writes more than that, and the cut would read as a failure of git, with an error that git never wrote.
+  const callEnvironment = (): NodeJS.ProcessEnv => callOf().environment;
+
   const git = async (cwd: string, ...args: string[]): Promise<string> => {
     const { stdout } = await run('git', args, { cwd, env: callEnvironment(), maxBuffer: Infinity });
     return stdout;
@@ -160,11 +165,14 @@ export function createNodeGit(
    * password, whatever the environment says, and a big output is not a failure. `timeoutMs` is how long git may take before it is stopped; with none it has no limit.
    */
   const guarded = async (cwd: string, args: string[], timeoutMs?: number): Promise<GuardedAnswer> => {
+    let credential: Credential | undefined;
     try {
-      const { stdout } = await run('git', args, { cwd, env: { ...callEnvironment(), GIT_TERMINAL_PROMPT: '0' }, maxBuffer: Infinity, timeout: timeoutMs ?? 0 });
+      const call = callOf();
+      credential = call.credential;
+      const { stdout } = await run('git', args, { cwd, env: { ...call.environment, GIT_TERMINAL_PROMPT: '0' }, maxBuffer: Infinity, timeout: timeoutMs ?? 0 });
       return { kind: 'done', stdout };
     } catch (error) {
-      return { kind: 'failed', timedOut: (error as GitFailure).killed === true, error };
+      return { kind: 'failed', timedOut: (error as GitFailure).killed === true, error, ...(credential && { credential }) };
     }
   };
 
@@ -338,9 +346,11 @@ export function createNodeGit(
       // A fetch that writes a lot (thousands of new tags) is not cut by the limit of output of Node, which would look like the limit of time: only the limit of time ends it.
       const answer = await guarded(folder, ['fetch', '--prune', 'origin'], options.fetchTimeoutMs ?? DEFAULT_TIMEOUTS_MS.fetch);
       if (answer.kind === 'done') return { kind: 'fetched' };
-      if (answer.timedOut) return { kind: 'failed', detail: TIMED_OUT, output: TIMED_OUT };
+      const credential = answer.credential ? { credential: answer.credential } : {};
+      if (answer.timedOut) return { kind: 'failed', detail: TIMED_OUT, output: TIMED_OUT, ...credential };
       const output = describeFailureInFull(answer.error);
-      return { kind: LOCKED.test(output) ? 'locked' : 'failed', detail: describeFailure(answer.error), output };
+      if (LOCKED.test(output)) return { kind: 'locked', detail: describeFailure(answer.error), output };
+      return { kind: 'failed', detail: describeFailure(answer.error), output, ...credential };
     },
 
     async previewConflicts(folder, { commit, defaultCommit }): Promise<ConflictPreviewResult> {
