@@ -69,6 +69,40 @@ Decisões técnicas, decorrentes das respostas:
 - **Os adaptadores de `git` e de `gh` recebem uma fonte,** chamada a cada chamada, que devolve o ambiente e a credencial daquela chamada. `GIT_TERMINAL_PROMPT=0` e `GH_PROMPT_DISABLED=1` continuam por cima. Sem fonte, usam o ambiente do processo, como antes. O adaptador da instalação e o do CLI do Claude não mudam.
 - **A busca que falha guarda a credencial** com que rodou (`NoAccess.credential`). A busca que esbarra na trava de outra busca e a falha do Unshallow não a mudam.
 
+## Correções da feature 33, primeira rodada (SOF-766)
+
+Quatro achados, SOF-757, SOF-758, SOF-759 e SOF-760, registrados na revisão da feature 33 (SOF-604) e aprovados na triagem, viraram a feature de correções SOF-766, que não tem documento próprio: o que ela mudou fica aqui. Spec e tickets estão nas issues SOF-766, SOF-767 (planejamento), SOF-774 (PR #319) e SOF-775 (PR #317). Nada muda para quem usa: a tela, os avisos, o canal de saída e o ambiente que o `git` e o `gh` recebem ficaram como estavam. O que mudou são os testes e uma regra que estava copiada em dois adaptadores.
+
+Os achados:
+
+- **SOF-757:** o teste do `git credential fill` montava o ambiente à mão, sem passar pelo `createNodeGit`. Se o adaptador montasse o ambiente de outro jeito, os três testes que o usavam continuavam verdes.
+- **SOF-758:** o teste do ambiente de cada chamada do `git` conferia que cada variável chegava igual, mas não que nada além do esperado chegava. O teste do `gh` tinha o mesmo defeito.
+- **SOF-759:** `git.ts` e `gh.ts` repetiam a regra da fonte do ambiente, com falhas em formatos diferentes, e `git.ts` tinha uma função local chamada `callEnvironment`, o mesmo nome da função do núcleo que está no glossário.
+- **SOF-760:** dois testes da camada fina esperavam 300 ms de tempo real, o mesmo valor do `QUIET_TIME_MS`, e contavam as chamadas pelo arquivo do `gh` ou do `git` de mentira, e não na hora em que a extensão chama.
+
+Do dono (cartão respondido na SOF-767, em 2026-12-30):
+
+1. **O teste do pedido de credencial passa pelo adaptador** (SOF-757, SOF-774): um `git` de mentira repassa o `git credential fill` ao `git` de verdade, com o ambiente exato que o `createNodeGit` lhe deu. Nada novo entra na extensão: o `GitPort` não ganhou método.
+2. **O ambiente do `git` é conferido nos dois sentidos**, com a configuração ligada e desligada (SOF-758, SOF-774): nada além do esperado chega, e nada some além dos quatro tokens (só ligada).
+3. **O teste do `gh` ganhou a mesma conferência, no mesmo ticket**, partindo de um ambiente pequeno em vez do `process.env` inteiro.
+4. **A regra da fonte do ambiente fica numa peça só de `src/node`** (SOF-759, SOF-774), usada pelo `git` e pelo `gh`, com um nome que não é `callEnvironment`.
+5. **Os textos de falha continuam os de hoje:** a primeira linha com texto, sem usuário e senha de um endereço, e `git failed` ou `gh failed` quando o erro não tem linha com texto.
+6. **Os dois testes da camada fina contam as chamadas no porto**, na hora em que a extensão as faz, e disparam as esperas com relógio falso depois da troca (SOF-760, SOF-775).
+7. **Só a anotação da credencial em `docs/reference/git-commands.md` muda.** Onde se confere: só os testes de unidade de sempre, sem captura de tela, sem teste no VS Code de verdade, sem item novo em `docs/reference/manual-checks.md` e sem passo novo em `docs/validation/33-own-github-login.md`.
+8. **Dois tickets em paralelo**, um para os adaptadores e um para a camada fina.
+
+Do planejamento, confirmadas pelo dono no mesmo cartão:
+
+9. **O `git` de verdade é chamado pelo caminho completo** pelo `git` de mentira, achado antes de ele ir para o `PATH`, e a chamada que repassa é o `fetch`, que já leva `GIT_TERMINAL_PROMPT=0`.
+10. **A peça nova devolve a falha como valor** e não lança; cada adaptador a converte no seu formato, como antes: o `Error` com `stderr` no `git`, o `{ reason }` no `gh`. Ela é `askCallSource`, em `src/node/call-source.ts`, e não é termo do domínio.
+11. **O relógio falso avança além do `WORKTREE_QUIET_TIME_MS`** (1000 ms), a maior espera de silêncio da extensão, e nenhum teste prova ausência de chamada com espera de tempo real.
+
+Entregue em duas PRs: os adaptadores (SOF-774, #319) e a camada fina (SOF-775, #317). A anotação da credencial em `docs/reference/git-commands.md` agora diz que o `git credential fill` é conferido pelo adaptador de `git`, e o estado "refeito" da linha continua o mesmo. O `GLOSSARY.md` não precisou mudar: `callEnvironment` continua só a função do núcleo, e não sobrou outra com esse nome em `src/node`.
+
+Fora do escopo: um método novo no `GitPort` ou um comando novo de `git`; mudar o que o `git` ou o `gh` recebem no ambiente, ou o formato da falha de cada adaptador; juntar `describeFailure` do `gh.ts` com as funções de falha do `git.ts`; trocar outras esperas de tempo real nos testes; qualquer mudança de texto, de tela, do `DESIGN.md` ou do `GLOSSARY.md`.
+
+Mudou: `src/node/call-source.ts` (com teste), `src/node/git.ts`, `src/node/gh.ts` e os testes `src/node/git-own-login.test.ts` e `src/node/gh.test.ts`, no PR da SOF-774; `src/vscode/own-github-login.test.ts`, no PR da SOF-775; `docs/reference/git-commands.md`, e este registro. Nenhum termo novo no glossário, e `DESIGN.md`, `GLOSSARY.md`, `fixtures/README.md`, `docs/reference/manual-checks.md`, `docs/validation/33-own-github-login.md` e `docs/README.md` (a feature 33 continua `entregue`) ficaram como estavam. Nenhum achado novo foi registrado nesta rodada.
+
 ## Notas
 
 - **Entregue em três PRs:** a configuração e o `gh` com o login do usuário (SOF-727, #307), o `git` com o login do usuário, pelo ajudante de credencial no ambiente (SOF-728, #309), e a linha `Credentials:` do Diagnose com o roteiro de validação (SOF-729, #310).
