@@ -265,8 +265,8 @@ describe('Set doc link… of the row Doc', () => {
     host.answerInputBoxes('https://docs.example/late-fees', 'Late fees design');
     await setDocLink();
     expect(host.inputBoxes).toEqual([
-      { ...ADDRESS_BOX, value: '', rejected: [], answer: 'https://docs.example/late-fees', open: false },
-      { ...NAME_BOX, value: '', rejected: [], answer: 'Late fees design', open: false },
+      { ...ADDRESS_BOX, value: '', ignoreFocusOut: false, rejected: [], answer: 'https://docs.example/late-fees', open: false },
+      { ...NAME_BOX, value: '', ignoreFocusOut: false, rejected: [], answer: 'Late fees design', open: false },
     ]);
     expect(JSON.parse(files[FILE] ?? '')).toEqual({ version: 1, links: { 'ACME-100': { url: 'https://docs.example/late-fees', name: 'Late fees design' } } });
     expect(await docRow()).toMatchObject({ description: 'Late fees design', tooltip: 'https://docs.example/late-fees', command: 'ticketree.openLink' });

@@ -150,7 +150,7 @@ Decisões técnicas, decorrentes das respostas:
 
 ## Notas
 
-- **O que o dono confere:** `docs/validation/27-commit.md`, partes 1 a 10 no sandbox e parte 11 num repo de verdade com Husky. A feature só passa a "validada" na tabela de `docs/validation/README.md` quando o dono marcar.
+- **O que o dono confere:** `docs/validation/27-commit.md`, partes 1 a 10 e 12 no sandbox e parte 11 num repo de verdade com Husky. A feature só passa a "validada" na tabela de `docs/validation/README.md` quando o dono marcar.
 - **O sandbox não mudou:** os testes montam o que precisam (o commit de `ACME-101`, o hook que recusa, o arquivo posto no stage no meio) e desfazem no fim (`fixtures/README.md`).
 - **Comandos de git novos**, testados no sandbox e registrados em `docs/reference/git-commands.md`: `git commit -m`, `git log -z --format=%B` das mensagens da branch, e o comando que o Copy command copia.
 - **A configuração `ticketree.commitMessageTemplate`** (`docs/reference/settings.md`) passou a ser pedida no manifesto.

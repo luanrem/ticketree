@@ -16,11 +16,20 @@ describe('the box of window.showInputBox', () => {
         prompt: 'Enter the address of the doc.',
         placeHolder: 'https://docs.example/late-fees',
         value: '',
+        ignoreFocusOut: false,
         rejected: [],
         answer: 'https://docs.example/late-fees',
         open: false,
       },
     ]);
+  });
+
+  it('keeps ignoreFocusOut of the box, false when it was given none', async () => {
+    host.answerInputBoxes('a', 'b', 'c');
+    await vscode.window.showInputBox({ title: 'Commit 101 in billing-api', ignoreFocusOut: true });
+    await vscode.window.showInputBox({ title: 'Set doc link of 100', ignoreFocusOut: false });
+    await vscode.window.showInputBox({ title: 'Add a Story' });
+    expect(host.inputBoxes.map((box) => box.ignoreFocusOut)).toEqual([true, false, false]);
   });
 
   it('keeps the selection the box was given, as the two offsets of its value, and nothing when it was given none', async () => {

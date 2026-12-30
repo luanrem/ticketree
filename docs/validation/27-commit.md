@@ -4,7 +4,7 @@ Validado pelo dono: não
 
 ## Preparar
 
-As partes 1 a 10 usam o jeito A ou o B de `docs/validation/README.md`, com o workspace de exemplo. A parte 11 precisa de algo de fora dele: um repo de verdade, com Husky.
+As partes 1 a 10 e 12 usam o jeito A ou o B de `docs/validation/README.md`, com o workspace de exemplo. A parte 11 precisa de algo de fora dele: um repo de verdade, com Husky.
 
 - **Terminal:** os comandos partem da raiz do workspace de exemplo (`.sandbox/workspace`, ou `~/ticketree-sandbox/workspace` no exemplo fora do repositório). Abra por Terminal, New Terminal. Defina uma vez no terminal: `A=z-tickets/ACME-100/ACME-101/billing-api` e `B=z-tickets/ACME-200/ACME-201/web-app`. Cada parte começa no estado do exemplo (`101 billing-api` em `↓3 ●2`) e termina nele: se uma parte parar no meio, desfaça o que ela fez antes de seguir (os comandos de desfazer estão no fim de cada parte).
 - **Nome e e-mail do git:** o Commit cria um commit, que pede nome e e-mail do autor. Se `git config user.name` não disser nada, configure antes (`git config --global user.name "Ana"` e `git config --global user.email ana@example.com`).
@@ -131,9 +131,22 @@ Um `pre-commit` que espera 5 segundos e sai com erro mostra a linha girando e de
 | 59 | No terminal: `git -C $B merge --no-edit origin/main`. | O git para em conflito. A linha de `201 web-app` passa a `merging · conflict in 2 files ↑2`, com o botão `Abort update`, e sem `Commit` nem `Copy command`, mesmo com um arquivo da `main` no stage. O tooltip não tem linha `Commit unavailable`. |
 | 60 | Desfaça: `git -C $B merge --abort`. | A linha de `201` volta a `↓5 · conflict in 2 files ↑2`. |
 
+### Parte 12: a caixa que fica aberta, e o formato como escrito
+
+No exemplo, no estado de antes: `101 billing-api` em `↓3 ●2`, sem linha de feito no plano (se fez a parte 5, desfaça-a).
+
+| # | Faça | Deve aparecer |
+|---|---|---|
+| 66 | Clique em `Commit` de `101 billing-api`, digite `x` e clique na área do editor, à direita da sidebar. | A caixa continua aberta, com `ACME-101: x` e o cursor no fim. |
+| 67 | Troque para outra janela (`Alt+Tab`, ou `Cmd+Tab` no macOS) e volte ao VS Code. | A caixa continua aberta, com o mesmo texto. |
+| 68 | Aperte `Esc`. | A caixa fecha, sem confirmação e sem aviso. |
+| 69 | Nas configurações do workspace (`.vscode/settings.json`), ponha `"ticketree.commitMessageTemplate": "[{subtaskKey}] "`, com um espaço antes das aspas finais, e salve. Clique em `Commit` de `101 billing-api`. | A caixa abre com o valor `[ACME-101] `, com o espaço no fim, e o cursor depois dele. Aperte `Esc`. |
+| 70 | Clique em `Copy command` e cole no terminal, sem apertar Enter. | `… commit -m '[ACME-101] '`, com o espaço antes da aspa final. `Ctrl+C` para limpar. |
+| 71 | Tire a configuração do `.vscode/settings.json` e salve. Clique em `Commit`. | A caixa volta a abrir com `ACME-101: `. Aperte `Esc`. |
+
 ## Só dá para conferir aqui
 
-O que o simulador e os testes não provam: os botões `git-commit` e `copy` na linha de verdade, nos dois temas (passos 1 a 6), a caixa de texto nativa, com o cursor no fim e sem nada selecionado (passos 10 e 11), a janela modal de confirmação e o aviso de erro (passos 15, 42 e 46), o aviso sem botão, e o colar no terminal (passos 8, 25, 29 e 33). Os testes do repositório provam o texto do comando só por `sh -c`; o bash e o zsh de verdade com a mensagem do passo 32 ficam aqui. O PowerShell do Windows não é coberto.
+O que o simulador e os testes não provam: os botões `git-commit` e `copy` na linha de verdade, nos dois temas (passos 1 a 6), a caixa de texto nativa, com o cursor no fim e sem nada selecionado (passos 10 e 11), a caixa que não fecha ao clicar fora (passos 66 e 67), a janela modal de confirmação e o aviso de erro (passos 15, 42 e 46), o aviso sem botão, e o colar no terminal (passos 8, 25, 29 e 33). Os testes do repositório provam o texto do comando só por `sh -c`; o bash e o zsh de verdade com a mensagem do passo 32 ficam aqui. O PowerShell do Windows não é coberto.
 
 ### Parte 11: um repo de verdade com Husky
 

@@ -141,7 +141,7 @@ describe('the steps of the Add extra repo', () => {
       { title: TITLE, placeholder: 'Pick the repo' },
       { title: TITLE, placeholder: 'Looking for branches of ACME-101 on the remote…' },
     ]);
-    expect(host.inputBoxes.map(({ title, prompt }) => ({ title, prompt }))).toEqual([{ title: TITLE, prompt: 'Name the new branch, made from origin/main' }]);
+    expect(host.inputBoxes.map(({ title, prompt, ignoreFocusOut }) => ({ title, prompt, ignoreFocusOut }))).toEqual([{ title: TITLE, prompt: 'Name the new branch, made from origin/main', ignoreFocusOut: false }]);
   });
 
   it.each([
