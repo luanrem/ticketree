@@ -10,7 +10,7 @@ function helperAt(at: number): Record<string, string> {
   return { [`GIT_CONFIG_KEY_${at}`]: HELPER_KEY, [`GIT_CONFIG_VALUE_${at}`]: '', [`GIT_CONFIG_KEY_${at + 1}`]: HELPER_KEY, [`GIT_CONFIG_VALUE_${at + 1}`]: HELPER_VALUE, GIT_CONFIG_COUNT: String(at + 2) };
 }
 
-describe('the environment of a call of the extension to gh', () => {
+describe('the environment of a call of the extension to gh and to git', () => {
   it('gives, with the setting off, an environment equal to the one it was given, token variables included, and the credential environmentToken', () => {
     const environment = { ...OTHERS, ...TOKENS };
     const call = callEnvironment(environment, false);

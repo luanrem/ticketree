@@ -14,7 +14,7 @@ import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
-import type { GitPort } from '../core/ports.ts';
+import type { DiskPort, GitPort } from '../core/ports.ts';
 import { SYNC_ALL } from '../core/sync-repos.ts';
 import { REFERENCE_REPOS } from '../../scripts/sandbox.ts';
 import { fakeGit } from '../node/fake-git.ts';
@@ -245,6 +245,54 @@ fi
       await vscode.commands.executeCommand(SYNC_ALL.command);
       await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(0), { timeout: 5000 });
       for (const call of await received()) expect(call).toEqual([`GH_TOKEN=${TOKEN}`]);
+    });
+  });
+
+  describe('where the token of the environment is written, with the extension on and the real adapters over a git and a gh that fail', () => {
+    /** The text of every file of the disk of the workspace, state folder and workspace settings included, with its path. */
+    async function filesOf(disk: DiskPort, path: string): Promise<{ path: string; text: string }[]> {
+      const found: { path: string; text: string }[] = [];
+      for (const entry of await disk.list(path)) {
+        const child = `${path}/${entry.name}`;
+        if (await disk.isDirectory(child)) found.push(...(await filesOf(disk, child)));
+        else found.push({ path: child, text: (await disk.readText(child)) ?? '' });
+      }
+      return found;
+    }
+
+    it.each([[false], [true]])('is in no file of the state folder, no setting of the workspace and no line of the output channel, after the fetch that fails and the reading of a pull request, with the setting on = %s', async (ownLogin) => {
+      const gitCalls = join(folder, 'git-calls-leak.txt');
+      await writeFile(gitCalls, '');
+      for (const repo of REFERENCE_REPOS) await mkdir(join(root, repo), { recursive: true });
+      const withGit = await fakeGit(folder, `echo "$@" >> '${gitCalls}'\nprintf 'fatal: unable to access the remote: HTTP 403\\nsecond line\\n' >&2\nexit 1`, environment);
+      if (ownLogin) host.setConfiguration({ [SETTING]: true }, 'user');
+      const disk = createExampleDisk(root);
+      const inner = fetchedAt(createExampleGit(root));
+      const real = createNodeGit({ environment: ownLoginEnvironment(withGit) });
+      host.setWorkspaceFolders([root]);
+      turnedOn.start(host.createContext(), {
+        disk,
+        git: { ...inner, fetch: (repo) => real.fetch(repo) },
+        gh: createNodeGh({ environment: ownLoginEnvironment(withGit) }),
+        install: createMemoryInstall(),
+        claudeCli: createMemoryClaudeCli(),
+        clock: createManualClock(),
+      });
+      await vi.waitFor(async () => expect(await prDescription()).toBeDefined(), { timeout: 5000 });
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect((await readFile(gitCalls, 'utf8')).trim()).not.toBe(''), { timeout: 5000 });
+      // The reading of a pull request by its address.
+      host.answerInputBoxes(URL_61);
+      await vscode.commands.executeCommand('ticketree.addExistingSubtask', await treeRow(VIEW, STORY_300));
+      // The channel says something: the fetch failed with the text of git, which the test needs to be there, so that an empty channel does not pass for a clean one.
+      await vi.waitFor(() => expect(host.outputLines('Ticketree').join('\n')).toContain('HTTP 403'), { timeout: 5000 });
+      const written = [
+        ...(await filesOf(disk, root)).map((file) => `${file.path}\n${file.text}`),
+        JSON.stringify(host.configurationUpdates),
+        ...host.outputLines('Ticketree'),
+      ];
+      expect(written.length).toBeGreaterThan(0);
+      for (const text of written) expect(text).not.toContain(TOKEN);
     });
   });
 
