@@ -761,6 +761,60 @@ describe('the Reference view, keeping up with the Reference', () => {
     await settle();
     expect(reads).toEqual([]);
   });
+
+  /** Turns the extension on with a reading that waits for git, and one more asked after it, with a Reference that moved since; turns it off and lets git answer. What reached git after the turning off, and what the window and the tree were told. */
+  async function readingsWaitingWhenTurnedOff(queueSecond: boolean): Promise<{ asked: number; changes: number; treeChanges: number; decorations: number }> {
+    const { git, readings: now } = movingGit();
+    let asked = 0;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let holding = false;
+    const context = open(SIX, {
+      ...git,
+      readReference: async (path) => {
+        asked++;
+        if (holding) await held;
+        return git.readReference(path);
+      },
+    });
+    await settle();
+    asked = 0;
+
+    holding = true;
+    host.fireWatchers('changed', '/workspace/docs-site/.git/HEAD');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(asked).toBe(1);
+    if (queueSecond) {
+      host.setWindowFocused(false);
+      host.setWindowFocused(true);
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    // A Reference that moved while the readings wait: a reading that came to be read would announce it.
+    now.set('/workspace/billing-api', clone('develop', 'main'));
+    const changes = { count: 0 };
+    host.onDidChange(() => changes.count++);
+    const treeChanges = { count: 0 };
+    host.view(VIEW)?.provider.onDidChangeTreeData?.(() => treeChanges.count++);
+    const decorations = { count: 0 };
+    for (const provider of host.decorationProviders) provider.onDidChangeFileDecorations?.(() => decorations.count++);
+    // Without the first one, which stops the ports: it is the reader itself that must not read, not the ports that do not answer.
+    for (const subscription of context.subscriptions.slice(1)) subscription.dispose();
+    release();
+    await settle();
+    return { asked, changes: changes.count, treeChanges: treeChanges.count, decorations: decorations.count };
+  }
+
+  it('does not ask git, nor tell the tree or the decorations, for a reading that comes to its turn after the extension was turned off', async () => {
+    const alone = await readingsWaitingWhenTurnedOff(false);
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    const withQueued = await readingsWaitingWhenTurnedOff(true);
+
+    expect(withQueued.asked).toBe(alone.asked);
+    expect(withQueued.treeChanges).toBe(0);
+    expect(withQueued.decorations).toBe(0);
+    expect(withQueued.changes).toBe(alone.changes);
+  });
 });
 
 describe('the Reference view, when the reading itself breaks', () => {

@@ -609,6 +609,73 @@ describe('the Where am I view, with the example data', () => {
     expect(() => host.openTab(text(`${ACME_101}/src/late-fee.ts`))).not.toThrow();
     expect(announced).not.toHaveBeenCalled();
   });
+
+  describe('when the extension is turned off with a reading under way', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Turns the extension on with a reading of a tab that waits for the disk, and one more asked after it, for a tab that flips the context key; turns it off and lets the disk answer. What reached the disk and `setContext` after the turning off, and what the window and the tree were told. */
+    async function readingsWaitingWhenTurnedOff(queueSecond: boolean): Promise<{ read: number; keys: number; changes: number; treeChanges: number }> {
+      const disk = createExampleDisk(ROOT);
+      let read = 0;
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let holding = false;
+      const counting = async <T>(answer: () => Promise<T>): Promise<T> => {
+        read++;
+        if (holding) await held;
+        return answer();
+      };
+      host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+      const context = open({
+        ...disk,
+        readText: (path) => counting(() => disk.readText(path)),
+        tryReadText: (path) => counting(() => disk.tryReadText(path)),
+        tryReadBytes: (path) => counting(() => disk.tryReadBytes(path)),
+      });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(host.contextKeys[REFERENCE_COPY_KEY]).toBe(true);
+      read = 0;
+
+      // The first reading gets to the disk with a tab that has no copy in the Reference, so its key is false and it waits there.
+      holding = true;
+      host.openTab(text(`${ACME_101}/src/late-fee.test.ts`));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(read).toBeGreaterThan(0);
+      if (queueSecond) {
+        // The one after it asks for the key to be true again: a reading that came to be read would set it.
+        host.openTab(text(`${ACME_101}/src/late-fee.ts`));
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+      const changes = { count: 0 };
+      host.onDidChange(() => changes.count++);
+      const treeChanges = { count: 0 };
+      host.view(VIEW)?.provider.onDidChangeTreeData?.(() => treeChanges.count++);
+      const keysBefore = host.executedCommands.filter((asked) => asked.command === 'setContext').length;
+      // Without the first one, which stops the ports: it is the reader itself that must not read, not the ports that do not answer.
+      for (const subscription of context.subscriptions.slice(1)) subscription.dispose();
+      const readBefore = read;
+      release();
+      await vi.advanceTimersByTimeAsync(10_000);
+      return { read: read - readBefore, keys: host.executedCommands.filter((asked) => asked.command === 'setContext').length - keysBefore, changes: changes.count, treeChanges: treeChanges.count };
+    }
+
+    it('does not read the disk, nor set the key of the buttons, nor tell the tree, for a reading that comes to its turn after the extension was turned off', async () => {
+      const alone = await readingsWaitingWhenTurnedOff(false);
+      host.reset();
+      host.loadConfigurationDefaults(manifest);
+      const withQueued = await readingsWaitingWhenTurnedOff(true);
+
+      expect(withQueued.read).toBe(alone.read);
+      expect(withQueued.keys).toBe(alone.keys);
+      expect(withQueued.treeChanges).toBe(0);
+      expect(withQueued.changes).toBe(alone.changes);
+    });
+  });
 });
 
 describe('the buttons and the click of the copies', () => {

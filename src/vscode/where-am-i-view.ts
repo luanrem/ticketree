@@ -85,6 +85,8 @@ export function registerWhereAmIView(
     queued = true;
     latest = latest.then(async (previous) => {
       queued = false;
+      // A reading that comes to its turn with the extension off reads nothing and sets no key.
+      if (disposed) return previous;
       const next = await readOnce();
       // A reading that shows nothing new is no change: the tree does not draw again for it.
       if (!disposed && JSON.stringify(next) !== JSON.stringify(previous)) {
