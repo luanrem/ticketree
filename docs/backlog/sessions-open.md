@@ -16,7 +16,7 @@ Dentro de cada Story há um grupo `Sessions`. Com um clique você abre um Claude
 - Enquanto o estado da sessão não é conhecido (chega com `session-state.md`), a linha tem o ícone `terminal`, sem cor, e descrição vazia.
 - O clique na linha traz o terminal dela para a frente.
 - Fechar a aba do terminal encerra a sessão e, nesta feature, tira a linha da árvore.
-- O terminal herda o ambiente como ele vem. A extensão não troca o token do GitHub das sessões.
+- O terminal herda o ambiente como ele vem. A extensão não troca o token do GitHub das sessões, nem com a configuração `ticketree.useOwnGitHubLogin` ligada (feature 33): ela só vale para as chamadas da própria extensão ao `git` e ao `gh`.
 - Se o CLI não está instalado, nenhum terminal abre e um aviso de erro C11 explica o que falta.
 - A extensão não tem botão para skill nenhuma.
 
@@ -37,7 +37,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - [ ] Quando o terminal fecha, a linha some e a descrição de `sessions` diminui em um. (teste da camada fina)
 - [ ] Sem o CLI no caminho de execução, "New session" não cria terminal e mostra o erro `Claude Code CLI not found. Install it and make sure "claude" is on your PATH.` (teste da camada fina)
 - [ ] A detecção acha o CLI quando há um executável com o nome dele no caminho de execução e não acha quando não há. (teste do adaptador, com um executável de mentira)
-- [ ] O terminal é criado sem nenhuma troca de variável de ambiente. (teste da camada fina)
+- [ ] O terminal é criado sem nenhuma troca de variável de ambiente, com a configuração `ticketree.useOwnGitHubLogin` ligada e desligada. (teste da camada fina)
 - [ ] O simulador tem o cenário `sessions-open`, e `pnpm shot` grava as duas imagens dele com o grupo `Sessions (2)` na árvore e duas abas na coluna do Claude. (captura do simulador)
 
 ## Decisões já tomadas
@@ -47,7 +47,7 @@ Tudo aqui é peça nativa do VS Code: não verificável por captura. Cada crité
 - A sessão nasce na pasta da Story ou da Sub-task, e as sessões de uma Sub-task dividem o mesmo worktree.
 - A sessão lê o workspace root inteiro: as skills do autor precisam ler todos os tickets da família e os outros repos.
 - Não há botão para skills. O autor digita os comandos no terminal.
-- As sessões usam o token do GitHub que o ambiente entrega (ADR 0008).
+- As sessões usam o token do GitHub que o ambiente entrega (ADR 0008), mesmo com a configuração `ticketree.useOwnGitHubLogin` ligada (feature 33).
 - Sem o CLI, o "New session" explica o que falta, em vez de falhar calado.
 
 ## Testing Decisions
