@@ -103,11 +103,11 @@ describe('Add existing Sub-task…, by the key, with the example data', () => {
     ]);
   });
 
-  it('criteria 2 and 3: opens a box titled Add existing Sub-task to 300, with the prompt Sub-task key or pull request URL, empty, with no placeholder and no message', async () => {
+  it('criteria 2 and 3: opens a box titled Add existing Sub-task to 300, with the prompt Sub-task key, pull request URL or branch, empty, with no placeholder and no message', async () => {
     open(liveDisk(files));
     await addSubtask(STORY_300, undefined);
     expect(host.inputBoxes).toEqual([
-      { title: 'Add existing Sub-task to 300', prompt: 'Sub-task key or pull request URL', placeHolder: undefined, value: '', ignoreFocusOut: false, rejected: [], answer: undefined, open: false },
+      { title: 'Add existing Sub-task to 300', prompt: 'Sub-task key, pull request URL or branch', placeHolder: undefined, value: '', ignoreFocusOut: false, rejected: [], answer: undefined, open: false },
     ]);
   });
 
@@ -155,10 +155,10 @@ describe('Add existing Sub-task…, by the key, with the example data', () => {
     expect(host.view(VIEW)?.revealed).toEqual([]);
   });
 
-  it('criterion 9: keeps a text that is no key in the box with Type an issue key or a pull request URL., and the box does not close on it', async () => {
+  it('criterion 9: keeps a text that is no key, no pull request address and no branch address in the box with Type an issue key, a pull request URL or a branch., and the box does not close on it', async () => {
     open(liveDisk(files));
     await addSubtask(STORY_300, 'ACME 302', 'ACME-302');
-    expect(host.inputBoxes[0]?.rejected).toEqual([{ value: 'ACME 302', message: 'Type an issue key or a pull request URL.' }]);
+    expect(host.inputBoxes[0]?.rejected).toEqual([{ value: 'ACME 302', message: 'Type an issue key, a pull request URL or a branch.' }]);
     expect(Object.keys(files)).toContain(`${STORIES}/ACME-300/ACME-302/`);
   });
 
@@ -399,7 +399,7 @@ describe('Add existing Sub-task…, by the address of a pull request', () => {
     openStory200(ghOf({ number: 58, title: 'Fix totals', branch: 'fix-totals', fork: false }));
     await addSubtask(STORY_200, URL_58, 'acme 203', 'ACME-202', ' acme-203 ');
     expect(host.inputBoxes.map(({ title, prompt, placeHolder, value, rejected, open }) => ({ title, prompt, placeHolder, value, rejected, open }))).toEqual([
-      { title: 'Add existing Sub-task to 200', prompt: 'Sub-task key or pull request URL', placeHolder: undefined, value: '', rejected: [], open: false },
+      { title: 'Add existing Sub-task to 200', prompt: 'Sub-task key, pull request URL or branch', placeHolder: undefined, value: '', rejected: [], open: false },
       {
         title: 'Add existing Sub-task to 200',
         prompt: 'No issue key in pull request #58. Type the Sub-task key.',
@@ -469,6 +469,148 @@ describe('Add existing Sub-task…, by the address of a pull request', () => {
     await addSubtask(STORY_200, 'ACME-201');
     expect(await subtasksOf(STORY_200)).toEqual([['201', 'no worktree']]);
     expect(files[FILE]).toBe('{ nope');
+  });
+});
+
+describe('Add existing Sub-task…, by the address of a branch', () => {
+  const FILE = `${STORIES}/.ticketree/pr-branches.json`;
+  const ADDRESS = 'https://github.example/acme/billing-api/tree/';
+  let files: Record<string, string>;
+
+  /** A gh whose reading of a pull request fails and is recorded: the registration by a branch reads none. */
+  function failingGh(readings: string[]): GhPort {
+    return {
+      ...createExampleGh(),
+      readPr: (_folder, url) => {
+        readings.push(url);
+        return Promise.resolve({ kind: 'failed', detail: 'HTTP 404: Not Found' });
+      },
+    };
+  }
+
+  function openStory300(gh: GhPort = createExampleGh()): void {
+    host.setWorkspaceFolders(['/workspace']);
+    start(host.createContext(), { disk: liveDisk(files), git: fetchedAt(createExampleGit('/workspace')), gh, install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    files = {};
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('criterion 2: creates the folder ACME-302, saves billing-api and ACME-302-export-totals for it, and shows the row 302 billing-api, no worktree, selected, with no notice', async () => {
+    openStory300();
+    await addSubtask(STORY_300, `${ADDRESS}ACME-302-export-totals`);
+    expect(Object.keys(files)).toContain(`${STORIES}/ACME-300/ACME-302/`);
+    expect(JSON.parse(files[FILE] ?? '')).toEqual({ version: 1, subtasks: { 'ACME-302': { repo: 'billing-api', branch: 'ACME-302-export-totals' } } });
+    expect(await subtasksOf(STORY_300)).toEqual([
+      ['301', 'no worktree'],
+      ['302 billing-api', 'no worktree'],
+    ]);
+    expect(host.view(VIEW)?.revealed).toEqual([{ element: await treeRow(VIEW, '302 billing-api'), options: { select: true, focus: true } }]);
+    expect(host.messages).toEqual([]);
+    expect(host.inputBoxes.map((box) => box.rejected)).toEqual([[]]);
+  });
+
+  it('criterion 3: asks gh nothing and turns on no bar of progress for the address of a branch', async () => {
+    const readings: string[] = [];
+    openStory300(failingGh(readings));
+    await addSubtask(STORY_300, `${ADDRESS}ACME-302-export-totals`);
+    expect(readings).toEqual([]);
+    expect(host.progressRequests).toEqual([]);
+    expect(await subtasksOf(STORY_300)).toEqual([
+      ['301', 'no worktree'],
+      ['302 billing-api', 'no worktree'],
+    ]);
+  });
+
+  it('keeps a branch address that git does not take in the box with Type an issue key, a pull request URL or a branch., and the box does not close on it', async () => {
+    openStory300();
+    await addSubtask(STORY_300, `${ADDRESS}export%20totals`, `${ADDRESS}/`, `${ADDRESS}ACME-302-export-totals`);
+    expect(host.inputBoxes[0]?.rejected).toEqual([
+      { value: `${ADDRESS}export%20totals`, message: 'Type an issue key, a pull request URL or a branch.' },
+      { value: `${ADDRESS}/`, message: 'Type an issue key, a pull request URL or a branch.' },
+    ]);
+  });
+
+  it('criterion 7: opens the second box, titled Add existing Sub-task to 300, with the prompt No issue key in branch export-totals. Type the Sub-task key., refuses what is no key and a key taken below it, and registers the key typed', async () => {
+    openStory300();
+    await addSubtask(STORY_300, `${ADDRESS}export-totals`, 'ACME 302', 'ACME-301', 'ACME-300', ' acme-302 ');
+    expect(host.inputBoxes.map(({ title, prompt, placeHolder, value, rejected, open }) => ({ title, prompt, placeHolder, value, rejected, open }))).toEqual([
+      { title: 'Add existing Sub-task to 300', prompt: 'Sub-task key, pull request URL or branch', placeHolder: undefined, value: '', rejected: [], open: false },
+      {
+        title: 'Add existing Sub-task to 300',
+        prompt: 'No issue key in branch export-totals. Type the Sub-task key.',
+        placeHolder: undefined,
+        value: '',
+        rejected: [
+          { value: 'ACME 302', message: 'Enter an issue key, like ACME-123.' },
+          { value: 'ACME-301', message: 'ACME-301 is already in this Story.' },
+          { value: 'ACME-300', message: 'ACME-300 is the Story itself.' },
+        ],
+        open: false,
+      },
+    ]);
+    expect(JSON.parse(files[FILE] ?? '')).toEqual({ version: 1, subtasks: { 'ACME-302': { repo: 'billing-api', branch: 'export-totals' } } });
+    expect(await subtasksOf(STORY_300)).toEqual([
+      ['301', 'no worktree'],
+      ['302 billing-api', 'no worktree'],
+    ]);
+  });
+
+  it.each([
+    ['Esc', undefined],
+    ['the empty box confirmed', ''],
+    ['a box of only spaces confirmed', '  '],
+  ])('criterion 7: creates nothing and saves nothing when the second box is closed with %s', async (_what, answer) => {
+    openStory300();
+    await rows();
+    const before = { ...files };
+    await addSubtask(STORY_300, `${ADDRESS}export-totals`, answer);
+    expect(files).toEqual(before);
+    expect(await subtasksOf(STORY_300)).toEqual([['301', 'no worktree']]);
+    expect(host.view(VIEW)?.revealed).toEqual([]);
+  });
+
+  it('criterion 7: gives the key TOTALS-2 for the branch fix-totals-2, and opens no second box', async () => {
+    openStory300();
+    await addSubtask(STORY_300, `${ADDRESS}fix-totals-2`);
+    expect(host.inputBoxes).toHaveLength(1);
+    expect(JSON.parse(files[FILE] ?? '')).toEqual({ version: 1, subtasks: { 'TOTALS-2': { repo: 'billing-api', branch: 'fix-totals-2' } } });
+  });
+
+  it('criteria 8 and 25: refuses under the first box the address of the branch of ACME-303, registered by its key, with ACME-303 is already in this Story., and opens no second box', async () => {
+    openStory300();
+    await addSubtask(STORY_300, 'ACME-303');
+    await addSubtask(STORY_300, `${ADDRESS}ACME-303-export-totals`, undefined);
+    expect(host.inputBoxes[1]?.rejected).toEqual([{ value: `${ADDRESS}ACME-303-export-totals`, message: 'ACME-303 is already in this Story.' }]);
+    expect(host.inputBoxes).toHaveLength(2);
+    expect(files[FILE]).toBeUndefined();
+  });
+
+  it.each([
+    ['the Story itself', 'ACME-300-export', 'ACME-300 is the Story itself.'],
+    ['in another Story', 'ACME-101-export', 'ACME-101 is already in Story 100.'],
+    ['a Story', 'ACME-100-export', 'ACME-100 is a Story.'],
+  ])('criterion 8: refuses under the first box a key of the branch that is %s', async (_what, name, message) => {
+    openStory300();
+    await addSubtask(STORY_300, `${ADDRESS}${name}`, 'ACME-302');
+    expect(host.inputBoxes[0]?.rejected).toEqual([{ value: `${ADDRESS}${name}`, message }]);
+  });
+
+  it('warns Could not create the folder of ACME-302. with Show output when the folder is not created, and leaves the saved file as it was', async () => {
+    files[FILE] = '{"version":1,"subtasks":{"ACME-901":{"repo":"billing-api","branch":"ACME-901-totals"}}}';
+    host.setWorkspaceFolders(['/workspace']);
+    const disk = liveDisk(files, { create: new Error('EACCES: permission denied') });
+    start(host.createContext(), { disk, git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
+    await addSubtask(STORY_300, `${ADDRESS}ACME-302-export-totals`);
+    expect(host.messages.map((message) => [message.severity, message.text])).toEqual([['error', 'Could not create the folder of ACME-302.']]);
+    expect(JSON.parse(files[FILE] ?? '')).toEqual({ version: 1, subtasks: { 'ACME-901': { repo: 'billing-api', branch: 'ACME-901-totals' } } });
   });
 });
 

@@ -4,7 +4,6 @@ import {
   addExistingSubtask,
   addSubtaskBox,
   addSubtaskError,
-  prKeyBox,
   prKeyError,
   prKeyToAdd,
   readSubtaskTaken,
@@ -24,9 +23,10 @@ import { showWarning } from './warning.ts';
 const PROGRESS_VIEW = 'ticketree.stories';
 
 /**
- * Registers `Add existing Sub-task…`, the button of the row `story` (DESIGN.md C4 and C12): a box asks the key or the address of a pull request, and the core registers the
- * Sub-task: by the key it creates the empty folder inside the folder of the Story; by the pull request it reads it with gh, with the bar of progress of the view Stories on,
- * asks the key in a second box when the pull request has none, saves the repo and the branch and creates the folder. The tree reads it again at once and reveals the new
+ * Registers `Add existing Sub-task…`, the button of the row `story` (DESIGN.md C4 and C12): a box asks the key or the address of a pull request or of a branch, and the core
+ * registers the Sub-task: by the key it creates the empty folder inside the folder of the Story; by the pull request it reads it with gh, with the bar of progress of the view
+ * Stories on, asks the key in a second box when the pull request has none, saves the repo and the branch and creates the folder; by the address of a branch it reads nothing,
+ * and does the same with the repo and the branch of the address. The tree reads it again at once and reveals the new
  * row, selected and with the focus, which opens the Story. Esc creates nothing, and neither does a key taken: the boxes refuse it by the last reading of the tree and the
  * folders inside the Story, listed when the first box opens; a key of a pull request that is taken is refused in a notice with no button. Everything it creates goes to
  * `context.subscriptions`.
@@ -71,7 +71,7 @@ export function registerAddSubtask(
       let result = await addExistingSubtask(ports, storiesRoot, storyKey, choice, taken);
       if (result.kind === 'askKey') {
         const { saved } = result;
-        choice = prKeyToAdd(await vscode.window.showInputBox({ ...prKeyBox(storyKey, result.number), validateInput: (text) => prKeyError(text, storyKey, taken) }), saved);
+        choice = prKeyToAdd(await vscode.window.showInputBox({ ...result.box, validateInput: (text) => prKeyError(text, storyKey, taken) }), saved);
         if (choice === undefined) return;
         result = await addExistingSubtask(ports, storiesRoot, storyKey, choice, taken);
       }

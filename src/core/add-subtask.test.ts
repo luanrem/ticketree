@@ -6,6 +6,7 @@ import {
   addExistingSubtask,
   addSubtaskBox,
   addSubtaskError,
+  branchKeyBox,
   prKeyBox,
   prKeyError,
   prKeyToAdd,
@@ -42,8 +43,8 @@ const EXAMPLE: SubtaskTaken = {
 };
 
 describe('the box of Add existing Sub-task…', () => {
-  it('is titled Add existing Sub-task to 300, with the prompt Sub-task key or pull request URL, empty and with no placeholder, for the Story ACME-300', () => {
-    expect(addSubtaskBox('ACME-300')).toEqual({ title: 'Add existing Sub-task to 300', prompt: 'Sub-task key or pull request URL', value: '' });
+  it('is titled Add existing Sub-task to 300, with the prompt Sub-task key, pull request URL or branch, empty and with no placeholder, for the Story ACME-300', () => {
+    expect(addSubtaskBox('ACME-300')).toEqual({ title: 'Add existing Sub-task to 300', prompt: 'Sub-task key, pull request URL or branch', value: '' });
   });
 });
 
@@ -60,10 +61,10 @@ describe('readSubtaskEntry, the text of the box of Add existing Sub-task…', ()
   });
 
   it.each([['acme'], ['ACME-'], ['302'], ['ACME 302'], ['ACME-302x'], ['-302'], ['ACME-302 ACME-303']])(
-    'criterion 9: refuses %j, a text that is no key, with Type an issue key or a pull request URL., and adds nothing',
+    'criterion 9: refuses %j, a text that is no key, with Type an issue key, a pull request URL or a branch., and adds nothing',
     (text) => {
       expect(readSubtaskEntry(text)).toEqual({ kind: 'invalid' });
-      expect(addSubtaskError(text, 'ACME-300', EXAMPLE)).toBe('Type an issue key or a pull request URL.');
+      expect(addSubtaskError(text, 'ACME-300', EXAMPLE)).toBe('Type an issue key, a pull request URL or a branch.');
       expect(subtaskToAdd(text)).toBeUndefined();
     },
   );
@@ -122,12 +123,102 @@ describe('readSubtaskEntry, the address of a pull request typed in the box', () 
     ['an address followed by another word', 'https://github.example/acme/web-app/pull/58 ACME-201'],
   ])('criterion 15: refuses %s as the criterion 9 does', (_what, text) => {
     expect(readSubtaskEntry(text)).toEqual({ kind: 'invalid' });
-    expect(addSubtaskError(text, 'ACME-200', EXAMPLE)).toBe('Type an issue key or a pull request URL.');
+    expect(addSubtaskError(text, 'ACME-200', EXAMPLE)).toBe('Type an issue key, a pull request URL or a branch.');
   });
 
   it('criterion 15: takes the address of a pull request with no message, and adds the pull request at its address', () => {
     expect(addSubtaskError('https://github.example/acme/web-app/pull/58/files', 'ACME-200', EXAMPLE)).toBeUndefined();
     expect(subtaskToAdd(' https://github.example/acme/web-app/pull/58/files ')).toEqual(PR_58);
+  });
+});
+
+describe('readSubtaskEntry, the address of a branch typed in the box', () => {
+  const ADDRESS = 'https://github.example/acme/billing-api/tree/';
+  const branch = (name: string, key: string | undefined, repo = 'billing-api') => ({ kind: 'branch', repo, branch: name, key }) as const;
+
+  it.each([
+    ['a branch with no key', `${ADDRESS}export-totals`, branch('export-totals', undefined)],
+    ['a branch with the key at its start', `${ADDRESS}ACME-302-export-totals`, branch('ACME-302-export-totals', 'ACME-302')],
+    ['a branch with slashes, the key in lower case', `${ADDRESS}feature/acme-302-export`, branch('feature/acme-302-export', 'ACME-302')],
+    ['a branch that goes on with a folder', `${ADDRESS}export-totals/src/app`, branch('export-totals/src/app', undefined)],
+    ['a slash at the end', `${ADDRESS}export-totals/`, branch('export-totals', undefined)],
+    ['a question mark and what follows it', `${ADDRESS}export-totals?tab=readme`, branch('export-totals', undefined)],
+    ['a hash and what follows it', `${ADDRESS}export-totals#readme`, branch('export-totals', undefined)],
+    ['a slash, a question mark and a hash at the end', `${ADDRESS}export-totals/?a=1#b`, branch('export-totals', undefined)],
+    ['the spaces around the address', `  ${ADDRESS}export-totals\t`, branch('export-totals', undefined)],
+    ['a code %XX of the branch', `${ADDRESS}relat%C3%B3rio`, branch('relatório', undefined)],
+    ['a code %2F of the branch, a slash', `${ADDRESS}export%2Ftotals`, branch('export/totals', undefined)],
+    ['http and a beginning in capitals', `HTTP://github.example/acme/billing-api/tree/export-totals`, branch('export-totals', undefined)],
+    ['a site with a port', 'https://git.example.com:8443/billing/payments-api/tree/ACME-302-pay', branch('ACME-302-pay', 'ACME-302', 'payments-api')],
+    ['a repo out of the Reference list', 'https://github.example/acme/payments-api/tree/export-totals', branch('export-totals', undefined, 'payments-api')],
+    ['a key made of a word, a hyphen and a number', `${ADDRESS}fix-totals-2`, branch('fix-totals-2', 'TOTALS-2')],
+  ])('reads %s, %j, as the branch in the repo and its key', (_what, text, entry) => {
+    expect(readSubtaskEntry(text)).toEqual(entry);
+  });
+
+  it.each([
+    ['no branch after tree', `${ADDRESS}`],
+    ['only a slash after tree', `${ADDRESS}/`],
+    ['nothing after tree', 'https://github.example/acme/billing-api/tree'],
+    ['only a question mark after tree', `${ADDRESS}?tab=readme`],
+    ['a branch git does not take: a space as %20', `${ADDRESS}export%20totals`],
+    ['a branch git does not take: two dots', `${ADDRESS}a..b`],
+    ['a branch git does not take: .lock at the end', `${ADDRESS}export-totals.lock`],
+    ['a branch git does not take: a colon as %3A', `${ADDRESS}a%3Ab`],
+    ['a branch git does not take: two slashes', `${ADDRESS}a//b`],
+    ['a branch git does not take: a hyphen at the start', `${ADDRESS}-x`],
+    ['a code %XX that is not one', `${ADDRESS}export%ZZtotals`],
+    ['a slash at the end of a branch that ends with a slash too: %2F', `${ADDRESS}export-totals%2F`],
+    ['an address without http:// nor https://', 'github.example/acme/billing-api/tree/export-totals'],
+    ['an address of another scheme', 'ftp://github.example/acme/billing-api/tree/export-totals'],
+    ['an address without owner', 'https://github.example/billing-api/tree/export-totals'],
+    ['an address of another page', 'https://github.example/acme/billing-api/blob/export-totals'],
+    ['an address followed by another word', `${ADDRESS}export-totals ACME-302`],
+  ])('refuses %s as invalid', (_what, text) => {
+    expect(readSubtaskEntry(text)).toEqual({ kind: 'invalid' });
+    expect(addSubtaskError(text, 'ACME-300', EXAMPLE)).toBe('Type an issue key, a pull request URL or a branch.');
+    expect(subtaskToAdd(text)).toBeUndefined();
+  });
+
+  it('refuses the name of a branch with no address, which is the ticket of the name alone', () => {
+    expect(readSubtaskEntry('export-totals')).toEqual({ kind: 'invalid' });
+  });
+
+  it('reads the address of a pull request as a pull request, before the address of a branch', () => {
+    expect(readSubtaskEntry('https://github.example/acme/web-app/pull/58')).toEqual(PR_58);
+  });
+
+  it('reads ACME-302 as the key, and not as a branch', () => {
+    expect(readSubtaskEntry('ACME-302')).toEqual({ kind: 'key', key: 'ACME-302' });
+  });
+
+  it('takes the address of a branch with a free key, or with none, with no message, and adds it', () => {
+    expect(addSubtaskError(`${ADDRESS}ACME-302-export-totals`, 'ACME-300', EXAMPLE)).toBeUndefined();
+    expect(addSubtaskError(`${ADDRESS}export-totals`, 'ACME-300', EXAMPLE)).toBeUndefined();
+    expect(subtaskToAdd(` ${ADDRESS}ACME-302-export-totals `)).toEqual(branch('ACME-302-export-totals', 'ACME-302'));
+    expect(subtaskToAdd(`${ADDRESS}export-totals`)).toEqual(branch('export-totals', undefined));
+  });
+
+  it.each([
+    ['the Story itself', 'ACME-300', 'ACME-300-export', 'ACME-300 is the Story itself.'],
+    ['already in this Story', 'ACME-300', 'ACME-301-export', 'ACME-301 is already in this Story.'],
+    ['in another Story', 'ACME-100', 'acme-201-export', 'ACME-201 is already in Story 200.'],
+    ['a Story', 'ACME-100', 'feature/ACME-200-export', 'ACME-200 is a Story.'],
+    ['in Other folders', 'ACME-100', 'OPS-7-export', 'OPS-7 already exists in Other folders.'],
+  ])('refuses under the box a key read from the branch that is %s, with the phrase of the key typed', (_what, storyKey, name, message) => {
+    expect(addSubtaskError(`${ADDRESS}${name}`, storyKey, EXAMPLE)).toBe(message);
+  });
+
+  it('refuses a key read from the branch that already has a folder in this Story', () => {
+    expect(addSubtaskError(`${ADDRESS}ACME-302-export`, 'ACME-300', { ...EXAMPLE, storyFolders: ['ACME-302'] })).toBe('ACME-302 already has a folder in this Story.');
+  });
+
+  it('refuses the address of the branch of ACME-301, which the Story 300 already has by its key, with ACME-301 is already in this Story.', () => {
+    expect(addSubtaskError(`${ADDRESS}ACME-301-export-totals`, 'ACME-300', EXAMPLE)).toBe('ACME-301 is already in this Story.');
+  });
+
+  it('takes a branch with no key in its name whatever the Stories have', () => {
+    expect(addSubtaskError(`${ADDRESS}export-totals`, 'ACME-300', { ...EXAMPLE, storyFolders: ['export-totals'] })).toBeUndefined();
   });
 });
 
@@ -234,6 +325,10 @@ describe('the second box, the key of a pull request with none', () => {
 
   it('criterion 21: is titled Add existing Sub-task to 200, with the prompt No issue key in pull request #58. Type the Sub-task key., empty', () => {
     expect(prKeyBox('ACME-200', 58)).toEqual({ title: 'Add existing Sub-task to 200', prompt: 'No issue key in pull request #58. Type the Sub-task key.', value: '' });
+  });
+
+  it('is titled Add existing Sub-task to 300, with the prompt No issue key in branch export-totals. Type the Sub-task key., empty, for the address of a branch', () => {
+    expect(branchKeyBox('ACME-300', 'export-totals')).toEqual({ title: 'Add existing Sub-task to 300', prompt: 'No issue key in branch export-totals. Type the Sub-task key.', value: '' });
   });
 
   it.each([['acme'], ['ACME 201'], ['https://github.example/acme/web-app/pull/58']])('criterion 21: refuses %j, which is no key, with Enter an issue key, like ACME-123., and adds nothing', (text) => {
@@ -359,7 +454,7 @@ describe('addExistingSubtask by the address of a pull request', () => {
     const before = { ...files };
     expect(await addExistingSubtask(portsOf(disk, ghOf({ number: 58, title: 'Fix totals', branch: 'fix-totals' })), STORIES, 'ACME-200', PR_58, WITHOUT_201)).toEqual({
       kind: 'askKey',
-      number: 58,
+      box: { title: 'Add existing Sub-task to 200', prompt: 'No issue key in pull request #58. Type the Sub-task key.', value: '' },
       saved: { repo: 'web-app', branch: 'fix-totals' },
     });
     expect(await disk.list(`${STORIES}/ACME-200`)).toEqual([{ name: 'ticket.md', kind: 'file', link: false }]);
@@ -412,7 +507,11 @@ describe('addExistingSubtask by the address of a pull request', () => {
   it('saves "fork": true for the key typed in the second box, for a pull request of a fork with no key', async () => {
     const { disk } = story200();
     const asked = await addExistingSubtask(portsOf(disk, ghOf({ number: 58, title: 'Fix the filters', branch: 'fix-invoice-filters', fork: true })), STORIES, 'ACME-200', PR_58, WITHOUT_201);
-    expect(asked).toEqual({ kind: 'askKey', number: 58, saved: { repo: 'web-app', branch: 'fix-invoice-filters', fork: true } });
+    expect(asked).toEqual({
+      kind: 'askKey',
+      box: { title: 'Add existing Sub-task to 200', prompt: 'No issue key in pull request #58. Type the Sub-task key.', value: '' },
+      saved: { repo: 'web-app', branch: 'fix-invoice-filters', fork: true },
+    });
     if (asked.kind !== 'askKey') throw new Error('the key should be asked');
     const choice = prKeyToAdd('ACME-201', asked.saved);
     if (choice === undefined) throw new Error('ACME-201 should be added');
@@ -532,5 +631,118 @@ describe('addExistingSubtask by the address of a pull request', () => {
         moreOutputLines: [`${FILE}: EROFS: read-only file system`],
       },
     });
+  });
+});
+
+describe('addExistingSubtask by the address of a branch', () => {
+  const FILE = `${STORIES}/.ticketree/pr-branches.json`;
+  const ADDRESS = 'https://github.example/acme/billing-api/tree/';
+  const STORY_300 = '**Type:** Story\n**Summary:** Invoice export\n';
+  /** What is taken in the Story 300 with no Sub-task 302: the example data less ACME-302, which it never had. */
+  const TAKEN = EXAMPLE;
+
+  /** A gh that fails whatever it is asked, which the registration by a branch must never ask. */
+  const failingGh: GhPort = new Proxy(createExampleGh(), {
+    get: (_target, name: string) => () => Promise.reject(new Error(`gh ${name} must not be called`)),
+  });
+
+  function story300(more: Record<string, string> = {}): { files: Record<string, string>; disk: DiskPort } {
+    const files: Record<string, string> = { [`${STORIES}/ACME-300/ticket.md`]: STORY_300, ...more };
+    return { files, disk: createMemoryDisk(files) };
+  }
+
+  function choiceOf(text: string): NonNullable<ReturnType<typeof subtaskToAdd>> {
+    const choice = subtaskToAdd(text);
+    if (choice === undefined) throw new Error(`${text} should be added`);
+    return choice;
+  }
+
+  it('creates the folder ACME-302 in the Story 300 and saves billing-api and ACME-302-export-totals for it, with no fork', async () => {
+    const { disk } = story300();
+    const result = await addExistingSubtask(portsOf(disk), STORIES, 'ACME-300', choiceOf(`${ADDRESS}ACME-302-export-totals`), TAKEN);
+    expect(result).toEqual({ kind: 'created', key: 'ACME-302' });
+    expect(await disk.isDirectory(`${STORIES}/ACME-300/ACME-302`)).toBe(true);
+    expect(await disk.list(`${STORIES}/ACME-300/ACME-302`)).toEqual([]);
+    expect(JSON.parse((await disk.readText(FILE)) ?? '')).toEqual({ version: 1, subtasks: { 'ACME-302': { repo: 'billing-api', branch: 'ACME-302-export-totals' } } });
+    expect(await disk.readText(FILE)).not.toContain('fork');
+  });
+
+  it('gives the same result with a gh that fails whatever it is asked, and does not ask the bar of progress', async () => {
+    const { disk } = story300();
+    let bars = 0;
+    const ports: AddSubtaskPorts = { disk, gh: failingGh, whileReading: (read) => (bars++, read()) };
+    expect(await addExistingSubtask(ports, STORIES, 'ACME-300', choiceOf(`${ADDRESS}ACME-302-export-totals`), TAKEN)).toEqual({ kind: 'created', key: 'ACME-302' });
+    expect(bars).toBe(0);
+    expect(await readPrBranches(disk, STORIES)).toEqual({ kind: 'readable', branches: new Map([['ACME-302', { repo: 'billing-api', branch: 'ACME-302-export-totals' }]]) });
+  });
+
+  it('saves the branch with its slashes, as the address names it, for the key in lower case', async () => {
+    const { disk } = story300();
+    expect(await addExistingSubtask(portsOf(disk), STORIES, 'ACME-300', choiceOf(`${ADDRESS}feature/acme-302-export`), TAKEN)).toEqual({ kind: 'created', key: 'ACME-302' });
+    expect(await readPrBranches(disk, STORIES)).toEqual({ kind: 'readable', branches: new Map([['ACME-302', { repo: 'billing-api', branch: 'feature/acme-302-export' }]]) });
+  });
+
+  it('asks the key, in the second box of the branch, for a branch with no key, and creates nothing and saves nothing', async () => {
+    const { files, disk } = story300();
+    const before = { ...files };
+    expect(await addExistingSubtask(portsOf(disk), STORIES, 'ACME-300', choiceOf(`${ADDRESS}export-totals`), TAKEN)).toEqual({
+      kind: 'askKey',
+      box: { title: 'Add existing Sub-task to 300', prompt: 'No issue key in branch export-totals. Type the Sub-task key.', value: '' },
+      saved: { repo: 'billing-api', branch: 'export-totals' },
+    });
+    expect(files).toEqual(before);
+    expect(await disk.list(`${STORIES}/ACME-300`)).toEqual([{ name: 'ticket.md', kind: 'file', link: false }]);
+  });
+
+  it('creates the folder of the key typed in the second box and saves the repo and the branch of the address for it', async () => {
+    const { disk } = story300();
+    const asked = await addExistingSubtask(portsOf(disk), STORIES, 'ACME-300', choiceOf(`${ADDRESS}export-totals`), TAKEN);
+    if (asked.kind !== 'askKey') throw new Error('the key should be asked');
+    const choice = prKeyToAdd('acme-302', asked.saved);
+    if (choice === undefined) throw new Error('ACME-302 should be added');
+    expect(await addExistingSubtask(portsOf(disk), STORIES, 'ACME-300', choice, TAKEN)).toEqual({ kind: 'created', key: 'ACME-302' });
+    expect(JSON.parse((await disk.readText(FILE)) ?? '')).toEqual({ version: 1, subtasks: { 'ACME-302': { repo: 'billing-api', branch: 'export-totals' } } });
+  });
+
+  it('registers a repo out of the Reference list, payments-api, and keeps the other entries of the file', async () => {
+    const { disk } = story300({ [FILE]: '{"version":1,"subtasks":{"ACME-901":{"repo":"billing-api","branch":"ACME-901-totals"}}}' });
+    const text = 'https://github.example/acme/payments-api/tree/ACME-302-pay';
+    expect(await addExistingSubtask(portsOf(disk), STORIES, 'ACME-300', choiceOf(text), TAKEN)).toEqual({ kind: 'created', key: 'ACME-302' });
+    expect(await readPrBranches(disk, STORIES)).toEqual({
+      kind: 'readable',
+      branches: new Map([
+        ['ACME-901', { repo: 'billing-api', branch: 'ACME-901-totals' }],
+        ['ACME-302', { repo: 'payments-api', branch: 'ACME-302-pay' }],
+      ]),
+    });
+  });
+
+  it('gives the read notice of the saved file when it cannot be read, before the key is asked, and creates nothing', async () => {
+    const { files, disk } = story300({ [FILE]: '{ nope' });
+    const before = { ...files };
+    for (const name of ['ACME-302-export-totals', 'export-totals']) {
+      const result = await addExistingSubtask(portsOf(disk), STORIES, 'ACME-300', choiceOf(`${ADDRESS}${name}`), TAKEN);
+      expect(result).toMatchObject({ kind: 'warning', warning: { text: 'Could not read the saved repos and branches.', button: 'Show output' } });
+    }
+    expect(files).toEqual(before);
+  });
+
+  it('warns Could not save the repo and branch of ACME-302. when the entry is not saved, and creates no folder', async () => {
+    const { disk } = story300();
+    const failing: DiskPort = { ...disk, writeText: () => Promise.reject(new Error('ENOSPC: no space left on device')) };
+    expect(await addExistingSubtask(portsOf(failing), STORIES, 'ACME-300', choiceOf(`${ADDRESS}ACME-302-export-totals`), TAKEN)).toEqual({
+      kind: 'warning',
+      warning: { text: 'Could not save the repo and branch of ACME-302.', button: 'Show output', outputLine: `${FILE}: ENOSPC: no space left on device` },
+    });
+    expect(await disk.isDirectory(`${STORIES}/ACME-300/ACME-302`)).toBe(false);
+  });
+
+  it('takes the entry out of the file again when the folder is not created, as for a pull request', async () => {
+    const saved = '{"version":1,"subtasks":{"ACME-901":{"repo":"billing-api","branch":"ACME-901-totals"}}}';
+    const { disk } = story300({ [FILE]: saved });
+    const failing: DiskPort = { ...disk, createFolder: () => Promise.reject(new Error('EACCES: permission denied')) };
+    const result = await addExistingSubtask(portsOf(failing), STORIES, 'ACME-300', choiceOf(`${ADDRESS}ACME-302-export-totals`), TAKEN);
+    expect(result).toMatchObject({ kind: 'warning', warning: { text: 'Could not create the folder of ACME-302.' } });
+    expect(await readPrBranches(disk, STORIES)).toEqual({ kind: 'readable', branches: new Map([['ACME-901', { repo: 'billing-api', branch: 'ACME-901-totals' }]]) });
   });
 });

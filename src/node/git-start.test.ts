@@ -295,6 +295,10 @@ describe('what the git adapter does to start a Sub-task on a branch of the remot
     await sandbox.git(other, 'switch', '--quiet', '-c', 'ACME-301-export-csv');
     await sandbox.git(other, 'commit', '--quiet', '--allow-empty', '-m', 'ACME-301: export the invoices as CSV');
     await sandbox.git(other, 'push', '--quiet', 'origin', 'ACME-301-export-csv');
+    // And a branch with no key in its name, the one a Sub-task registered by the address of a branch is saved with.
+    await sandbox.git(other, 'switch', '--quiet', '-c', 'export-totals', 'origin/main');
+    await sandbox.git(other, 'commit', '--quiet', '--allow-empty', '-m', 'Export the totals of the invoices');
+    await sandbox.git(other, 'push', '--quiet', 'origin', 'export-totals');
   });
 
   afterAll(async () => {
@@ -320,7 +324,7 @@ describe('what the git adapter does to start a Sub-task on a branch of the remot
 
   it('lists the branches of the remote of billing-api, ACME-301-export-csv among them, which the clone of the Reference does not know', async () => {
     const reading = await git.listRemoteBranches(sandbox.reference('billing-api'));
-    expect(reading.kind === 'branches' && [...reading.names].sort()).toEqual(['ACME-101-late-fee', 'ACME-301-export-csv', 'main']);
+    expect(reading.kind === 'branches' && [...reading.names].sort()).toEqual(['ACME-101-late-fee', 'ACME-301-export-csv', 'export-totals', 'main']);
     await expect(sandbox.git(sandbox.reference('billing-api'), 'rev-parse', '--verify', '--quiet', 'origin/ACME-301-export-csv')).rejects.toThrow();
   });
 
@@ -366,6 +370,21 @@ describe('what the git adapter does to start a Sub-task on a branch of the remot
     expect(await sandbox.git(worktree, 'rev-parse', '--abbrev-ref', '@{u}')).toBe('origin/ACME-301-export-csv');
     expect(await sandbox.git(worktree, 'rev-list', '--left-right', '--count', 'HEAD...@{u}')).toBe('0\t0');
     expect(await sandbox.git(worktree, 'log', '-1', '--format=%s')).toBe('ACME-301: export the invoices as CSV');
+  });
+
+  it.each([
+    ['a clone of the usual kind', []],
+    ['a clone of one branch', ['--single-branch']],
+  ])('creates, for ACME-302, the worktree of billing-api on export-totals, a branch with no key in its name, in %s: git status -sb says ## export-totals...origin/export-totals', async (_kind, options) => {
+    const target = await subtaskFolder('ACME-302');
+    const repo = await cloneOfBillingApi(...options);
+    const result = await startSubtask(ports, { target, repo, branch: 'export-totals', existing: true });
+    const worktree = join(target.folder, 'billing-api');
+    expect(result).toMatchObject({ kind: 'started', worktree });
+    expect(await sandbox.git(worktree, 'status', '-sb')).toBe('## export-totals...origin/export-totals');
+    expect(await git.currentBranch(worktree)).toEqual({ kind: 'branch', name: 'export-totals' });
+    expect(await sandbox.git(worktree, 'log', '-1', '--format=%s')).toBe('Export the totals of the invoices');
+    expect(await sandbox.git(repo.clone, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/')).toBe('export-totals\nmain');
   });
 
   it('finds the branch of the remote in a clone of one branch, which knows only the default, and creates the worktree on it', async () => {
