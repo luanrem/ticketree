@@ -73,33 +73,16 @@ async function openChanging(): Promise<ReturnType<typeof start>> {
   };
   const now = (): GitPort => createMemoryGit(worktrees);
   const git: GitPort = {
+    ...now(),
+    // What the worktrees are at each reading, as the test left them.
     isWorktreeRoot: (path) => now().isWorktreeRoot(path),
     currentBranch: (path) => now().currentBranch(path),
-    readReference: (path) => now().readReference(path),
     readWorktreeStatus: (path) => now().readWorktreeStatus(path),
     worktreeGitFolders: (path) => now().worktreeGitFolders(path),
     readCommittedFile: (worktree, path) => now().readCommittedFile(worktree, path),
     fetch: (folder) => now().fetch(folder),
-    advanceReference: (folder, defaultBranch) => now().advanceReference(folder, defaultBranch),
-    pull: (folder) => now().pull(folder),
-    push: (folder, branch) => now().push(folder, branch),
-    abortMerge: (folder) => now().abortMerge(folder),
-    finishMerge: (folder) => now().finishMerge(folder),
-    commit: (folder, message) => now().commit(folder, message),
-    readBranchMessages: (folder, defaultBranch) => now().readBranchMessages(folder, defaultBranch),
-    undoMerge: (folder, point) => now().undoMerge(folder, point),
-    mergeDefault: (folder, defaultBranch) => now().mergeDefault(folder, defaultBranch),
-    unshallow: (folder) => now().unshallow(folder),
-    previewConflicts: (folder, pair) => now().previewConflicts(folder, pair),
     readLastFetch: (folder) => now().readLastFetch(folder),
-    listLocalBranches: (clone) => now().listLocalBranches(clone),
-    addWorktreeOnNewBranch: (clone, folder, branch, defaultBranch) => now().addWorktreeOnNewBranch(clone, folder, branch, defaultBranch),
-    removeWorktree: (clone, folder) => now().removeWorktree(clone, folder),
-    deleteBranch: (clone, branch) => now().deleteBranch(clone, branch),
-    removeFetchLine: (clone, branch) => now().removeFetchLine(clone, branch),
-    listRemoteBranches: (clone) => now().listRemoteBranches(clone),
-    prepareExistingBranch: (clone, branch) => now().prepareExistingBranch(clone, branch),
-    addWorktreeOnExistingBranch: (clone, folder, branch) => now().addWorktreeOnExistingBranch(clone, folder, branch),
+    previewConflicts: (folder, pair) => now().previewConflicts(folder, pair),
   };
   host.setWorkspaceFolders(['/workspace']);
   const api = start(host.createContext(), { disk, git, gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });

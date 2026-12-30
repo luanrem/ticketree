@@ -67,33 +67,16 @@ function changing(files: Record<string, string>, worktrees: Record<string, Branc
     }),
   };
   const git: GitPort = {
+    ...createMemoryGit(worktrees),
+    // What the worktrees are at each reading, as the test left them.
     isWorktreeRoot: (path) => createMemoryGit(worktrees).isWorktreeRoot(path),
     currentBranch: (path) => createMemoryGit(worktrees).currentBranch(path),
-    readReference: (path) => createMemoryGit(worktrees).readReference(path),
     readWorktreeStatus: (path) => createMemoryGit(worktrees).readWorktreeStatus(path),
     worktreeGitFolders: (path) => createMemoryGit(worktrees).worktreeGitFolders(path),
     readCommittedFile: (worktree, path) => createMemoryGit(worktrees).readCommittedFile(worktree, path),
     fetch: (folder) => createMemoryGit(worktrees).fetch(folder),
-    advanceReference: (folder, defaultBranch) => createMemoryGit(worktrees).advanceReference(folder, defaultBranch),
-    pull: (folder) => createMemoryGit(worktrees).pull(folder),
-    push: (folder, branch) => createMemoryGit(worktrees).push(folder, branch),
-    abortMerge: (folder) => createMemoryGit(worktrees).abortMerge(folder),
-    finishMerge: (folder) => createMemoryGit(worktrees).finishMerge(folder),
-    commit: (folder, message) => createMemoryGit(worktrees).commit(folder, message),
-    readBranchMessages: (folder, defaultBranch) => createMemoryGit(worktrees).readBranchMessages(folder, defaultBranch),
-    undoMerge: (folder, point) => createMemoryGit(worktrees).undoMerge(folder, point),
-    mergeDefault: (folder, defaultBranch) => createMemoryGit(worktrees).mergeDefault(folder, defaultBranch),
-    unshallow: (folder) => createMemoryGit(worktrees).unshallow(folder),
-    previewConflicts: (folder, pair) => createMemoryGit(worktrees).previewConflicts(folder, pair),
     readLastFetch: (folder) => createMemoryGit(worktrees).readLastFetch(folder),
-    listLocalBranches: (clone) => createMemoryGit(worktrees).listLocalBranches(clone),
-    addWorktreeOnNewBranch: (clone, folder, branch, defaultBranch) => createMemoryGit(worktrees).addWorktreeOnNewBranch(clone, folder, branch, defaultBranch),
-    removeWorktree: (clone, folder) => createMemoryGit(worktrees).removeWorktree(clone, folder),
-    deleteBranch: (clone, branch) => createMemoryGit(worktrees).deleteBranch(clone, branch),
-    removeFetchLine: (clone, branch) => createMemoryGit(worktrees).removeFetchLine(clone, branch),
-    listRemoteBranches: (clone) => createMemoryGit(worktrees).listRemoteBranches(clone),
-    prepareExistingBranch: (clone, branch) => createMemoryGit(worktrees).prepareExistingBranch(clone, branch),
-    addWorktreeOnExistingBranch: (clone, folder, branch) => createMemoryGit(worktrees).addWorktreeOnExistingBranch(clone, folder, branch),
+    previewConflicts: (folder, pair) => createMemoryGit(worktrees).previewConflicts(folder, pair),
   };
   return { disk, git };
 }
