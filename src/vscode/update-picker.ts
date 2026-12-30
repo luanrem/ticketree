@@ -4,12 +4,13 @@ import { worktreesReadingFailureLine } from '../core/output-lines.ts';
 import type { Row } from '../core/row.ts';
 import { UPDATE_PICKER_HELP, UPDATE_STORY, updateChosen, updatePickerConfirmation, updatePickerOf, updatePickerPaths, updatePickerReadingFailure, updatePickerTitle, type UpdatePicker, type UpdateStoryTarget } from '../core/update-picker.ts';
 import type { UpdateQueue } from '../core/update-queue.ts';
+import { busyOf, startOf } from './click-guards.ts';
 import { confirm } from './confirmation.ts';
 import type { IdentityReader } from './identity.ts';
 import type { NoAccessStates } from './no-access.ts';
 import type { RunningStates } from './running.ts';
 import type { UnshallowingStates } from './unshallowing.ts';
-import { busyOf, startOf, turnPortsOf, type UpdateWindow } from './update.ts';
+import { turnPortsOf, type UpdateWindow } from './update.ts';
 import type { UpdatePointStore } from './update-points.ts';
 import { showNotice, showWarning } from './warning.ts';
 
@@ -106,7 +107,7 @@ export function registerUpdatePicker(
         {
           queue,
           busy: (item) => busyOf(window, item),
-          start: (item, state) => startOf(window, item, state),
+          start: (item, state) => startOf(window, item, 'update', state),
           finish: (item) => running.finish(item.worktree),
           turn: (item) => turnPortsOf(window, item),
           // A notice with a button is the error notice of the Update; the other is the notice of a skip.

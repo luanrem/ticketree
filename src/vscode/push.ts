@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { Row } from '../core/row.ts';
 import { PUSH, push } from '../core/push.ts';
+import { guardsOf } from './click-guards.ts';
 import { confirm } from './confirmation.ts';
 import type { IdentityReader } from './identity.ts';
 import type { NoAccessStates } from './no-access.ts';
@@ -26,7 +27,7 @@ export function registerPush(context: vscode.ExtensionContext, ports: Ports, out
     vscode.commands.registerCommand(PUSH.command, async (row?: Row) => {
       if (row?.push === undefined) return;
       const target = row.push;
-      const { worktree, repo } = target;
+      const { worktree } = target;
       const warning = await push(
         {
           git: ports.git,
@@ -34,17 +35,9 @@ export function registerPush(context: vscode.ExtensionContext, ports: Ports, out
             await reader.readWorktrees([worktree]);
             return reader.statuses().get(worktree);
           },
-          claim() {
-            if (clicks.has(worktree)) return false;
-            clicks.add(worktree);
-            return true;
-          },
-          release: () => void clicks.delete(worktree),
-          busy: () => unshallowing.all().has(repo) || running.all().has(worktree),
+          ...guardsOf({ running, noAccess, unshallowing }, target, 'push', clicks),
           log: (line) => output.appendLine(line),
           confirm: (confirmation) => confirm(confirmation, output),
-          start: (state) => running.start(worktree, 'push', state && { state, noAccess: noAccess.all().get(repo) }),
-          finish: () => running.finish(worktree),
         },
         target,
       );

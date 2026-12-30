@@ -1,3 +1,4 @@
+import type { ClickPorts } from './click-ports.ts';
 import type { Confirmation } from './confirmation.ts';
 import { conflictedFiles } from './conflicted-file.ts';
 import { firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
@@ -61,17 +62,7 @@ export function abortUpdateRefused(target: UpdateTarget, failure: { output: stri
 }
 
 /** What every button of the Update needs, besides git: the window's reading of the worktree, the clicks of the button in progress, the worktrees on which an action runs, and its Update point. */
-export interface UpdateClickPorts {
-  /** Reads the worktree of the target again and gives the reading the rows are made with; undefined when it has none. */
-  read(): Promise<WorktreeState | undefined>;
-  /** Takes the worktree for this click until `release`: false when another click of the same button on it is not over, from its click to its end, which includes a modal. */
-  claim(): boolean;
-  /** Lets go of what `claim` took. */
-  release(): void;
-  /** Whether the worktree cannot be touched now: an action already runs on it, or its repo is in `unshallowing`. */
-  busy(): boolean;
-  /** Takes the worktree out of `running`. */
-  finish(): void;
+export interface UpdateClickPorts extends ClickPorts {
   /** The Update point the workspaceState has for the worktree; undefined when it has none. */
   point(): UpdatePoint | undefined;
   /** Keeps `point` as the Update point of the worktree, or takes it away when undefined. It never rejects: a failure to keep it goes to the output channel, with no notice. Gives whether it kept it. */
@@ -83,8 +74,6 @@ export interface AbortUpdatePorts extends UpdateClickPorts {
   git: Pick<GitPort, 'abortMerge'>;
   /** Asks the confirmation: true only when the user picks its button. */
   confirm(confirmation: Confirmation): Promise<boolean>;
-  /** Puts the worktree in `running` with the Update, keeping `state`, the reading of the click, for the file item; false, and nothing runs, when it could not. */
-  start(state: WorktreeState | undefined): boolean;
 }
 
 /**
@@ -274,8 +263,6 @@ export interface UpdatePorts extends UpdateClickPorts {
   queue: Pick<UpdateQueue, 'request'>;
   /** Asks the confirmation: true only when the user picks its button. */
   confirm(confirmation: Confirmation): Promise<boolean>;
-  /** Puts the worktree in `running` with the Update, keeping `state`, the reading of the click, for the file item; false, and nothing runs, when it could not. */
-  start(state: WorktreeState | undefined): boolean;
 }
 
 /** What an Update leaves to tell the user: the error notice of a refusal or of a hook, or the notice of an Update that skipped the worktree; nothing when it stopped, worked or is in conflict. */
@@ -397,8 +384,6 @@ export interface UndoUpdatePorts extends UpdateClickPorts {
   git: Pick<GitPort, 'undoMerge'>;
   /** Asks the confirmation: true only when the user picks its button. */
   confirm(confirmation: Confirmation): Promise<boolean>;
-  /** Puts the worktree in `running` with the Update, keeping `state`, the reading of the click, for the file item; false, and nothing runs, when it could not. */
-  start(state: WorktreeState | undefined): boolean;
 }
 
 /**
