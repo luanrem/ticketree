@@ -139,7 +139,7 @@ async function readPlan(
     if (number === undefined) continue;
     const path = `${planFolder}/${name}`;
     const reading = await disk.tryReadText(path);
-    if (reading.kind === 'failed') diagnostics.push(`${path}: ${reading.detail}`);
+    if (reading.kind === 'failed') diagnostics.push(pathFailureLine(path, reading.detail));
     const text = reading.kind === 'text' ? reading.text : undefined;
     plan.push({ name, path, number, repo: text === undefined ? '' : readPlanTicketRepo(text, settings.repoMarker), text: text === undefined ? undefined : readPlanTicket(text, planMarkers(settings)) });
   }
@@ -180,7 +180,7 @@ async function readBlockerFile(disk: DiskPort, path: string, markers: PlanMarker
   const reading = await disk.tryReadText(path);
   if (reading.kind === 'missing') return 'missing';
   if (reading.kind === 'failed') {
-    diagnostics.push(`${path}: ${reading.detail}`);
+    diagnostics.push(pathFailureLine(path, reading.detail));
     return 'unreadable';
   }
   return readPlanTicket(reading.text, markers).done ? 'done' : 'notDone';
@@ -195,7 +195,7 @@ async function findWorktrees(disk: DiskPort, git: GitPort, folder: string, setti
   for (const candidate of candidates) {
     const path = `${folder}/${candidate.name}`;
     const reading = await git.isWorktreeRoot(path);
-    if (reading.problem !== undefined) diagnostics.push(`${path}: ${reading.problem}`);
+    if (reading.problem !== undefined) diagnostics.push(pathFailureLine(path, reading.problem));
     if (reading.root) worktrees.push({ name: candidate.name, path, branch: await git.currentBranch(path) });
   }
   return worktrees;

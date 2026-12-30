@@ -311,7 +311,7 @@ export async function suggestReferenceRepos(input: SuggestionInput): Promise<Ref
   );
   return {
     repos: readings.filter(({ reading }) => reading.root).map(({ name }) => name),
-    diagnostics: readings.flatMap(({ path, reading }) => (reading.problem === undefined ? [] : [`${path}: ${reading.problem}`])),
+    diagnostics: readings.flatMap(({ path, reading }) => (reading.problem === undefined ? [] : [pathFailureLine(path, reading.problem)])),
   };
 }
 

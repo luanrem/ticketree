@@ -120,7 +120,7 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
     if (result.kind === 'fetched') return result;
     const clean: FetchResult = { ...result, detail: withoutSecret(result.detail), output: withoutSecret(result.output) };
     // Every fetch that did not work goes to the log, one line, whether it is a failure of the repo or a lock that the second try found again.
-    options.log(`${repo.folder}: ${clean.detail}`);
+    options.log(pathFailureLine(repo.folder, clean.detail));
     return clean;
   };
 
