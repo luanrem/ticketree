@@ -332,7 +332,7 @@ describe('the step of the branch', () => {
       ['the default branch in a shallow clone', SAVED_MAIN, repo('web-app', 'main', { shallow: true }), found('main'), 'main', 'not available: default branch'],
       ['the branch the Reference is on in a shallow clone', ACME_201, repo('web-app', 'main', { shallow: true, referenceBranch: 'ACME-201-invoice-filters' }), found('ACME-201-invoice-filters'), 'ACME-201-invoice-filters', 'not available: in use by the Reference'],
       ['a branch that is the default and the one the Reference is on', SAVED_MAIN, repo('web-app', 'main', { referenceBranch: 'main' }), found('main'), 'main', 'not available: default branch'],
-    ] as [string, StartTarget, StartRepo, RemoteBranchesReading, string, string][])('says, for %s, %s not available, with the reason, and offers Create a new branch as it is', (_name, target, chosen, search, label, description) => {
+    ] as [string, StartTarget, StartRepo, RemoteBranchesReading, string, string][])('says, for %s, that the branch is not available, with the reason, and offers Create a new branch as it is', (_name, target, chosen, search, label, description) => {
       const step = branchStep(target, chosen, search);
       expect(first(step)).toEqual({ label, description, existing: label, available: false });
       expect(step.kind === 'pick' && step.options.at(-1)).toEqual({ label: 'Create a new branch', description: `from origin/${chosen.defaultBranch}`, existing: undefined, available: true });

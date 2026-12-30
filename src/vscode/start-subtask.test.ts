@@ -514,8 +514,8 @@ describe('the default branch and the branch of the Reference', () => {
   const FILE = '/workspace/z-tickets/.ticketree/pr-branches.json';
 
   /** The example data with ACME-302 registered in the Story 300 by the address of a branch of billing-api, as the + box does, which keeps the address as it is. */
-  async function registeredBy(branch: string, pushed: Record<string, string[]> = {}): Promise<ReturnType<typeof workspace>> {
-    const ws = workspace(undefined, pushed);
+  async function registeredBy(branch: string): Promise<ReturnType<typeof workspace>> {
+    const ws = workspace();
     await open(ws);
     host.answerInputBoxes(`https://github.example/acme/billing-api/tree/${branch}`, 'ACME-302');
     await vscode.commands.executeCommand('ticketree.addExistingSubtask', await treeRow(VIEW, '300 Export invoices to CSV'));

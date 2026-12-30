@@ -452,6 +452,7 @@ describe('what the git adapter does to start a Sub-task on a branch of the remot
     const before = await readdir(target.folder);
     const worktrees = await sandbox.git(reference, 'worktree', 'list', '--porcelain');
     const lines = await fetchLines(reference);
+    // referenceBranch is left out on purpose: the adapter ignores it, and the core is what keeps this branch from being picked
     const result = await startSubtask(ports, { target, repo: { name: 'admin-tools', clone: reference, defaultBranch: 'master', shallow: false, referenceBranch: undefined, noAccess: false }, branch: 'ACME-104-audit-log', existing: true });
     expect(result.kind === 'failed' && result.warning.text).toBe(`Start failed in admin-tools (104). fatal: 'ACME-104-audit-log' is already used by worktree at '${reference}'`);
     expect(await readdir(target.folder)).toEqual(before);
