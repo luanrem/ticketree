@@ -60,33 +60,8 @@ async function readAgain(): Promise<void> {
 function gitWithout(gone: Set<string>): GitPort {
   const example = createExampleGit('/workspace');
   return {
+    ...example,
     isWorktreeRoot: (path) => (gone.has(path) ? Promise.resolve({ root: false }) : example.isWorktreeRoot(path)),
-    currentBranch: (path) => example.currentBranch(path),
-    readReference: (path) => example.readReference(path),
-    readWorktreeStatus: (path) => example.readWorktreeStatus(path),
-    worktreeGitFolders: (path) => example.worktreeGitFolders(path),
-    readCommittedFile: (worktree, path) => example.readCommittedFile(worktree, path),
-    fetch: (folder) => example.fetch(folder),
-    advanceReference: (folder, defaultBranch) => example.advanceReference(folder, defaultBranch),
-    pull: (folder) => example.pull(folder),
-    push: (folder, branch) => example.push(folder, branch),
-    abortMerge: (folder) => example.abortMerge(folder),
-    finishMerge: (folder) => example.finishMerge(folder),
-    commit: (folder, message) => example.commit(folder, message),
-    readBranchMessages: (folder, defaultBranch) => example.readBranchMessages(folder, defaultBranch),
-    undoMerge: (folder, point) => example.undoMerge(folder, point),
-    mergeDefault: (folder, defaultBranch) => example.mergeDefault(folder, defaultBranch),
-    unshallow: (folder) => example.unshallow(folder),
-    previewConflicts: (folder, pair) => example.previewConflicts(folder, pair),
-    readLastFetch: (folder) => example.readLastFetch(folder),
-    listLocalBranches: (clone) => example.listLocalBranches(clone),
-    addWorktreeOnNewBranch: (clone, folder, branch, defaultBranch) => example.addWorktreeOnNewBranch(clone, folder, branch, defaultBranch),
-    removeWorktree: (clone, folder) => example.removeWorktree(clone, folder),
-    deleteBranch: (clone, branch) => example.deleteBranch(clone, branch),
-    removeFetchLine: (clone, branch) => example.removeFetchLine(clone, branch),
-    listRemoteBranches: (clone) => example.listRemoteBranches(clone),
-    prepareExistingBranch: (clone, branch) => example.prepareExistingBranch(clone, branch),
-    addWorktreeOnExistingBranch: (clone, folder, branch) => example.addWorktreeOnExistingBranch(clone, folder, branch),
   };
 }
 
