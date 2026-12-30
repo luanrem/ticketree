@@ -84,9 +84,13 @@ export function worktreesWatchingFailureLine(firstLine: string): string {
   return `Could not watch the worktrees: ${firstLine}`;
 }
 
-/** When git fails on a worktree: its status, its git folders, or the preview of conflict (C5); and when a question to gh about the pull requests of a worktree fails (C4, `pr`). */
-export function worktreeFailureLine(worktree: string, firstLine: string): string {
-  return `${worktree}: ${firstLine}`;
+/**
+ * The line of a step that failed on a folder, a file or an address, with no word of its own: `{path}: {first line of the error}`. It is the format of the lines the core and the thin layer
+ * write for git on a worktree (its status, its git folders, the preview of conflict, the Update point kept in the workspace state), for gh, for the Stories and the notes, and for the
+ * refusals of git. The path is told as it is, so an address comes with no user and no password in it.
+ */
+export function pathFailureLine(path: string, firstLine: string): string {
+  return `${path}: ${firstLine}`;
 }
 
 /** When the picker of the Update of a Story shows its list with a worktree of the Story whose reading failed or did not arrive, one line for each: `{folder of the worktree}: left out of the Update of Story 200: could not read the worktree` (DESIGN.md C11). */
@@ -102,11 +106,6 @@ export function firstRunDoneStoringFailureLine(firstLine: string): string {
 /** When the workspace state does not keep the Stories folder whose registry is in use. */
 export function ownedEntriesFolderStoringFailureLine(firstLine: string): string {
   return `${OWNED_ENTRIES_FOLDER_KEY}: ${firstLine}`;
-}
-
-/** When the Update point of a worktree cannot be kept, or taken away, in the workspace state: `{folder of the worktree}: {first line}` (DESIGN.md C11). */
-export function updatePointStoringFailureLine(worktree: string, firstLine: string): string {
-  return `${worktree}: ${firstLine}`;
 }
 
 /** When the time of the last fetch cannot be stored in the workspace state. */

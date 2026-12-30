@@ -1,6 +1,6 @@
 import { firstLineOfFailure } from './first-line.ts';
 import { compareNames } from './issue-key.ts';
-import { storiesFolderReadingFailureLine, workspaceRootReadingFailureLine, workspaceSettingsFailureLine } from './output-lines.ts';
+import { pathFailureLine, storiesFolderReadingFailureLine, workspaceRootReadingFailureLine, workspaceSettingsFailureLine } from './output-lines.ts';
 import type { ClaudeCliPort, DiskPort, GitPort } from './ports.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
@@ -230,7 +230,7 @@ async function answerStoriesFolder(input: FirstRunInput): Promise<string | undef
       // Something may have made the folder since the First run looked, a terminal for one: the folder the button asks for is there.
       const madeMeanwhile = await input.disk.isDirectory(path).catch(() => false);
       if (!madeMeanwhile) {
-        asker.showError({ text: `Could not create ${storiesFolder}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${firstLineOfFailure(error)}` });
+        asker.showError({ text: `Could not create ${storiesFolder}.`, button: SHOW_OUTPUT, outputLine: pathFailureLine(path, firstLineOfFailure(error)) });
         return undefined;
       }
     }

@@ -2,6 +2,7 @@ import { readTypedKey, storyOfSubtask } from './add-story.ts';
 import { firstLineOf, firstLineOfFailure } from './first-line.ts';
 import { parseIssueKey } from './issue-key.ts';
 import { withoutSecret } from './no-access.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort, GhPort } from './ports.ts';
 import { readPrBranches, savePrBranch, takeBackPrBranch, type PrBranch } from './pr-branches.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
@@ -91,7 +92,7 @@ export async function readSubtaskTaken(disk: DiskPort, storiesRoot: string, stor
   const path = `${storiesRoot}/${storyKey}`;
   return disk.list(path).then(
     (entries) => ({ taken: { ...last, storyFolders: entries.filter((entry) => entry.kind === 'directory').map((entry) => entry.name) }, outputLine: undefined }),
-    (error: unknown) => ({ taken: { ...last, storyFolders: [] }, outputLine: `${path}: ${firstLineOf(error)}` }),
+    (error: unknown) => ({ taken: { ...last, storyFolders: [] }, outputLine: pathFailureLine(path, firstLineOf(error)) }),
   );
 }
 
@@ -160,7 +161,7 @@ export async function addExistingSubtask(ports: AddSubtaskPorts, storiesRoot: st
   if (file.kind === 'unreadable') return { kind: 'warning', warning: file.warning };
   const reading = await ports.whileReading(() => ports.gh.readPr(storiesRoot, choice.url));
   if (reading.kind === 'failed') {
-    const outputLine = `${withoutSecret(choice.url)}: ${firstLineOfFailure(reading.detail)}`;
+    const outputLine = pathFailureLine(withoutSecret(choice.url), firstLineOfFailure(reading.detail));
     return { kind: 'warning', warning: { text: 'Cannot read that pull request: no access.', button: SHOW_OUTPUT, outputLine } };
   }
   const saved: PrBranch = reading.pr.fork ? { repo: choice.repo, branch: reading.pr.branch, fork: true } : { repo: choice.repo, branch: reading.pr.branch };
@@ -188,7 +189,7 @@ async function createSubtaskFolder(disk: DiskPort, storiesRoot: string, storyKey
     (): AddSubtaskResult => ({ kind: 'created', key }),
     (error: unknown): AddSubtaskResult => ({
       kind: 'warning',
-      warning: { text: `Could not create the folder of ${key}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${firstLineOf(error)}` },
+      warning: { text: `Could not create the folder of ${key}.`, button: SHOW_OUTPUT, outputLine: pathFailureLine(path, firstLineOf(error)) },
     }),
   );
 }

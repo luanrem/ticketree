@@ -1,9 +1,11 @@
 import type { ClickPorts } from './click-ports.ts';
 import type { Confirmation } from './confirmation.ts';
-import { firstLineOfFailure, firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
+import { firstLineOfFailure, refusalWarning } from './first-line.ts';
 import { isConflicted } from './conflicted-file.ts';
 import { installOfHooks, type InstallTarget } from './install.ts';
+import { pathFailureLine } from './output-lines.ts';
 import { splitDoneText } from './plan-ticket.ts';
+import { plural } from './plural.ts';
 import type { ChangedFile, GitPort, WorktreeStatus } from './ports.ts';
 import { SHOW_OUTPUT, type Notice, type Warning } from './warning.ts';
 
@@ -113,7 +115,7 @@ async function suggestionFor(
 ): Promise<string> {
   const defaultBranch = status?.kind === 'read' ? status.defaultBranch : undefined;
   const reading = await ports.git.readBranchMessages(target.worktree, defaultBranch);
-  if (reading.kind === 'failed') ports.log(`${target.worktree}: ${firstLineOfFailure(reading.detail)}`);
+  if (reading.kind === 'failed') ports.log(pathFailureLine(target.worktree, firstLineOfFailure(reading.detail)));
   return suggestedCommitMessage({ doneLines: target.doneLines, repo: target.repo, subtaskKey: target.subtaskKey, template, branchMessages: reading.kind === 'messages' ? reading.messages : [] });
 }
 
@@ -188,10 +190,6 @@ export async function copyCommitCommand(ports: CopyCommitPorts, target: CommitTa
 /** How many staged files the confirmation of the Commit lists; the rest is counted (`and 130 more files.`). */
 const MAX_LISTED_FILES = 20;
 
-function plural(count: number, one: string, other: string): string {
-  return count === 1 ? `1 ${one}` : `${count} ${other}`;
-}
-
 /** The box where the message of the Commit is typed (DESIGN.md C12), as plain data: the thin layer hands it to `window.showInputBox`. */
 export interface CommitInputBox {
   title: string;
@@ -259,8 +257,7 @@ export function stagedChangedNotice(target: Pick<CommitTarget, 'repo' | 'shortKe
  * as in the Pull (`pullRefused`): `{folder}: {line}` and then the whole error, with no `hint:` line.
  */
 export function commitRefused(target: Pick<CommitTarget, 'worktree' | 'repo' | 'shortKey'>, failure: { output: string }): Warning {
-  const line = firstLineOfRefusal(failure.output);
-  return { text: `Commit failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
+  return refusalWarning('Commit', target, failure.output);
 }
 
 /** What the Commit needs: git, the reading of the worktree, the settings, the box and the modal, and the guards of the worktree. */

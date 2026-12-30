@@ -1,7 +1,7 @@
 import { firstLineOfFailure, firstLineOfRefusal } from './first-line.ts';
 import { compareNames } from './issue-key.ts';
 import { withoutSecret } from './no-access.ts';
-import { syncProgressFailureLine } from './output-lines.ts';
+import { pathFailureLine, syncProgressFailureLine } from './output-lines.ts';
 import type { AdvanceResult, FetchResult, GitPort, UnshallowResult } from './ports.ts';
 import { referenceStatus } from './reference-status.ts';
 import type { SyncRepo } from './sync-repos.ts';
@@ -131,7 +131,7 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
     const result = await git.advanceReference(repo.folder, status.defaultBranch);
     if (result.kind === 'advanced') return result;
     const clean: AdvanceResult = { kind: 'failed', output: withoutSecret(result.output) };
-    options.log(`${repo.folder}: ${firstLineOfRefusal(clean.output)}`);
+    options.log(pathFailureLine(repo.folder, firstLineOfRefusal(clean.output)));
     return clean;
   };
 
@@ -197,7 +197,7 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
         await step.unshallowed(await unshallow(step.repo));
       } catch (error) {
         // An error that escaped the port, or the function of end, is told and the queue goes on, as for a fetch.
-        options.log(`${step.repo.folder}: ${firstLineOfFailure(error)}`);
+        options.log(pathFailureLine(step.repo.folder, firstLineOfFailure(error)));
       }
       step.over();
       return;
@@ -207,7 +207,7 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
       await fetchStep(step.repo);
     } catch (error) {
       // The queue never stops for one repo: an error that escaped the port, or the reading again, is told and the next repo is fetched.
-      options.log(`${step.repo.folder}: ${firstLineOfFailure(error)}`);
+      options.log(pathFailureLine(step.repo.folder, firstLineOfFailure(error)));
     }
     done.add(step.repo.name);
     finished++;
@@ -249,7 +249,7 @@ export function createSyncQueue(options: SyncQueueOptions): SyncQueue {
         }
         for (const repo of [...over.values()].sort((a, b) => compareNames(a.name, b.name))) {
           // Called now, inside an async function, so that what it throws at once is caught with what it rejects.
-          void (async () => options.clickedDone?.(repo))().catch((error: unknown) => options.log(`${repo.folder}: ${firstLineOfFailure(error)}`));
+          void (async () => options.clickedDone?.(repo))().catch((error: unknown) => options.log(pathFailureLine(repo.folder, firstLineOfFailure(error))));
         }
       }
       // A click counts even when every repo it asks for is in the round already: the user asked, and the bar of progress follows the user.

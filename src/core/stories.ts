@@ -3,6 +3,7 @@ import { compareNames, parseIssueKey, type IssueKey } from './issue-key.ts';
 import { readIssueFile, type IssueFile } from './issue-file.ts';
 import { readNotes } from './notes.ts';
 import { blockerPath } from './blocker-path.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { BlockerFile, PlanTicket } from './plan-progress.ts';
 import { planTicketNumber, type PlanMarkers, readPlanTicket, readPlanTicketRepo } from './plan-ticket.ts';
 import type { BranchReading, DiskPort, GitPort } from './ports.ts';
@@ -105,7 +106,7 @@ async function hasOwnPlan(disk: DiskPort, folder: string, planFolder: string, di
   try {
     entries = await disk.list(path);
   } catch (error) {
-    diagnostics.push(`${path}: ${firstLineOfFailure(error)}`);
+    diagnostics.push(pathFailureLine(path, firstLineOfFailure(error)));
     return true;
   }
   return entries.some((entry) => entry.kind === 'file' && entry.name.toLowerCase().endsWith('.md'));
@@ -128,7 +129,7 @@ async function readPlan(
   try {
     entries = await disk.list(planFolder);
   } catch (error) {
-    diagnostics.push(`${planFolder}: ${firstLineOfFailure(error)}`);
+    diagnostics.push(pathFailureLine(planFolder, firstLineOfFailure(error)));
     return { plan: [], repo: '' };
   }
   const files = entries.filter((entry) => entry.kind === 'file');

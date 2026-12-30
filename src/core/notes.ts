@@ -1,5 +1,6 @@
 import { firstLineOfFailure } from './first-line.ts';
 import { compareNames, parseIssueKey } from './issue-key.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort } from './ports.ts';
 
 /** The notes of a Story as the row Notes shows them: the order of its rows and its description. */
@@ -43,7 +44,7 @@ export async function readNotes(disk: DiskPort, storyFolder: string, issueFile: 
     try {
       entries = await disk.list(folder);
     } catch (error) {
-      diagnostics.push(`${folder}: ${firstLineOfFailure(error)}`);
+      diagnostics.push(pathFailureLine(folder, firstLineOfFailure(error)));
       return;
     }
     for (const entry of entries) {

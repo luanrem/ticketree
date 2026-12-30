@@ -1,14 +1,15 @@
 import { branchNameRefusal, proposedBranchName } from './branch-name.ts';
 import type { Clock } from './clock.ts';
-import { firstLineOfFailure, firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
+import { firstLineOfFailure, firstLineOfRefusal, refusalWarning } from './first-line.ts';
 import { installCommandAtClick, type InstallTarget } from './install.ts';
 import { compareNames } from './issue-key.ts';
 import { keyBranches } from './key-branch.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort, GitPort, PrepareBranchResult, RemoteBranchesReading } from './ports.ts';
 import type { PrBranch } from './pr-branches.ts';
 import type { ReferenceClone, ReferenceItem } from './reference-view.ts';
 import { LOCK_RETRY_MS } from './sync-queue.ts';
-import { SHOW_OUTPUT, type Warning } from './warning.ts';
+import type { Warning } from './warning.ts';
 
 /** The command of the button `Start`, on the `subtask.noWorktree` row; it takes the row, whose `start` says what to start (DESIGN.md C4). */
 export const START = { command: 'ticketree.startSubtask', title: 'Start' } as const;
@@ -148,7 +149,7 @@ export type BranchStep = { kind: 'pick'; help: string; options: BranchOption[] }
  * `{clone}: {first line of the error}`.
  */
 export function branchStep(target: StartTarget, repo: StartRepo, search: RemoteBranchesReading): BranchStep {
-  if (search.kind === 'failed') return { kind: 'box', outputLine: `${repo.clone}: ${firstLineOfRefusal(search.output)}` };
+  if (search.kind === 'failed') return { kind: 'box', outputLine: pathFailureLine(repo.clone, firstLineOfRefusal(search.output)) };
   const saved = target.prBranch;
   const pr = saved !== undefined && saved.fork !== true && saved.repo === repo.name && search.names.includes(saved.branch) ? saved.branch : undefined;
   const found = [...(pr === undefined ? [] : [pr]), ...keyBranches(search.names, target.key).filter((name) => name !== pr)];
@@ -262,21 +263,21 @@ async function undo(ports: StartPorts, choice: StartChoice, branch: string, befo
   const { repo } = choice;
   const worktree = worktreeOfStart(choice.target, repo.name);
   const after = await whatIsThere(ports, choice, branch);
-  const lines = after.failures.map(({ at, output }) => `${at}: ${firstLineOfRefusal(output)}`);
+  const lines = after.failures.map(({ at, output }) => pathFailureLine(at, firstLineOfRefusal(output)));
   if (before.folder === false && after.folder === true) {
     const removed = await ports.git.removeWorktree(repo.clone, worktree);
-    if (removed.kind === 'failed') lines.push(`${worktree}: ${firstLineOfRefusal(removed.output)}`);
+    if (removed.kind === 'failed') lines.push(pathFailureLine(worktree, firstLineOfRefusal(removed.output)));
   }
   if (before.folder === true && after.folder === false) {
     try {
       await ports.disk.createFolder(worktree, { parents: false });
     } catch (error) {
-      lines.push(`${worktree}: ${firstLineOfFailure(error)}`);
+      lines.push(pathFailureLine(worktree, firstLineOfFailure(error)));
     }
   }
   if (before.branch === false && after.branch === true) {
     const deleted = await ports.git.deleteBranch(repo.clone, branch);
-    if (deleted.kind === 'failed') lines.push(`${repo.clone}: ${firstLineOfRefusal(deleted.output)}`);
+    if (deleted.kind === 'failed') lines.push(pathFailureLine(repo.clone, firstLineOfRefusal(deleted.output)));
   }
   return lines;
 }
@@ -299,7 +300,7 @@ export async function startSubtask(ports: StartPorts, choice: StartChoice): Prom
   const [unread, ...alsoUnread] = before.failures;
   if (unread !== undefined) {
     const warning = startRefused(target, repo.name, worktree, unread.output);
-    return { kind: 'failed', warning: withMoreLines(warning, alsoUnread.map(({ at, output }) => `${at}: ${firstLineOfRefusal(output)}`)) };
+    return { kind: 'failed', warning: withMoreLines(warning, alsoUnread.map(({ at, output }) => pathFailureLine(at, firstLineOfRefusal(output)))) };
   }
   let addedFetchLine = false;
   if (choice.existing === true) {
@@ -340,7 +341,7 @@ async function prepareExistingBranch({ git, clock }: StartPorts, clone: string, 
 async function removeFetchLine({ git }: StartPorts, clone: string, branch: string, added: boolean): Promise<string[]> {
   if (!added) return [];
   const removed = await git.removeFetchLine(clone, branch);
-  return removed.kind === 'failed' ? [`${clone}: ${firstLineOfRefusal(removed.output)}`] : [];
+  return removed.kind === 'failed' ? [pathFailureLine(clone, firstLineOfRefusal(removed.output))] : [];
 }
 
 /** The notice with the lines put under its error in the output channel. */
@@ -353,6 +354,5 @@ function withMoreLines(warning: Warning, lines: string[]): Warning {
  * chooses. The output channel gets `{folder of the worktree}: {line}` and then the whole error, with no `hint:` line, as for the Pull.
  */
 export function startRefused(target: StartTarget, repo: string, folder: string, output: string): Warning {
-  const line = firstLineOfRefusal(output);
-  return { text: `Start failed in ${repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${folder}: ${line}`, moreOutputLines: linesOfRefusal(output) };
+  return refusalWarning('Start', { repo, shortKey: target.shortKey, worktree: folder }, output);
 }

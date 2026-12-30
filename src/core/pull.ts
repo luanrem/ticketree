@@ -1,6 +1,6 @@
-import { firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
+import { refusalWarning } from './first-line.ts';
 import type { WorktreeStatus } from './ports.ts';
-import { SHOW_OUTPUT, type Warning } from './warning.ts';
+import type { Warning } from './warning.ts';
 
 /** The command of the button `Pull`, on the `subtask.behindRemote` row; it takes the row, whose `pull` says what to pull (DESIGN.md C4). */
 export const PULL = { command: 'ticketree.pull', title: 'Pull' } as const;
@@ -31,6 +31,5 @@ export function pullApplies(status: WorktreeStatus | undefined): boolean {
  * the user and the password of an address.
  */
 export function pullRefused(target: PullTarget, failure: { output: string }): Warning {
-  const line = firstLineOfRefusal(failure.output);
-  return { text: `Pull failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
+  return refusalWarning('Pull', target, failure.output);
 }

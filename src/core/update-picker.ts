@@ -1,6 +1,7 @@
 import type { Confirmation } from './confirmation.ts';
 import { behindDescription } from './indicators.ts';
 import { updatePickerUnreadableLine, worktreesReadingFailureLine } from './output-lines.ts';
+import { plural } from './plural.ts';
 import type { WorktreeStatus } from './ports.ts';
 import type { Story } from './stories.ts';
 import { worktreesOf } from './stories.ts';
@@ -9,10 +10,6 @@ import { UNREADABLE_REASON, UPDATE_SKIP_REASONS, updateApplies, updateConfirmati
 import type { UpdateQueue } from './update-queue.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 import type { WorktreeState } from './worktree-state.ts';
-
-function plural(count: number, one: string, other: string): string {
-  return count === 1 ? `1 ${one}` : `${count} ${other}`;
-}
 
 /** The command of the item `Update…` of the menu of the row `story`; it takes the row, whose `updateStory` says which Story (DESIGN.md C14). */
 export const UPDATE_STORY = { command: 'ticketree.updateStory', title: 'Update…' } as const;

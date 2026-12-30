@@ -1,6 +1,7 @@
 import { conflictedFiles } from './conflicted-file.ts';
 import { hooksMissing } from './hooks.ts';
 import type { NoAccess } from './no-access.ts';
+import { plural } from './plural.ts';
 import type { ConflictPreview, WorktreeStatus } from './ports.ts';
 import { pullApplies } from './pull.ts';
 
@@ -22,10 +23,6 @@ export const HOOKS_MISSING_TOOLTIP = 'Commit hooks are not installed in this wor
 
 /** The id of the theme color that each severity gives the label of the row (DESIGN.md, "Do tema"). */
 export const SEVERITY_COLORS: Record<Severity, string> = { attention: 'list.warningForeground', error: 'list.errorForeground' };
-
-function plural(count: number, one: string, other: string): string {
-  return count === 1 ? `1 ${one}` : `${count} ${other}`;
-}
 
 interface Piece {
   /** What the description says; undefined for a line that is only in the tooltip. */

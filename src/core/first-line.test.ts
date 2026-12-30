@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstLineOf, firstLineOfFailure, firstLineOfRefusal } from './first-line.ts';
+import { firstLineOf, firstLineOfFailure, firstLineOfRefusal, refusalWarning } from './first-line.ts';
 
 describe('the first line of an error', () => {
   it('gives the first line of a message of two lines', () => {
@@ -88,5 +88,39 @@ describe('the first line of a failure', () => {
 
   it('takes the secret out of an address in a line that is not the first one with text, and is not what it gives', () => {
     expect(firstLineOfFailure(new Error('\nfirst\nhttps://user:token@example.test/web-app.git'))).toBe('first');
+  });
+});
+
+describe('the notice of a refusal of git', () => {
+  const TARGET = { repo: 'billing-api', shortKey: '101', worktree: '/work/z-tickets/ACME-100/ACME-101/billing-api' };
+
+  it('says the verb that failed, in which repo and Sub-task, and the first line of the error, with the button that opens the output', () => {
+    const output = 'hint: Diverging branches can\'t be fast-forwarded\nfatal: Not possible to fast-forward, aborting.\n';
+    expect(refusalWarning('Pull', TARGET, output)).toEqual({
+      text: 'Pull failed in billing-api (101). fatal: Not possible to fast-forward, aborting.',
+      button: 'Show output',
+      outputLine: '/work/z-tickets/ACME-100/ACME-101/billing-api: fatal: Not possible to fast-forward, aborting.',
+      moreOutputLines: ['fatal: Not possible to fast-forward, aborting.'],
+    });
+  });
+
+  it('gives the channel the whole error under its first line, one for each line, with no hint and no blank line at its ends', () => {
+    const output = '\nerror: Your local changes would be overwritten by merge:\n\tsrc/invoice.ts\nhint: Commit them\nAborting\n\n';
+    expect(refusalWarning('Commit', TARGET, output).moreOutputLines).toEqual(['error: Your local changes would be overwritten by merge:', '\tsrc/invoice.ts', 'Aborting']);
+  });
+
+  it('says git failed, and gives no line under it, for an error of nothing at all', () => {
+    expect(refusalWarning('Update', TARGET, '')).toEqual({
+      text: 'Update failed in billing-api (101). git failed',
+      button: 'Show output',
+      outputLine: '/work/z-tickets/ACME-100/ACME-101/billing-api: git failed',
+      moreOutputLines: [],
+    });
+  });
+
+  it('takes the user and the password out of an address, in the notice and in every line of the channel', () => {
+    const warning = refusalWarning('Push', TARGET, "fatal: unable to access 'https://user:token@example.test/billing-api.git/': denied");
+    expect(JSON.stringify(warning)).not.toContain('token');
+    expect(warning.text).toBe("Push failed in billing-api (101). fatal: unable to access 'https://example.test/billing-api.git/': denied");
   });
 });
