@@ -272,6 +272,8 @@ describe('what the gh adapter says about the address of the repo of a worktree',
 describe('the environment the gh adapter gives to gh, from the source it is given at each call', () => {
   const TOKENS = { GH_TOKEN: 'ghs_fake_token_for_tests', GITHUB_TOKEN: 'ghs_fake_github', GH_ENTERPRISE_TOKEN: 'ghs_fake_enterprise', GITHUB_ENTERPRISE_TOKEN: 'ghs_fake_github_enterprise' };
   const OTHERS = { GH_HOST: 'github.example', GITHUB_USER: 'someone', GH_TOKEN_FILE: '/tmp/token', TICKETREE_FAKE: 'kept' };
+  /** Variables that the shell of a fake executable sets or changes by itself, so that they say nothing of what it received. */
+  const SET_BY_THE_SHELL = ['PWD', 'OLDPWD', 'SHLVL', '_'];
   const URL_58 = 'https://github.example/acme/web-app/pull/58';
   let folder: string;
   let worktree: string;
@@ -286,40 +288,41 @@ describe('the environment the gh adapter gives to gh, from the source it is give
     await rm(folder, { recursive: true, force: true });
   });
 
-  /** The environment of the tests with the token variables of the machine out of it and these variables in it, whose PATH finds a gh that runs `body`. */
+  /** A small environment for the tests: the machine's PATH and HOME, and these variables, whose PATH finds a gh that runs `body`. Few variables, so that what gh received is easy to compare. */
   async function environmentOf(body: string, extra: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
-    const base: NodeJS.ProcessEnv = { ...process.env };
-    for (const name of Object.keys(TOKENS)) delete base[name];
-    return fakeGh(folder, body, { ...base, ...extra });
+    return fakeGh(folder, body, { PATH: process.env.PATH, HOME: process.env.HOME, ...extra });
   }
 
-  /** The variables a gh that writes its environment to a file received on one call of the adapter whose source works with `ownLogin`. */
-  async function receivedWith(ownLogin: boolean, extra: NodeJS.ProcessEnv): Promise<Record<string, string>> {
+  /** The environment the source gave, and the variables a gh that writes its environment to a file received on one call of the adapter whose source works with `ownLogin`. */
+  async function receivedWith(ownLogin: boolean, extra: NodeJS.ProcessEnv): Promise<{ source: NodeJS.ProcessEnv; received: Record<string, string> }> {
     const recorded = join(folder, `env-${ownLogin ? 'own' : 'token'}.txt`);
-    const environment = await environmentOf(`env > '${recorded}'; echo '[]'`, extra);
-    await createNodeGh({ environment: () => callEnvironment(environment, ownLogin) }).listBranchPrs(worktree, 'ACME-101-late-fee');
+    const source = await environmentOf(`env > '${recorded}'; echo '[]'`, extra);
+    await createNodeGh({ environment: () => callEnvironment(source, ownLogin) }).listBranchPrs(worktree, 'ACME-101-late-fee');
     const received: Record<string, string> = {};
     for (const line of (await readFile(recorded, 'utf8')).split('\n')) {
       const at = line.indexOf('=');
-      if (at > 0) received[line.slice(0, at)] = line.slice(at + 1);
+      if (at > 0 && !SET_BY_THE_SHELL.includes(line.slice(0, at))) received[line.slice(0, at)] = line.slice(at + 1);
     }
-    return received;
+    return { source, received };
   }
 
-  it('gives gh the four token variables with the value of the environment, and all the others equal, with the setting off', async () => {
-    const received = await receivedWith(false, { ...TOKENS, ...OTHERS });
-    for (const [name, value] of Object.entries({ ...TOKENS, ...OTHERS })) expect(received[name], name).toBe(value);
+  it('gives gh the variables of the environment, the four tokens too, all with the value of the environment, and GH_PROMPT_DISABLED=1 and nothing else, with the setting off', async () => {
+    const { source, received } = await receivedWith(false, { ...TOKENS, ...OTHERS });
+    expect(Object.keys(received).sort()).toEqual([...Object.keys(source), 'GH_PROMPT_DISABLED'].sort());
+    expect(received).toEqual({ ...source, GH_PROMPT_DISABLED: '1' });
   });
 
-  it('gives gh none of the four token variables, all the others equal and GH_PROMPT_DISABLED=1, with the setting on', async () => {
-    const received = await receivedWith(true, { ...TOKENS, ...OTHERS });
-    for (const name of Object.keys(TOKENS)) expect(received, name).not.toHaveProperty(name);
-    for (const [name, value] of Object.entries(OTHERS)) expect(received[name], name).toBe(value);
-    expect(received.GH_PROMPT_DISABLED).toBe('1');
+  it('gives gh the variables of the environment the source gave, which are those of the environment but the four tokens and the entries of the credential helper, all with their value, and GH_PROMPT_DISABLED=1 and nothing else, with the setting on', async () => {
+    const { source, received } = await receivedWith(true, { ...TOKENS, ...OTHERS });
+    // The environment of a call is one for git and for gh (feature 33): the entries of the credential helper of git come with it, and gh does nothing with them.
+    const entries = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GIT_CONFIG_KEY_1', 'GIT_CONFIG_VALUE_1'];
+    const kept = Object.fromEntries(Object.entries(source).filter(([name]) => !(name in TOKENS)));
+    expect(Object.keys(received).sort()).toEqual([...Object.keys(kept), ...entries, 'GH_PROMPT_DISABLED'].sort());
+    expect(received).toEqual({ ...kept, ...callEnvironment({}, true).environment, GH_PROMPT_DISABLED: '1' });
   });
 
   it('keeps GH_PROMPT_DISABLED=1 over what the environment of the source says', async () => {
-    expect((await receivedWith(false, { GH_PROMPT_DISABLED: '0' })).GH_PROMPT_DISABLED).toBe('1');
+    expect((await receivedWith(false, { GH_PROMPT_DISABLED: '0' })).received.GH_PROMPT_DISABLED).toBe('1');
   });
 
   it('asks the source at each call, so that the call after a change of the setting already runs with the new environment', async () => {

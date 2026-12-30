@@ -51,8 +51,11 @@ describe('the environment the git adapter gives to git, from the source it is gi
     await rm(folder, { recursive: true, force: true });
   });
 
-  /** Every kind of call of the adapter that the spec names: the fetch, the search of the branch in the remote, the download of the Start, the Unshallow, the Push, and two local readings. */
-  const CALLS: { name: string; guarded: boolean; call: (source: CallEnvironmentSource) => Promise<unknown> }[] = [
+  /**
+   * Every kind of call of the adapter that the spec names: the fetch, the search of the branch in the remote, the download of the Start, the Unshallow, the Push, and two local readings. `own` is what a kind
+   * sets by itself over the environment: the reading of a file asks git for English (docs/reference/git-commands.md).
+   */
+  const CALLS: { name: string; guarded: boolean; own?: Record<string, string>; call: (source: CallEnvironmentSource) => Promise<unknown> }[] = [
     { name: 'the fetch of the Sync', guarded: true, call: (source) => createNodeGit({ environment: source }).fetch(folder) },
     { name: 'the search of the branches in the remote', guarded: true, call: (source) => createNodeGit({ environment: source }).listRemoteBranches(folder) },
     { name: 'the download of the branch of the Start', guarded: true, call: (source) => createNodeGit({ environment: source }).prepareExistingBranch(folder, 'ACME-101-late-fee') },
@@ -60,7 +63,7 @@ describe('the environment the git adapter gives to git, from the source it is gi
     { name: 'the Push', guarded: true, call: (source) => createNodeGit({ environment: source }).push(folder, 'ACME-101-late-fee') },
     { name: 'the reading of the branch', guarded: false, call: (source) => createNodeGit({ environment: source }).currentBranch(folder) },
     { name: 'the reading of the status of a worktree', guarded: false, call: (source) => createNodeGit({ environment: source }).readWorktreeStatus(folder) },
-    { name: 'the reading of the file of the last commit', guarded: false, call: (source) => createNodeGit({ environment: source }).readCommittedFile(folder, 'README.md') },
+    { name: 'the reading of the file of the last commit', guarded: false, own: { LC_ALL: 'C' }, call: (source) => createNodeGit({ environment: source }).readCommittedFile(folder, 'README.md') },
   ];
 
   /** The variables the fake git received in the last call of `call`, which runs with a source that works with `ownLogin`. */
@@ -70,22 +73,31 @@ describe('the environment the git adapter gives to git, from the source it is gi
     return parseEnvironment(await readFile(recorded, 'utf8'));
   }
 
+  /** The variables the fake git received, without the ones its shell sets by itself. */
+  const withoutShell = (received: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(received).filter(([name]) => !SET_BY_THE_SHELL.includes(name)));
+
   describe.each(CALLS)('$name', (call) => {
-    it('gives git the four token variables with the value of the environment, all the others equal and no entry of the credential helper, with the setting off', async () => {
-      const received = await receivedWith(call, false);
-      for (const [name, value] of Object.entries(environment)) if (!SET_BY_THE_SHELL.includes(name) && name !== 'GIT_TERMINAL_PROMPT') expect(received[name], name).toBe(value);
-      for (const name of Object.keys(received)) expect(name, name).not.toMatch(/^GIT_CONFIG_(COUNT|KEY_|VALUE_)/);
-      expect(received.GIT_TERMINAL_PROMPT).toBe(call.guarded ? '0' : undefined);
+    it('gives git the variables of the environment, the four tokens too, all with the value of the environment, and nothing else but GIT_TERMINAL_PROMPT=0 in a guarded call, with the setting off', async () => {
+      const received = withoutShell(await receivedWith(call, false));
+      expect(Object.keys(received).sort()).toEqual([...Object.keys(environment), ...Object.keys(call.own ?? {}), ...(call.guarded ? ['GIT_TERMINAL_PROMPT'] : [])].sort());
+      expect(received).toEqual({ ...environment, ...call.own, ...(call.guarded && { GIT_TERMINAL_PROMPT: '0' }) });
     });
 
-    it('gives git none of the four token variables, all the others equal, and the two entries of the credential helper, with the setting on', async () => {
-      const received = await receivedWith(call, true);
-      for (const name of Object.keys(TOKENS)) expect(received, name).not.toHaveProperty(name);
-      for (const [name, value] of Object.entries(environment)) {
-        if (!SET_BY_THE_SHELL.includes(name) && name !== 'GIT_TERMINAL_PROMPT' && !(name in TOKENS)) expect(received[name], name).toBe(value);
-      }
-      expect(received).toMatchObject({ GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: HELPER_KEY, GIT_CONFIG_VALUE_0: '', GIT_CONFIG_KEY_1: HELPER_KEY, GIT_CONFIG_VALUE_1: HELPER_VALUE });
-      expect(received.GIT_TERMINAL_PROMPT).toBe(call.guarded ? '0' : undefined);
+    it('gives git the variables of the environment but the four tokens, all with the value of the environment, and the two entries of the credential helper and nothing else but GIT_TERMINAL_PROMPT=0 in a guarded call, with the setting on', async () => {
+      const received = withoutShell(await receivedWith(call, true));
+      const entries = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GIT_CONFIG_KEY_1', 'GIT_CONFIG_VALUE_1'];
+      const kept = Object.fromEntries(Object.entries(environment).filter(([name]) => !(name in TOKENS)));
+      expect(Object.keys(received).sort()).toEqual([...Object.keys(kept), ...entries, ...Object.keys(call.own ?? {}), ...(call.guarded ? ['GIT_TERMINAL_PROMPT'] : [])].sort());
+      expect(received).toEqual({
+        ...kept,
+        GIT_CONFIG_COUNT: '2',
+        GIT_CONFIG_KEY_0: HELPER_KEY,
+        GIT_CONFIG_VALUE_0: '',
+        GIT_CONFIG_KEY_1: HELPER_KEY,
+        GIT_CONFIG_VALUE_1: HELPER_VALUE,
+        ...call.own,
+        ...(call.guarded && { GIT_TERMINAL_PROMPT: '0' }),
+      });
     });
   });
 
@@ -209,9 +221,12 @@ describe('the credential helper of git in the sandbox, with a gh that answers to
   let environment: NodeJS.ProcessEnv;
   let repoHelperCalls: string;
   let ghCalls: string;
+  /** The real git, by its whole path, found before a fake is put first in the PATH: the fake that hands the question to it would call itself otherwise. */
+  let realGit: string;
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), 'ticketree-git-credential-'));
+    realGit = (await run('sh', ['-c', 'command -v git'])).stdout.trim();
     sandbox = await buildSandbox(join(folder, 'sandbox'));
     repoHelperCalls = join(folder, 'repo-helper-calls.txt');
     ghCalls = join(folder, 'gh-calls.txt');
@@ -231,11 +246,19 @@ describe('the credential helper of git in the sandbox, with a gh that answers to
     await rm(folder, { recursive: true, force: true });
   });
 
-  /** What `git credential fill` gives for `https://github.com` in the clone, with the environment of a call whose source works with `ownLogin`: the credential, as lines. */
+  /**
+   * What `git credential fill` gives for `https://github.com` in the clone, on a fetch of the git adapter whose source works with `ownLogin`: the credential, as lines. The git of the call is a fake that hands
+   * the question to the real git, which then has the environment the adapter gave the fake, and writes the answer to a file.
+   */
   async function fill(ownLogin: boolean): Promise<string[]> {
-    const child = run('git', ['credential', 'fill'], { cwd: sandbox.reference('web-app'), env: { ...callEnvironment(environment, ownLogin).environment, GIT_TERMINAL_PROMPT: '0' } });
-    child.child.stdin?.end('protocol=https\nhost=github.com\n\n');
-    return (await child).stdout.split('\n').filter((line) => line !== '');
+    const answer = join(folder, 'credential-answer.txt');
+    await rm(answer, { force: true });
+    const forwarding = await fakeGit(folder, `printf 'protocol=https\nhost=github.com\n\n' | '${realGit}' credential fill > '${answer}'`, environment);
+    // `fakeGit` puts its folder before the PATH of the machine; the fake gh of the environment has to stay in the PATH, after it.
+    forwarding.PATH = `${forwarding.PATH?.split(':')[0]}:${environment.PATH}`;
+    const git = createNodeGit({ environment: () => callEnvironment(forwarding, ownLogin) });
+    expect(await git.fetch(sandbox.reference('web-app'))).toEqual({ kind: 'fetched' });
+    return (await readFile(answer, 'utf8')).split('\n').filter((line) => line !== '');
   }
 
   it('gives the credential of gh and calls no helper the repo had before, with the setting on', async () => {
