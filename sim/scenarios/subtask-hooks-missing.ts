@@ -1,6 +1,6 @@
 // The Stories view with the example data, with the folder that Husky generates taken out of the worktree of ACME-101, and the mouse over its row 101 billing-api ↓3 ●2 hooks missing,
 // which shows its four buttons: Install, Commit, Copy command and Sync this repo. The repo of billing-api has hooks of Husky and yarn.lock, so the Install applies; the row of 201 web-app, whose hooks are
-// installed, has only Sync this repo.
+// installed, has Update, Push and Sync this repo, as the test of the scenario checks.
 
 import { start } from '../../src/vscode/start.ts';
 import { createExampleDisk } from '../ports/example-disk.ts';
