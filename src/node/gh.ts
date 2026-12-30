@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import type { CallEnvironmentSource } from '../core/call-environment.ts';
+import { firstLineOfFailure } from '../core/first-line.ts';
 import { readPrList } from '../core/gh-pr-list.ts';
 import { readPrView } from '../core/gh-pr-view.ts';
 import { readRepoUrl } from '../core/gh-repo-url.ts';
@@ -28,6 +30,8 @@ interface GhFailure {
   killed?: boolean;
   stderr?: string;
   message?: string;
+  /** What a failure that did not come from gh says by itself: the first line of the error of the source of the environment. */
+  reason?: string;
 }
 
 function firstLine(text: string | undefined): string {
@@ -36,6 +40,7 @@ function firstLine(text: string | undefined): string {
 
 /** What a failure of gh says: the limit of time, a gh that is not there, the message of the system for a gh that did not start, or the first line with text that gh wrote on its error output. */
 function describeFailure(failure: GhFailure): string {
+  if (failure.reason !== undefined) return failure.reason || GH_FAILED;
   if (failure.killed === true) return TIMED_OUT;
   if (failure.code === 'ENOENT') return NOT_INSTALLED;
   // The message of a gh that ran and failed is the line that Node makes of the whole command (`Command failed: gh …`), which is no reason and is never shown.
@@ -57,29 +62,30 @@ async function surelyNoFolder(path: string): Promise<boolean> {
 }
 
 /**
- * `gh` on this machine. It only reads: the only commands it runs are `gh pr list`, `gh pr view` and `gh repo view`. `env` is the environment gh runs with, from which it takes its token;
- * `timeoutMs` is how long a question may take, 30 seconds unless a test makes it short.
+ * `gh` on this machine. It only reads: the only commands it runs are `gh pr list`, `gh pr view` and `gh repo view`. `environment` is asked at each call and gives the environment gh runs
+ * with, from which it takes its token; when it fails, the call fails with the first line of its error and gh does not run. With no `environment`, `env` is the environment of every call, the
+ * one of the process unless a test gives another. `timeoutMs` is how long a question may take, 30 seconds unless a test makes it short.
  */
-export function createNodeGh(options: { env?: NodeJS.ProcessEnv; timeoutMs?: number } = {}): GhPort {
+export function createNodeGh(options: { environment?: CallEnvironmentSource; env?: NodeJS.ProcessEnv; timeoutMs?: number } = {}): GhPort {
   /**
    * What gh wrote on its output for these arguments, run in `folder`, or how it failed. No shell, so that a branch or an address is one argument whatever it holds.
    * `GH_PROMPT_DISABLED=1` makes it fail, and not wait, where it would ask something, such as which repo is the default of a clone with two remotes. A long list is no
    * failure, so the limit of output is lifted. An error that Node throws at once, before the promise, is a failure like the others.
    */
-  const ask = (folder: string, args: string[]): Promise<{ stdout: string } | { failure: GhFailure }> =>
-    Promise.resolve()
-      .then(() =>
-        run('gh', args, {
-          cwd: folder,
-          env: { ...(options.env ?? process.env), GH_PROMPT_DISABLED: '1' },
-          maxBuffer: Infinity,
-          timeout: options.timeoutMs ?? DEFAULT_GH_TIMEOUT_MS,
-        }),
-      )
-      .then(
-        ({ stdout }) => ({ stdout }),
-        (error: unknown) => ({ failure: error as GhFailure }),
-      );
+  const ask = async (folder: string, args: string[]): Promise<{ stdout: string } | { failure: GhFailure }> => {
+    let environment: NodeJS.ProcessEnv;
+    try {
+      environment = options.environment ? options.environment().environment : (options.env ?? process.env);
+    } catch (error) {
+      return { failure: { reason: firstLineOfFailure(error) } };
+    }
+    try {
+      const { stdout } = await run('gh', args, { cwd: folder, env: { ...environment, GH_PROMPT_DISABLED: '1' }, maxBuffer: Infinity, timeout: options.timeoutMs ?? DEFAULT_GH_TIMEOUT_MS });
+      return { stdout };
+    } catch (error) {
+      return { failure: error as GhFailure };
+    }
+  };
 
   /**
    * What gh wrote for these arguments, asked in the folder of a worktree, or the text of how it failed. The error of a gh that does not start is the same for a gh that is not installed and for a

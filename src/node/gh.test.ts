@@ -2,6 +2,7 @@ import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { callEnvironment } from '../core/call-environment.ts';
 import { readPrList } from '../core/gh-pr-list.ts';
 import { readPrView } from '../core/gh-pr-view.ts';
 import { readRepoUrl } from '../core/gh-repo-url.ts';
@@ -265,5 +266,93 @@ describe('what the gh adapter says about the address of the repo of a worktree',
     const started = Date.now();
     expect(await gh.repoUrl(worktree)).toEqual({ kind: 'failed', detail: 'timed out after 30 seconds' });
     expect(Date.now() - started).toBeLessThan(10_000);
+  });
+});
+
+describe('the environment the gh adapter gives to gh, from the source it is given at each call', () => {
+  const TOKENS = { GH_TOKEN: 'ghs_fake_token_for_tests', GITHUB_TOKEN: 'ghs_fake_github', GH_ENTERPRISE_TOKEN: 'ghs_fake_enterprise', GITHUB_ENTERPRISE_TOKEN: 'ghs_fake_github_enterprise' };
+  const OTHERS = { GH_HOST: 'github.example', GITHUB_USER: 'someone', GH_TOKEN_FILE: '/tmp/token', TICKETREE_FAKE: 'kept' };
+  const URL_58 = 'https://github.example/acme/web-app/pull/58';
+  let folder: string;
+  let worktree: string;
+
+  beforeAll(async () => {
+    folder = await realpath(await mkdtemp(join(tmpdir(), 'ticketree-gh-env-')));
+    worktree = join(folder, 'ACME-101', 'billing-api');
+    await mkdir(worktree, { recursive: true });
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  /** The environment of the tests with the token variables of the machine out of it and these variables in it, whose PATH finds a gh that runs `body`. */
+  async function environmentOf(body: string, extra: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
+    const base: NodeJS.ProcessEnv = { ...process.env };
+    for (const name of Object.keys(TOKENS)) delete base[name];
+    return fakeGh(folder, body, { ...base, ...extra });
+  }
+
+  /** The variables a gh that writes its environment to a file received on one call of the adapter whose source works with `ownLogin`. */
+  async function receivedWith(ownLogin: boolean, extra: NodeJS.ProcessEnv): Promise<Record<string, string>> {
+    const recorded = join(folder, `env-${ownLogin ? 'own' : 'token'}.txt`);
+    const environment = await environmentOf(`env > '${recorded}'; echo '[]'`, extra);
+    await createNodeGh({ environment: () => callEnvironment(environment, ownLogin) }).listBranchPrs(worktree, 'ACME-101-late-fee');
+    const received: Record<string, string> = {};
+    for (const line of (await readFile(recorded, 'utf8')).split('\n')) {
+      const at = line.indexOf('=');
+      if (at > 0) received[line.slice(0, at)] = line.slice(at + 1);
+    }
+    return received;
+  }
+
+  it('gives gh the four token variables with the value of the environment, and all the others equal, with the setting off', async () => {
+    const received = await receivedWith(false, { ...TOKENS, ...OTHERS });
+    for (const [name, value] of Object.entries({ ...TOKENS, ...OTHERS })) expect(received[name], name).toBe(value);
+  });
+
+  it('gives gh none of the four token variables, all the others equal and GH_PROMPT_DISABLED=1, with the setting on', async () => {
+    const received = await receivedWith(true, { ...TOKENS, ...OTHERS });
+    for (const name of Object.keys(TOKENS)) expect(received, name).not.toHaveProperty(name);
+    for (const [name, value] of Object.entries(OTHERS)) expect(received[name], name).toBe(value);
+    expect(received.GH_PROMPT_DISABLED).toBe('1');
+  });
+
+  it('keeps GH_PROMPT_DISABLED=1 over what the environment of the source says', async () => {
+    expect((await receivedWith(false, { GH_PROMPT_DISABLED: '0' })).GH_PROMPT_DISABLED).toBe('1');
+  });
+
+  it('asks the source at each call, so that the call after a change of the setting already runs with the new environment', async () => {
+    const environment = await environmentOf(`if [ -n "$GH_TOKEN" ]; then echo 'HTTP 403: no access' >&2; exit 1; fi; echo '[]'`, TOKENS);
+    let ownLogin = false;
+    const gh = createNodeGh({ environment: () => callEnvironment(environment, ownLogin) });
+    const kinds: string[] = [];
+    for (const value of [false, true, false]) {
+      ownLogin = value;
+      kinds.push((await gh.listBranchPrs(worktree, 'ACME-101-late-fee')).kind);
+    }
+    expect(kinds).toEqual(['failed', 'list', 'failed']);
+  });
+
+  it('asks the source for the question about an address and for the one about the repo of a worktree too', async () => {
+    const environment = await environmentOf(`if [ -n "$GH_TOKEN" ]; then echo 'HTTP 403: no access' >&2; exit 1; fi; echo '[]'`, TOKENS);
+    let ownLogin = false;
+    const gh = createNodeGh({ environment: () => callEnvironment(environment, ownLogin) });
+    expect(await gh.readPr(folder, URL_58)).toEqual({ kind: 'failed', detail: 'HTTP 403: no access' });
+    expect(await gh.repoUrl(worktree)).toEqual({ kind: 'failed', detail: 'HTTP 403: no access' });
+    ownLogin = true;
+    expect(await gh.readPr(folder, URL_58)).toEqual({ kind: 'failed', detail: 'unexpected answer from gh' });
+    expect(await gh.repoUrl(worktree)).toEqual({ kind: 'failed', detail: 'unexpected answer from gh' });
+  });
+
+  it('fails the call with the first line of the error of the source as the reason, when the source fails', async () => {
+    const gh = createNodeGh({
+      environment: () => {
+        throw new Error('Could not read the settings.\nsecond line');
+      },
+    });
+    expect(await gh.listBranchPrs(worktree, 'ACME-101-late-fee')).toEqual({ kind: 'failed', detail: 'Could not read the settings.' });
+    expect(await gh.readPr(folder, URL_58)).toEqual({ kind: 'failed', detail: 'Could not read the settings.' });
+    expect(await gh.repoUrl(worktree)).toEqual({ kind: 'failed', detail: 'Could not read the settings.' });
   });
 });
