@@ -273,7 +273,8 @@ fi
       turnedOn.start(host.createContext(), {
         disk,
         git: { ...inner, fetch: (repo) => real.fetch(repo) },
-        gh: createNodeGh({ environment: ownLoginEnvironment(withGit) }),
+        // The gh is the one of the test, in front of the PATH of `environment`: the PATH of the fake git has the fake git in front of the one of the machine, and not that folder.
+        gh: createNodeGh({ environment: ownLoginEnvironment(environment) }),
         install: createMemoryInstall(),
         claudeCli: createMemoryClaudeCli(),
         clock: createManualClock(),
@@ -284,6 +285,8 @@ fi
       // The reading of a pull request by its address.
       host.answerInputBoxes(URL_61);
       await vscode.commands.executeCommand('ticketree.addExistingSubtask', await treeRow(VIEW, STORY_300));
+      // The reading went through the gh of the test, so that what that gh writes is what the search below looks at.
+      await vi.waitFor(async () => expect((await asked()).some((line) => line.startsWith('pr view '))).toBe(true), { timeout: 5000 });
       // The channel says something: the fetch failed with the text of git, which the test needs to be there, so that an empty channel does not pass for a clean one.
       await vi.waitFor(() => expect(host.outputLines('Ticketree').join('\n')).toContain('HTTP 403'), { timeout: 5000 });
       const written = [
