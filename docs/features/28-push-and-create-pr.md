@@ -87,6 +87,33 @@ Decisões técnicas, decorrentes das respostas:
 - **As marcas do "esperando o PR"** são uma regra do núcleo (`AwaitingPr`); a camada fina só liga o foco da janela a ela e ao `askPrs` do Sync. Recusa, erro e `Push the branch first.` não deixam marca.
 - **O `env.openExternal` da imitação do `vscode`** passou a poder devolver `false` ou rejeitar, para os testes do Create PR.
 
+## Correções da feature 28 (SOF-700)
+
+Seis achados registrados durante a feature (SOF-688, SOF-697, SOF-687, SOF-690, SOF-691 e SOF-689) e aprovados na triagem viraram a feature de correções SOF-700, que não tem documento próprio: o que ela mudou fica aqui. Spec e tickets estão nas issues SOF-700, SOF-701 (planejamento), SOF-706, SOF-707, SOF-708 e SOF-709. O dono decidiu em 2026-12-18, num cartão do planejamento. Na tela não muda nada; no canal `Ticketree`, o Push deixa de escrever uma linha falsa do `package.json` com o git em outro idioma.
+
+Antes, num repo sem `package.json` na raiz e com o git da máquina em outro idioma, cada Push escrevia `{pasta}: package.json: fatal: …` no canal, contra a história 14 da feature. A extensão reconhece "o último commit não tem esse arquivo" pela primeira linha do erro do git, e o git traduz essa linha (`object-name.c`, git 2.47.3, código-fonte). O código também não distingue o caso por código de saída, como a spec da feature 28 dizia: o git sai 128 para tudo, e o sinal é o texto.
+
+Do dono:
+
+1. **Só a leitura do `package.json` do último commit roda o git em inglês** (SOF-688, SOF-706, PR #293): o mesmo `git cat-file blob HEAD:{caminho}`, com `LC_ALL=C` e sem `LANGUAGE` no ambiente. Tirar o `LANGUAGE` vale porque o GNU gettext o ignora com a língua `C`, mas outra biblioteca de tradução pode não ignorar, e tirá-lo não muda nada num git sem tradução. `NOT_IN_COMMIT`, no núcleo do Push, continua reconhecendo as duas linhas em inglês.
+2. **Nenhum outro git da extensão muda de ambiente.** As falhas de Pull, Update, Commit, Push e Start continuam mostrando a linha do git no idioma da máquina, e os hooks do repo rodam no idioma de sempre: a leitura do `package.json` não roda hook.
+3. **O Push recusado pelo remoto à frente fica como está** (SOF-688). `REMOTE_AHEAD` lê a linha `[rejected]`, que o git não traduz (`transport.c`, git 2.47.3), então `Push rejected: the remote has commits you do not have.` já funcionava em qualquer idioma.
+4. **O efeito num git traduzido não é conferido.** A máquina não tem git com tradução. O teste do adaptador usa um git falso no `PATH` que escreve o ambiente que recebeu, e confere que a leitura do arquivo do último commit recebe `LC_ALL=C` e não recebe `LANGUAGE`, mesmo com `LANG`, `LC_ALL` e `LANGUAGE` de outro idioma no ambiente dado. `docs/reference/git-commands.md` registra o que foi e o que não foi conferido.
+
+Do planejamento, confirmadas pelo dono no mesmo cartão:
+
+5. **O "está ocupado?" do Commit, do Push e do Update é montado num lugar só** (SOF-687, SOF-708, PR #295): um ajudante da camada fina (`src/vscode/click-guards.ts`) monta `claim`, `release`, `busy`, `start` e `finish` para um worktree, um repo e uma ação, e o núcleo tem um tipo só para esses membros (`src/core/click-ports.ts`), que `CommitPorts`, `PushPorts` e `UpdateClickPorts` estendem. A regra não muda: o repo sendo completado (`unshallowing`) ou o worktree com outra ação em andamento (`running`) barram, como antes.
+6. **Um teste por situação na confirmação do Push** (SOF-689, SOF-708): o teste que conferia a branch nova sem commit e a branch nova com commits, com `host.reset()` no meio, virou dois. O que eles afirmam não mudou.
+7. **Uma função só do adaptador do `gh` para a pasta que sumiu e a falha** (SOF-690, SOF-709, PR #292): `askInWorktree` pergunta ao `gh` na pasta do worktree e traduz a pasta que sumiu e a falha (`describeFailure`); `listBranchPrs` e `repoUrl` a usam. Nenhum texto mudou, nem na linha do PR nem no Create PR.
+8. **A imitação só avisa o foco da janela quando ele muda** (SOF-697, SOF-707, PR #294): `setWindowFocused` com o valor atual não dispara `onDidChangeWindowState`, como o VS Code. Os testes da camada fina que chamavam `setWindowFocused(true)` com a janela já focada passam por `setWindowFocused(false)` antes, e o que cada um afirma não mudou.
+9. **`docs/reference/vscode-api.md` diz o que o `openExternal` devolve** (SOF-691, SOF-709): `false` quando o pedido é recusado (pela documentação); a promessa que falha só vem da imitação (`host.failExternal`) e não foi confirmada no VS Code; e o Create PR o usa, tratando o `false` como recusa (nada acontece) e a falha com o aviso do C11. Nada entra no `manual-checks.md`: o dono não tem como forçar a recusa nem a falha.
+10. **Sem cenário novo, sem teste no VS Code de verdade e sem roteiro de validação novo** (confirmado pelo dono): nada muda na tela, e o dono não tem git traduzido. `docs/validation/28-push-and-create-pr.md` não mudou, e `pnpm shot` não ganhou cenário.
+11. **Quatro tickets**, e o do "ocupado" e do teste do Push esperou o do git em inglês, porque os dois mexem no núcleo do Push.
+
+Fora do escopo: rodar em inglês qualquer outro git da extensão, ou o Push "por garantia"; conferir o efeito num git traduzido de verdade; mudar a regra de "ocupado" de qualquer botão; mudar qualquer texto da tela ou do canal além de não escrever a linha falsa do `package.json`. A spec da feature 28, já fechada, não foi editada: este registro corrige o que ela dizia do código de saída.
+
+Mudou: `docs/reference/git-commands.md` (a leitura do arquivo do último commit e "Armadilhas", e a linha do Push com a linha `[rejected]` que o git não traduz) e `docs/reference/vscode-api.md` (o `openExternal`). Nenhum termo novo no glossário, e `DESIGN.md`, `fixtures/README.md`, `docs/reference/manual-checks.md`, `docs/validation/28-push-and-create-pr.md` e `docs/README.md` (a feature 28 continua `entregue`) ficaram como estavam.
+
 ## Notas
 
 - **Entregue em quatro PRs:** o botão e a confirmação do Push (SOF-679, #285), o aviso de alpha (SOF-680, #286), o botão "Create PR" (SOF-681, #287) e a volta do foco que mostra o PR criado (SOF-682, #288, que também escreveu o roteiro de validação).
