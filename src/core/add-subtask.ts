@@ -78,7 +78,7 @@ export function readSubtaskEntry(text: string): SubtaskEntry {
 const KEY_IN_TEXT = /[A-Za-z][A-Za-z0-9]*-\d+/;
 
 /**
- * The key of the Sub-task of a pull request, in capitals: the first key in the name of its branch, or else the first one in its title, or undefined when neither has one.
+ * The key of the Sub-task of a pull request or of a branch, in capitals: the first key in the name of the branch, or else the first one in the title (empty for a branch with no pull request), or undefined when neither has one.
  * A branch with no real key but a word, a hyphen and a number (`fix-totals-2`) gives one (`TOTALS-2`): the new row shows it, and a wrong folder is removed by hand.
  */
 export function prSubtaskKey(branch: string, title: string): string | undefined {

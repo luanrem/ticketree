@@ -641,7 +641,7 @@ describe('addExistingSubtask by the address of a branch', () => {
   /** What is taken in the Story 300 with no Sub-task 302: the example data less ACME-302, which it never had. */
   const TAKEN = EXAMPLE;
 
-  /** A gh and a git that fail whatever they are asked, which the registration by a branch must never ask. */
+  /** A gh that fails whatever it is asked, which the registration by a branch must never ask. */
   const failingGh: GhPort = new Proxy(createExampleGh(), {
     get: (_target, name: string) => () => Promise.reject(new Error(`gh ${name} must not be called`)),
   });

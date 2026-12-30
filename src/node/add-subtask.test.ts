@@ -1,7 +1,7 @@
 import { access, mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { addExistingSubtask, subtaskToAdd, type SubtaskTaken } from '../core/add-subtask.ts';
 import { createNodeDisk } from './disk.ts';
 import { fakeGh } from './fake-gh.ts';
@@ -23,7 +23,7 @@ describe('what the adapters do to register a Sub-task by the address of a branch
   let calls: string;
   let gh: ReturnType<typeof createNodeGh>;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     folder = await mkdtemp(join(tmpdir(), 'ticketree-add-subtask-'));
     storiesRoot = join(folder, 'z-tickets');
     await mkdir(join(storiesRoot, 'ACME-300', 'ACME-301'), { recursive: true });
@@ -34,7 +34,7 @@ describe('what the adapters do to register a Sub-task by the address of a branch
     gh = createNodeGh({ env });
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await rm(folder, { recursive: true, force: true });
   });
 
@@ -54,6 +54,7 @@ describe('what the adapters do to register a Sub-task by the address of a branch
   });
 
   it('keeps the entry of the branch, with no fork, beside the one of another Sub-task when the file is written again', async () => {
+    await register(`${ADDRESS}ACME-302-export-totals`);
     expect(await register(`${ADDRESS}feature/acme-303-export`)).toEqual({ kind: 'created', key: 'ACME-303' });
     const saved: unknown = JSON.parse(await readFile(join(storiesRoot, '.ticketree', 'pr-branches.json'), 'utf8'));
     expect(saved).toEqual({
