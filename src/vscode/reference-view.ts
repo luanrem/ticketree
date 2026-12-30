@@ -5,6 +5,7 @@ import { referenceRepos, type ReferenceFindings } from '../core/reference-repos.
 import { buildReferenceView, loadReferenceView, type ReferenceClone, type ReferenceItem, type ReferenceView } from '../core/reference-view.ts';
 import { referenceWatchPattern } from '../core/reference-watch.ts';
 import { changedLabelColors, labelColorAt, ROW_SCHEME, type Row } from '../core/row.ts';
+import { onFocusReturn } from './focus-return.ts';
 import type { NoAccessStates } from './no-access.ts';
 import { quietly } from './quiet.ts';
 import type { Ports } from './start.ts';
@@ -141,11 +142,7 @@ export function registerReferenceView(
   context.subscriptions.push(unshallowing.onDidChange(rebuildRows));
   const soon = quietly(context, readAgain);
 
-  context.subscriptions.push(
-    vscode.window.onDidChangeWindowState((state) => {
-      if (state.focused) soon();
-    }),
-  );
+  onFocusReturn(context, soon);
 
   // The watcher follows the list: a new list gets a new watcher, so a repo that left it stops being heard and one that came is.
   let watcher: vscode.Disposable | undefined;

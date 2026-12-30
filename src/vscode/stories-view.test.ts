@@ -789,6 +789,65 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     expect(changes.count).toBe(0);
   });
 
+  /** The example workspace, with what the extension asks of the disk and of git counted from the call to `forget`. */
+  function openCounting(): { forget(): void; folderReads(): number; worktreeReads(): number } {
+    let folders = 0;
+    let worktrees = 0;
+    const disk = createExampleDisk('/workspace');
+    const git = createExampleGit('/workspace');
+    open(
+      { ...disk, list: (path) => (folders++, disk.list(path)) },
+      ['/workspace'],
+      { ...git, readWorktreeStatus: (path) => (worktrees++, git.readWorktreeStatus(path)) },
+    );
+    return {
+      forget() {
+        folders = 0;
+        worktrees = 0;
+      },
+      folderReads: () => folders,
+      worktreeReads: () => worktrees,
+    };
+  }
+
+  it('does not read the Stories folder nor the worktrees when only the activity of the window changes, with the window focused', async () => {
+    const asked = openCounting();
+    await vi.advanceTimersByTimeAsync(10_000);
+    asked.forget();
+    host.setWindowActive(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    host.setWindowActive(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect([asked.folderReads(), asked.worktreeReads()]).toEqual([0, 0]);
+  });
+
+  it('reads the Stories folder and the worktrees again when the window gets the focus back, after the activity changed', async () => {
+    const asked = openCounting();
+    await vi.advanceTimersByTimeAsync(10_000);
+    host.setWindowActive(false);
+    asked.forget();
+    host.setWindowFocused(false);
+    host.setWindowFocused(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(asked.folderReads()).toBeGreaterThan(0);
+    expect(asked.worktreeReads()).toBeGreaterThan(0);
+  });
+
+  it('reads the Stories folder again the first time the window gets the focus, when the extension was turned on with the window without it', async () => {
+    host.setWindowFocused(false);
+    const files: Record<string, string> = { '/workspace/z-tickets/ACME-1/': '' };
+    openChanging(files);
+    expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['1']);
+    files['/workspace/z-tickets/ACME-3/'] = '';
+    const changes = countTreeChanges();
+
+    host.setWindowFocused(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(changes.count).toBe(1);
+    expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['1', '3']);
+  });
+
   it('shows the warning of a detached HEAD again at each reading that the focus of the window asks for', async () => {
     openWithBranchOfAcme101({ kind: 'detachedHead' });
     await readView(VIEW, manifest);

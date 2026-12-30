@@ -11,6 +11,7 @@ import { createPrWatch, type PrReadings } from '../core/pr-watch.ts';
 import { branchWorktrees, worktreePaths } from '../core/stories.ts';
 import type { StoryColor } from '../core/story-colors.ts';
 import { readsStoriesAgain, storiesWatchPattern, storyFolderNames, storyNamesFor, type StoryNamesRead, type WatchedChange } from '../core/stories-watch.ts';
+import { onFocusReturn } from './focus-return.ts';
 import type { GitOpenRequests } from './git-open-requests.ts';
 import type { NoAccessStates } from './no-access.ts';
 import type { RunningStates } from './running.ts';
@@ -81,11 +82,7 @@ function announceChanges(context: vscode.ExtensionContext, storyNames: (storiesF
   };
 
   context.subscriptions.push({ dispose: () => clearTimeout(timer) });
-  context.subscriptions.push(
-    vscode.window.onDidChangeWindowState((state) => {
-      if (state.focused) soon();
-    }),
-  );
+  onFocusReturn(context, soon);
 
   // The watcher hears the Stories folder of the settings: a new one takes the place of the watcher of the old one.
   // The plan folder is the one of the settings at each change the watcher hears, so a new one counts at once.

@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { createAwaitingPr } from '../core/awaiting-pr.ts';
 import { CREATE_PR, createPr } from '../core/create-pr.ts';
 import type { Row } from '../core/row.ts';
+import { onFocusReturn } from './focus-return.ts';
 import type { IdentityReader } from './identity.ts';
 import type { Ports } from './start.ts';
 import { showNotice, showWarning } from './warning.ts';
@@ -14,10 +15,8 @@ import { showNotice, showWarning } from './warning.ts';
  */
 export function registerCreatePr(context: vscode.ExtensionContext, ports: Ports, output: vscode.OutputChannel, reader: IdentityReader): void {
   const awaiting = createAwaitingPr();
+  onFocusReturn(context, () => reader.askPrs(awaiting.windowReturned()));
   context.subscriptions.push(
-    vscode.window.onDidChangeWindowState((state) => {
-      if (state.focused) reader.askPrs(awaiting.windowReturned());
-    }),
     // A row that has no Create PR, or no row, does nothing.
     vscode.commands.registerCommand(CREATE_PR.command, async (row?: Row) => {
       if (row?.createPr === undefined) return;
