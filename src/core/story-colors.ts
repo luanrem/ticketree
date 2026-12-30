@@ -1,7 +1,7 @@
 import { firstLineOf } from './first-line.ts';
 import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort } from './ports.ts';
-import { stateDir } from './stories.ts';
+import { stateDir } from './state-dir.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 /** The colors of a Story, in the order the table "Próprias" of DESIGN.md gives them. */

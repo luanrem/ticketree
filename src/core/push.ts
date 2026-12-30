@@ -1,6 +1,7 @@
 import type { ClickPorts } from './click-ports.ts';
 import type { Confirmation } from './confirmation.ts';
 import { firstLineOfFailure, refusalWarning } from './first-line.ts';
+import { pathFailureLine } from './output-lines.ts';
 import { plural } from './plural.ts';
 import type { CommittedFileReading, GitPort, WorktreeStatus } from './ports.ts';
 import type { UpdateTarget } from './update.ts';
@@ -41,7 +42,7 @@ const NOT_IN_COMMIT = /^fatal: path '.*' (?:does not exist in|exists on disk, bu
  * does not read, as JSON that is broken, a `version` that is missing or is not text, or a failure of git, gives nothing for the confirmation and the line `{folder}: package.json: {error}` for the output channel.
  */
 export function alphaVersionOf(worktree: string, reading: CommittedFileReading): AlphaReading {
-  const unreadable = (error: string): AlphaReading => ({ version: undefined, outputLine: `${worktree}: package.json: ${error}` });
+  const unreadable = (error: string): AlphaReading => ({ version: undefined, outputLine: pathFailureLine(`${worktree}: package.json`, error) });
   if (reading.kind === 'failed') return NOT_IN_COMMIT.test(reading.detail.trim()) ? { version: undefined, outputLine: undefined } : unreadable(firstLineOfFailure(reading.detail));
   let manifest: unknown;
   try {
