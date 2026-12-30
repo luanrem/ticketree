@@ -44,6 +44,8 @@ export interface StartRepo {
   defaultBranch: string;
   /** Whether the clone is shallow, as the reading the Start took says: its branches of the remote cannot be picked. */
   shallow: boolean;
+  /** The branch the Reference is on, as the reading the Start took says: git refuses a second worktree on it. Undefined for no branch at all (detached HEAD), which marks nothing. */
+  referenceBranch: string | undefined;
   /** Whether the repo is in `no access` in this window, after a fetch that failed. */
   noAccess: boolean;
 }
@@ -88,7 +90,7 @@ export function startRepos({ items, clones }: { items: readonly ReferenceItem[];
     const clone = clones.find((candidate) => candidate.name === name);
     if (reasons.includes('notAGitRepo') || clone === undefined) found.unavailable.push({ name, reason: 'not a git repo' });
     else if (clone.defaultBranch === undefined) found.unavailable.push({ name, reason: 'default branch unknown' });
-    else found.repos.push({ name, clone: clone.path, defaultBranch: clone.defaultBranch, shallow: clone.shallow, noAccess: reasons.includes('noAccess') });
+    else found.repos.push({ name, clone: clone.path, defaultBranch: clone.defaultBranch, shallow: clone.shallow, referenceBranch: clone.branch, noAccess: reasons.includes('noAccess') });
   }
   return found;
 }
@@ -130,7 +132,7 @@ export interface BranchOption {
   label: string;
   description: string;
   existing: string | undefined;
-  /** False for a branch of the remote in a shallow clone: it is shown, and picking it leaves the step open, with nothing created. */
+  /** False for a branch of the remote that git cannot start on, as the description says: it is shown, and picking it leaves the step open, with nothing created. */
   available: boolean;
 }
 
@@ -140,12 +142,20 @@ export interface BranchOption {
  */
 export type BranchStep = { kind: 'pick'; help: string; options: BranchOption[] } | { kind: 'box'; outputLine: string | undefined };
 
+/** Why a branch of the remote cannot be picked in the step of the branch, the first that holds in this order, or undefined when it can. */
+function unavailableReason(repo: StartRepo, branch: string): string | undefined {
+  if (branch === repo.defaultBranch) return 'default branch';
+  if (branch === repo.referenceBranch) return 'in use by the Reference';
+  return repo.shallow ? 'shallow clone' : undefined;
+}
+
 /**
  * The step of the branch (DESIGN.md C12): first the branch of the pull request the Sub-task was registered by, when the pull request is not from a fork, the repo chosen is the
  * one saved with it and the remote still has it, by its exact name, with the key in its name or not (the branch of the same name on the remote of a fork's pull request is
  * another branch, so it is offered only as a key branch); then the key branches of the remote, in alphabetical order, with no repeat of the first; each `on the remote`, and last
- * `Create a new branch`, `from origin/{default}` of the clone chosen. In a shallow clone the branches of the remote are there, `not available: shallow clone`, and only the new branch
- * can be picked. With no branch of the remote to offer, or with a search that failed, the box of the name opens right away; a failure gives the output channel
+ * `Create a new branch`, `from origin/{default}` of the clone chosen. A branch that cannot be picked is there with its reason: `not available: default branch` for the default of the
+ * clone and `not available: in use by the Reference` for the one the Reference is on, because git refuses a second worktree on them, and `not available: shallow clone` in a shallow
+ * clone; with more than one reason, the first of these. Only the new branch can then be picked. With no branch of the remote to offer, or with a search that failed, the box of the name opens right away; a failure gives the output channel
  * `{clone}: {first line of the error}`.
  */
 export function branchStep(target: StartTarget, repo: StartRepo, search: RemoteBranchesReading): BranchStep {
@@ -158,7 +168,10 @@ export function branchStep(target: StartTarget, repo: StartRepo, search: RemoteB
     kind: 'pick',
     help: 'Pick the branch',
     options: [
-      ...found.map((name) => ({ label: name, description: repo.shallow ? 'not available: shallow clone' : 'on the remote', existing: name, available: !repo.shallow })),
+      ...found.map((name) => {
+        const unavailable = unavailableReason(repo, name);
+        return { label: name, description: unavailable === undefined ? 'on the remote' : `not available: ${unavailable}`, existing: name, available: unavailable === undefined };
+      }),
       { label: 'Create a new branch', description: `from origin/${repo.defaultBranch}`, existing: undefined, available: true },
     ],
   };

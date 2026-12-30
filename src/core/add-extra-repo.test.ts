@@ -12,7 +12,7 @@ const STORIES = `${ROOT}/z-tickets`;
 const FILE = `${STORIES}/.ticketree/primary-repos.json`;
 const ACME_101_FOLDER = `${STORIES}/ACME-100/ACME-101`;
 
-const repo = (name: string, more: Partial<StartRepo> = {}): StartRepo => ({ name, clone: `${ROOT}/${name}`, defaultBranch: 'main', shallow: false, noAccess: false, ...more });
+const repo = (name: string, more: Partial<StartRepo> = {}): StartRepo => ({ name, clone: `${ROOT}/${name}`, defaultBranch: 'main', shallow: false, noAccess: false, referenceBranch: undefined, ...more });
 
 /** The repos of the sandbox, as the Start lists them. */
 const SANDBOX: StartRepos = { repos: ['web-app', 'admin-tools', 'shared-types', 'billing-api', 'legacy-reports', 'docs-site'].map((name) => repo(name)), unavailable: [] };

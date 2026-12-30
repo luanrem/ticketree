@@ -29,7 +29,7 @@ describe('what the git adapter does to start a Sub-task on a new branch', () => 
   });
 
   const acme102 = (): StartTarget => ({ key: 'ACME-102', shortKey: '102', folder: join(sandbox.storiesRoot, 'ACME-100', 'ACME-102'), repo: 'web-app', title: '[web-app] Show late fee', prBranch: undefined });
-  const webApp = () => ({ name: 'web-app', clone: sandbox.reference('web-app'), defaultBranch: 'main', shallow: false, noAccess: false });
+  const webApp = () => ({ name: 'web-app', clone: sandbox.reference('web-app'), defaultBranch: 'main', shallow: false, referenceBranch: undefined, noAccess: false });
 
   it('lists the branches of the clone of billing-api: main, and the branch of the worktree of ACME-101, which shares its refs', async () => {
     const reading = await git.listLocalBranches(sandbox.reference('billing-api'));
@@ -87,7 +87,7 @@ describe('what the git adapter does to start a Sub-task on a new branch', () => 
     expect(await sandbox.git(reference, 'rev-parse', '--is-shallow-repository')).toBe('true');
     const target: StartTarget = { key: 'ACME-501', shortKey: '501', folder: join(sandbox.storiesRoot, 'ACME-500', 'ACME-501'), repo: 'docs-site', title: '[docs-site] New page', prBranch: undefined };
     await mkdir(target.folder, { recursive: true });
-    const result = await startSubtask(ports, { target, repo: { name: 'docs-site', clone: reference, defaultBranch: 'main', shallow: true, noAccess: false }, branch: 'ACME-501-new-page' });
+    const result = await startSubtask(ports, { target, repo: { name: 'docs-site', clone: reference, defaultBranch: 'main', shallow: true, referenceBranch: undefined, noAccess: false }, branch: 'ACME-501-new-page' });
     const worktree = join(target.folder, 'docs-site');
     expect(result).toEqual({ kind: 'started', worktree });
     expect(await git.currentBranch(worktree)).toEqual({ kind: 'branch', name: 'ACME-501-new-page' });
@@ -132,7 +132,7 @@ describe('what the git adapter does to undo a Start that failed', () => {
   async function ownClone(repo: string): Promise<StartRepo> {
     const clone = join(folder, `${repo}-own-${++scratchCount}`);
     await sandbox.git(folder, 'clone', '--quiet', join(sandbox.remotes, `${repo}.git`), clone);
-    return { name: repo, clone, defaultBranch: 'main', shallow: false, noAccess: false };
+    return { name: repo, clone, defaultBranch: 'main', shallow: false, referenceBranch: undefined, noAccess: false };
   }
 
   /** A clone whose checkout of the files fails, after git made the branch: a filter that is required and fails for every file, as git runs it when it writes the files. */
@@ -317,7 +317,7 @@ describe('what the git adapter does to start a Sub-task on a branch of the remot
   async function cloneOfBillingApi(...options: string[]): Promise<StartRepo> {
     const clone = join(folder, `billing-api-own-${++scratchCount}`);
     await sandbox.git(folder, 'clone', '--quiet', ...options, `file://${join(sandbox.remotes, 'billing-api.git')}`, clone);
-    return { name: 'billing-api', clone, defaultBranch: 'main', shallow: false, noAccess: false };
+    return { name: 'billing-api', clone, defaultBranch: 'main', shallow: false, referenceBranch: undefined, noAccess: false };
   }
 
   const fetchLines = async (clone: string) => (await sandbox.git(clone, 'config', '--get-all', 'remote.origin.fetch')).split('\n');
@@ -452,7 +452,7 @@ describe('what the git adapter does to start a Sub-task on a branch of the remot
     const before = await readdir(target.folder);
     const worktrees = await sandbox.git(reference, 'worktree', 'list', '--porcelain');
     const lines = await fetchLines(reference);
-    const result = await startSubtask(ports, { target, repo: { name: 'admin-tools', clone: reference, defaultBranch: 'master', shallow: false, noAccess: false }, branch: 'ACME-104-audit-log', existing: true });
+    const result = await startSubtask(ports, { target, repo: { name: 'admin-tools', clone: reference, defaultBranch: 'master', shallow: false, referenceBranch: undefined, noAccess: false }, branch: 'ACME-104-audit-log', existing: true });
     expect(result.kind === 'failed' && result.warning.text).toBe(`Start failed in admin-tools (104). fatal: 'ACME-104-audit-log' is already used by worktree at '${reference}'`);
     expect(await readdir(target.folder)).toEqual(before);
     expect(await sandbox.git(reference, 'worktree', 'list', '--porcelain')).toBe(worktrees);

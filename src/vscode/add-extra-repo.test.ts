@@ -144,6 +144,27 @@ describe('the steps of the Add extra repo', () => {
     expect(host.inputBoxes.map(({ title, prompt, ignoreFocusOut }) => ({ title, prompt, ignoreFocusOut }))).toEqual([{ title: TITLE, prompt: 'Name the new branch, made from origin/main', ignoreFocusOut: false }]);
   });
 
+  it('shows main, saved for ACME-101 with web-app, as not available: default branch, and picking it leaves the step open, with nothing created and no notice: criterion 41', async () => {
+    const ws = workspace(undefined, { '/workspace/z-tickets/.ticketree/pr-branches.json': JSON.stringify({ version: 1, subtasks: { 'ACME-101': { repo: 'web-app', branch: 'main' } } }) });
+    await open(ws);
+    host.answerQuickPicks('web-app', 'main');
+    void clickAdd('101 billing-api');
+    await settle();
+    expect(host.quickPicks[1]).toMatchObject({
+      title: TITLE,
+      placeholder: 'Pick the branch',
+      items: [
+        { label: 'main', description: 'not available: default branch' },
+        { label: 'Create a new branch', description: 'from origin/main' },
+      ],
+      answer: 'main',
+      open: true,
+    });
+    expect([host.inputBoxes, ws.created, host.messages]).toEqual([[], [], []]);
+    expect((await ws.disk.tryReadText(PRIMARY_FILE)).kind).toBe('missing');
+    expect(await subtaskLabels()).toEqual(['101 billing-api', '102 web-app']);
+  });
+
   it.each([
     ['the step of the repo', [undefined], []],
     ['the box of the name', ['web-app'], [undefined]],
