@@ -134,6 +134,31 @@ Fora do escopo: consertar os leitores ou dar `active` à imitação (SOF-722); a
 
 Mudou: só `docs/reference/vscode-api.md` (a linha "Foco da janela" e a remissão na linha do vigia de arquivos). Nenhum termo novo no glossário, e `DESIGN.md`, `GLOSSARY.md`, `fixtures/README.md`, `docs/reference/manual-checks.md`, `docs/validation/28-push-and-create-pr.md` e `docs/README.md` (a feature 28 continua `entregue`) ficaram como estavam.
 
+## Correções da feature 28, terceira rodada (SOF-736)
+
+Um achado, o SOF-722, registrado no planejamento da SOF-720 e aprovado na triagem SOF-730, virou a feature de correções SOF-736, que também não tem documento próprio: o que ela mudou fica aqui. Spec e ticket estão nas issues SOF-736, SOF-737 (planejamento) e SOF-745 (PR #306). O dono decidiu em 2026-12-30, num cartão do planejamento (SOF-737). Na tela não muda nada; o que muda é que parar de mexer na janela, ou voltar a mexer, com ela já focada, não relê mais a `Reference` nem a árvore e não gasta a pergunta do `Create PR` ao `gh`.
+
+Antes, o aviso de mudança do estado da janela chegava também quando só a atividade mudava, e os três leitores (a view `Reference`, a identidade do git e a linha do PR depois do `Create PR`) liam todo aviso com `focused: true` como volta do foco. A `Reference` e a identidade relam o git à toa, e o `Create PR` podia perguntar ao `gh` antes de o PR existir e tirar a marca do "esperando o PR": quando o dono voltava de verdade, a linha continuava `no PR` até o próximo Sync. A imitação do `vscode`, sem `active`, não deixava nenhum teste pegar o caso.
+
+Do dono:
+
+1. **Só a volta de verdade conta** (SOF-722, SOF-745, PR #306): a janela passar de sem foco para com foco. Um aviso com a janela já focada (a atividade que mudou) não relê nada e não pergunta nada ao `gh`; um aviso com a janela sem foco nunca é volta.
+2. **O ponto de partida é lido ao ligar**: cada leitor cria o seu vigia do foco com o `focused` de `window.state` naquele momento, em vez de supor a janela focada. Se a extensão ligou com a janela em segundo plano, a primeira vez que o usuário volta a ela conta como volta.
+3. **O texto do `Create PR` no `DESIGN.md` diz a volta com mais precisão**: é a janela ganhar o foco depois de tê-lo perdido, e parar de mexer ou voltar a mexer, com ela já focada, não conta. Nenhum texto da extensão mudou.
+4. **`docs/reference/manual-checks.md` não ganhou item e o roteiro de validação da feature 28 não ganhou passo** (dono): os passos do `Create PR` com a volta à janela continuam valendo do mesmo jeito, e os testes cobrem a regra. Sem captura de tela e sem teste no VS Code de verdade, que não consegue mudar a atividade.
+
+Do planejamento, confirmadas pelo dono no mesmo cartão:
+
+5. **A regra fica num lugar só do núcleo** (`src/core/focus-return.ts`): `FocusReturn`, criado por `createFocusReturn(focused)`, recebe o foco de cada estado avisado, guarda o último e diz se aquele estado é uma volta. A camada fina tem uma peça só, `onFocusReturn` (`src/vscode/focus-return.ts`), que lê `window.state.focused`, ouve o aviso e chama o leitor só na volta; os três leitores a usam, e o que cada um faz numa volta não mudou (o silêncio de 0,3 s da `Reference` e da identidade, a pergunta única do `Create PR`).
+6. **A imitação tem a atividade**: `window.state` é `{ focused, active }`, o aviso entrega o estado inteiro, `host.setWindowActive(active)` muda a atividade e, como `host.setWindowFocused`, avisa só quando o campo muda. Os dois campos são independentes, e `host.reset` volta a focada e ativa.
+7. **Um ticket só** (dono), o SOF-745, que esperou as correções da feature 27 (SOF-683), antes na fila.
+
+Achado novo da revisão, que segue na triagem: o SOF-748. A identidade do git repete à mão o silêncio de `quietly` em `announceChanges`, sem a guarda "depois do descarte não faz nada": duas cópias da mesma regra e, num caso raro, uma releitura com a extensão já desligada. Não é corrigido aqui.
+
+Fora do escopo: mudar o que cada leitor faz numa volta (o silêncio de 0,3 s, a pergunta única do `Create PR`, o ciclo de 5 minutos do PR); usar a atividade da janela para alguma coisa; item novo em `docs/reference/manual-checks.md` e passo novo em `docs/validation/28-push-and-create-pr.md`; cenário novo do simulador; teste no VS Code de verdade.
+
+Mudou: `DESIGN.md` (o texto do `Create PR`), `GLOSSARY.md` (`FocusReturn` na linha `Create PR`) e `docs/reference/vscode-api.md` (a linha "Foco da janela"), no PR do ticket, e este registro. Nenhum termo novo no glossário, e `fixtures/README.md`, `docs/reference/manual-checks.md`, `docs/validation/28-push-and-create-pr.md` e `docs/README.md` (a feature 28 continua `entregue`) ficaram como estavam.
+
 ## Notas
 
 - **Entregue em quatro PRs:** o botão e a confirmação do Push (SOF-679, #285), o aviso de alpha (SOF-680, #286), o botão "Create PR" (SOF-681, #287) e a volta do foco que mostra o PR criado (SOF-682, #288, que também escreveu o roteiro de validação).
