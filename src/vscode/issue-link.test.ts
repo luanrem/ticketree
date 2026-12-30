@@ -44,7 +44,7 @@ function menuOf(contextValue: string): string[] {
   return rowMenuActions(manifest, VIEW, contextValue, host.contextKeyValues()).map((action) => action.title);
 }
 
-const SUBTASK_KINDS = ['subtask', 'subtask.noWorktree', 'subtask.behindRemote', 'subtask.running'];
+const SUBTASK_KINDS = ['subtask', 'subtask.commit', 'subtask.noWorktree', 'subtask.behindRemote', 'subtask.running'];
 
 describe('the row Jira of a Story and Open in Jira of a Sub-task', () => {
   beforeEach(() => {

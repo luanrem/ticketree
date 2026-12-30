@@ -27,7 +27,7 @@ describe('the subtask-hooks-missing scenario', () => {
     expect(findRow(await stories(), '101 billing-api')).toMatchObject({ description: '↓3 ●2 hooks missing', labelColor: 'list.warningForeground', contextValue: 'subtask.commit.install' });
   });
 
-  it('gives the row 101 the buttons Install, Commit, Copy command and Sync this repo, in that order, and the row 201, whose hooks are installed, only Update and Sync this repo', async () => {
+  it('gives the row 101 the buttons Install, Commit, Copy command and Sync this repo, in that order, and the row 201, whose hooks are installed, the buttons Update, Push and Sync this repo, in that order', async () => {
     await subtaskHooksMissing.setup();
     const rows = await stories();
     expect(findRow(rows, '101 billing-api')?.actions.map(({ title, icon }) => [title, icon])).toEqual([
