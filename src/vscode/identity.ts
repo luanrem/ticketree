@@ -15,7 +15,7 @@ import { onFocusReturn } from './focus-return.ts';
 import type { GitOpenRequests } from './git-open-requests.ts';
 import type { NoAccessStates } from './no-access.ts';
 import type { RunningStates } from './running.ts';
-import { QUIET_TIME_MS } from './quiet.ts';
+import { quietly } from './quiet.ts';
 import type { Ports } from './start.ts';
 import { currentInstallCommands, currentSettings } from './stories-settings.ts';
 import type { UnshallowingStates } from './unshallowing.ts';
@@ -72,16 +72,7 @@ export interface IdentityReader {
  * Everything it creates goes to `context.subscriptions`.
  */
 function announceChanges(context: vscode.ExtensionContext, storyNames: (storiesFolder: string) => readonly string[] | undefined, onChange: () => void): void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const soon = (): void => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = undefined;
-      onChange();
-    }, QUIET_TIME_MS);
-  };
-
-  context.subscriptions.push({ dispose: () => clearTimeout(timer) });
+  const soon = quietly(context, onChange);
   onFocusReturn(context, soon);
 
   // The watcher hears the Stories folder of the settings: a new one takes the place of the watcher of the old one.
@@ -212,6 +203,8 @@ export function createIdentityReader(
   let latest = readOnce();
   const readAgain = (): void => {
     latest = latest.then(async (previous) => {
+      // A reading that comes to its turn with the extension off reads nothing.
+      if (disposed) return previous;
       const next = await readOnce();
       if (disposed) return next;
       fireLabelColors(previous, next);
