@@ -254,8 +254,10 @@ describe('the manifest', () => {
     const delivered = deliveredFeatures();
     expect(delivered).toContain('21-install-and-hooks');
     const asked = documentedSettings().filter((setting) => delivered.includes(setting.comesWith));
-    const notDelivered = documentedSettings().filter((setting) => !delivered.includes(setting.comesWith));
-    for (const { name } of notDelivered) expect(asked.map((setting) => setting.name), name).not.toContain(name);
+    const notDelivered = [...readDoc('docs/README.md').matchAll(/^- `docs\/features\/([^`]+)\.md`:.*Estado: (?!entregue\.$)[^.]+\.$/gm)].map(([, feature]) => feature ?? '');
+    expect(notDelivered, 'docs/README.md has no feature that is not delivered').not.toHaveLength(0);
+    for (const feature of notDelivered) expect(delivered, feature).not.toContain(feature);
+    expect(asked.map((setting) => setting.comesWith).filter((comesWith) => notDelivered.includes(comesWith))).toEqual([]);
     for (const { name } of asked) expect(Object.keys(properties), `${name} is not in the manifest`).toContain(name);
   });
 
