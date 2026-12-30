@@ -2,6 +2,7 @@ import { firstLineOfFailure } from './first-line.ts';
 import { hooksMissing } from './hooks.ts';
 import { isObject } from './is-object.ts';
 import { withoutSecret } from './no-access.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { InstallPort, WorktreeStatus } from './ports.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
@@ -103,5 +104,5 @@ export async function runInstall(port: InstallPort, target: InstallTarget, write
     return undefined;
   }
   const end = result.kind === 'failed' ? `install failed with exit code ${result.code}` : result.kind === 'timedOut' ? result.detail : firstLineOfFailure(result.detail);
-  return { text: `Install failed in ${target.repo} (${target.shortKey}).`, button: SHOW_OUTPUT, outputLine: `${worktree}: ${end}` };
+  return { text: `Install failed in ${target.repo} (${target.shortKey}).`, button: SHOW_OUTPUT, outputLine: pathFailureLine(worktree, end) };
 }

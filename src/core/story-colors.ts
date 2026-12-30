@@ -1,4 +1,5 @@
 import { firstLineOf } from './first-line.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort } from './ports.ts';
 import { stateDir } from './stories.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
@@ -104,7 +105,7 @@ export async function resolveStoryColors(disk: DiskPort, storiesRoot: string, st
   let file: StoryColorsReading = { kind: 'readable', colors: new Map() };
   if (reading.kind === 'text') file = parseStoryColors(reading.text);
   else if (reading.kind === 'failed') file = { kind: 'unreadable', detail: reading.detail };
-  if (file.kind === 'unreadable') warnings.push({ text: 'Could not read the Story colors.', button: SHOW_OUTPUT, outputLine: `${path}: ${file.detail}` });
+  if (file.kind === 'unreadable') warnings.push({ text: 'Could not read the Story colors.', button: SHOW_OUTPUT, outputLine: pathFailureLine(path, file.detail) });
 
   const saved = file.kind === 'readable' ? file.colors : new Map<string, StoryColor>();
   // The file says what was saved; what this window gave and could not save fills in what the file lacks.
@@ -115,7 +116,7 @@ export async function resolveStoryColors(disk: DiskPort, storiesRoot: string, st
     const toSave = new Map([...saved, ...colors]);
     if (toSave.size > saved.size) {
       await disk.writeText(path, formatStoryColors(toSave)).catch((error: unknown) => {
-        warnings.push({ text: 'Could not save the Story colors.', button: SHOW_OUTPUT, outputLine: `${path}: ${firstLineOf(error)}` });
+        warnings.push({ text: 'Could not save the Story colors.', button: SHOW_OUTPUT, outputLine: pathFailureLine(path, firstLineOf(error)) });
       });
     }
   }

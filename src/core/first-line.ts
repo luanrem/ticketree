@@ -1,3 +1,4 @@
+import { GIT_FAILED } from './git-failed.ts';
 import { withoutSecret } from './no-access.ts';
 import { pathFailureLine } from './output-lines.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
@@ -19,12 +20,6 @@ export function firstLineOf(error: unknown): string {
 export function firstLineOfFailure(error: unknown): string {
   return withoutSecret(firstLineOf(error));
 }
-
-/**
- * What a failure of git says when it says nothing a person can read: a git that ran and wrote nothing, in any request of the adapter, or a refusal with no line, or only lines of
- * advice.
- */
-export const GIT_FAILED = 'git failed';
 
 /**
  * The line that says what a refusal of git was, which is what the notice and the output channel show of it. Git opens a refusal to fast-forward with lines of advice

@@ -1,4 +1,5 @@
 import { firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { WorktreeStatus } from './ports.ts';
 import type { ReferenceStatus } from './reference-status.ts';
 import type { StoriesModel } from './stories.ts';
@@ -43,5 +44,5 @@ export function unshallowRepo(name: string, model: StoriesModel, clones: Clones)
  */
 export function unshallowFailed(repo: UnshallowRepo, failure: { output: string }): Warning {
   const line = firstLineOfRefusal(failure.output);
-  return { text: `Unshallow failed in ${repo.name}. ${line}`, button: SHOW_OUTPUT, outputLine: `${repo.folder}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
+  return { text: `Unshallow failed in ${repo.name}. ${line}`, button: SHOW_OUTPUT, outputLine: pathFailureLine(repo.folder, line), moreOutputLines: linesOfRefusal(failure.output) };
 }

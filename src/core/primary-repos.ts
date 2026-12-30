@@ -1,6 +1,7 @@
 import { firstLineOf } from './first-line.ts';
 import { isObject } from './is-object.ts';
 import { compareNames } from './issue-key.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort } from './ports.ts';
 import { stateDir } from './stories.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
@@ -64,7 +65,7 @@ export async function readPrimaryRepos(disk: DiskPort, storiesRoot: string): Pro
   if (reading.kind === 'missing') return { kind: 'readable', repos: new Map() };
   const file: PrimaryReposReading = reading.kind === 'text' ? parsePrimaryRepos(reading.text) : { kind: 'unreadable', detail: reading.detail };
   if (file.kind === 'readable') return file;
-  return { kind: 'unreadable', warning: { text: 'Could not read the primary repos.', button: SHOW_OUTPUT, outputLine: `${path}: ${file.detail}` } };
+  return { kind: 'unreadable', warning: { text: 'Could not read the primary repos.', button: SHOW_OUTPUT, outputLine: pathFailureLine(path, file.detail) } };
 }
 
 /** What saving the primary repo of a Sub-task came to: saved, kept because the Sub-task already had an entry, or the notice. */
@@ -84,7 +85,7 @@ export async function savePrimaryRepo(disk: DiskPort, storiesRoot: string, subta
     (): PrimaryRepoSaving => ({ kind: 'saved' }),
     (error: unknown): PrimaryRepoSaving => ({
       kind: 'failed',
-      warning: { text: `Could not save the primary repo of ${subtaskKey}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${firstLineOf(error)}` },
+      warning: { text: `Could not save the primary repo of ${subtaskKey}.`, button: SHOW_OUTPUT, outputLine: pathFailureLine(path, firstLineOf(error)) },
     }),
   );
 }
@@ -101,6 +102,6 @@ export async function takeBackPrimaryRepo(disk: DiskPort, storiesRoot: string, s
   const path = primaryPath(storiesRoot);
   return disk.writeText(path, formatPrimaryRepos(next)).then(
     () => undefined,
-    (error: unknown) => `${path}: ${firstLineOf(error)}`,
+    (error: unknown) => pathFailureLine(path, firstLineOf(error)),
   );
 }

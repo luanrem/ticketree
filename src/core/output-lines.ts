@@ -1,7 +1,5 @@
-import { FIRST_RUN_DONE_KEY } from './first-run.ts';
-import { LAST_FETCH_KEY } from './last-fetch.ts';
-import { UNREADABLE_REASON } from './update.ts';
-import { OWNED_ENTRIES_FOLDER_KEY } from './workspace-settings.ts';
+import { UNREADABLE_REASON } from './unreadable-reason.ts';
+import { FIRST_RUN_DONE_KEY, LAST_FETCH_KEY, OWNED_ENTRIES_FOLDER_KEY } from './workspace-state-keys.ts';
 
 /*
  * The lines of failure of the output channel `Ticketree` that the thin layer, or the Sync queue, writes for a step of its own that failed (DESIGN.md C11,

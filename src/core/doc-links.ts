@@ -2,6 +2,7 @@ import { firstLineOf } from './first-line.ts';
 import { isObject } from './is-object.ts';
 import { isHttpAddress } from './issue-link.ts';
 import { parseIssueKey } from './issue-key.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort } from './ports.ts';
 import { stateDir } from './stories.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
@@ -124,7 +125,7 @@ export async function readDocLinks(disk: DiskPort, storiesRoot: string): Promise
   if (reading.kind === 'missing') return { kind: 'readable', links: new Map() };
   const file: DocLinksReading = reading.kind === 'text' ? parseDocLinks(reading.text) : { kind: 'unreadable', detail: reading.detail };
   if (file.kind === 'readable') return file;
-  return { kind: 'unreadable', warning: { text: 'Could not read the doc links.', button: SHOW_OUTPUT, outputLine: `${path}: ${file.detail}` } };
+  return { kind: 'unreadable', warning: { text: 'Could not read the doc links.', button: SHOW_OUTPUT, outputLine: pathFailureLine(path, file.detail) } };
 }
 
 /**
@@ -139,6 +140,6 @@ export async function saveDocLink(disk: DiskPort, storiesRoot: string, storyKey:
   const path = linksPath(storiesRoot);
   return disk.writeText(path, formatDocLinks(withDocLink(reading.links, storyKey, link))).then(
     () => undefined,
-    (error: unknown): Warning => ({ text: 'Could not save the doc link.', button: SHOW_OUTPUT, outputLine: `${path}: ${firstLineOf(error)}` }),
+    (error: unknown): Warning => ({ text: 'Could not save the doc link.', button: SHOW_OUTPUT, outputLine: pathFailureLine(path, firstLineOf(error)) }),
   );
 }

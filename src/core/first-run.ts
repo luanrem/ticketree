@@ -4,9 +4,6 @@ import { pathFailureLine, storiesFolderReadingFailureLine, workspaceRootReadingF
 import type { ClaudeCliPort, DiskPort, GitPort } from './ports.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
-/** Where the workspaceState keeps that the First run of the workspace is done: `true` once its summary appeared. */
-export const FIRST_RUN_DONE_KEY = 'ticketree.firstRunDone';
-
 /** What the window knows when one of the three views becomes visible, or is visible as the extension turns on in a trusted workspace. */
 export interface FirstRunMoment {
   workspaceOpen: boolean;

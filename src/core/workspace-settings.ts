@@ -1,4 +1,5 @@
 import { firstLineOf } from './first-line.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort } from './ports.ts';
 import { planReferenceLocks, READONLY_INCLUDE_SETTING } from './reference-locks.ts';
 import type { ReferenceFindings } from './reference-repos.ts';
@@ -43,9 +44,6 @@ export interface SettingsSync {
   ownedEntriesFolder: string | undefined;
 }
 
-/** The key of the `workspaceState` that keeps the Stories folder whose registry the extension uses. */
-export const OWNED_ENTRIES_FOLDER_KEY = 'ticketree.ownedEntriesFolder';
-
 /** What asks for a write of the settings: a reading of the Stories folder or of the Reference, or the save of the settings file. */
 export type SettingsTrigger = 'reading' | 'file saved';
 
@@ -60,14 +58,14 @@ export function shouldWriteSettings(state: { waiting: boolean; trigger: Settings
 }
 
 const notRead = (path: string, detail: string): Warning[] => [
-  { text: 'Could not read the tab labels.', button: SHOW_OUTPUT, outputLine: `${path}: ${detail}` },
-  { text: 'Could not read the Reference locks.', button: SHOW_OUTPUT, outputLine: `${path}: ${detail}` },
+  { text: 'Could not read the tab labels.', button: SHOW_OUTPUT, outputLine: pathFailureLine(path, detail) },
+  { text: 'Could not read the Reference locks.', button: SHOW_OUTPUT, outputLine: pathFailureLine(path, detail) },
 ];
 
 const unsavedSettings = (file: string): Warning => ({ text: 'Could not save the workspace settings. Save .vscode/settings.json and Ticketree tries again.', button: SHOW_OUTPUT, outputLine: `${file}: unsaved changes` });
 
-const notSavedLabels = (what: string, error: unknown): Warning => ({ text: 'Could not save the tab labels.', button: SHOW_OUTPUT, outputLine: `${what}: ${firstLineOf(error)}` });
-const notSavedLocks = (what: string, error: unknown): Warning => ({ text: 'Could not save the Reference locks.', button: SHOW_OUTPUT, outputLine: `${what}: ${firstLineOf(error)}` });
+const notSavedLabels = (what: string, error: unknown): Warning => ({ text: 'Could not save the tab labels.', button: SHOW_OUTPUT, outputLine: pathFailureLine(what, firstLineOf(error)) });
+const notSavedLocks = (what: string, error: unknown): Warning => ({ text: 'Could not save the Reference locks.', button: SHOW_OUTPUT, outputLine: pathFailureLine(what, firstLineOf(error)) });
 
 /** The registry of a folder as it is on the disk: what it holds, missing, or why it cannot be read (one line). */
 type RegistryReading = VscodeSettingsReading | { kind: 'missing' };

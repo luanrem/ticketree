@@ -15,6 +15,7 @@ import { compareNames } from './issue-key.ts';
 import { notesOf, type Notes } from './notes.ts';
 import { planProgressOf } from './plan-progress.ts';
 import type { NoAccess } from './no-access.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort, GitPort, PrListReading, WorktreeStatus } from './ports.ts';
 import { readPrBranches } from './pr-branches.ts';
 import { readPrimaryRepos } from './primary-repos.ts';
@@ -661,7 +662,7 @@ function warningsOf(model: StoriesModel): Warning[] {
         if (worktree.branch.kind === 'detachedHead') {
           warnings.push({ text: `Detached HEAD in ${where}.`, button: SHOW_OUTPUT, outputLine: `${worktree.path}: detached HEAD` });
         } else if (worktree.branch.kind === 'failed') {
-          warnings.push({ text: `Reading the branch failed in ${where}.`, button: SHOW_OUTPUT, outputLine: `${worktree.path}: ${worktree.branch.detail}` });
+          warnings.push({ text: `Reading the branch failed in ${where}.`, button: SHOW_OUTPUT, outputLine: pathFailureLine(worktree.path, worktree.branch.detail) });
         }
       }
     }

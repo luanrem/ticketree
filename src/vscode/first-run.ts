@@ -1,7 +1,6 @@
 import * as vscode from 'vscode';
 import {
   CHOOSE_REFERENCE_REPOS,
-  FIRST_RUN_DONE_KEY,
   firstRunStarts,
   OPEN_SETTINGS,
   RUN_SETUP_AGAIN,
@@ -16,6 +15,7 @@ import {
 import { firstLineOfFailure } from '../core/first-line.ts';
 import { firstRunDoneStoringFailureLine, folderDialogFailureLine, noticeFailureLine, setupFailureLine } from '../core/output-lines.ts';
 import { referenceRepos } from '../core/reference-repos.ts';
+import { FIRST_RUN_DONE_KEY } from '../core/workspace-state-keys.ts';
 import type { IdentityReader } from './identity.ts';
 import type { Ports } from './start.ts';
 import { currentSettings } from './stories-settings.ts';
