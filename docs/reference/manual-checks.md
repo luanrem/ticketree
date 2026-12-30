@@ -187,6 +187,13 @@ Rodar a extensão como `docs/validation/README.md` ensina e seguir o roteiro da 
 - O Start num repo que guarda `node_modules` no git: a linha não passa por `installing…`, nada roda, e o worktree nasce sem arquivo alterado.
 - O `yarn install --frozen-lockfile` com o yarn 2 ou mais novo: se ele aceita a opção. Se recusar, a instalação falha com o aviso de erro, e o comando certo do repo vai em `ticketree.installCommands`.
 - Que a instalação acha o `yarn`, o `npm` e o `pnpm` do Codespace, pelo shell do sistema que a extensão abre, como o terminal acha.
+- O login do `gh` no lugar do token, num Codespace com o login feito no `gh` (`gh auth status`) e um token do ambiente que só alcança um repo (`docs/features/33-own-github-login.md`). Os testes usam um `gh` de mentira, e o que o GitHub devolve só o dono vê:
+  - ligar `ticketree.useOwnGitHubLogin` na aba User das configurações e conferir que ela vale na janela do Codespace; se não valer (a configuração tem `scope` `machine`), ligar na aba do Codespace e anotar qual das duas bastou;
+  - o Sync de um repo que estava em `no access`: depois de ligar, o próximo Sync, manual ou automático, o deixa com dados (a linha `pr`, a busca e o Start dele funcionam). Ligar não busca sozinho. Conferir que o `git fetch` de verdade trocou de credencial, e não só o `gh`;
+  - o Push de uma Sub-task num repo que o token não alcança: a mesma confirmação de sempre (`Push {branch} to origin?`), sem texto novo, e a branch chegando ao GitHub com o login do usuário;
+  - um workspace com `"ticketree.useOwnGitHubLogin": true` no `.vscode/settings.json` e a configuração desligada nas configurações do usuário: nada liga, e o repo que estava em `no access` continua assim;
+  - uma sessão do Claude que continua sem alcançar esse repo, com a configuração ligada: o terminal dela mantém o token do ambiente. Hoje a extensão não abre sessão; conferir com um terminal aberto a mão, ou na feature das sessões;
+  - sem login no `gh`, com a configuração ligada: a linha mostra `no access`, a primeira linha do erro vai para o tooltip, e nenhuma caixa de senha ou de token se abre.
 
 ## Fora do trabalho dos agentes
 

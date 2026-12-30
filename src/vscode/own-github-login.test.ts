@@ -14,9 +14,12 @@ import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
-import type { GitPort } from '../core/ports.ts';
+import type { DiskPort, GitPort } from '../core/ports.ts';
 import { SYNC_ALL } from '../core/sync-repos.ts';
+import { REFERENCE_REPOS } from '../../scripts/sandbox.ts';
+import { fakeGit } from '../node/fake-git.ts';
 import { createNodeGh } from '../node/gh.ts';
+import { createNodeGit } from '../node/git.ts';
 import { ownLoginEnvironment } from './own-github-login.ts';
 
 const VIEW = 'ticketree.stories';
@@ -178,6 +181,122 @@ fi
     expect(await prRow()).toMatchObject({ description: 'no access', tooltip: 'Cannot read the settings.' });
     expect(await asked()).toEqual([]);
     expect(host.messages).toEqual([]);
+  });
+
+  describe('the git of the fetch of the Sync, the real git adapter over a git that writes what it received', () => {
+    let gitCalls: string;
+
+    /** A git that writes, for each call, its folder and the token variables and the entries of the credential helper it received. */
+    async function installGit(): Promise<NodeJS.ProcessEnv> {
+      gitCalls = join(folder, 'git-calls.txt');
+      await writeFile(gitCalls, '');
+      for (const repo of REFERENCE_REPOS) await mkdir(join(root, repo), { recursive: true });
+      // The variables of the machine that the test looks at are out of the environment, so that what the git received is only what the test put in.
+      const base = { ...environment };
+      for (const name of ['GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) delete base[name];
+      for (const name of Object.keys(base)) if (name.startsWith('GIT_CONFIG_')) delete base[name];
+      return fakeGit(folder, `{ echo "CALL $PWD"; env | grep -E '^(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GIT_CONFIG_COUNT|GIT_CONFIG_VALUE_1)='; } >> '${gitCalls}'`, base);
+    }
+
+    /** What each call that git got received: the lines after its `CALL`, up to the next one. */
+    const received = async (): Promise<string[][]> =>
+      (await readFile(gitCalls, 'utf8'))
+        .split(/^CALL .*$/m)
+        .slice(1)
+        .map((block) => block.split('\n').filter((line) => line !== '').sort());
+
+    function openWith(withGit: NodeJS.ProcessEnv): void {
+      const inner = fetchedAt(createExampleGit(root));
+      const real = createNodeGit({ environment: ownLoginEnvironment(withGit) });
+      // The fetch is the real adapter's, over the fake git; everything else the sim answers, so that the tree reads as the example.
+      open({ ...inner, fetch: (folder) => real.fetch(folder) });
+    }
+
+    it('gives the fetch of the next Sync git with no token variable and with the credential helper, after the setting is turned on with the extension already on, and no git runs because of the change alone', async () => {
+      openWith(await installGit());
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(0), { timeout: 5000 });
+      const before = await received();
+      for (const call of before) expect(call).toEqual(expect.arrayContaining([`GH_TOKEN=${TOKEN}`]));
+      for (const call of before) expect(call.join('\n')).not.toContain('GIT_CONFIG_COUNT');
+      host.setConfiguration({ [SETTING]: true }, 'user');
+      await new Promise((settled) => setTimeout(settled, 300));
+      expect(await received()).toEqual(before);
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(before.length), { timeout: 5000 });
+      for (const call of (await received()).slice(before.length)) expect(call).toEqual(['GIT_CONFIG_COUNT=2', 'GIT_CONFIG_VALUE_1=!gh auth git-credential']);
+    });
+
+    it('gives the fetch git with the token variables again after the setting is turned off', async () => {
+      host.setConfiguration({ [SETTING]: true }, 'user');
+      openWith(await installGit());
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(0), { timeout: 5000 });
+      const before = (await received()).length;
+      host.setConfiguration({ [SETTING]: false }, 'user');
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(before), { timeout: 5000 });
+      for (const call of (await received()).slice(before)) expect(call).toEqual([`GH_TOKEN=${TOKEN}`]);
+    });
+
+    it('gives the fetch git with the token variables with the setting on only in the workspace settings, which are no place for it', async () => {
+      host.setConfiguration({ [SETTING]: true });
+      openWith(await installGit());
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(0), { timeout: 5000 });
+      for (const call of await received()) expect(call).toEqual([`GH_TOKEN=${TOKEN}`]);
+    });
+  });
+
+  describe('where the token of the environment is written, with the extension on and the real adapters over a git and a gh that fail', () => {
+    /** The text of every file of the disk of the workspace, state folder and workspace settings included, with its path. */
+    async function filesOf(disk: DiskPort, path: string): Promise<{ path: string; text: string }[]> {
+      const found: { path: string; text: string }[] = [];
+      for (const entry of await disk.list(path)) {
+        const child = `${path}/${entry.name}`;
+        if (await disk.isDirectory(child)) found.push(...(await filesOf(disk, child)));
+        else found.push({ path: child, text: (await disk.readText(child)) ?? '' });
+      }
+      return found;
+    }
+
+    it.each([[false], [true]])('is in no file of the state folder, no setting of the workspace and no line of the output channel, after the fetch that fails and the reading of a pull request, with the setting on = %s', async (ownLogin) => {
+      const gitCalls = join(folder, 'git-calls-leak.txt');
+      await writeFile(gitCalls, '');
+      for (const repo of REFERENCE_REPOS) await mkdir(join(root, repo), { recursive: true });
+      const withGit = await fakeGit(folder, `echo "$@" >> '${gitCalls}'\nprintf 'fatal: unable to access the remote: HTTP 403\\nsecond line\\n' >&2\nexit 1`, environment);
+      if (ownLogin) host.setConfiguration({ [SETTING]: true }, 'user');
+      const disk = createExampleDisk(root);
+      const inner = fetchedAt(createExampleGit(root));
+      const real = createNodeGit({ environment: ownLoginEnvironment(withGit) });
+      host.setWorkspaceFolders([root]);
+      turnedOn.start(host.createContext(), {
+        disk,
+        git: { ...inner, fetch: (repo) => real.fetch(repo) },
+        // The gh is the one of the test, in front of the PATH of `environment`: the PATH of the fake git has the fake git in front of the one of the machine, and not that folder.
+        gh: createNodeGh({ environment: ownLoginEnvironment(environment) }),
+        install: createMemoryInstall(),
+        claudeCli: createMemoryClaudeCli(),
+        clock: createManualClock(),
+      });
+      await vi.waitFor(async () => expect(await prDescription()).toBeDefined(), { timeout: 5000 });
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect((await readFile(gitCalls, 'utf8')).trim()).not.toBe(''), { timeout: 5000 });
+      // The reading of a pull request by its address.
+      host.answerInputBoxes(URL_61);
+      await vscode.commands.executeCommand('ticketree.addExistingSubtask', await treeRow(VIEW, STORY_300));
+      // The reading went through the gh of the test, so that what that gh writes is what the search below looks at.
+      await vi.waitFor(async () => expect((await asked()).some((line) => line.startsWith('pr view '))).toBe(true), { timeout: 5000 });
+      // The channel says something: the fetch failed with the text of git, which the test needs to be there, so that an empty channel does not pass for a clean one.
+      await vi.waitFor(() => expect(host.outputLines('Ticketree').join('\n')).toContain('HTTP 403'), { timeout: 5000 });
+      const written = [
+        ...(await filesOf(disk, root)).map((file) => `${file.path}\n${file.text}`),
+        JSON.stringify(host.configurationUpdates),
+        ...host.outputLines('Ticketree'),
+      ];
+      expect(written.length).toBeGreaterThan(0);
+      for (const text of written) expect(text).not.toContain(TOKEN);
+    });
   });
 
   describe('Add existing Sub-task… with the address of a pull request that the token does not reach', () => {

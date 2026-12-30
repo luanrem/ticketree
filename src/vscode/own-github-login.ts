@@ -9,7 +9,7 @@ export function readUseOwnGitHubLogin(): boolean {
   return ownGitHubLoginIsOn(vscode.workspace.getConfiguration('ticketree').inspect<unknown>('useOwnGitHubLogin')?.globalValue);
 }
 
-/** The source of the environment of each call to gh: the setting is read at each call, so that a change counts from the next one. `environment` is the one of the process. */
+/** The source of the environment of each call to git and to gh: the setting is read at each call, so that a change counts from the next one. `environment` is the one of the process. */
 export function ownLoginEnvironment(environment: Environment): CallEnvironmentSource {
   return () => callEnvironment(environment, readUseOwnGitHubLogin());
 }
