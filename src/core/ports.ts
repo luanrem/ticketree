@@ -1,4 +1,5 @@
 // What the core needs from the outside world. Paths are text, with `/` as the separator.
+import type { Credential } from './call-environment.ts';
 
 export interface DiskEntry {
   name: string;
@@ -190,9 +191,10 @@ export type FetchResult =
   | { kind: 'locked'; detail: string; output: string }
   /**
    * `git` did not run, or failed: `detail` is the first line of its error, and `output` all of it. A fetch that was stopped for taking too long fails with the
-   * text `timed out after 2 minutes`. When git ran and said nothing, `detail` is `git failed` and `output` is empty.
+   * text `timed out after 2 minutes`. When git ran and said nothing, `detail` is `git failed` and `output` is empty. `credential` is the one that the source of the environment gave that call,
+   * which the Diagnose tells; it is not there when the call had no source, or the source failed and git did not run.
    */
-  | { kind: 'failed'; detail: string; output: string };
+  | { kind: 'failed'; detail: string; output: string; credential?: Credential };
 
 /** What `git` says about completing a shallow clone: its whole history and every branch of the remote. */
 export type UnshallowResult =

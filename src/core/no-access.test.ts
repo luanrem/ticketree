@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GIT_FAILED } from './first-line.ts';
+import type { Credential } from './call-environment.ts';
 import { diagnoseBlock, noAccessAfterFetch, noAccessAfterUnshallow, withoutSecret, type NoAccess } from './no-access.ts';
 import type { FetchResult, UnshallowResult } from './ports.ts';
 
@@ -43,8 +44,8 @@ describe('the text of a git error with no secret in it', () => {
 
 describe('what the last fetch of a repo says about its access', () => {
   const repo = { name: 'legacy-reports', folder: '/ws/legacy-reports' };
-  const failed: FetchResult = { kind: 'failed', detail: 'fatal: no such remote', output: 'fatal: no such remote\nmore' };
-  const lost: NoAccess = { folder: '/ws/legacy-reports', detail: 'fatal: no such remote', output: 'fatal: no such remote\nmore' };
+  const failed: FetchResult = { kind: 'failed', detail: 'fatal: no such remote', output: 'fatal: no such remote\nmore', credential: 'environmentToken' };
+  const lost: NoAccess = { folder: '/ws/legacy-reports', credential: 'environmentToken', detail: 'fatal: no such remote', output: 'fatal: no such remote\nmore' };
 
   it('puts the repo out of access, with the folder of the fetch and both texts of the error, when the fetch failed', () => {
     expect(noAccessAfterFetch(new Map(), repo, failed)).toEqual(new Map([['legacy-reports', lost]]));
@@ -68,6 +69,20 @@ describe('what the last fetch of a repo says about its access', () => {
     const locked: FetchResult = { kind: 'locked', detail: 'error: cannot lock ref', output: 'error: cannot lock ref' };
     expect(noAccessAfterFetch(new Map([['legacy-reports', lost]]), repo, locked)).toEqual(new Map([['legacy-reports', lost]]));
     expect(noAccessAfterFetch(new Map(), repo, locked)).toEqual(new Map());
+  });
+
+  it('keeps the credential that the failed fetch ran with, and takes it for a change when the folder and the error are the same but the credential is not', () => {
+    const known = new Map([['legacy-reports', lost]]);
+    const again: FetchResult = { ...failed, credential: 'ownGhLogin' };
+    const next = noAccessAfterFetch(known, repo, again);
+    expect(next).not.toBe(known);
+    expect(next.get('legacy-reports')).toEqual({ ...lost, credential: 'ownGhLogin' });
+    expect(noAccessAfterFetch(next, repo, again)).toBe(next);
+  });
+
+  it('keeps no credential for a fetch that failed with none to tell', () => {
+    const { credential: _credential, ...bare } = failed;
+    expect(noAccessAfterFetch(new Map(), repo, bare).get('legacy-reports')).toEqual({ folder: '/ws/legacy-reports', detail: 'fatal: no such remote', output: 'fatal: no such remote\nmore' });
   });
 
   it('does not change what it was given', () => {
@@ -116,13 +131,14 @@ describe('what an Unshallow of a repo says about its access', () => {
 
 describe('the Diagnose block of a repo with no access', () => {
   const missing = "fatal: '/sandbox/remotes/missing.git' does not appear to be a git repository";
-  const lost: NoAccess = { folder: '/ws/legacy-reports', detail: missing, output: `${missing}\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.` };
+  const lost: NoAccess = { folder: '/ws/legacy-reports', credential: 'environmentToken', detail: missing, output: `${missing}\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.` };
 
   it('is the repo, the folder where the fetch ran, the command, and the whole error, one line for each line of the error', () => {
     expect(diagnoseBlock('legacy-reports', lost)).toEqual([
       'Diagnose legacy-reports',
       'Folder: /ws/legacy-reports',
       'Command: git fetch --prune origin',
+      'Credentials: environment token',
       missing,
       'fatal: Could not read from remote repository.',
       '',
@@ -136,7 +152,7 @@ describe('the Diagnose block of a repo with no access', () => {
   });
 
   it('leaves out the empty lines that end the error, and the carriage returns of its lines', () => {
-    expect(diagnoseBlock('legacy-reports', { ...lost, output: 'fatal: one\r\nfatal: two\r\n\n' }).slice(3)).toEqual(['fatal: one', 'fatal: two']);
+    expect(diagnoseBlock('legacy-reports', { ...lost, output: 'fatal: one\r\nfatal: two\r\n\n' }).slice(4)).toEqual(['fatal: one', 'fatal: two']);
   });
 
   it('shows no user, password or token of any address, even in an error that still has one', () => {
@@ -150,6 +166,20 @@ describe('the Diagnose block of a repo with no access', () => {
     ['empty', ''],
     ['only space', ' \n\t\r\n'],
   ])('ends with the line git failed, after the command, when the error is %s, because git said nothing', (_case, output) => {
-    expect(diagnoseBlock('legacy-reports', { ...lost, output })).toEqual(['Diagnose legacy-reports', 'Folder: /ws/legacy-reports', 'Command: git fetch --prune origin', GIT_FAILED]);
+    expect(diagnoseBlock('legacy-reports', { ...lost, output })).toEqual(['Diagnose legacy-reports', 'Folder: /ws/legacy-reports', 'Command: git fetch --prune origin', 'Credentials: environment token', GIT_FAILED]);
+  });
+
+  it.each<[string, Credential, string]>([
+    ['the login of gh', 'ownGhLogin', 'Credentials: your gh login'],
+    ['the token of the environment', 'environmentToken', 'Credentials: environment token'],
+  ])('says, right after the command, that the fetch ran with %s, and changes nothing else in the block', (_name, credential, line) => {
+    const block = diagnoseBlock('legacy-reports', { ...lost, credential });
+    expect(block.slice(0, 4)).toEqual(['Diagnose legacy-reports', 'Folder: /ws/legacy-reports', 'Command: git fetch --prune origin', line]);
+    expect(block.slice(4)).toEqual(diagnoseBlock('legacy-reports', lost).slice(4));
+  });
+
+  it('has no line of credentials when the fetch failed with no credential to tell, because git did not run', () => {
+    const { credential: _credential, ...unknown } = lost;
+    expect(diagnoseBlock('legacy-reports', unknown).slice(0, 4)).toEqual(['Diagnose legacy-reports', 'Folder: /ws/legacy-reports', 'Command: git fetch --prune origin', missing]);
   });
 });

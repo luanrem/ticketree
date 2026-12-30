@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
-import { callEnvironment, type CallEnvironmentSource } from '../core/call-environment.ts';
+import { callEnvironment, type CallEnvironmentSource, type Credential } from '../core/call-environment.ts';
 import { fakeGh } from './fake-gh.ts';
 import { fakeGit } from './fake-git.ts';
 import { createNodeGh } from './gh.ts';
@@ -128,6 +128,49 @@ describe('the environment the git adapter gives to git, from the source it is gi
       kinds.push((await git.fetch(folder)).kind);
     }
     expect(kinds).toEqual(['failed', 'fetched', 'failed']);
+  });
+
+  describe('the credential that a failed fetch ran with', () => {
+    let failing: NodeJS.ProcessEnv;
+
+    beforeAll(async () => {
+      failing = await fakeGit(folder, `echo 'fatal: repository not found' >&2; exit 128`, { ...cleanBase(), ...TOKENS });
+    });
+
+    it.each<[string, boolean, Credential]>([
+      ['the login of gh', true, 'ownGhLogin'],
+      ['the token of the environment', false, 'environmentToken'],
+    ])('is the one the source gave that call, with %s', async (_name, ownLogin, credential) => {
+      const git = createNodeGit({ environment: () => callEnvironment(failing, ownLogin) });
+      expect(await git.fetch(folder)).toEqual({ kind: 'failed', detail: 'fatal: repository not found', output: 'fatal: repository not found', credential });
+    });
+
+    it('is the one of each call, so that a change of the setting between two fetches shows in the second', async () => {
+      let ownLogin = false;
+      const git = createNodeGit({ environment: () => callEnvironment(failing, ownLogin) });
+      const credentials: unknown[] = [];
+      for (const value of [false, true]) {
+        ownLogin = value;
+        credentials.push((await git.fetch(folder) as { credential?: Credential }).credential);
+      }
+      expect(credentials).toEqual(['environmentToken', 'ownGhLogin']);
+    });
+
+    it('is also the one of a fetch that was stopped for taking too long', async () => {
+      const slow = await fakeGit(folder, 'sleep 30', { ...cleanBase(), ...TOKENS });
+      const git = createNodeGit({ environment: () => callEnvironment(slow, true), fetchTimeoutMs: 300 });
+      expect(await git.fetch(folder)).toEqual({ kind: 'failed', detail: 'timed out after 2 minutes', output: 'timed out after 2 minutes', credential: 'ownGhLogin' });
+    });
+
+    it('is none when the adapter has no source, and none when the source fails and git does not run', async () => {
+      expect(await createNodeGit({ env: failing }).fetch(folder)).toEqual({ kind: 'failed', detail: 'fatal: repository not found', output: 'fatal: repository not found' });
+      const broken = createNodeGit({
+        environment: () => {
+          throw new Error('Could not read the settings.');
+        },
+      });
+      expect(await broken.fetch(folder)).toEqual({ kind: 'failed', detail: 'Could not read the settings.', output: 'Could not read the settings.' });
+    });
   });
 
   describe('when the source fails', () => {

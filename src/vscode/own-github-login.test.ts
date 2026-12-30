@@ -20,6 +20,7 @@ import { REFERENCE_REPOS } from '../../scripts/sandbox.ts';
 import { fakeGit } from '../node/fake-git.ts';
 import { createNodeGh } from '../node/gh.ts';
 import { createNodeGit } from '../node/git.ts';
+import { DIAGNOSE } from '../core/no-access.ts';
 import { ownLoginEnvironment } from './own-github-login.ts';
 
 const VIEW = 'ticketree.stories';
@@ -245,6 +246,60 @@ fi
       await vscode.commands.executeCommand(SYNC_ALL.command);
       await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(0), { timeout: 5000 });
       for (const call of await received()) expect(call).toEqual([`GH_TOKEN=${TOKEN}`]);
+    });
+  });
+
+  describe('the Diagnose of a repo whose fetch failed, the real git adapter over a git that fails', () => {
+    const REPO = 'billing-api';
+
+    /** A git that fails every call, the way a remote that the credential does not reach does. */
+    async function installFailingGit(): Promise<NodeJS.ProcessEnv> {
+      for (const repo of REFERENCE_REPOS) await mkdir(join(root, repo), { recursive: true });
+      return fakeGit(folder, `echo 'fatal: repository not found' >&2; exit 128`, environment);
+    }
+
+    function openWith(withGit: NodeJS.ProcessEnv): void {
+      const inner = fetchedAt(createExampleGit(root));
+      const real = createNodeGit({ environment: ownLoginEnvironment(withGit) });
+      host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
+      open({ ...inner, fetch: (folder) => real.fetch(folder) });
+    }
+
+    /** Presses the button Diagnose of the repo, and gives the lines it wrote to the output channel. */
+    async function diagnose(): Promise<string[]> {
+      const before = host.outputLines('Ticketree').length;
+      await vscode.commands.executeCommand(DIAGNOSE.command, await treeRow('ticketree.reference', REPO));
+      return host.outputLines('Ticketree').slice(before);
+    }
+
+    const block = (credentials: string): string[] => [`Diagnose ${REPO}`, `Folder: ${root}/${REPO}`, 'Command: git fetch --prune origin', credentials, 'fatal: repository not found'];
+
+    it('says the environment token when the fetch failed with the setting off, and still does after the setting is turned on, until a fetch fails again', async () => {
+      openWith(await installFailingGit());
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect(await diagnose()).toEqual(block('Credentials: environment token')), { timeout: 5000 });
+      host.setConfiguration({ [SETTING]: true }, 'user');
+      expect(await diagnose()).toEqual(block('Credentials: environment token'));
+    });
+
+    it('says your gh login when a Sync with the setting on fails again, and the environment token once the setting is off and a fetch fails again', async () => {
+      openWith(await installFailingGit());
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect(await diagnose()).toEqual(block('Credentials: environment token')), { timeout: 5000 });
+      host.setConfiguration({ [SETTING]: true }, 'user');
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect(await diagnose()).toEqual(block('Credentials: your gh login')), { timeout: 5000 });
+      host.setConfiguration({ [SETTING]: false }, 'user');
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect(await diagnose()).toEqual(block('Credentials: environment token')), { timeout: 5000 });
+    });
+
+    it('shows no token, user or account in what it wrote, with the setting on', async () => {
+      host.setConfiguration({ [SETTING]: true }, 'user');
+      openWith(await installFailingGit());
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect(await diagnose()).toEqual(block('Credentials: your gh login')), { timeout: 5000 });
+      expect(JSON.stringify(host.outputLines('Ticketree'))).not.toContain(TOKEN);
     });
   });
 
