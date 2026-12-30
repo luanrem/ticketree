@@ -28,7 +28,7 @@ import { UPDATE_STORY } from '../core/update-picker.ts';
 import { STORY_MORE } from '../core/story-more.ts';
 import { ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, UPDATE } from '../core/update.ts';
 
-const properties = manifest.contributes.configuration.properties as Record<string, { default?: unknown; type?: string; description?: string }>;
+const properties = manifest.contributes.configuration.properties as Record<string, { default?: unknown; type?: string; description?: string; scope?: string }>;
 
 const readDoc = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 
@@ -227,20 +227,35 @@ describe('the manifest', () => {
     });
   });
 
-  it('declares every setting it declares in docs/reference/settings.md, with the same type and the same default', () => {
+  it('declares every setting it declares in docs/reference/settings.md, with the same type and the same default; the scope is not in the table and is checked on its own', () => {
     const rows = documentedSettings();
     for (const [name, property] of Object.entries(properties)) {
       const row = rows.find((setting) => setting.name === name);
       expect(row, `${name} has no row in docs/reference/settings.md`).toBeDefined();
-      expect({ ...property, description: undefined }, name).toEqual({ ...row?.schema, description: undefined });
+      expect({ ...property, description: undefined, scope: undefined }, name).toEqual({ ...row?.schema, description: undefined, scope: undefined });
     }
+  });
+
+  it('declares the scope machine for the own GitHub login alone, so that the settings screen shows it in the User and Remote tabs and not in the Workspace one, and no other scope for any setting', () => {
+    const scoped = Object.entries(properties).filter(([, property]) => property.scope !== undefined);
+    expect(scoped.map(([name, property]) => [name, property.scope])).toEqual([['ticketree.useOwnGitHubLogin', 'machine']]);
+  });
+
+  it('declares the setting of the own GitHub login with the type and the default of docs/reference/settings.md, the scope machine and the description of the feature', () => {
+    expect(properties['ticketree.useOwnGitHubLogin']).toEqual({
+      ...documented('ticketree.useOwnGitHubLogin'),
+      scope: 'machine',
+      description: "Use your own gh login for Ticketree's git and gh calls instead of the environment token. Sessions keep the environment token.",
+    });
+    expect(properties['ticketree.useOwnGitHubLogin']?.default).toBe(false);
   });
 
   it('declares every setting docs/reference/settings.md gives to a delivered feature, and none of the backlog or of a feature not yet delivered is asked for', () => {
     const delivered = deliveredFeatures();
     expect(delivered).toContain('21-install-and-hooks');
     const asked = documentedSettings().filter((setting) => delivered.includes(setting.comesWith));
-    expect(asked.map((setting) => setting.name)).not.toContain('ticketree.useOwnGitHubLogin');
+    const notDelivered = documentedSettings().filter((setting) => !delivered.includes(setting.comesWith));
+    for (const { name } of notDelivered) expect(asked.map((setting) => setting.name), name).not.toContain(name);
     for (const { name } of asked) expect(Object.keys(properties), `${name} is not in the manifest`).toContain(name);
   });
 

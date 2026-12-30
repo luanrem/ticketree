@@ -608,6 +608,12 @@
           },
           "default": {},
           "description": "The install command of each repo, by repo name, in place of the one its lockfile gives: { \"billing-api\": \"yarn install --frozen-lockfile && yarn build\" }. An empty command, or one of only spaces, turns the install of the repo off. A value that is not a text counts as if the repo were not there. In a repo with its dependencies in git, nothing installs, whatever the value."
+        },
+        "ticketree.useOwnGitHubLogin": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Use your own gh login for Ticketree's git and gh calls instead of the environment token. Sessions keep the environment token."
         }
       }
     },

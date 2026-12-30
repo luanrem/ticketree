@@ -91,6 +91,13 @@ describe('what the install adapter does with a command', () => {
     expect(lines).toEqual(['0 kept']);
   });
 
+  it('runs with the four token variables of the environment as they come, because the install takes no source of the environment: the own gh login of the extension is for its git and gh calls only', async () => {
+    const tokens = { GH_TOKEN: 'ghs_fake_token_for_tests', GITHUB_TOKEN: 'ghs_fake_github', GH_ENTERPRISE_TOKEN: 'ghs_fake_enterprise', GITHUB_ENTERPRISE_TOKEN: 'ghs_fake_github_enterprise' };
+    const lines: string[] = [];
+    await createNodeInstall({ env: { ...process.env, ...tokens } }).run(folder, 'echo "$GH_TOKEN $GITHUB_TOKEN $GH_ENTERPRISE_TOKEN $GITHUB_ENTERPRISE_TOKEN"', (line) => lines.push(line));
+    expect(lines).toEqual([Object.values(tokens).join(' ')]);
+  });
+
   it('runs the command in a group of processes of its own, which the shell leads', async () => {
     // The fifth field of /proc/{pid}/stat is the group of the process; the shell leads its group when the group is its own.
     const { lines } = await run("echo $$; cut -d ' ' -f 5 /proc/$$/stat");
