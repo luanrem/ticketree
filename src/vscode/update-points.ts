@@ -1,6 +1,6 @@
 import type * as vscode from 'vscode';
 import { firstLineOfFailure } from '../core/first-line.ts';
-import { updatePointStoringFailureLine } from '../core/output-lines.ts';
+import { pathFailureLine } from '../core/output-lines.ts';
 import { UPDATE_POINTS_KEY, updatePointsOf, withUpdatePoint, type UpdatePoint, type UpdatePoints } from '../core/update-point.ts';
 
 /** The Update points of the worktrees, which the workspaceState keeps, so that the Undo update is still on its row after the window is opened again. */
@@ -20,7 +20,7 @@ export function createUpdatePointStore(context: vscode.ExtensionContext, output:
       Promise.resolve(context.workspaceState.update(UPDATE_POINTS_KEY, withUpdatePoint(stored(), worktree, point))).then(
         () => true,
         (error: unknown) => {
-          output.appendLine(updatePointStoringFailureLine(worktree, firstLineOfFailure(error)));
+          output.appendLine(pathFailureLine(worktree, firstLineOfFailure(error)));
           return false;
         },
       ),

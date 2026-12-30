@@ -1,16 +1,14 @@
 import type { ClickPorts } from './click-ports.ts';
 import type { Confirmation } from './confirmation.ts';
 import { conflictedFiles } from './conflicted-file.ts';
-import { firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
+import { firstLineOfRefusal, refusalWarning } from './first-line.ts';
+import { pathFailureLine } from './output-lines.ts';
+import { plural } from './plural.ts';
 import type { GitPort, WorktreeStatus } from './ports.ts';
 import type { UpdatePoint } from './update-point.ts';
 import type { UpdateQueue } from './update-queue.ts';
-import { SHOW_OUTPUT, type Notice, type Warning } from './warning.ts';
+import type { Notice, Warning } from './warning.ts';
 import type { WorktreeState } from './worktree-state.ts';
-
-function plural(count: number, one: string, other: string): string {
-  return count === 1 ? `1 ${one}` : `${count} ${other}`;
-}
 
 /** The command of the button `Abort update`, on the row whose kind has the mark `.merging`; it takes the row, whose `abortUpdate` says which worktree (DESIGN.md C4). */
 export const ABORT_UPDATE = { command: 'ticketree.abortUpdate', title: 'Abort update' } as const;
@@ -57,8 +55,7 @@ export function abortUpdateConfirmation(target: UpdateTarget, status: WorktreeSt
  * (`pullRefused`): `{folder}: {line}` and then the whole error, with no `hint:` line.
  */
 export function abortUpdateRefused(target: UpdateTarget, failure: { output: string }): Warning {
-  const line = firstLineOfRefusal(failure.output);
-  return { text: `Abort failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
+  return refusalWarning('Abort', target, failure.output);
 }
 
 /** What every button of the Update needs, besides git: the window's reading of the worktree, the clicks of the button in progress, the worktrees on which an action runs, and its Update point. */
@@ -118,8 +115,7 @@ export function finishUpdateApplies(status: WorktreeStatus | undefined): boolean
  * {line}`, with the output channel as in the Abort.
  */
 export function finishUpdateRefused(target: UpdateTarget, failure: { output: string }): Warning {
-  const line = firstLineOfRefusal(failure.output);
-  return { text: `Finish failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
+  return refusalWarning('Finish', target, failure.output);
 }
 
 /** What the Finish update needs: git, and putting the worktree in `running` at the click, before any reading, with no modal, as the Finish asks nothing. */
@@ -252,9 +248,9 @@ export function updateConfirmation(target: UpdateTarget, state: WorktreeState | 
  * as in the Pull (`pullRefused`). `undoing` is the failure of the Abort that undoes a merge a hook stopped: it adds one line to the channel, `{folder}: {line}`, after the whole error.
  */
 export function updateRefused(target: UpdateTarget, failure: { output: string }, undoing?: { output: string }): Warning {
-  const line = firstLineOfRefusal(failure.output);
-  const undone = undoing === undefined ? [] : [`${target.worktree}: ${firstLineOfRefusal(undoing.output)}`];
-  return { text: `Update failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: [...linesOfRefusal(failure.output), ...undone] };
+  const warning = refusalWarning('Update', target, failure.output);
+  const undone = undoing === undefined ? [] : [pathFailureLine(target.worktree, firstLineOfRefusal(undoing.output))];
+  return { ...warning, moreOutputLines: [...(warning.moreOutputLines ?? []), ...undone] };
 }
 
 /** What the Update needs: the queue of the Updates of the window, the modal, and putting the worktree in `running` with the reading of its click. */
@@ -375,8 +371,7 @@ export function undoUpdateConfirmation(target: UpdateTarget, status: WorktreeSta
  * ({shortKey}). {line}`, with the output channel as in the Abort.
  */
 export function undoUpdateRefused(target: UpdateTarget, failure: { output: string }): Warning {
-  const line = firstLineOfRefusal(failure.output);
-  return { text: `Undo failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
+  return refusalWarning('Undo', target, failure.output);
 }
 
 /** What the Undo update needs: git, the modal, and putting the worktree in `running` with the reading of its click. */

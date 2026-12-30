@@ -1,4 +1,6 @@
 import { withoutSecret } from './no-access.ts';
+import { pathFailureLine } from './output-lines.ts';
+import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 /**
  * The first line of an error that has text, with no space at its ends: what every notice and every line of the output channel shows of
@@ -45,4 +47,14 @@ export function linesOfRefusal(output: string): string[] {
   while (lines[0]?.trim() === '') lines.shift();
   while (lines.at(-1)?.trim() === '') lines.pop();
   return lines;
+}
+
+/**
+ * The error notice (DESIGN.md C11) of a step of git that refused, or that did not run, on the worktree of a Sub-task: `{verb} failed in {repo} ({shortKey}). {line}`, with the button `Show output`,
+ * where the line is the one `firstLineOfRefusal` chooses from the error as git said it. The output channel gets `{folder}: {line}` and then the whole error, no `hint:` line and no blank line at
+ * its ends, one line of the channel for each line of the error (`linesOfRefusal`), so that what blocked the step is there. Every line is cleaned of the user and the password of an address.
+ */
+export function refusalWarning(verb: string, target: { repo: string; shortKey: string; worktree: string }, output: string): Warning {
+  const line = firstLineOfRefusal(output);
+  return { text: `${verb} failed in ${target.repo} (${target.shortKey}). ${line}`, button: SHOW_OUTPUT, outputLine: pathFailureLine(target.worktree, line), moreOutputLines: linesOfRefusal(output) };
 }

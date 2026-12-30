@@ -1,5 +1,6 @@
 import type { AwaitingPr } from './awaiting-pr.ts';
 import { firstLineOfFailure } from './first-line.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { GhPort } from './ports.ts';
 import { SHOW_OUTPUT, type Notice, type Warning } from './warning.ts';
 import type { WorktreeState } from './worktree-state.ts';
@@ -30,7 +31,7 @@ export function createPrAddress(repoUrl: string, branch: string): string {
  * ({shortKey}).`. The output channel gets `{folder}: {first line of the error}`, with no secret.
  */
 export function createPrRefused(target: CreatePrTarget, detail: string): Warning {
-  return { text: `Could not open the page to create the PR in ${target.repo} (${target.shortKey}).`, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${firstLineOfFailure(detail)}` };
+  return { text: `Could not open the page to create the PR in ${target.repo} (${target.shortKey}).`, button: SHOW_OUTPUT, outputLine: pathFailureLine(target.worktree, firstLineOfFailure(detail)) };
 }
 
 /** What the Create PR needs: gh, which only reads, the reading of the worktree, and VS Code opening an address outside it. */

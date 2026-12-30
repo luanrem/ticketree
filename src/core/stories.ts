@@ -3,6 +3,7 @@ import { compareNames, parseIssueKey, type IssueKey } from './issue-key.ts';
 import { readIssueFile, type IssueFile } from './issue-file.ts';
 import { readNotes } from './notes.ts';
 import { blockerPath } from './blocker-path.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { BlockerFile, PlanTicket } from './plan-progress.ts';
 import { planTicketNumber, type PlanMarkers, readPlanTicket, readPlanTicketRepo } from './plan-ticket.ts';
 import type { BranchReading, DiskPort, GitPort } from './ports.ts';
@@ -105,7 +106,7 @@ async function hasOwnPlan(disk: DiskPort, folder: string, planFolder: string, di
   try {
     entries = await disk.list(path);
   } catch (error) {
-    diagnostics.push(`${path}: ${firstLineOfFailure(error)}`);
+    diagnostics.push(pathFailureLine(path, firstLineOfFailure(error)));
     return true;
   }
   return entries.some((entry) => entry.kind === 'file' && entry.name.toLowerCase().endsWith('.md'));
@@ -128,7 +129,7 @@ async function readPlan(
   try {
     entries = await disk.list(planFolder);
   } catch (error) {
-    diagnostics.push(`${planFolder}: ${firstLineOfFailure(error)}`);
+    diagnostics.push(pathFailureLine(planFolder, firstLineOfFailure(error)));
     return { plan: [], repo: '' };
   }
   const files = entries.filter((entry) => entry.kind === 'file');
@@ -138,7 +139,7 @@ async function readPlan(
     if (number === undefined) continue;
     const path = `${planFolder}/${name}`;
     const reading = await disk.tryReadText(path);
-    if (reading.kind === 'failed') diagnostics.push(`${path}: ${reading.detail}`);
+    if (reading.kind === 'failed') diagnostics.push(pathFailureLine(path, reading.detail));
     const text = reading.kind === 'text' ? reading.text : undefined;
     plan.push({ name, path, number, repo: text === undefined ? '' : readPlanTicketRepo(text, settings.repoMarker), text: text === undefined ? undefined : readPlanTicket(text, planMarkers(settings)) });
   }
@@ -179,7 +180,7 @@ async function readBlockerFile(disk: DiskPort, path: string, markers: PlanMarker
   const reading = await disk.tryReadText(path);
   if (reading.kind === 'missing') return 'missing';
   if (reading.kind === 'failed') {
-    diagnostics.push(`${path}: ${reading.detail}`);
+    diagnostics.push(pathFailureLine(path, reading.detail));
     return 'unreadable';
   }
   return readPlanTicket(reading.text, markers).done ? 'done' : 'notDone';
@@ -194,7 +195,7 @@ async function findWorktrees(disk: DiskPort, git: GitPort, folder: string, setti
   for (const candidate of candidates) {
     const path = `${folder}/${candidate.name}`;
     const reading = await git.isWorktreeRoot(path);
-    if (reading.problem !== undefined) diagnostics.push(`${path}: ${reading.problem}`);
+    if (reading.problem !== undefined) diagnostics.push(pathFailureLine(path, reading.problem));
     if (reading.root) worktrees.push({ name: candidate.name, path, branch: await git.currentBranch(path) });
   }
   return worktrees;

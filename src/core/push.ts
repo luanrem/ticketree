@@ -1,9 +1,10 @@
 import type { ClickPorts } from './click-ports.ts';
 import type { Confirmation } from './confirmation.ts';
-import { firstLineOfFailure, firstLineOfRefusal, linesOfRefusal } from './first-line.ts';
+import { firstLineOfFailure, refusalWarning } from './first-line.ts';
+import { plural } from './plural.ts';
 import type { CommittedFileReading, GitPort, WorktreeStatus } from './ports.ts';
 import type { UpdateTarget } from './update.ts';
-import { SHOW_OUTPUT, type Warning } from './warning.ts';
+import type { Warning } from './warning.ts';
 
 /** The command of the button `Push`, on the row whose kind has the mark `.push`; it takes the row, whose `push` says which worktree (DESIGN.md C4). */
 export const PUSH = { command: 'ticketree.push', title: 'Push' } as const;
@@ -18,10 +19,6 @@ export type PushTarget = UpdateTarget;
  */
 export function pushApplies(status: WorktreeStatus | undefined): boolean {
   return status?.kind === 'read' && status.branch.kind === 'branch' && !status.shallow && !status.merging && (status.localOnly || status.unpushed > 0);
-}
-
-function plural(count: number, one: string, other: string): string {
-  return count === 1 ? `1 ${one}` : `${count} ${other}`;
 }
 
 /** The branch the Push of a reading sends: the branch the worktree is on; undefined for a reading the Push does not apply to. */
@@ -83,9 +80,8 @@ const REMOTE_AHEAD = /\[rejected\].*\((?:fetch first|non-fast-forward)\)/;
  * the error as git said it. The output channel gets `{folder}: {line}` and then the whole error, as in the Pull (`pullRefused`).
  */
 export function pushRefused(target: PushTarget, failure: { output: string }): Warning {
-  const line = firstLineOfRefusal(failure.output);
-  const text = REMOTE_AHEAD.test(failure.output) ? 'Push rejected: the remote has commits you do not have.' : `Push failed in ${target.repo} (${target.shortKey}). ${line}`;
-  return { text, button: SHOW_OUTPUT, outputLine: `${target.worktree}: ${line}`, moreOutputLines: linesOfRefusal(failure.output) };
+  const warning = refusalWarning('Push', target, failure.output);
+  return REMOTE_AHEAD.test(failure.output) ? { ...warning, text: 'Push rejected: the remote has commits you do not have.' } : warning;
 }
 
 /** What the Push needs: git, the reading of the worktree, the modal, the output channel, and the guards of the worktree. */

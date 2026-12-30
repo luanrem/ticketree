@@ -10,16 +10,15 @@ import {
   issueLinkContextFailureLine,
   lastFetchStoringFailureLine,
   noticeFailureLine,
+  pathFailureLine,
   progressFailureLine,
   referenceReposReadingFailureLine,
   setupFailureLine,
   storiesFolderReadingFailureLine,
   syncProgressFailureLine,
   updatePickerUnreadableLine,
-  updatePointStoringFailureLine,
   workspaceRootReadingFailureLine,
   workspaceSettingsFailureLine,
-  worktreeFailureLine,
   worktreeReadingFailureLine,
   worktreesReadingFailureLine,
   worktreesWatchingFailureLine,
@@ -92,19 +91,19 @@ describe('the lines of failure of the output channel', () => {
   });
 
   it('gives the path of the worktree and the first line of the error', () => {
-    expect(worktreeFailureLine(WORKTREE, 'git reported a conflict without naming a file')).toBe(
+    expect(pathFailureLine(WORKTREE, 'git reported a conflict without naming a file')).toBe(
       '/work/z-tickets/ACME-100/ACME-101/billing-api: git reported a conflict without naming a file',
     );
   });
 
   it('gives the path of the worktree and the first line of the error when the status of a worktree could not be read', () => {
-    expect(worktreeFailureLine(WORKTREE, 'fatal: not a git repository (or any of the parent directories): .git')).toBe(
+    expect(pathFailureLine(WORKTREE, 'fatal: not a git repository (or any of the parent directories): .git')).toBe(
       '/work/z-tickets/ACME-100/ACME-101/billing-api: fatal: not a git repository (or any of the parent directories): .git',
     );
   });
 
   it('gives the path of the worktree and the first line of the error when git does not give the git folders of a worktree', () => {
-    expect(worktreeFailureLine(WORKTREE, "fatal: cannot change to '/work/z-tickets/ACME-100/ACME-101/billing-api': No such file or directory")).toBe(
+    expect(pathFailureLine(WORKTREE, "fatal: cannot change to '/work/z-tickets/ACME-100/ACME-101/billing-api': No such file or directory")).toBe(
       "/work/z-tickets/ACME-100/ACME-101/billing-api: fatal: cannot change to '/work/z-tickets/ACME-100/ACME-101/billing-api': No such file or directory",
     );
   });
@@ -122,7 +121,7 @@ describe('the lines of failure of the output channel', () => {
   });
 
   it('says the Update point of a worktree could not be kept, with the folder of the worktree', () => {
-    expect(updatePointStoringFailureLine('/workspace/z-tickets/ACME-100/ACME-101/billing-api', 'disk full')).toBe('/workspace/z-tickets/ACME-100/ACME-101/billing-api: disk full');
+    expect(pathFailureLine('/workspace/z-tickets/ACME-100/ACME-101/billing-api', 'disk full')).toBe('/workspace/z-tickets/ACME-100/ACME-101/billing-api: disk full');
   });
 
   it('says which view could not open its bar of progress, as in ticketree.stories', () => {
@@ -141,5 +140,19 @@ describe('the lines of failure of the output channel', () => {
     expect(updatePickerUnreadableLine('/workspace/z-tickets/ACME-200/ACME-202/shared-types', '200')).toBe(
       '/workspace/z-tickets/ACME-200/ACME-202/shared-types: left out of the Update of Story 200: could not read the worktree',
     );
+  });
+});
+
+describe('the line of the first line of an error, under the path it came from', () => {
+  it('gives the path of a folder and the first line of the error', () => {
+    expect(pathFailureLine(WORKTREE, DENIED)).toBe('/work/z-tickets/ACME-100/ACME-101/billing-api: EACCES: permission denied');
+  });
+
+  it('gives an address, with no user and no password in it, as the path', () => {
+    expect(pathFailureLine('https://example.test/shared-types.git', 'fatal: repository not found')).toBe('https://example.test/shared-types.git: fatal: repository not found');
+  });
+
+  it('gives the path and a colon even when the error has no line to say', () => {
+    expect(pathFailureLine(WORKTREE, '')).toBe('/work/z-tickets/ACME-100/ACME-101/billing-api: ');
   });
 });

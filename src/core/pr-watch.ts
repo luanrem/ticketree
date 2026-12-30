@@ -1,7 +1,7 @@
 import { branchPrOf } from './branch-pr.ts';
 import type { Clock, Timer } from './clock.ts';
 import { firstLineOfFailure } from './first-line.ts';
-import { worktreeFailureLine } from './output-lines.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { GhPort, PrListReading } from './ports.ts';
 import type { Worktree } from './stories.ts';
 
@@ -113,7 +113,7 @@ export function createPrWatch(options: PrWatchOptions): PrWatch {
         const reading = await ask(path, branch);
         if (disposed) continue;
         // Each question that failed has its line, with the same first line as the tooltip of the row, also when it failed as the last one did.
-        if (reading.kind === 'failed') options.log(worktreeFailureLine(path, firstLineOfFailure(reading.detail)));
+        if (reading.kind === 'failed') options.log(pathFailureLine(path, firstLineOfFailure(reading.detail)));
         if (branches.get(path) !== branch) continue;
         if (reading.kind === 'list') lastGood.set(path, { branch, open: isOpen(reading) });
         const next: PrReading = { branch, reading };
