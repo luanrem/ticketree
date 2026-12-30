@@ -458,6 +458,70 @@ describe('the branch of the pull request saved for the Sub-task', () => {
   });
 });
 
+describe('the branch saved by the address of a branch', () => {
+  const FILE = '/workspace/z-tickets/.ticketree/pr-branches.json';
+  const ADDRESS = 'https://github.example/acme/billing-api/tree/export-totals';
+
+  /** The example data with export-totals, which has no key in its name, on the remote of billing-api, and ACME-302 registered in the Story 300 by the address of that branch. */
+  async function with302(pushed: Record<string, string[]> = { 'billing-api': ['export-totals', 'ACME-302-export-csv'] }): Promise<ReturnType<typeof workspace>> {
+    const ws = workspace(undefined, pushed);
+    await open(ws);
+    host.answerInputBoxes(ADDRESS, 'ACME-302');
+    await vscode.commands.executeCommand('ticketree.addExistingSubtask', await treeRow(VIEW, '300 Export invoices to CSV'));
+    host.answerInputBoxes();
+    return ws;
+  }
+
+  it('saves billing-api and export-totals for ACME-302, which the row 302 billing-api shows', async () => {
+    const ws = await with302();
+    expect(JSON.parse((await ws.disk.readText(FILE)) ?? '')).toEqual({ version: 1, subtasks: { 'ACME-302': { repo: 'billing-api', branch: 'export-totals' } } });
+    expect(await snapshot('302 billing-api')).toMatchObject({ description: 'no worktree', contextValue: 'subtask.noWorktree' });
+  });
+
+  it('marks billing-api in the step of the repo, and offers export-totals, on the remote, first, before the key branch and Create a new branch', async () => {
+    await with302();
+    host.answerQuickPicks('billing-api');
+    void pressStart('302 billing-api');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(host.quickPicks[0]).toMatchObject({ title: 'Start 302', active: 'billing-api' });
+    expect(host.quickPicks[1]).toMatchObject({
+      title: 'Start 302',
+      placeholder: 'Pick the branch',
+      items: [
+        { label: 'export-totals', description: 'on the remote' },
+        { label: 'ACME-302-export-csv', description: 'on the remote' },
+        { label: 'Create a new branch', description: 'from origin/main' },
+      ],
+    });
+  });
+
+  it('creates, with export-totals chosen, the worktree of billing-api on it in the folder of ACME-302, with no box', async () => {
+    const ws = await with302();
+    host.answerQuickPicks('billing-api', 'export-totals');
+    await pressStart('302 billing-api');
+    expect(host.inputBoxes.map((box) => box.title)).not.toContain('Start 302');
+    expect(ws.created).toEqual([['/workspace/billing-api', '/workspace/z-tickets/ACME-300/ACME-302/billing-api', 'export-totals']]);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('leaves it out with another repo chosen, web-app, whose remote has it too, and opens the box of the name', async () => {
+    await with302({ 'billing-api': ['export-totals'], 'web-app': ['export-totals'] });
+    host.answerQuickPicks('web-app');
+    host.answerInputBoxes(undefined);
+    await pressStart('302 billing-api');
+    expect(host.quickPicks.map(({ open: shown }) => shown)).toEqual([false, false]);
+    expect(host.quickPicks[1]?.items.map((item) => item.label)).not.toContain('export-totals');
+  });
+
+  it('leaves it out when the remote of billing-api does not have it', async () => {
+    await with302({ 'billing-api': ['ACME-302-export-csv'] });
+    host.answerQuickPicks('billing-api');
+    void pressStart('302 billing-api');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(host.quickPicks[1]?.items.map((item) => item.label)).toEqual(['ACME-302-export-csv', 'Create a new branch']);
+  });
+});
+
 describe('the shallow clone', () => {
   /** The example data with a Sub-task ACME-501 of docs-site, the shallow clone of the sandbox, and the branch ACME-501-new-page on its remote. */
   async function withAcme501(): Promise<ReturnType<typeof workspace>> {

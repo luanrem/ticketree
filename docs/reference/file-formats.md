@@ -13,7 +13,7 @@ Os exemplos estão em `fixtures/workspace/z-tickets/`, no formato que as skills 
     .ticketree/                 state folder: um dos lugares em que a extensão grava
       story-colors.json         a cor de cada Story
       doc-links.json            o link do doc de cada Story
-      pr-branches.json          o repo e a branch guardados de cada Sub-task registrada por PR
+      pr-branches.json          o repo e a branch guardados de cada Sub-task registrada por PR ou por uma branch
       primary-repos.json        o repo principal de cada Sub-task com um extra repo
       vscode-settings.json      o que a extensão gravou nas configurações do VS Code
     ACME-100/                   Story
@@ -118,7 +118,7 @@ Quatro lugares, e mais nenhum (ADR 0009).
 
 ### A state folder (`.ticketree/`, dentro da Stories folder)
 
-Guarda o que não existe em outro arquivo: a cor de cada Story, o link do doc de cada Story, o repo e a branch guardados de cada Sub-task registrada por PR, o repo principal de cada Sub-task com um extra repo, as entradas de configuração do VS Code que são da extensão, e o estado de cada sessão.
+Guarda o que não existe em outro arquivo: a cor de cada Story, o link do doc de cada Story, o repo e a branch guardados de cada Sub-task registrada por PR ou por uma branch, o repo principal de cada Sub-task com um extra repo, as entradas de configuração do VS Code que são da extensão, e o estado de cada sessão.
 
 Regras do formato, para a feature que criar cada arquivo:
 
@@ -169,24 +169,27 @@ O link do doc de cada Story, que a linha `Doc` da Story mostra e abre (C4 do `DE
 
 #### `pr-branches.json`
 
-O repo e a branch do PR pelo qual uma Sub-task foi registrada ("PR branch" no `GLOSSARY.md`), por chave inteira da Sub-task. A linha da Sub-task sem worktree mostra o repo guardado (C4 do `DESIGN.md`, "Repo da `subtask`"), e o Start propõe os dois: o repo guardado vem marcado no passo do repo e, com ele escolhido, a branch vem em primeiro no passo da branch, se o PR não vem de fork e o remoto ainda a tem (C12 do `DESIGN.md`). O arquivo também se edita à mão; uma edição aparece na leitura seguinte da árvore. A pasta `.ticketree` e o arquivo só são criados quando há uma entrada para gravar.
+O repo e a branch pelos quais uma Sub-task foi registrada ("PR branch" no `GLOSSARY.md`): os do PR, ou os do endereço de uma branch ("Branch address"), por chave inteira da Sub-task. O arquivo tem o mesmo nome e a versão `1` nos dois casos. A linha da Sub-task sem worktree mostra o repo guardado (C4 do `DESIGN.md`, "Repo da `subtask`"), e o Start propõe os dois: o repo guardado vem marcado no passo do repo e, com ele escolhido, a branch vem em primeiro no passo da branch, se o PR não vem de fork e o remoto ainda a tem (C12 do `DESIGN.md`). O arquivo também se edita à mão; uma edição aparece na leitura seguinte da árvore. A pasta `.ticketree` e o arquivo só são criados quando há uma entrada para gravar.
 
 ```json
 {
   "version": 1,
   "subtasks": {
-    "ACME-201": { "repo": "web-app", "branch": "ACME-201-invoice-filters" }
+    "ACME-201": { "repo": "web-app", "branch": "ACME-201-invoice-filters" },
+    "ACME-302": { "repo": "billing-api", "branch": "ACME-302-export-totals" }
   }
 }
 ```
+
+A primeira entrada veio do endereço de um PR; a segunda, do endereço de uma branch (`https://github.example/acme/billing-api/tree/ACME-302-export-totals`).
 
 | Campo | O que é |
 |---|---|
 | `version` | `1`. Outra versão torna o arquivo ilegível |
 | `subtasks` | objeto da issue key inteira da Sub-task para a entrada |
-| `repo` | o nome do repo no endereço do PR (`/{dono}/{repo}/pull/…`), sem conferir com a lista de Reference. Texto |
-| `branch` | a branch do PR, como o `gh` a nomeia (`headRefName`). Texto |
-| `fork` | opcional: `true` quando o PR vem de fork (`isCrossRepository` do `gh`), e então a branch não vem em primeiro no Start, porque a de mesmo nome no remoto é outra. A gravação escreve `"fork": true` só na entrada de fork; a do próprio repo sai sem o campo. Na leitura, sem o campo ou com `false`, não é fork, e um `false` lido sai sem o campo na próxima gravação |
+| `repo` | o nome do repo no endereço do PR (`/{dono}/{repo}/pull/…`) ou no da branch (`/{dono}/{repo}/tree/…`), sem conferir com a lista de Reference. Texto |
+| `branch` | a branch do PR, como o `gh` a nomeia (`headRefName`); ou a do endereço da branch, tudo o que vem depois de `/tree/` até um `?` ou `#`, sem a barra do fim e com os códigos `%XX` traduzidos. Texto |
+| `fork` | opcional: `true` quando o PR vem de fork (`isCrossRepository` do `gh`), e então a branch não vem em primeiro no Start, porque a de mesmo nome no remoto é outra. A gravação escreve `"fork": true` só na entrada de fork; a do próprio repo, e a de uma branch, saem sem o campo. Na leitura, sem o campo ou com `false`, não é fork, e um `false` lido sai sem o campo na próxima gravação |
 
 - O repo da linha vale nesta ordem: a pasta do worktree, o repo guardado, o do primeiro plan ticket.
 - Uma entrada nova da mesma chave troca a que existe; as outras ficam como estão no arquivo, relido antes de gravar. A entrada de uma Sub-task cuja pasta sumiu fica no arquivo e volta a valer quando a pasta volta.
