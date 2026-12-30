@@ -4,7 +4,7 @@ import { isHttpAddress } from './issue-link.ts';
 import { parseIssueKey } from './issue-key.ts';
 import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort } from './ports.ts';
-import { stateDir } from './stories.ts';
+import { stateDir } from './state-dir.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 /** The doc link of a Story: its address, and the name as it was typed, which is `""` when it was left blank. */

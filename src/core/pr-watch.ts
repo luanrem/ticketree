@@ -3,7 +3,7 @@ import type { Clock, Timer } from './clock.ts';
 import { firstLineOfFailure } from './first-line.ts';
 import { pathFailureLine } from './output-lines.ts';
 import type { GhPort, PrListReading } from './ports.ts';
-import type { Worktree } from './stories.ts';
+import type { BranchWorktree, Worktree } from './stories.ts';
 
 /** How often the pull requests that are open or a draft are asked again, from when the watch is made (docs/features/16-pr-status.md). It is not set by the user. */
 export const PR_REREAD_INTERVAL_MS = 5 * 60 * 1000;
@@ -25,12 +25,6 @@ export function currentPrReading(prs: PrReadings, worktree: Worktree): PrListRea
   if (worktree.branch.kind !== 'branch') return undefined;
   const known = prs.get(worktree.path);
   return known?.branch === worktree.branch.name ? known.reading : undefined;
-}
-
-/** A worktree on a branch, as a reading of the Stories gives it: the only worktrees whose pull request is asked. */
-export interface BranchWorktree {
-  path: string;
-  branch: string;
 }
 
 export interface PrWatchOptions {

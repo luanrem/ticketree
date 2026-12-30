@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createManualClock, type ManualClock } from '../../sim/ports/manual-clock.ts';
 import type { GhPort, PrListReading, PullRequest } from './ports.ts';
-import { PR_REREAD_INTERVAL_MS, createPrWatch, type BranchWorktree, type PrWatch } from './pr-watch.ts';
+import { PR_REREAD_INTERVAL_MS, createPrWatch, type PrWatch } from './pr-watch.ts';
+import type { BranchWorktree } from './stories.ts';
 
 const BILLING = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
 const WEB_APP = '/workspace/z-tickets/ACME-200/ACME-201/web-app';

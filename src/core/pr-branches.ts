@@ -2,7 +2,7 @@ import { firstLineOf } from './first-line.ts';
 import { isObject } from './is-object.ts';
 import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort } from './ports.ts';
-import { stateDir } from './stories.ts';
+import { stateDir } from './state-dir.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 /** The repo and the branch of the pull request a Sub-task was registered by, for the Start to propose. */

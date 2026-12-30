@@ -3,7 +3,7 @@ import { isObject } from './is-object.ts';
 import { compareNames } from './issue-key.ts';
 import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort } from './ports.ts';
-import { stateDir } from './stories.ts';
+import { stateDir } from './state-dir.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
 /** The primary repo saved for each Sub-task, by its whole key. */

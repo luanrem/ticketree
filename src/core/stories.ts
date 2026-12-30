@@ -9,11 +9,8 @@ import { planTicketNumber, type PlanMarkers, readPlanTicket, readPlanTicketRepo 
 import type { BranchReading, DiskPort, GitPort } from './ports.ts';
 import type { PrBranch, PrBranches } from './pr-branches.ts';
 import { primaryRepoOf, type PrimaryRepos } from './primary-repos.ts';
-import type { BranchWorktree } from './pr-watch.ts';
 import type { StoriesSettings } from './settings.ts';
-
-/** The state folder, inside the Stories folder. It holds the extension's own data and is never shown. */
-export const stateDir = '.ticketree';
+import { stateDir } from './state-dir.ts';
 
 export const ISSUE_FILE = 'ticket.md';
 
@@ -84,6 +81,12 @@ function allWorktrees(model: StoriesModel): Worktree[] {
 /** The folder of each worktree of the Stories, the extras too, in the order of the Stories, of their Sub-tasks and, inside a Sub-task, the primary first. */
 export function worktreePaths(model: StoriesModel): string[] {
   return allWorktrees(model).map((worktree) => worktree.path);
+}
+
+/** A worktree on a branch, as a reading of the Stories gives it: the only worktrees whose pull request is asked. */
+export interface BranchWorktree {
+  path: string;
+  branch: string;
 }
 
 /** Each worktree of the Stories that is on a branch, the extras too, with the branch, in the order of `worktreePaths`: the ones whose pull request is asked of gh. */
