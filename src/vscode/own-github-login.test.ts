@@ -14,7 +14,7 @@ import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
-import type { DiskPort, GitPort } from '../core/ports.ts';
+import type { DiskPort, GhPort, GitPort } from '../core/ports.ts';
 import { SYNC_ALL } from '../core/sync-repos.ts';
 import { REFERENCE_REPOS } from '../../scripts/sandbox.ts';
 import { fakeGit } from '../node/fake-git.ts';
@@ -22,6 +22,7 @@ import { createNodeGh } from '../node/gh.ts';
 import { createNodeGit } from '../node/git.ts';
 import { DIAGNOSE } from '../core/no-access.ts';
 import { ownLoginEnvironment } from './own-github-login.ts';
+import { WORKTREE_QUIET_TIME_MS } from './quiet.ts';
 
 const VIEW = 'ticketree.stories';
 const FIXTURES = resolve(import.meta.dirname, '../../fixtures/gh');
@@ -87,26 +88,36 @@ fi
     await turnedOn.turnOff();
   });
 
-  /** The example git, with the number of the calls it got. */
-  function countingGit(): { git: GitPort; calls: () => number } {
-    const inner = fetchedAt(createExampleGit(root));
+  /** A port, with the number of the calls the extension made to any of its members, counted at the moment it calls. */
+  function counting<Port extends object>(inner: Port): { port: Port; calls: () => number } {
     let count = 0;
-    const git = Object.fromEntries(
+    const port = Object.fromEntries(
       Object.entries(inner).map(([name, member]) => [name, typeof member === 'function' ? (...args: unknown[]): unknown => (count++, (member as (...given: unknown[]) => unknown)(...args)) : member]),
-    ) as unknown as GitPort;
-    return { git, calls: () => count };
+    ) as Port;
+    return { port, calls: () => count };
   }
 
-  function open(git: GitPort = fetchedAt(createExampleGit(root))): void {
+  function open(git: GitPort = fetchedAt(createExampleGit(root)), gh: GhPort = createNodeGh({ environment: ownLoginEnvironment(environment) })): void {
     host.setWorkspaceFolders([root]);
     turnedOn.start(host.createContext(), {
       disk: createExampleDisk(root),
       git,
-      gh: createNodeGh({ environment: ownLoginEnvironment(environment) }),
+      gh,
       install: createMemoryInstall(),
       claudeCli: createMemoryClaudeCli(),
       clock: createManualClock(),
     });
+  }
+
+  /** Changes the setting with the fake clock on, and lets it run past the longest quiet time of the extension, so that a call the change would cause after its wait has been made by the time this returns. */
+  async function changeSettingAndLetQuietTimePass(value: boolean): Promise<void> {
+    vi.useFakeTimers();
+    try {
+      host.setConfiguration({ [SETTING]: value }, 'user');
+      await vi.advanceTimersByTimeAsync(WORKTREE_QUIET_TIME_MS + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   }
 
   const prRow = async (): Promise<RowSnapshot | undefined> => findRow((await readView(VIEW, manifest)).rows, '101 billing-api')?.children.find((row) => row.contextValue.startsWith('pr'));
@@ -143,15 +154,15 @@ fi
   });
 
   it('changes the next call with the setting turned on while the extension is on, with no new start and no call of gh or of git made by the change alone', async () => {
-    const counting = countingGit();
-    open(counting.git);
+    const git = counting(fetchedAt(createExampleGit(root)));
+    const gh = counting(createNodeGh({ environment: ownLoginEnvironment(environment) }));
+    open(git.port, gh.port);
     await vi.waitFor(async () => expect(await prDescription()).toBe('no access'), { timeout: 5000 });
-    const ghBefore = (await asked()).length;
-    const gitBefore = counting.calls();
-    host.setConfiguration({ [SETTING]: true }, 'user');
-    await new Promise((settled) => setTimeout(settled, 300));
-    expect((await asked()).length).toBe(ghBefore);
-    expect(counting.calls()).toBe(gitBefore);
+    const ghBefore = gh.calls();
+    const gitBefore = git.calls();
+    await changeSettingAndLetQuietTimePass(true);
+    expect(gh.calls()).toBe(ghBefore);
+    expect(git.calls()).toBe(gitBefore);
     expect(await prDescription()).toBe('no access');
     await vscode.commands.executeCommand(SYNC_ALL.command);
     await vi.waitFor(async () => expect(await prDescription()).toBe('open · CI passing'), { timeout: 5000 });
@@ -206,22 +217,25 @@ fi
         .slice(1)
         .map((block) => block.split('\n').filter((line) => line !== '').sort());
 
-    function openWith(withGit: NodeJS.ProcessEnv): void {
+    /** Opens the window with the fetch of the real adapter over the fake git, counted at the call of the extension; everything else the sim answers, so that the tree reads as the example. */
+    function openWith(withGit: NodeJS.ProcessEnv): () => number {
       const inner = fetchedAt(createExampleGit(root));
       const real = createNodeGit({ environment: ownLoginEnvironment(withGit) });
-      // The fetch is the real adapter's, over the fake git; everything else the sim answers, so that the tree reads as the example.
-      open({ ...inner, fetch: (folder) => real.fetch(folder) });
+      const fetches = counting({ fetch: (folder: string) => real.fetch(folder) });
+      open({ ...inner, ...fetches.port });
+      return fetches.calls;
     }
 
     it('gives the fetch of the next Sync git with no token variable and with the credential helper, after the setting is turned on with the extension already on, and no git runs because of the change alone', async () => {
-      openWith(await installGit());
+      const fetches = openWith(await installGit());
       await vscode.commands.executeCommand(SYNC_ALL.command);
       await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(0), { timeout: 5000 });
       const before = await received();
       for (const call of before) expect(call).toEqual(expect.arrayContaining([`GH_TOKEN=${TOKEN}`]));
       for (const call of before) expect(call.join('\n')).not.toContain('GIT_CONFIG_COUNT');
-      host.setConfiguration({ [SETTING]: true }, 'user');
-      await new Promise((settled) => setTimeout(settled, 300));
+      const fetchesBefore = fetches();
+      await changeSettingAndLetQuietTimePass(true);
+      expect(fetches()).toBe(fetchesBefore);
       expect(await received()).toEqual(before);
       await vscode.commands.executeCommand(SYNC_ALL.command);
       await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(before.length), { timeout: 5000 });
