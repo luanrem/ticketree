@@ -137,10 +137,10 @@ export function createNodeGit(
     }
   };
 
-  // The limit of output that Node puts on a child process (1 MB) is lifted: a big output is not a failure of the repo. The status of a worktree with thousands of new files, or the
-  // merge of a Reference thousands of files behind, writes more than that, and the cut would read as a failure of git, with an error that git never wrote.
   const callEnvironment = (): NodeJS.ProcessEnv => callOf().environment;
 
+  // The limit of output that Node puts on a child process (1 MB) is lifted: a big output is not a failure of the repo. The status of a worktree with thousands of new files, or the
+  // merge of a Reference thousands of files behind, writes more than that, and the cut would read as a failure of git, with an error that git never wrote.
   const git = async (cwd: string, ...args: string[]): Promise<string> => {
     const { stdout } = await run('git', args, { cwd, env: callEnvironment(), maxBuffer: Infinity });
     return stdout;
