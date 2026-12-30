@@ -114,6 +114,26 @@ Fora do escopo: rodar em inglês qualquer outro git da extensão, ou o Push "por
 
 Mudou: `docs/reference/git-commands.md` (a leitura do arquivo do último commit e "Armadilhas", e a linha do Push com a linha `[rejected]` que o git não traduz) e `docs/reference/vscode-api.md` (o `openExternal`). Nenhum termo novo no glossário, e `DESIGN.md`, `fixtures/README.md`, `docs/reference/manual-checks.md`, `docs/validation/28-push-and-create-pr.md` e `docs/README.md` (a feature 28 continua `entregue`) ficaram como estavam.
 
+## Correções da feature 28, segunda rodada (SOF-720)
+
+Um achado, o SOF-710, registrado na revisão da SOF-707 (as correções da SOF-700) e aprovado na triagem SOF-719, virou a feature de correções SOF-720, que também não tem documento próprio: o que ela mudou fica aqui. Spec e ticket estão nas issues SOF-720, SOF-721 (planejamento) e SOF-724 (PR #299). O dono decidiu em 2026-12-30, num cartão do planejamento (SOF-721). Só `docs/reference/vscode-api.md` mudou; nada muda na tela nem no código.
+
+Antes, a referência da API do VS Code não tinha linha para o estado da janela (`window.state`) nem para o aviso de mudança dele (`window.onDidChangeWindowState`); só dizia, de passagem, na linha do vigia de arquivos, que "a volta de foco da janela também relê". A extensão ouve esse aviso em três lugares (a view `Reference`, a identidade do git e a linha do PR depois do `Create PR`), e a imitação do `vscode` passou a avisar só quando o foco muda (SOF-707), mas o fato que justifica isso não estava registrado.
+
+Do dono:
+
+1. **A linha "Foco da janela" diz o fato inteiro, com a atividade** (SOF-710, SOF-724, PR #299): os dois campos do `WindowState` na versão mínima (1.90), `focused` e `active`; o aviso chega quando o foco ou a atividade mudam, e só quando um deles muda, então um aviso com `focused: true` não quer dizer que o foco acabou de voltar; o estado antes de qualquer aviso é focada e ativa, acertado com o estado real logo na abertura; os três leitores só reagem a `focused: true` e nenhum lê `window.state`; a imitação só tem o foco, começa focada e avisa só quando ele muda. Marcas: os dois campos e o aviso por foco ou atividade são **doc**; "só quando um deles muda" e o começo acertado na abertura são **código**; o aviso por atividade é **não confirmado** no VS Code de verdade.
+2. **A linha do vigia de arquivos remete a ela**: a frase "mesmo assim a volta de foco da janela também relê" ganha a remissão à linha "Foco da janela". O resto da linha não mudou.
+3. **`docs/reference/manual-checks.md` não ganha item** (dono): a linha só marca o aviso por atividade como não confirmado. Se a triagem aprovar o SOF-722, o conserto dele diz o que conferir.
+4. **A correção é conferida só na revisão** (dono): contra o código dos três leitores, a imitação do `vscode` e a fonte (a documentação do `WindowState` e do `onDidChangeWindowState`, e o fonte do VS Code). Sem teste novo, sem captura de tela, sem teste no VS Code de verdade e sem passo novo no roteiro de validação.
+5. **Um ticket só** (dono), o SOF-724, que esperou as correções da feature 26 (terceira rodada, SOF-711), antes na fila.
+
+Achado novo do planejamento, que segue na triagem: o SOF-722. O aviso do foco da janela também chega quando só a atividade muda, e os três leitores o tratam como volta do foco: a view `Reference` e a identidade releem a mais, e o `Create PR` pode perguntar ao `gh` antes de o PR existir e tirar a marca do "esperando o PR". A imitação, sem `active`, não deixa nenhum teste pegar isso. Não é corrigido aqui, e a linha "Foco da janela" aponta para ele.
+
+Fora do escopo: consertar os leitores ou dar `active` à imitação (SOF-722); acrescentar item em `docs/reference/manual-checks.md`; reescrever outras linhas da referência além da remissão no vigia de arquivos.
+
+Mudou: só `docs/reference/vscode-api.md` (a linha "Foco da janela" e a remissão na linha do vigia de arquivos). Nenhum termo novo no glossário, e `DESIGN.md`, `GLOSSARY.md`, `fixtures/README.md`, `docs/reference/manual-checks.md`, `docs/validation/28-push-and-create-pr.md` e `docs/README.md` (a feature 28 continua `entregue`) ficaram como estavam.
+
 ## Notas
 
 - **Entregue em quatro PRs:** o botão e a confirmação do Push (SOF-679, #285), o aviso de alpha (SOF-680, #286), o botão "Create PR" (SOF-681, #287) e a volta do foco que mostra o PR criado (SOF-682, #288, que também escreveu o roteiro de validação).
