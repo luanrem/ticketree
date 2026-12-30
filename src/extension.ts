@@ -13,9 +13,11 @@ import { start, type TestApi } from './vscode/start.ts';
 
 // It returns what the test inside VS Code reads (test-in-vscode/); VS Code ignores it.
 export function activate(context: vscode.ExtensionContext): TestApi {
-  // Only gh gets the source of the environment of each call: the install and the Claude CLI keep the environment as it comes (docs/features/33-own-github-login.md).
-  const gh = createNodeGh({ environment: ownLoginEnvironment(process.env) });
-  return start(context, { disk: createNodeDisk(), git: createNodeGit(), gh, install: createNodeInstall(), claudeCli: createNodeClaudeCli(), clock: createSystemClock() });
+  // Git and gh get the same source of the environment of each call: the install and the Claude CLI keep the environment as it comes (docs/features/33-own-github-login.md).
+  const environment = ownLoginEnvironment(process.env);
+  const git = createNodeGit({ environment });
+  const gh = createNodeGh({ environment });
+  return start(context, { disk: createNodeDisk(), git, gh, install: createNodeInstall(), claudeCli: createNodeClaudeCli(), clock: createSystemClock() });
 }
 
 export function deactivate(): void {

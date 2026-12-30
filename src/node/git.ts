@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { readdir, realpath, rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import type { CallEnvironmentSource } from '../core/call-environment.ts';
 import { conflictedFiles } from '../core/conflicted-file.ts';
-import { GIT_FAILED } from '../core/first-line.ts';
+import { firstLineOfFailure, GIT_FAILED } from '../core/first-line.ts';
 import { LOCKFILE_COMMANDS } from '../core/install.ts';
 import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchMessagesReading, BranchReading, ChangedFile, CommittedFileReading, CommitResult, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, PushResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UndoMergeResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 
@@ -111,24 +112,40 @@ function ignoreMissing<T>(fallback: T): (error: unknown) => T {
 }
 
 /**
- * `git` on this machine. `env` is the environment git runs with: the tests pass one that leaves the machine's git configuration out.
+ * `git` on this machine. `environment` is asked at each call, of every kind, and gives the environment git runs with; when it fails, the call fails with the first line of its error and git
+ * does not run. With no `environment`, `env` is the environment of every call, the one of the process unless a test gives another: the tests pass one that leaves the machine's git configuration out.
  * `fetchTimeoutMs` is how long a fetch may take, 2 minutes unless a test makes it short; `previewTimeoutMs` is how long the calculation of a preview may take, 30 seconds likewise;
  * `advanceTimeoutMs` is how long the advance of a Reference may take, 2 minutes likewise; `unshallowTimeoutMs` is how long the Unshallow may take, all of its commands together,
  * 30 minutes likewise; `remoteBranchesTimeoutMs` is how long the search of the branches of the remote may take, 30 seconds likewise.
  */
 export function createNodeGit(
-  options: { env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number; previewTimeoutMs?: number; advanceTimeoutMs?: number; unshallowTimeoutMs?: number; remoteBranchesTimeoutMs?: number } = {},
+  options: { environment?: CallEnvironmentSource; env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number; previewTimeoutMs?: number; advanceTimeoutMs?: number; unshallowTimeoutMs?: number; remoteBranchesTimeoutMs?: number } = {},
 ): GitPort {
+  /**
+   * The environment of this call, from the source when there is one. A source that fails gives a failure shaped like one of git, whose error output is the first line of its error, so that every
+   * request tells it as it tells a failure of git: git did not run, and the reason is the line.
+   */
+  const callEnvironment = (): NodeJS.ProcessEnv => {
+    if (!options.environment) return options.env ?? process.env;
+    try {
+      return options.environment().environment;
+    } catch (error) {
+      throw Object.assign(new Error('The environment of the call could not be read.'), { stderr: firstLineOfFailure(error) });
+    }
+  };
+
   // The limit of output that Node puts on a child process (1 MB) is lifted: a big output is not a failure of the repo. The status of a worktree with thousands of new files, or the
   // merge of a Reference thousands of files behind, writes more than that, and the cut would read as a failure of git, with an error that git never wrote.
-  const git = (cwd: string, ...args: string[]): Promise<string> =>
-    run('git', args, { cwd, env: options.env ?? process.env, maxBuffer: Infinity }).then(({ stdout }) => stdout);
+  const git = async (cwd: string, ...args: string[]): Promise<string> => {
+    const { stdout } = await run('git', args, { cwd, env: callEnvironment(), maxBuffer: Infinity });
+    return stdout;
+  };
 
-  /** Like `git`, with the output as bytes: a file is not always text, and text decoding would scramble the rest. `env` is the environment of this command alone. */
-  const gitBytes = async (cwd: string, env: NodeJS.ProcessEnv, ...args: string[]): Promise<Uint8Array> => {
+  /** Like `git`, with the output as bytes: a file is not always text, and text decoding would scramble the rest. `adjust` makes the environment of this command alone from the one of the call. */
+  const gitBytes = async (cwd: string, adjust: (environment: NodeJS.ProcessEnv) => NodeJS.ProcessEnv, ...args: string[]): Promise<Uint8Array> => {
     try {
       // A file may be as big as the repo allows, so the limit of the output is lifted.
-      const { stdout } = await run('git', args, { cwd, env, encoding: 'buffer', maxBuffer: Infinity });
+      const { stdout } = await run('git', args, { cwd, env: adjust(callEnvironment()), encoding: 'buffer', maxBuffer: Infinity });
       return new Uint8Array(stdout);
     } catch (error) {
       // With the output as bytes the message comes as bytes too; the failure goes up with it as text, like that of `git`.
@@ -142,11 +159,14 @@ export function createNodeGit(
    * A request with the guards of the requests that change a repo or ask its remote, in one place so that none of them is without one: git never stops to ask for a user or a
    * password, whatever the environment says, and a big output is not a failure. `timeoutMs` is how long git may take before it is stopped; with none it has no limit.
    */
-  const guarded = (cwd: string, args: string[], timeoutMs?: number): Promise<GuardedAnswer> =>
-    run('git', args, { cwd, env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' }, maxBuffer: Infinity, timeout: timeoutMs ?? 0 }).then(
-      ({ stdout }): GuardedAnswer => ({ kind: 'done', stdout }),
-      (error: unknown): GuardedAnswer => ({ kind: 'failed', timedOut: (error as GitFailure).killed === true, error }),
-    );
+  const guarded = async (cwd: string, args: string[], timeoutMs?: number): Promise<GuardedAnswer> => {
+    try {
+      const { stdout } = await run('git', args, { cwd, env: { ...callEnvironment(), GIT_TERMINAL_PROMPT: '0' }, maxBuffer: Infinity, timeout: timeoutMs ?? 0 });
+      return { kind: 'done', stdout };
+    } catch (error) {
+      return { kind: 'failed', timedOut: (error as GitFailure).killed === true, error };
+    }
+  };
 
   /** Runs a git command that says "no" by exiting 1. Any other failure is a real one and goes up. */
   const gitOrExit1 = async (cwd: string, ...args: string[]): Promise<string | undefined> => {
@@ -306,8 +326,7 @@ export function createNodeGit(
       // the root of the repo whatever the folder git runs in. It exits 128 for a path the last commit does not have, like any failure.
       // Only this reading asks git for English: the alpha warning tells "the last commit does not have it" from a failure by the words of the error. `LC_ALL=C` beats the
       // language of the machine. `LANGUAGE` is dropped because GNU gettext ignores it when the language is `C`, but another translation library may not; with a git that has no translation it changes nothing. The command is the same and every other git runs as the machine has it.
-      const { LANGUAGE: _language, ...machine } = options.env ?? process.env;
-      return gitBytes(worktree, { ...machine, LC_ALL: 'C' }, 'cat-file', 'blob', `HEAD:${path}`).then(
+      return gitBytes(worktree, ({ LANGUAGE: _language, ...machine }) => ({ ...machine, LC_ALL: 'C' }), 'cat-file', 'blob', `HEAD:${path}`).then(
         (bytes): CommittedFileReading => ({ kind: 'bytes', bytes }),
         (error: unknown): CommittedFileReading => ({ kind: 'failed', detail: describeFailure(error) }),
       );

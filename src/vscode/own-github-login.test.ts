@@ -16,7 +16,10 @@ import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
 import type { GitPort } from '../core/ports.ts';
 import { SYNC_ALL } from '../core/sync-repos.ts';
+import { REFERENCE_REPOS } from '../../scripts/sandbox.ts';
+import { fakeGit } from '../node/fake-git.ts';
 import { createNodeGh } from '../node/gh.ts';
+import { createNodeGit } from '../node/git.ts';
 import { ownLoginEnvironment } from './own-github-login.ts';
 
 const VIEW = 'ticketree.stories';
@@ -178,6 +181,71 @@ fi
     expect(await prRow()).toMatchObject({ description: 'no access', tooltip: 'Cannot read the settings.' });
     expect(await asked()).toEqual([]);
     expect(host.messages).toEqual([]);
+  });
+
+  describe('the git of the fetch of the Sync, the real git adapter over a git that writes what it received', () => {
+    let gitCalls: string;
+
+    /** A git that writes, for each call, its folder and the token variables and the entries of the credential helper it received. */
+    async function installGit(): Promise<NodeJS.ProcessEnv> {
+      gitCalls = join(folder, 'git-calls.txt');
+      await writeFile(gitCalls, '');
+      for (const repo of REFERENCE_REPOS) await mkdir(join(root, repo), { recursive: true });
+      // The variables of the machine that the test looks at are out of the environment, so that what the git received is only what the test put in.
+      const base = { ...environment };
+      for (const name of ['GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) delete base[name];
+      for (const name of Object.keys(base)) if (name.startsWith('GIT_CONFIG_')) delete base[name];
+      return fakeGit(folder, `{ echo "CALL $PWD"; env | grep -E '^(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GIT_CONFIG_COUNT|GIT_CONFIG_VALUE_1)='; } >> '${gitCalls}'`, base);
+    }
+
+    /** What each call that git got received: the lines after its `CALL`, up to the next one. */
+    const received = async (): Promise<string[][]> =>
+      (await readFile(gitCalls, 'utf8'))
+        .split(/^CALL .*$/m)
+        .slice(1)
+        .map((block) => block.split('\n').filter((line) => line !== '').sort());
+
+    function openWith(withGit: NodeJS.ProcessEnv): void {
+      const inner = fetchedAt(createExampleGit(root));
+      const real = createNodeGit({ environment: ownLoginEnvironment(withGit) });
+      // The fetch is the real adapter's, over the fake git; everything else the sim answers, so that the tree reads as the example.
+      open({ ...inner, fetch: (folder) => real.fetch(folder) });
+    }
+
+    it('gives the fetch of the next Sync git with no token variable and with the credential helper, after the setting is turned on with the extension already on, and no git runs because of the change alone', async () => {
+      openWith(await installGit());
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(0), { timeout: 5000 });
+      const before = await received();
+      for (const call of before) expect(call).toEqual(expect.arrayContaining([`GH_TOKEN=${TOKEN}`]));
+      for (const call of before) expect(call.join('\n')).not.toContain('GIT_CONFIG_COUNT');
+      host.setConfiguration({ [SETTING]: true }, 'user');
+      await new Promise((settled) => setTimeout(settled, 300));
+      expect(await received()).toEqual(before);
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(before.length), { timeout: 5000 });
+      for (const call of (await received()).slice(before.length)) expect(call).toEqual(['GIT_CONFIG_COUNT=2', 'GIT_CONFIG_VALUE_1=!gh auth git-credential']);
+    });
+
+    it('gives the fetch git with the token variables again after the setting is turned off', async () => {
+      host.setConfiguration({ [SETTING]: true }, 'user');
+      openWith(await installGit());
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(0), { timeout: 5000 });
+      const before = (await received()).length;
+      host.setConfiguration({ [SETTING]: false }, 'user');
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(before), { timeout: 5000 });
+      for (const call of (await received()).slice(before)) expect(call).toEqual([`GH_TOKEN=${TOKEN}`]);
+    });
+
+    it('gives the fetch git with the token variables with the setting on only in the workspace settings, which are no place for it', async () => {
+      host.setConfiguration({ [SETTING]: true });
+      openWith(await installGit());
+      await vscode.commands.executeCommand(SYNC_ALL.command);
+      await vi.waitFor(async () => expect((await received()).length).toBeGreaterThan(0), { timeout: 5000 });
+      for (const call of await received()) expect(call).toEqual([`GH_TOKEN=${TOKEN}`]);
+    });
   });
 
   describe('Add existing Sub-task… with the address of a pull request that the token does not reach', () => {
