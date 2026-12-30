@@ -159,6 +159,32 @@ Fora do escopo: mudar o que cada leitor faz numa volta (o silêncio de 0,3 s, a 
 
 Mudou: `DESIGN.md` (o texto do `Create PR`), `GLOSSARY.md` (`FocusReturn` na linha `Create PR`) e `docs/reference/vscode-api.md` (a linha "Foco da janela"), no PR do ticket, e este registro. Nenhum termo novo no glossário, e `fixtures/README.md`, `docs/reference/manual-checks.md`, `docs/validation/28-push-and-create-pr.md` e `docs/README.md` (a feature 28 continua `entregue`) ficaram como estavam.
 
+## Correções da feature 28, quarta rodada (SOF-754)
+
+Um achado, o SOF-748, registrado na revisão da SOF-745 (as correções da terceira rodada) e aprovado na triagem SOF-753, virou a feature de correções SOF-754, que também não tem documento próprio: o que ela mudou fica aqui. Spec e ticket estão nas issues SOF-754, SOF-755 (planejamento) e SOF-756 (PR #314). O dono decidiu em 2026-12-30, num cartão do planejamento (SOF-755). Na tela não muda nada; o que muda é que a árvore `Stories` não lê mais a pasta das Stories nem chama o git depois de a extensão ser desligada.
+
+Antes, a identidade do git escrevia à mão, em `announceChanges`, a espera de 0,3 s de silêncio que a view `Reference` faz com a peça `quietly` da camada fina, e a cópia não tinha a guarda de "depois do descarte não faz nada". Ao desligar, as peças são descartadas uma por vez, na ordem em que foram registradas, e o temporizador da identidade saía antes do vigia da pasta das Stories: um aviso do vigia nesse intervalo armava um temporizador novo, e a pasta era relida 0,3 s depois, com a extensão já desligada. Uma releitura que estava na fila quando a extensão foi desligada também começava mesmo assim, porque a guarda só barrava os avisos depois da leitura.
+
+Do dono:
+
+1. **A árvore `Stories` usa a mesma peça de silêncio da `Reference`** (SOF-748, SOF-756, PR #314): `announceChanges` troca o temporizador próprio pela `quietly(context, onChange)`. Saíram o temporizador escrito à mão, o descarte dele e o uso direto de `QUIET_TIME_MS` na identidade. O que dispara o silêncio não mudou: a volta do foco e os avisos do vigia da pasta das Stories que a regra do núcleo manda reler. Com a extensão ligada, a árvore se relê depois de 0,3 s de silêncio, uma vez por rajada, como antes.
+2. **A releitura que estava na fila também deixa de rodar** (SOF-756): na fila de leituras, uma releitura que chega à sua vez com a extensão desligada não lê a pasta das Stories nem chama o git. A leitura que já estava em curso no desligamento termina, e a guarda que barra os avisos depois dela continua.
+3. **Nenhum documento muda** (dono): `DESIGN.md` (os 300 ms) e `docs/reference/vscode-api.md` (os 0,3 s) continuam certos, e `docs/reference/manual-checks.md` e `docs/validation/28-push-and-create-pr.md` não ganharam item nem passo.
+4. **A correção é conferida só pelos testes da camada fina**, no teste da árvore `Stories`, com a imitação do `vscode`, sem captura de tela e sem teste no VS Code de verdade (dono). A imitação não ganhou nada.
+5. **Um ticket só** (dono), o SOF-756, que esperou a feature 33 (SOF-604), antes na fila.
+
+Do planejamento, confirmada pelo dono no mesmo cartão:
+
+6. **A releitura da fila devolve a leitura anterior**, sem chamar o disco nem o git e sem avisos; a que estava em curso termina sem avisar a árvore nem as decorações.
+
+Dois testes novos: o do desligamento uma peça por vez, com um aviso do vigia depois de cada uma (falhava antes da mudança, porque sobrava um temporizador), e o da leitura na fila. Este desliga todas as assinaturas menos a primeira: em `start.ts` a primeira (`work.stop()`) corta as portas, e depois dela o disco e o git nunca respondem, então com tudo desligado o teste já passava sem a guarda e não a enxergava. O teste da fila, por isso, depende de a primeira assinatura ser a que corta as portas, e o comentário do teste diz isso.
+
+Achado novo da revisão, que segue na triagem: o SOF-768. A fila de leituras da view `Reference` (`readAgain`, em `src/vscode/reference-view.ts`) é o mesmo desenho e ficou sem a guarda antes da leitura: uma releitura que estava na fila no desligamento começa mesmo assim, e só os avisos depois dela são barrados. Hoje a proteção vem da ordem das assinaturas em `start.ts`. Não é corrigido aqui, e as duas filas se comportam diferente no desligamento até lá.
+
+Fora do escopo: mudar o tempo do silêncio ou o que dispara a releitura; a espera dos worktrees (`quietlyEach`, 1 s), que já tem a guarda; outras leituras da identidade depois do descarte (a dos worktrees, as perguntas ao `gh`); cenário novo do simulador; teste no VS Code de verdade.
+
+Mudou: `src/vscode/identity.ts` e `src/vscode/stories-view.test.ts`, no PR do ticket, e este registro. Nenhum termo novo no glossário, e `DESIGN.md`, `GLOSSARY.md`, `fixtures/README.md`, `docs/reference/`, `docs/validation/28-push-and-create-pr.md` e `docs/README.md` (a feature 28 continua `entregue`) ficaram como estavam.
+
 ## Notas
 
 - **Entregue em quatro PRs:** o botão e a confirmação do Push (SOF-679, #285), o aviso de alpha (SOF-680, #286), o botão "Create PR" (SOF-681, #287) e a volta do foco que mostra o PR criado (SOF-682, #288, que também escreveu o roteiro de validação).
