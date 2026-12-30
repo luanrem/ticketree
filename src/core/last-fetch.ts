@@ -1,8 +1,5 @@
 import type { LastFetchReading } from './ports.ts';
 
-/** Where the workspaceState keeps the time of the last fetch that counted, in milliseconds since 1970: it is what the item shows when no repo reaches the remote. */
-export const LAST_FETCH_KEY = 'ticketree.lastFetch';
-
 /** What one repo says for the time of the last fetch: what its folders say, and whether the window has it as `no access` (feature 09). */
 export interface RepoLastFetch {
   name: string;

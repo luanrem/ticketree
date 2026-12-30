@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GIT_FAILED } from './first-line.ts';
+import { GIT_FAILED } from './git-failed.ts';
 import type { Credential } from './call-environment.ts';
 import { diagnoseBlock, noAccessAfterFetch, noAccessAfterUnshallow, withoutSecret, type NoAccess } from './no-access.ts';
 import type { FetchResult, UnshallowResult } from './ports.ts';

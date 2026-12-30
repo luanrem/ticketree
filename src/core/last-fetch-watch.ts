@@ -2,6 +2,7 @@ import type { Clock, Timer } from './clock.ts';
 import { MINUTE_MS, untilFetchTextChanges, type FetchItemState } from './fetch-item.ts';
 import { firstLineOfFailure } from './first-line.ts';
 import { lastFetchOf } from './last-fetch.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { GitPort } from './ports.ts';
 import type { SyncRepo } from './sync-repos.ts';
 
@@ -59,7 +60,7 @@ export function createLastFetchWatch(options: LastFetchWatchOptions): LastFetchW
       const noAccess = options.noAccess();
       const readings = await Promise.all(repos.map(async ({ name, folder }) => ({ name, folder, reading: await git.readLastFetch(folder), noAccess: noAccess.has(name) })));
       if (disposed || mine !== newest) return;
-      for (const { folder, reading } of readings) if (reading.kind === 'unreadable') options.log(`${folder}: ${reading.detail}`);
+      for (const { folder, reading } of readings) if (reading.kind === 'unreadable') options.log(pathFailureLine(folder, reading.detail));
       const { lastFetch, store } = lastFetchOf(readings, stored);
       // The repos leave the count one by one in a round that fails, so the time read in the middle of it may be one that the item never showed. The reading at the end of the round stores, or deletes.
       const next = store && (store.kind === 'save' ? store.time : undefined);

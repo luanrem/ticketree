@@ -3,7 +3,8 @@ import { readdir, realpath, rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import type { CallEnvironmentSource, Credential } from '../core/call-environment.ts';
 import { conflictedFiles } from '../core/conflicted-file.ts';
-import { firstLineOfFailure, GIT_FAILED } from '../core/first-line.ts';
+import { firstLineOfFailure } from '../core/first-line.ts';
+import { GIT_FAILED } from '../core/git-failed.ts';
 import { LOCKFILE_COMMANDS } from '../core/install.ts';
 import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchMessagesReading, BranchReading, ChangedFile, CommittedFileReading, CommitResult, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, PushResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UndoMergeResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 

@@ -2,6 +2,7 @@ import type { GitPort, ReferenceReading } from './ports.ts';
 import { compareNames } from './issue-key.ts';
 import type { NoAccess } from './no-access.ts';
 import { isFolderName, referenceRepos, type ReferenceFindings } from './reference-repos.ts';
+import { pathFailureLine } from './output-lines.ts';
 import { referenceStatus, type ReferenceReason, type ReferenceStatus } from './reference-status.ts';
 import type { Row } from './row.ts';
 import { unshallowAppliesToReference } from './unshallow.ts';
@@ -239,7 +240,7 @@ export async function loadReferenceView(
       const path = `${workspaceRoot}/${name}`;
       const reading: ReferenceReading = isFolderName(name) ? await git.readReference(path) : { kind: 'notARepo' };
       if (reading.kind === 'failed') {
-        warnings.push({ text: `Could not read the Reference ${name}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${reading.detail}` });
+        warnings.push({ text: `Could not read the Reference ${name}.`, button: SHOW_OUTPUT, outputLine: pathFailureLine(path, reading.detail) });
         findings.failed.push(name);
       } else if (reading.kind === 'repo') findings.repos.push(name);
       const status = referenceStatus(reading, noAccess.get(name));

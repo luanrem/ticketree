@@ -1,5 +1,6 @@
 import { firstLineOf } from './first-line.ts';
 import { isObject } from './is-object.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort } from './ports.ts';
 import { stateDir } from './stories.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
@@ -69,7 +70,7 @@ export async function readPrBranches(disk: DiskPort, storiesRoot: string): Promi
   if (reading.kind === 'missing') return { kind: 'readable', branches: new Map() };
   const file: PrBranchesReading = reading.kind === 'text' ? parsePrBranches(reading.text) : { kind: 'unreadable', detail: reading.detail };
   if (file.kind === 'readable') return file;
-  return { kind: 'unreadable', warning: { text: 'Could not read the saved repos and branches.', button: SHOW_OUTPUT, outputLine: `${path}: ${file.detail}` } };
+  return { kind: 'unreadable', warning: { text: 'Could not read the saved repos and branches.', button: SHOW_OUTPUT, outputLine: pathFailureLine(path, file.detail) } };
 }
 
 /** What saving the entry of a Sub-task came to: saved, with the entry of the same key it replaced, which taking it back puts again; or the notice. */
@@ -88,7 +89,7 @@ export async function savePrBranch(disk: DiskPort, storiesRoot: string, subtaskK
     (): PrBranchSaving => ({ kind: 'saved', previous }),
     (error: unknown): PrBranchSaving => ({
       kind: 'failed',
-      warning: { text: `Could not save the repo and branch of ${subtaskKey}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${firstLineOf(error)}` },
+      warning: { text: `Could not save the repo and branch of ${subtaskKey}.`, button: SHOW_OUTPUT, outputLine: pathFailureLine(path, firstLineOf(error)) },
     }),
   );
 }
@@ -106,6 +107,6 @@ export async function takeBackPrBranch(disk: DiskPort, storiesRoot: string, subt
   const path = branchesPath(storiesRoot);
   return disk.writeText(path, formatPrBranches(next)).then(
     () => undefined,
-    (error: unknown) => `${path}: ${firstLineOf(error)}`,
+    (error: unknown) => pathFailureLine(path, firstLineOf(error)),
   );
 }

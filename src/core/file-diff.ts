@@ -1,4 +1,5 @@
 import { isConflicted } from './conflicted-file.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { ChangedFile } from './ports.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
@@ -89,6 +90,6 @@ export function unreadableDiff(diff: FileDiff, detail: string): Warning {
   return {
     text: `Could not open the diff of ${diff.path} in ${diff.repo} (${diff.shortKey}).`,
     button: SHOW_OUTPUT,
-    outputLine: `${diff.worktree}: ${detail}`,
+    outputLine: pathFailureLine(diff.worktree, detail),
   };
 }

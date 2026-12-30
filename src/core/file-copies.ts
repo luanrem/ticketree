@@ -1,4 +1,5 @@
 import { ownerOfFile, type FileAddress } from './file-identity.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { BytesReading, DiskPort } from './ports.ts';
 import type { ReferenceClone } from './reference-view.ts';
 import { worktreesOf, type StoriesModel, type Story, type Subtask, type Worktree } from './stories.ts';
@@ -91,7 +92,7 @@ export async function readFileCopies(disk: DiskPort, model: StoriesModel, refere
   const referenceReading: BytesReading | undefined = referencePath === undefined ? undefined : await disk.tryReadBytes(referencePath);
 
   const failures: string[] = [];
-  if (referencePath !== undefined && referenceReading?.kind === 'failed') failures.push(`${referencePath}: ${referenceReading.detail}`);
+  if (referencePath !== undefined && referenceReading?.kind === 'failed') failures.push(pathFailureLine(referencePath, referenceReading.detail));
 
   const subtasks: SubtaskCopy[] = [];
   for (const story of model.stories) {
@@ -102,7 +103,7 @@ export async function readFileCopies(disk: DiskPort, model: StoriesModel, refere
       const copyPath = `${worktree.path}/${path}`;
       const reading = await disk.tryReadBytes(copyPath);
       if (reading.kind === 'missing') continue;
-      if (reading.kind === 'failed') failures.push(`${copyPath}: ${reading.detail}`);
+      if (reading.kind === 'failed') failures.push(pathFailureLine(copyPath, reading.detail));
       let comparison: Comparison | undefined;
       if (referenceReading?.kind === 'missing') comparison = 'notInReference';
       else if (referenceReading?.kind === 'bytes' && reading.kind === 'bytes') comparison = sameBytes(reading.bytes, referenceReading.bytes) ? 'same' : 'differs';

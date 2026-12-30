@@ -1,5 +1,6 @@
 import { firstLineOf } from './first-line.ts';
 import { parseIssueKey } from './issue-key.ts';
+import { pathFailureLine } from './output-lines.ts';
 import type { DiskEntry, DiskPort } from './ports.ts';
 import { SHOW_OUTPUT, type Warning } from './warning.ts';
 
@@ -73,6 +74,6 @@ export async function createStory(disk: DiskPort, storiesRoot: string, key: stri
   const path = `${storiesRoot}/${key}`;
   return disk.createFolder(path).then(
     () => undefined,
-    (error: unknown): Warning => ({ text: `Could not create the Story ${key}.`, button: SHOW_OUTPUT, outputLine: `${path}: ${firstLineOf(error)}` }),
+    (error: unknown): Warning => ({ text: `Could not create the Story ${key}.`, button: SHOW_OUTPUT, outputLine: pathFailureLine(path, firstLineOf(error)) }),
   );
 }

@@ -4,7 +4,7 @@ import { join, relative } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { EXAMPLE_WORKTREES, mergingInConflict } from '../../sim/ports/example-worktrees.ts';
-import { GIT_FAILED } from '../core/first-line.ts';
+import { GIT_FAILED } from '../core/git-failed.ts';
 import { indicatorsOf } from '../core/indicators.ts';
 import type { ChangedFile, WorktreeStatus } from '../core/ports.ts';
 import { worktreesToRead } from '../core/worktree-watch.ts';

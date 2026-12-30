@@ -1,5 +1,5 @@
 import type { Credential } from './call-environment.ts';
-import { GIT_FAILED } from './first-line.ts';
+import { GIT_FAILED } from './git-failed.ts';
 import type { FetchResult, UnshallowResult } from './ports.ts';
 
 /** A repo whose last fetch in this window failed, as the Sync remembers it. Nothing here is written anywhere: a reload forgets it. */

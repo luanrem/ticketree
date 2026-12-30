@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
-import { GIT_FAILED } from '../core/first-line.ts';
+import { GIT_FAILED } from '../core/git-failed.ts';
 import { indicatorsOf } from '../core/indicators.ts';
 import { pullRefused, type PullTarget } from '../core/pull.ts';
 import { fakeGit } from './fake-git.ts';

@@ -5,6 +5,7 @@ import { firstLineOfRefusal, refusalWarning } from './first-line.ts';
 import { pathFailureLine } from './output-lines.ts';
 import { plural } from './plural.ts';
 import type { GitPort, WorktreeStatus } from './ports.ts';
+import { UNREADABLE_REASON } from './unreadable-reason.ts';
 import type { UpdatePoint } from './update-point.ts';
 import type { UpdateQueue } from './update-queue.ts';
 import type { Notice, Warning } from './warning.ts';
@@ -170,12 +171,6 @@ export const UPDATE_SKIP_REASONS = ['detached HEAD', 'local changes', 'shallow c
 
 /** One of `UPDATE_SKIP_REASONS`. A reading that failed has none: it is not a reason of this type. */
 export type UpdateSkipReason = (typeof UPDATE_SKIP_REASONS)[number];
-
-/**
- * Why a worktree whose reading failed, or did not arrive, is left out: the Update does not run on a worktree it cannot see. It is the reason of the notice of the skip of the queue and
- * of the help text of the picker, and it is no `UpdateSkipReason`: it is not one of the tooltip of the row.
- */
-export const UNREADABLE_REASON = 'could not read the worktree';
 
 /** What the line of the tooltip of a row says before the reason of why the Update does not apply (DESIGN.md C4, "Botão desabilitado"). */
 const UNAVAILABLE_PREFIX = 'Update unavailable: ';
