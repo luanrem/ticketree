@@ -160,6 +160,22 @@ Fora do escopo: dar ao worktree ilegível um item no seletor ou um botão para l
 
 Mudou: o `DESIGN.md` (C11, "Linhas de falha do canal de saída"; C12, "O seletor do `Update…`" e "Vazio") e o `GLOSSARY.md` ("Update picker"). Nenhum termo novo no glossário, e `fixtures/README.md`, `docs/reference/`, `docs/validation/26-update-picker.md` e `docs/README.md` (a feature 26 continua `entregue`) ficaram como estavam.
 
+## Correções da feature 26, terceira rodada (SOF-711)
+
+Um achado, o SOF-703, registrado na revisão da PR #290 (as correções da SOF-685) e aprovado na triagem SOF-705, virou a feature de correções SOF-711, que também não tem documento próprio: o que ela mudou fica aqui. Spec e ticket estão nas issues SOF-711, SOF-712 (planejamento) e SOF-713 (PR #297). O dono decidiu em 2026-12-21, num cartão do planejamento (SOF-712). Só o `DESIGN.md` mudou; nada muda na tela nem no código.
+
+Antes, o C12 ("O seletor do `Update…`") se contradizia sobre quem é contado no texto de ajuda: o parágrafo dizia que todo worktree de clone raso da Story conta, "atrasado ou não", e todo worktree com merge em andamento, "mesmo sem o `↓` na linha"; logo depois, a frase "A Sub-task sem worktree e o worktree em dia com a default não contam." dizia, sem exceção, que o worktree em dia não conta. O código já fazia o certo e tem testes para isso, e o glossário ("Update picker") e o passo 42 de `docs/validation/26-update-picker.md` já diziam o certo.
+
+Do dono:
+
+1. **A frase do C12 diz os casos** (SOF-703, SOF-713): "A Sub-task sem worktree não conta, nem o worktree em dia com a default que foi lido, fora de clone raso e sem merge em andamento, mesmo com HEAD solto, alteração local ou ocupado." Ou seja, o worktree em dia com a default conta quando é de clone raso, quando tem merge em andamento ou quando não foi lido; em dia, lido, fora de clone raso e sem merge, não conta, e HEAD solto, alteração local e ocupado só tiram da lista o worktree atrasado. O resto do parágrafo não mudou. A versão curta sugerida no achado e tirar a frase foram recusadas: a curta não diz o que acontece com o em dia com HEAD solto, alteração local ou ocupado, e tirar a frase deixa de citar a Sub-task sem worktree.
+2. **A correção é conferida só na revisão** (dono): contra o código e os testes que já existem do seletor do `Update…` e dos motivos de indisponível. Sem teste novo, sem captura de tela, sem teste no VS Code de verdade e sem passo novo no roteiro de validação.
+3. **Um ticket só** (dono), o SOF-713, que esperou as correções da feature 28 (SOF-700), antes na fila.
+
+Fora do escopo: mudar quem é contado ou listado no seletor, ou o texto de ajuda; reescrever o resto do parágrafo do C12 ou outras partes do `DESIGN.md`.
+
+Mudou: só o `DESIGN.md` (C12, "O seletor do `Update…`"). Nenhum termo novo no glossário, e `GLOSSARY.md`, `fixtures/README.md`, `docs/reference/`, `docs/validation/26-update-picker.md` e `docs/README.md` (a feature 26 continua `entregue`) ficaram como estavam.
+
 ## Notas
 
 - **O que o dono confere:** `docs/validation/26-update-picker.md`, partes 1 a 6 no sandbox e parte 7 numa Story de verdade com três repos. A feature só passa a "validada" na tabela de `docs/validation/README.md` quando o dono marcar.
