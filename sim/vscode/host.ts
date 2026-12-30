@@ -293,7 +293,14 @@ export const host = {
   setWindowFocused(focused: boolean): void {
     if (state.windowFocused === focused) return;
     state.windowFocused = focused;
-    state.windowStateChanged.fire({ focused });
+    state.windowStateChanged.fire({ focused, active: state.windowActive });
+  },
+
+  /** Moves the activity of the window, the user using it or stopping. Like the focus, it only tells about a change, and it does not touch the focus. */
+  setWindowActive(active: boolean): void {
+    if (state.windowActive === active) return;
+    state.windowActive = active;
+    state.windowStateChanged.fire({ focused: state.windowFocused, active });
   },
 
   /**

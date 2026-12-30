@@ -301,11 +301,11 @@ export const window = {
     return state.activeTextEditor;
   },
 
-  get state(): { focused: boolean } {
-    return { focused: state.windowFocused };
+  get state(): { focused: boolean; active: boolean } {
+    return { focused: state.windowFocused, active: state.windowActive };
   },
 
-  onDidChangeWindowState: (listener: (event: { focused: boolean }) => unknown, thisArgs?: unknown, disposables?: Disposable[]): Disposable =>
+  onDidChangeWindowState: (listener: (event: { focused: boolean; active: boolean }) => unknown, thisArgs?: unknown, disposables?: Disposable[]): Disposable =>
     state.windowStateChanged.event(listener, thisArgs, disposables),
 };
 

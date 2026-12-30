@@ -389,6 +389,8 @@ export interface HostState {
   workspaceFolders: string[];
   watchers: FakeWatcher[];
   windowFocused: boolean;
+  /** `window.state.active`: whether the user used the window a moment ago. It does not depend on the focus. */
+  windowActive: boolean;
   /** `workspace.isTrusted`. The host turns it off to start in Restricted Mode and on when it grants the trust. */
   trusted: boolean;
   /** The groups of tabs; there is always at least one. */
@@ -429,7 +431,7 @@ export interface HostState {
   openRepositoryAnswers: Map<string, { kind: 'null' } | { kind: 'error'; message: string }>;
   /** Fires whenever something a screen would show has changed. */
   changed: EventEmitter<void>;
-  windowStateChanged: EventEmitter<{ focused: boolean }>;
+  windowStateChanged: EventEmitter<{ focused: boolean; active: boolean }>;
   tabsChanged: EventEmitter<TabsChange>;
   tabGroupsChanged: EventEmitter<TabGroupsChange>;
   configurationChanged: EventEmitter<{ affectsConfiguration(section: string): boolean }>;
@@ -474,6 +476,7 @@ function createState(): HostState {
     workspaceFolders: [],
     watchers: [],
     windowFocused: true,
+    windowActive: true,
     trusted: true,
     tabGroups: [firstGroup],
     activeTabGroup: firstGroup,

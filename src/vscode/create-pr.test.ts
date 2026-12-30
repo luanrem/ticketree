@@ -216,6 +216,27 @@ describe('the return of the focus to the window after the page was opened', () =
     expect((await snapshot('202 shared-types')).children.map((row) => row.label)).toContain('PR #220');
   });
 
+  it('asks gh nothing and keeps the mark when only the activity of the window changes after the page was opened, and the real return then asks once and the row becomes the pull request', async () => {
+    const created = { value: false };
+    const asked = ghAskedAboutPrs(created);
+    await open(asked.gh);
+    await pressCreatePr();
+    created.value = true;
+    asked.calls.length = 0;
+    host.setWindowActive(false);
+    await settle();
+    host.setWindowActive(true);
+    await settle();
+    expect(asked.calls).toEqual([]);
+    expect((await snapshot('202 shared-types')).children.map((row) => row.label)).toContain('no PR');
+
+    host.setWindowFocused(false);
+    host.setWindowFocused(true);
+    await settle();
+    expect(asked.calls).toEqual([SHARED_TYPES]);
+    expect((await snapshot('202 shared-types')).children.map((row) => row.label)).toContain('PR #220');
+  });
+
   it('asks nothing the second time the window gets the focus back', async () => {
     const created = { value: false };
     const asked = ghAskedAboutPrs(created);

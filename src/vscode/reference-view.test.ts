@@ -499,6 +499,44 @@ describe('the Reference view, keeping up with the Reference', () => {
     expect((await referenceView()).rows.map((row) => row.label)).toEqual(['admin-tools', 'docs-site', 'up to date']);
   });
 
+  it('does not read when only the activity of the window changes, with the window focused, not even after the quiet time', async () => {
+    const { git, reads } = movingGit();
+    open(SIX, git);
+    await referenceView();
+    reads.length = 0;
+    host.setWindowActive(false);
+    await settle();
+    host.setWindowActive(true);
+    await settle();
+    expect(reads).toEqual([]);
+  });
+
+  it('reads the Reference again when the window gets the focus back, after the activity changed', async () => {
+    const { git, reads } = movingGit();
+    open(SIX, git);
+    await referenceView();
+    host.setWindowActive(false);
+    host.setWindowFocused(false);
+    reads.length = 0;
+    host.setWindowFocused(true);
+    await settle();
+    expect(readings(reads, 'docs-site')).toBe(1);
+  });
+
+  it('reads the Reference again the first time the window gets the focus, when the extension was turned on with the window without it', async () => {
+    host.setWindowFocused(false);
+    const { git, readings: now, reads } = movingGit();
+    open(SIX, git);
+    await referenceView();
+    now.set('/workspace/docs-site', clone('develop', 'main', true));
+    reads.length = 0;
+
+    host.setWindowFocused(true);
+    await settle();
+
+    expect(readings(reads, 'docs-site')).toBe(1);
+  });
+
   it('does not read when the window loses the focus', async () => {
     const { git, reads } = movingGit();
     open(SIX, git);
