@@ -2,11 +2,11 @@ import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import type { CallEnvironmentSource } from '../core/call-environment.ts';
-import { firstLineOfFailure } from '../core/first-line.ts';
 import { readPrList } from '../core/gh-pr-list.ts';
 import { readPrView } from '../core/gh-pr-view.ts';
 import { readRepoUrl } from '../core/gh-repo-url.ts';
 import type { GhPort, PrListReading, PrViewReading, RepoUrlReading } from '../core/ports.ts';
+import { askCallSource } from './call-source.ts';
 
 const run = promisify(execFile);
 
@@ -73,14 +73,10 @@ export function createNodeGh(options: { environment?: CallEnvironmentSource; env
    * failure, so the limit of output is lifted. An error that Node throws at once, before the promise, is a failure like the others.
    */
   const ask = async (folder: string, args: string[]): Promise<{ stdout: string } | { failure: GhFailure }> => {
-    let environment: NodeJS.ProcessEnv;
+    const call = askCallSource(options);
+    if (call.kind === 'failed') return { failure: { reason: call.reason } };
     try {
-      environment = options.environment ? options.environment().environment : (options.env ?? process.env);
-    } catch (error) {
-      return { failure: { reason: firstLineOfFailure(error) } };
-    }
-    try {
-      const { stdout } = await run('gh', args, { cwd: folder, env: { ...environment, GH_PROMPT_DISABLED: '1' }, maxBuffer: Infinity, timeout: options.timeoutMs ?? DEFAULT_GH_TIMEOUT_MS });
+      const { stdout } = await run('gh', args, { cwd: folder, env: { ...call.environment, GH_PROMPT_DISABLED: '1' }, maxBuffer: Infinity, timeout: options.timeoutMs ?? DEFAULT_GH_TIMEOUT_MS });
       return { stdout };
     } catch (error) {
       return { failure: error as GhFailure };

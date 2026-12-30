@@ -3,10 +3,10 @@ import { readdir, realpath, rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import type { CallEnvironmentSource, Credential } from '../core/call-environment.ts';
 import { conflictedFiles } from '../core/conflicted-file.ts';
-import { firstLineOfFailure } from '../core/first-line.ts';
 import { GIT_FAILED } from '../core/git-failed.ts';
 import { LOCKFILE_COMMANDS } from '../core/install.ts';
 import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchMessagesReading, BranchReading, ChangedFile, CommittedFileReading, CommitResult, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, PushResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UndoMergeResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import { askCallSource } from './call-source.ts';
 
 const run = promisify(execFile);
 
@@ -126,24 +126,19 @@ export function createNodeGit(
   options: { environment?: CallEnvironmentSource; env?: NodeJS.ProcessEnv; fetchTimeoutMs?: number; previewTimeoutMs?: number; advanceTimeoutMs?: number; unshallowTimeoutMs?: number; remoteBranchesTimeoutMs?: number } = {},
 ): GitPort {
   /**
-   * The environment of this call, and the credential that goes with it, from the source when there is one. A source that fails gives a failure shaped like one of git, whose error output is the first line of its error, so that every
+   * The environment of this call, and the credential that goes with it, from the source when there is one (`askCallSource`). A source that fails gives a failure shaped like one of git, whose error output is the first line of its error, so that every
    * request tells it as it tells a failure of git: git did not run, and the reason is the line.
    */
   const callOf = (): { environment: NodeJS.ProcessEnv; credential?: Credential } => {
-    if (!options.environment) return { environment: options.env ?? process.env };
-    try {
-      return options.environment();
-    } catch (error) {
-      throw Object.assign(new Error('The environment of the call could not be read.'), { stderr: firstLineOfFailure(error) });
-    }
+    const call = askCallSource(options);
+    if (call.kind === 'failed') throw Object.assign(new Error('The environment of the call could not be read.'), { stderr: call.reason });
+    return call;
   };
-
-  const callEnvironment = (): NodeJS.ProcessEnv => callOf().environment;
 
   // The limit of output that Node puts on a child process (1 MB) is lifted: a big output is not a failure of the repo. The status of a worktree with thousands of new files, or the
   // merge of a Reference thousands of files behind, writes more than that, and the cut would read as a failure of git, with an error that git never wrote.
   const git = async (cwd: string, ...args: string[]): Promise<string> => {
-    const { stdout } = await run('git', args, { cwd, env: callEnvironment(), maxBuffer: Infinity });
+    const { stdout } = await run('git', args, { cwd, env: callOf().environment, maxBuffer: Infinity });
     return stdout;
   };
 
@@ -151,7 +146,7 @@ export function createNodeGit(
   const gitBytes = async (cwd: string, adjust: (environment: NodeJS.ProcessEnv) => NodeJS.ProcessEnv, ...args: string[]): Promise<Uint8Array> => {
     try {
       // A file may be as big as the repo allows, so the limit of the output is lifted.
-      const { stdout } = await run('git', args, { cwd, env: adjust(callEnvironment()), encoding: 'buffer', maxBuffer: Infinity });
+      const { stdout } = await run('git', args, { cwd, env: adjust(callOf().environment), encoding: 'buffer', maxBuffer: Infinity });
       return new Uint8Array(stdout);
     } catch (error) {
       // With the output as bytes the message comes as bytes too; the failure goes up with it as text, like that of `git`.
