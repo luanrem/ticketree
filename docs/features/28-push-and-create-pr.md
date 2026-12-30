@@ -185,6 +185,30 @@ Fora do escopo: mudar o tempo do silêncio ou o que dispara a releitura; a esper
 
 Mudou: `src/vscode/identity.ts` e `src/vscode/stories-view.test.ts`, no PR do ticket, e este registro. Nenhum termo novo no glossário, e `DESIGN.md`, `GLOSSARY.md`, `fixtures/README.md`, `docs/reference/`, `docs/validation/28-push-and-create-pr.md` e `docs/README.md` (a feature 28 continua `entregue`) ficaram como estavam.
 
+## Correções da feature 28, quinta rodada (SOF-772)
+
+Um achado, o SOF-768, registrado na revisão da SOF-756 (as correções da quarta rodada) e aprovado na triagem SOF-770, virou a feature de correções SOF-772, que também não tem documento próprio: o que ela mudou fica aqui. Spec e ticket estão nas issues SOF-772, SOF-773 (planejamento) e SOF-778 (PR #318). O dono decidiu em 2026-12-30, num cartão do planejamento (SOF-773). Na tela não muda nada; o que muda é que as views `Reference` e `Where am I` não começam mais a releitura que estava na fila quando a extensão foi desligada.
+
+Antes, a fila de leituras da view `Reference` (`readAgain`) não tinha a guarda que a SOF-756 pôs na fila da identidade: uma releitura que chegava à sua vez com a extensão desligada chamava o git mesmo assim, e só não chegava a ele por causa da ordem das assinaturas em `start.ts`. A view `Where am I` tinha o mesmo defeito, encontrado no planejamento: a releitura da fila lia o disco (as cópias do arquivo da aba ativa) e ajustava a chave de contexto dos botões do editor (`setContext`) depois do descarte.
+
+Do dono:
+
+1. **A releitura da fila da `Reference` deixa de rodar** (SOF-768, SOF-778, PR #318): uma leitura que chega à sua vez com a extensão desligada devolve a leitura anterior, sem chamar o git, sem avisos e sem escrever as entradas das configurações. É a mesma guarda da fila da identidade.
+2. **A `Where am I`, com o mesmo defeito, entrou nesta rodada, no mesmo ticket**, em vez de virar achado: a releitura da fila devolve a leitura anterior, sem ler o disco e sem ajustar a chave de contexto. O agrupamento de uma rajada numa releitura só não mudou.
+3. **Nenhum documento muda** (dono): `DESIGN.md`, `GLOSSARY.md`, `docs/reference/`, `docs/reference/manual-checks.md` (sem item novo) e `docs/validation/28-push-and-create-pr.md` (sem passo novo) ficam como estão.
+4. **A correção é conferida só pelos testes da camada fina**, nos testes das duas views, com a imitação do `vscode`, sem captura de tela e sem teste no VS Code de verdade (dono). A imitação não ganhou nada.
+5. **Um ticket só** (dono), o SOF-778, que esperou as correções da feature 27 (SOF-746), antes na fila.
+
+Do planejamento, confirmada pelo dono no mesmo cartão:
+
+6. **A leitura em curso termina:** nas duas views, a que já estava em curso no desligamento não é cortada, e só os avisos depois dela são barrados, como a fila da identidade faz. A da fila devolve a leitura anterior, sem chamar o git, ler o disco nem ajustar a chave de contexto.
+
+Dois testes novos, um por view, no molde do teste da fila da árvore `Stories` (SOF-756): seguram uma leitura em curso, pedem outra depois dela, desligam todas as assinaturas menos a primeira (a que corta as portas) e soltam a primeira. Sem a correção, a `Reference` chama o git a mais e a `Where am I` lê o disco e chama `setContext` a mais. As três filas de leituras da camada fina passam a se comportar igual no desligamento, sem depender da ordem das assinaturas.
+
+Fora do escopo: cortar a leitura que já estava em curso no desligamento; mudar a ordem das assinaturas em `start.ts`; mudar quando as views se releem ou o tempo do silêncio; outras leituras depois do descarte que não passam por estas duas filas; cenário novo do simulador; teste no VS Code de verdade.
+
+Mudou: `src/vscode/reference-view.ts`, `src/vscode/where-am-i-view.ts` e os testes das duas, no PR do ticket, e este registro. Nenhum termo novo no glossário, e `DESIGN.md`, `GLOSSARY.md`, `fixtures/README.md`, `docs/reference/`, `docs/validation/28-push-and-create-pr.md` e `docs/README.md` (a feature 28 continua `entregue`) ficaram como estavam. Nenhum achado novo foi registrado nesta rodada.
+
 ## Notas
 
 - **Entregue em quatro PRs:** o botão e a confirmação do Push (SOF-679, #285), o aviso de alpha (SOF-680, #286), o botão "Create PR" (SOF-681, #287) e a volta do foco que mostra o PR criado (SOF-682, #288, que também escreveu o roteiro de validação).
