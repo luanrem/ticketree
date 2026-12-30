@@ -1,0 +1,210 @@
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import * as vscode from 'vscode';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import manifest from '../../package.json';
+import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/snapshot.ts';
+import { createExampleDisk } from '../../sim/ports/example-disk.ts';
+import { createExampleGit } from '../../sim/ports/example-git.ts';
+import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
+import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createManualClock } from '../../sim/ports/manual-clock.ts';
+import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
+import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
+import { createTurnedOn } from '../../sim/turned-on.ts';
+import { host } from '../../sim/vscode/host.ts';
+import type { GitPort } from '../core/ports.ts';
+import { SYNC_ALL } from '../core/sync-repos.ts';
+import { createNodeGh } from '../node/gh.ts';
+import { ownLoginEnvironment } from './own-github-login.ts';
+
+const VIEW = 'ticketree.stories';
+const FIXTURES = resolve(import.meta.dirname, '../../fixtures/gh');
+const TOKEN = 'ghs_fake_token_for_tests';
+const STORY_300 = '300 Export invoices to CSV';
+const URL_61 = 'https://github.example/acme/web-app/pull/61';
+const SETTING = 'ticketree.useOwnGitHubLogin';
+
+/** The answer of a gh to `pr view` for the pull request #61, which has no worktree: the branch of the Sub-task ACME-302. */
+const PR_61 = JSON.stringify({ headRefName: 'ACME-302-export-csv', isCrossRepository: false, number: 61, title: 'ACME-302: export invoices to CSV' });
+
+describe('the own GitHub login, with the real gh adapter over a gh that fails when it is given a token', () => {
+  const turnedOn = createTurnedOn();
+  let folder: string;
+  let root: string;
+  let calls: string;
+  let environment: NodeJS.ProcessEnv;
+
+  /** A gh that answers only to a call with no token variable, as the one of a login that reaches the repo: the recorded pull request #220 for the branch of ACME-101, and #61 for its address. */
+  const GH = (calls: string, withoutLogin = false): string => `
+echo "$@" >> '${calls}'
+if [ -n "$GH_TOKEN$GITHUB_TOKEN$GH_ENTERPRISE_TOKEN$GITHUB_ENTERPRISE_TOKEN" ]; then
+  printf 'HTTP 403: Resource not accessible by integration\\nsecond line\\n' >&2
+  exit 1
+fi
+${withoutLogin ? "printf 'You are not logged into any GitHub hosts. To log in, run: gh auth login\\nsecond line\\n' >&2; exit 1" : ''}
+if [ "$1 $2" = 'pr list' ]; then
+  if [ "$4" = 'ACME-101-late-fee' ]; then cat '${join(FIXTURES, 'pr-list-acme-101.json')}'; else echo '[]'; fi
+elif [ "$1 $2" = 'pr view' ]; then
+  echo '${PR_61}'
+fi
+`;
+
+  /** Writes the gh of the test, with the token of the environment in front of its PATH. */
+  async function installGh(withoutLogin = false): Promise<void> {
+    const bin = await mkdtemp(join(folder, 'bin-'));
+    await writeFile(join(bin, 'gh'), `#!/bin/sh\n${GH(calls, withoutLogin)}\n`);
+    await chmod(join(bin, 'gh'), 0o755);
+    environment = { ...process.env, GH_TOKEN: TOKEN, PATH: `${bin}:${process.env.PATH ?? ''}` };
+  }
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-own-login-'));
+    root = join(folder, 'workspace');
+    calls = join(folder, 'calls.txt');
+    // The real gh runs in the folder of each worktree, which has to exist.
+    for (const { path } of EXAMPLE_WORKTREES) await mkdir(join(root, path), { recursive: true });
+    await mkdir(join(root, 'z-tickets'), { recursive: true });
+  });
+
+  afterAll(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  beforeEach(async () => {
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    await writeFile(calls, '');
+    await installGh();
+  });
+
+  afterEach(async () => {
+    await turnedOn.turnOff();
+  });
+
+  /** The example git, with the number of the calls it got. */
+  function countingGit(): { git: GitPort; calls: () => number } {
+    const inner = fetchedAt(createExampleGit(root));
+    let count = 0;
+    const git = Object.fromEntries(
+      Object.entries(inner).map(([name, member]) => [name, typeof member === 'function' ? (...args: unknown[]): unknown => (count++, (member as (...given: unknown[]) => unknown)(...args)) : member]),
+    ) as unknown as GitPort;
+    return { git, calls: () => count };
+  }
+
+  function open(git: GitPort = fetchedAt(createExampleGit(root))): void {
+    host.setWorkspaceFolders([root]);
+    turnedOn.start(host.createContext(), {
+      disk: createExampleDisk(root),
+      git,
+      gh: createNodeGh({ environment: ownLoginEnvironment(environment) }),
+      install: createMemoryInstall(),
+      claudeCli: createMemoryClaudeCli(),
+      clock: createManualClock(),
+    });
+  }
+
+  const prRow = async (): Promise<RowSnapshot | undefined> => findRow((await readView(VIEW, manifest)).rows, '101 billing-api')?.children.find((row) => row.contextValue.startsWith('pr'));
+  const prDescription = async (): Promise<string | undefined> => (await prRow())?.description;
+  const asked = async (): Promise<string[]> => (await readFile(calls, 'utf8')).split('\n').filter((line) => line !== '');
+
+  /** Opens the window and waits until the line `pr` of ACME-101 says something. */
+  async function openAndRead(): Promise<void> {
+    open();
+    await vi.waitFor(async () => expect(await prDescription()).toBeDefined(), { timeout: 5000 });
+  }
+
+  it('shows the row pr of ACME-101 with no access, and the first line of the error of gh as its tooltip, with the setting off and the token in the environment', async () => {
+    await openAndRead();
+    expect(await prRow()).toMatchObject({ description: 'no access', tooltip: 'HTTP 403: Resource not accessible by integration', contextValue: 'pr.noAccess' });
+  });
+
+  it('shows the row pr of ACME-101 with open · CI passing after the next Sync, with the setting on in the user settings', async () => {
+    host.setConfiguration({ [SETTING]: true }, 'user');
+    await openAndRead();
+    expect(await prDescription()).toBe('open · CI passing');
+  });
+
+  it('shows no access with the setting on only in the workspace settings, which are no place for it', async () => {
+    host.setConfiguration({ [SETTING]: true });
+    await openAndRead();
+    expect(await prDescription()).toBe('no access');
+  });
+
+  it.each([['the text true', 'true'], ['the number 1', 1], ['an object', { on: true }], ['false', false]])('shows no access with %s as the value in the user settings, which is no yes', async (_what, value) => {
+    host.setConfiguration({ [SETTING]: value }, 'user');
+    await openAndRead();
+    expect(await prDescription()).toBe('no access');
+  });
+
+  it('changes the next call with the setting turned on while the extension is on, with no new start and no call of gh or of git made by the change alone', async () => {
+    const counting = countingGit();
+    open(counting.git);
+    await vi.waitFor(async () => expect(await prDescription()).toBe('no access'), { timeout: 5000 });
+    const ghBefore = (await asked()).length;
+    const gitBefore = counting.calls();
+    host.setConfiguration({ [SETTING]: true }, 'user');
+    await new Promise((settled) => setTimeout(settled, 300));
+    expect((await asked()).length).toBe(ghBefore);
+    expect(counting.calls()).toBe(gitBefore);
+    expect(await prDescription()).toBe('no access');
+    await vscode.commands.executeCommand(SYNC_ALL.command);
+    await vi.waitFor(async () => expect(await prDescription()).toBe('open · CI passing'), { timeout: 5000 });
+  });
+
+  it('goes back to no access at the next Sync after the setting is turned off', async () => {
+    host.setConfiguration({ [SETTING]: true }, 'user');
+    await openAndRead();
+    expect(await prDescription()).toBe('open · CI passing');
+    host.setConfiguration({ [SETTING]: false }, 'user');
+    await vscode.commands.executeCommand(SYNC_ALL.command);
+    await vi.waitFor(async () => expect(await prDescription()).toBe('no access'), { timeout: 5000 });
+  });
+
+  it('shows no access with the first line of the error in the tooltip, and opens no box for a password or a token, with the setting on and no login in gh', async () => {
+    await installGh(true);
+    host.setConfiguration({ [SETTING]: true }, 'user');
+    await openAndRead();
+    expect(await prRow()).toMatchObject({ description: 'no access', tooltip: 'You are not logged into any GitHub hosts. To log in, run: gh auth login' });
+    expect(host.inputBoxes).toEqual([]);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('shows no access with the first line of the error of the reading of the setting as the reason, when VS Code cannot read the settings, and nothing else changes', async () => {
+    host.setConfiguration({ [SETTING]: true }, 'user');
+    host.failConfigurationInspects('Cannot read the settings.\nsecond line');
+    await openAndRead();
+    expect(await prRow()).toMatchObject({ description: 'no access', tooltip: 'Cannot read the settings.' });
+    expect(await asked()).toEqual([]);
+    expect(host.messages).toEqual([]);
+  });
+
+  describe('Add existing Sub-task… with the address of a pull request that the token does not reach', () => {
+    async function addByAddress(): Promise<void> {
+      const story = await treeRow(VIEW, STORY_300);
+      host.answerInputBoxes(URL_61);
+      await vscode.commands.executeCommand('ticketree.addExistingSubtask', story);
+    }
+
+    const subtasks = async (): Promise<string[][]> => (findRow((await readView(VIEW, manifest)).rows, STORY_300)?.children ?? []).filter((row) => row.contextValue.startsWith('subtask')).map((row) => [row.label, row.description]);
+
+    it('warns Cannot read that pull request: no access. and registers nothing with the setting off', async () => {
+      await openAndRead();
+      await addByAddress();
+      expect(host.messages.map((message) => message.text)).toEqual(['Cannot read that pull request: no access.']);
+      expect(await subtasks()).toEqual([['301', 'no worktree']]);
+    });
+
+    it('registers the Sub-task of the pull request with the setting on in the user settings', async () => {
+      host.setConfiguration({ [SETTING]: true }, 'user');
+      await openAndRead();
+      await addByAddress();
+      expect(host.messages).toEqual([]);
+      expect(await subtasks()).toEqual([
+        ['301', 'no worktree'],
+        ['302 web-app', 'no worktree'],
+      ]);
+    });
+  });
+});
