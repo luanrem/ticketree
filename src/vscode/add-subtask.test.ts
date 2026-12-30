@@ -10,6 +10,7 @@ import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { host } from '../../sim/vscode/host.ts';
+import { CLICK_OUTSIDE } from '../../sim/vscode/quick-pick.ts';
 import type { DiskPort, GhPort, PrOfAddress, PrViewReading } from '../core/ports.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
@@ -611,6 +612,198 @@ describe('Add existing Sub-task…, by the address of a branch', () => {
     await addSubtask(STORY_300, `${ADDRESS}ACME-302-export-totals`);
     expect(host.messages.map((message) => [message.severity, message.text])).toEqual([['error', 'Could not create the folder of ACME-302.']]);
     expect(JSON.parse(files[FILE] ?? '')).toEqual({ version: 1, subtasks: { 'ACME-901': { repo: 'billing-api', branch: 'ACME-901-totals' } } });
+  });
+});
+
+describe('Add existing Sub-task…, by the name of a branch', () => {
+  const FILE = `${STORIES}/.ticketree/pr-branches.json`;
+  const REPOS = ['web-app', 'billing-api', 'payments-api', 'Admin-tools'];
+  let files: Record<string, string>;
+
+  /** A gh whose reading of a pull request fails and is recorded: the registration by a branch reads none. */
+  function failingGh(readings: string[]): GhPort {
+    return {
+      ...createExampleGh(),
+      readPr: (_folder, url) => {
+        readings.push(url);
+        return Promise.resolve({ kind: 'failed', detail: 'HTTP 404: Not Found' });
+      },
+    };
+  }
+
+  async function openStory300(gh: GhPort = createExampleGh(), repos: readonly string[] = REPOS): Promise<void> {
+    host.setWorkspaceFolders(['/workspace']);
+    await vscode.workspace.getConfiguration('ticketree').update('referenceRepos', [...repos]);
+    start(host.createContext(), { disk: liveDisk(files), git: fetchedAt(createExampleGit('/workspace')), gh, install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    files = {};
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('criteria 15 and 16: opens a picker titled Add existing Sub-task to 300, with the help text Pick the repo of export-totals, the repos of the Reference list in order, with no description, none marked, not busy', async () => {
+    await openStory300();
+    host.answerQuickPicks(undefined);
+    await addSubtask(STORY_300, 'export-totals');
+    expect(host.quickPicks).toEqual([
+      {
+        title: 'Add existing Sub-task to 300',
+        placeholder: 'Pick the repo of export-totals',
+        items: [
+          { label: 'Admin-tools', description: '' },
+          { label: 'billing-api', description: '' },
+          { label: 'payments-api', description: '' },
+          { label: 'web-app', description: '' },
+        ],
+        active: undefined,
+        busy: false,
+        canSelectMany: false,
+        ignoreFocusOut: false,
+        checked: [],
+        answer: undefined,
+        open: false,
+      },
+    ]);
+  });
+
+  it('criteria 15 and 18: asks the repo, then the key in the second box for a name with none, and saves billing-api and export-totals, as the address of the branch does', async () => {
+    await openStory300();
+    host.answerQuickPicks('billing-api');
+    await addSubtask(STORY_300, ' export-totals ', 'acme-302');
+    expect(host.inputBoxes.map(({ prompt, value }) => [prompt, value])).toEqual([
+      ['Sub-task key, pull request URL or branch', ''],
+      ['No issue key in branch export-totals. Type the Sub-task key.', ''],
+    ]);
+    expect(Object.keys(files)).toContain(`${STORIES}/ACME-300/ACME-302/`);
+    const byName: unknown = JSON.parse(files[FILE] ?? '');
+    expect(byName).toEqual({ version: 1, subtasks: { 'ACME-302': { repo: 'billing-api', branch: 'export-totals' } } });
+    expect(await subtasksOf(STORY_300)).toEqual([
+      ['301', 'no worktree'],
+      ['302 billing-api', 'no worktree'],
+    ]);
+    expect(host.view(VIEW)?.revealed).toEqual([{ element: await treeRow(VIEW, '302 billing-api'), options: { select: true, focus: true } }]);
+    expect(host.messages).toEqual([]);
+
+    files = {};
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    await openStory300();
+    await addSubtask(STORY_300, 'https://github.example/acme/billing-api/tree/export-totals', 'acme-302');
+    expect(JSON.parse(files[FILE] ?? '')).toEqual(byName);
+  });
+
+  it('criterion 18: registers the key in the name with no second box once the repo is chosen, with no fork', async () => {
+    await openStory300();
+    host.answerQuickPicks('billing-api');
+    await addSubtask(STORY_300, 'acme-302-export');
+    expect(host.inputBoxes).toHaveLength(1);
+    expect(JSON.parse(files[FILE] ?? '')).toEqual({ version: 1, subtasks: { 'ACME-302': { repo: 'billing-api', branch: 'acme-302-export' } } });
+    expect(await subtasksOf(STORY_300)).toEqual([
+      ['301', 'no worktree'],
+      ['302 billing-api', 'no worktree'],
+    ]);
+  });
+
+  it('criterion 18: asks gh nothing and turns on no bar of progress for the name of a branch', async () => {
+    const readings: string[] = [];
+    await openStory300(failingGh(readings));
+    host.answerQuickPicks('billing-api');
+    await addSubtask(STORY_300, 'acme-302-export');
+    expect(readings).toEqual([]);
+    expect(host.progressRequests).toEqual([]);
+    expect(await subtasksOf(STORY_300)).toEqual([
+      ['301', 'no worktree'],
+      ['302 billing-api', 'no worktree'],
+    ]);
+  });
+
+  it('criterion 16: lists a repo of the Reference list that is not on the disk, with no look at the clone', async () => {
+    await openStory300(createExampleGh(), ['not-cloned']);
+    host.answerQuickPicks(undefined);
+    await addSubtask(STORY_300, 'export-totals');
+    expect(host.quickPicks[0]?.items).toEqual([{ label: 'not-cloned', description: '' }]);
+  });
+
+  it.each([
+    ['a name with no key', 'export-totals'],
+    ['a name with a key', 'acme-302-export'],
+  ])('criterion 17: creates nothing and saves nothing with Esc in the picker, for %s', async (_what, text) => {
+    await openStory300();
+    await rows();
+    const before = { ...files };
+    host.answerQuickPicks(undefined);
+    await addSubtask(STORY_300, text);
+    expect(files).toEqual(before);
+    expect(files[FILE]).toBeUndefined();
+    expect(await subtasksOf(STORY_300)).toEqual([['301', 'no worktree']]);
+    expect(host.view(VIEW)?.revealed).toEqual([]);
+    expect(host.inputBoxes).toHaveLength(1);
+  });
+
+  it('criterion 17: creates nothing and saves nothing with a click outside the picker', async () => {
+    await openStory300();
+    await rows();
+    const before = { ...files };
+    host.answerQuickPicks(CLICK_OUTSIDE);
+    await addSubtask(STORY_300, 'export-totals');
+    expect(files).toEqual(before);
+    expect(host.quickPicks[0]?.open).toBe(false);
+  });
+
+  it('criterion 17: creates nothing and saves nothing when Esc closes the second box after the picker', async () => {
+    await openStory300();
+    await rows();
+    const before = { ...files };
+    host.answerQuickPicks('billing-api');
+    await addSubtask(STORY_300, 'export-totals', undefined);
+    expect(files).toEqual(before);
+    expect(await subtasksOf(STORY_300)).toEqual([['301', 'no worktree']]);
+  });
+
+  it('criterion 19: opens the picker with no item and the same texts for an empty Reference list, and only Esc closes it', async () => {
+    await openStory300(createExampleGh(), []);
+    await rows();
+    const before = { ...files };
+    // Enter on a picker with no item picks nothing, so the picker stays open to the Esc.
+    host.answerQuickPicks('billing-api', undefined);
+    await addSubtask(STORY_300, 'export-totals');
+    expect(host.quickPicks).toHaveLength(1);
+    expect(host.quickPicks[0]).toMatchObject({ title: 'Add existing Sub-task to 300', placeholder: 'Pick the repo of export-totals', items: [], open: false });
+    expect(files).toEqual(before);
+  });
+
+  it('criterion 23: refuses under the first box a key read from the name that is taken, with the phrase of the key typed, and opens no picker', async () => {
+    await openStory300();
+    await addSubtask(STORY_300, 'acme-301-export', 'ACME-300-export', undefined);
+    expect(host.inputBoxes[0]?.rejected).toEqual([
+      { value: 'acme-301-export', message: 'ACME-301 is already in this Story.' },
+      { value: 'ACME-300-export', message: 'ACME-300 is the Story itself.' },
+    ]);
+    expect(host.quickPicks).toEqual([]);
+  });
+
+  it.each([['export totals'], ['a..b'], ['x.lock'], ['https://github.example/acme/billing-api/blob/export-totals']])(
+    'criterion 21: keeps %j in the box with Type an issue key, a pull request URL or a branch., and opens no picker',
+    async (text) => {
+      await openStory300();
+      await addSubtask(STORY_300, text, undefined);
+      expect(host.inputBoxes[0]?.rejected).toEqual([{ value: text, message: 'Type an issue key, a pull request URL or a branch.' }]);
+      expect(host.quickPicks).toEqual([]);
+    },
+  );
+
+  it('criterion 20: reads ACME-302 as the key, with no picker', async () => {
+    await openStory300();
+    await addSubtask(STORY_300, 'ACME-302');
+    expect(host.quickPicks).toEqual([]);
+    expect(files[FILE]).toBeUndefined();
+    expect(Object.keys(files)).toContain(`${STORIES}/ACME-300/ACME-302/`);
   });
 });
 

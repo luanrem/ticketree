@@ -40,7 +40,7 @@ describe('what the adapters do to register a Sub-task by the address of a branch
 
   const register = async (text: string) => {
     const choice = subtaskToAdd(text);
-    if (choice === undefined) throw new Error(`${text} should be added`);
+    if (choice === undefined || choice.kind === 'pickRepo') throw new Error(`${text} should be added at once`);
     return addExistingSubtask({ disk: createNodeDisk(), gh, whileReading: (read) => read() }, storiesRoot, 'ACME-300', choice, TAKEN);
   };
 

@@ -6,7 +6,9 @@ import {
   addExistingSubtask,
   addSubtaskBox,
   addSubtaskError,
+  branchInRepo,
   branchKeyBox,
+  branchRepoStep,
   prKeyBox,
   prKeyError,
   prKeyToAdd,
@@ -15,6 +17,7 @@ import {
   subtaskKeyError,
   subtaskToAdd,
   type AddSubtaskPorts,
+  type SubtaskChoice,
   type SubtaskTaken,
 } from './add-subtask.ts';
 import type { DiskPort, GhPort, PrOfAddress, PrViewReading } from './ports.ts';
@@ -60,8 +63,8 @@ describe('readSubtaskEntry, the text of the box of Add existing Sub-task…', ()
     expect(subtaskToAdd('OPS-302')).toEqual({ kind: 'key', key: 'OPS-302' });
   });
 
-  it.each([['acme'], ['ACME-'], ['302'], ['ACME 302'], ['ACME-302x'], ['-302'], ['ACME-302 ACME-303']])(
-    'criterion 9: refuses %j, a text that is no key, with Type an issue key, a pull request URL or a branch., and adds nothing',
+  it.each([['ACME 302'], ['-302'], ['ACME-302 ACME-303'], ['export totals'], ['a..b'], ['x.lock'], ['a:b'], ['github.example/acme/web-app/pull/58']])(
+    'criterion 9: refuses %j, a text that is no key, no address and no name of a branch, with Type an issue key, a pull request URL or a branch., and adds nothing',
     (text) => {
       expect(readSubtaskEntry(text)).toEqual({ kind: 'invalid' });
       expect(addSubtaskError(text, 'ACME-300', EXAMPLE)).toBe('Type an issue key, a pull request URL or a branch.');
@@ -180,10 +183,6 @@ describe('readSubtaskEntry, the address of a branch typed in the box', () => {
     expect(subtaskToAdd(text)).toBeUndefined();
   });
 
-  it('refuses the name of a branch with no address, which is the ticket of the name alone', () => {
-    expect(readSubtaskEntry('export-totals')).toEqual({ kind: 'invalid' });
-  });
-
   it('reads the address of a pull request as a pull request, before the address of a branch', () => {
     expect(readSubtaskEntry('https://github.example/acme/web-app/pull/58')).toEqual(PR_58);
   });
@@ -219,6 +218,102 @@ describe('readSubtaskEntry, the address of a branch typed in the box', () => {
 
   it('takes a branch with no key in its name whatever the Stories have', () => {
     expect(addSubtaskError(`${ADDRESS}export-totals`, 'ACME-300', { ...EXAMPLE, storyFolders: ['export-totals'] })).toBeUndefined();
+  });
+});
+
+describe('readSubtaskEntry, the name of a branch typed in the box', () => {
+  const named = (name: string, key: string | undefined) => ({ kind: 'branch', repo: undefined, branch: name, key }) as const;
+
+  it.each([
+    ['a name with no key', 'export-totals', named('export-totals', undefined)],
+    ['a name with the key in capitals at its start', 'ACME-302-export', named('ACME-302-export', 'ACME-302')],
+    ['a name with the key in lower case, kept as typed', 'acme-302-export', named('acme-302-export', 'ACME-302')],
+    ['a name with a folder', 'feature/acme-302-export', named('feature/acme-302-export', 'ACME-302')],
+    ['a name in capitals, kept as typed', 'Export-Totals', named('Export-Totals', undefined)],
+    ['a name with the spaces around it', '  export-totals\t', named('export-totals', undefined)],
+    ['a name that goes on after a key, ACME-302x', 'ACME-302x', named('ACME-302x', 'ACME-302')],
+    ['a name of a word, a hyphen and a number', 'fix-totals-2', named('fix-totals-2', 'TOTALS-2')],
+    ['a word, which is no key but is a branch', 'acme', named('acme', undefined)],
+  ])('reads %s, %j, as a branch with no repo', (_what, text, entry) => {
+    expect(readSubtaskEntry(text)).toEqual(entry);
+  });
+
+  it.each([
+    ['the key ACME-302', 'ACME-302', { kind: 'key', key: 'ACME-302' }],
+    ['the key in lower case, acme-302', 'acme-302', { kind: 'key', key: 'ACME-302' }],
+  ])('story 20: reads %s as a key, and not as a branch', (_what, text, entry) => {
+    expect(readSubtaskEntry(text)).toEqual(entry);
+  });
+
+  it.each([
+    ['export totals', 'a space'],
+    ['a..b', 'two dots'],
+    ['x.lock', '.lock at the end'],
+    ['a:b', 'a colon'],
+    ['a//b', 'two slashes'],
+    ['/a', 'a slash at the start'],
+    ['-x', 'a hyphen at the start'],
+    ['a~b', 'a tilde'],
+    ['HEAD', 'HEAD'],
+    ['github.example/acme/web-app/pull/58', 'an address with no http:// nor https://, of a pull request'],
+    ['github.example/acme/billing-api/tree/export-totals', 'an address with no http:// nor https://, of a branch'],
+    ['https://github.example/acme/web-app/issues/58', 'an address of another page'],
+    ['ftp://github.example/acme/billing-api/tree/export-totals', 'an address of another scheme'],
+  ])('story 21: refuses %j, with %s, with Type an issue key, a pull request URL or a branch.', (text) => {
+    expect(readSubtaskEntry(text)).toEqual({ kind: 'invalid' });
+    expect(addSubtaskError(text, 'ACME-300', EXAMPLE)).toBe('Type an issue key, a pull request URL or a branch.');
+    expect(subtaskToAdd(text)).toBeUndefined();
+  });
+
+  it('takes a name with a free key, or with none, with no message', () => {
+    expect(addSubtaskError('export-totals', 'ACME-300', EXAMPLE)).toBeUndefined();
+    expect(addSubtaskError('acme-302-export', 'ACME-300', EXAMPLE)).toBeUndefined();
+  });
+
+  it('story 23: takes a name with no key whatever the Stories have', () => {
+    expect(addSubtaskError('export-totals', 'ACME-300', { ...EXAMPLE, storyFolders: ['export-totals'] })).toBeUndefined();
+  });
+
+  it.each([
+    ['the Story itself', 'ACME-300', 'acme-300-export', 'ACME-300 is the Story itself.'],
+    ['already in this Story', 'ACME-300', 'ACME-301-export', 'ACME-301 is already in this Story.'],
+    ['in another Story', 'ACME-100', 'acme-201-export', 'ACME-201 is already in Story 200.'],
+    ['a Story', 'ACME-100', 'feature/ACME-200-export', 'ACME-200 is a Story.'],
+    ['in Other folders', 'ACME-100', 'OPS-7-export', 'OPS-7 already exists in Other folders.'],
+  ])('story 23: refuses under the box a key read from the name that is %s, before any picker of the repo', (_what, storyKey, name, message) => {
+    expect(addSubtaskError(name, storyKey, EXAMPLE)).toBe(message);
+  });
+
+  it('story 23: refuses a key read from the name that already has a folder in this Story', () => {
+    expect(addSubtaskError('acme-302-export', 'ACME-300', { ...EXAMPLE, storyFolders: ['ACME-302'] })).toBe('ACME-302 already has a folder in this Story.');
+  });
+
+  it('asks the repo of a name, with its key, for the name typed', () => {
+    expect(subtaskToAdd(' export-totals ')).toEqual({ kind: 'pickRepo', branch: 'export-totals', key: undefined });
+    expect(subtaskToAdd('acme-302-export')).toEqual({ kind: 'pickRepo', branch: 'acme-302-export', key: 'ACME-302' });
+  });
+});
+
+describe('the picker of the repo of a branch typed with no address', () => {
+  it('stories 15 and 16: is titled Add existing Sub-task to 300, with the help text Pick the repo of export-totals, and an item for each repo of the list in order, with no description', () => {
+    expect(branchRepoStep('ACME-300', 'export-totals', ['web-app', 'billing-api', 'Admin-tools'])).toEqual({
+      title: 'Add existing Sub-task to 300',
+      help: 'Pick the repo of export-totals',
+      options: [
+        { label: 'Admin-tools', description: '' },
+        { label: 'billing-api', description: '' },
+        { label: 'web-app', description: '' },
+      ],
+    });
+  });
+
+  it('story 19: has no item for an empty list, and the same title and help text', () => {
+    expect(branchRepoStep('ACME-300', 'export-totals', [])).toEqual({ title: 'Add existing Sub-task to 300', help: 'Pick the repo of export-totals', options: [] });
+  });
+
+  it('story 18: puts the repo chosen in the branch typed, as the address of the branch does, with its key', () => {
+    expect(branchInRepo({ kind: 'pickRepo', branch: 'export-totals', key: undefined }, 'billing-api')).toEqual({ kind: 'branch', repo: 'billing-api', branch: 'export-totals', key: undefined });
+    expect(branchInRepo({ kind: 'pickRepo', branch: 'acme-302-export', key: 'ACME-302' }, 'billing-api')).toEqual({ kind: 'branch', repo: 'billing-api', branch: 'acme-302-export', key: 'ACME-302' });
   });
 });
 
@@ -651,9 +746,9 @@ describe('addExistingSubtask by the address of a branch', () => {
     return { files, disk: createMemoryDisk(files) };
   }
 
-  function choiceOf(text: string): NonNullable<ReturnType<typeof subtaskToAdd>> {
+  function choiceOf(text: string): SubtaskChoice {
     const choice = subtaskToAdd(text);
-    if (choice === undefined) throw new Error(`${text} should be added`);
+    if (choice === undefined || choice.kind === 'pickRepo') throw new Error(`${text} should be added at once`);
     return choice;
   }
 

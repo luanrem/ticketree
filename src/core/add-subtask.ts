@@ -1,7 +1,7 @@
 import { readTypedKey, storyOfSubtask } from './add-story.ts';
 import { firstLineOf, firstLineOfFailure } from './first-line.ts';
 import { isGitBranchName } from './git-branch-name.ts';
-import { parseIssueKey } from './issue-key.ts';
+import { compareNames, parseIssueKey } from './issue-key.ts';
 import { withoutSecret } from './no-access.ts';
 import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort, GhPort } from './ports.ts';
@@ -18,15 +18,15 @@ export function addSubtaskBox(storyKey: string): { title: string; prompt: string
 
 /**
  * What the text typed in the box comes to: nothing (empty or only spaces), a text the box refuses, the key, without the spaces around it and in capitals, the address of
- * a pull request, without what comes after its number, with the name of its repo and its number, or the address of a branch, with the name of its repo, the branch and the
- * key in its name, in capitals, or undefined when it has none.
+ * a pull request, without what comes after its number, with the name of its repo and its number, or a branch, by its address with the name of its repo or by its name alone with
+ * no repo, and the key in its name, in capitals, or undefined when it has none.
  */
 export type SubtaskEntry =
   | { kind: 'empty' }
   | { kind: 'invalid' }
   | { kind: 'key'; key: string }
   | { kind: 'pr'; url: string; repo: string; number: number }
-  | { kind: 'branch'; repo: string; branch: string; key: string | undefined };
+  | { kind: 'branch'; repo: string | undefined; branch: string; key: string | undefined };
 
 /**
  * The address of a pull request on any site: `http://` or `https://`, whose capitals do not count, then `/{owner}/{repo}/pull/{number}`, and after the number nothing, or
@@ -55,7 +55,8 @@ function branchOfAddress(path: string): string | undefined {
 /**
  * Reads the text typed in the box of `Add existing Sub-task…`: ` acme-302 ` is the key `ACME-302`, `https://github.example/acme/web-app/pull/58/files` the pull request #58 of
  * `web-app`, and `https://github.example/acme/billing-api/tree/ACME-302-export-totals` the branch `ACME-302-export-totals` of `billing-api`, with the key `ACME-302`. The order is
- * the address of a pull request, the address of a branch, the key; the rest is invalid.
+ * the address of a pull request, the address of a branch, the key, the name of a branch (`acme-302-export`, in the capitals typed, with the key `ACME-302` and no repo); the rest
+ * is invalid.
  */
 export function readSubtaskEntry(text: string): SubtaskEntry {
   const address = PR_ADDRESS.exec(text.trim());
@@ -71,7 +72,11 @@ export function readSubtaskEntry(text: string): SubtaskEntry {
     return branch === undefined ? { kind: 'invalid' } : { kind: 'branch', repo, branch, key: prSubtaskKey(branch, '') };
   }
   const typed = readTypedKey(text);
-  return typed.kind === 'notAKey' ? { kind: 'invalid' } : typed;
+  if (typed.kind !== 'notAKey') return typed;
+  const name = text.trim();
+  // An address with no `http://` nor `https://` is still no name: it would be a branch of folders called `pull` or `tree`.
+  if (/\/(?:pull|tree)\//.test(name) || !isGitBranchName(name)) return { kind: 'invalid' };
+  return { kind: 'branch', repo: undefined, branch: name, key: prSubtaskKey(name, '') };
 }
 
 /** The first issue key in a text, read whatever its capitals: `acme-201` in `acme-201-invoice-filters`. */
@@ -144,12 +149,33 @@ export function addSubtaskError(text: string, storyKey: string, taken: SubtaskTa
   return key === undefined ? undefined : subtaskKeyError(key, storyKey, taken);
 }
 
-/** What to register for the answer of the box, or undefined to register nothing: Esc (undefined), nothing typed, or a text the box refuses. */
-export function subtaskToAdd(answer: string | undefined): SubtaskChoice | undefined {
+/** A branch typed by its name alone, which has no repo yet: the picker of the repo comes next, and `branchInRepo` makes it what is registered. */
+export interface BranchToPlace {
+  kind: 'pickRepo';
+  branch: string;
+  key: string | undefined;
+}
+
+/** What to register for the answer of the box, or undefined to register nothing: Esc (undefined), nothing typed, or a text the box refuses. A name alone asks its repo first. */
+export function subtaskToAdd(answer: string | undefined): SubtaskChoice | BranchToPlace | undefined {
   if (answer === undefined) return undefined;
   const entry = readSubtaskEntry(answer);
   if (entry.kind === 'key') return { kind: 'key', key: entry.key };
-  return entry.kind === 'pr' || entry.kind === 'branch' ? entry : undefined;
+  if (entry.kind === 'pr') return entry;
+  if (entry.kind !== 'branch') return undefined;
+  const { repo, branch, key } = entry;
+  return repo === undefined ? { kind: 'pickRepo', branch, key } : { kind: 'branch', repo, branch, key };
+}
+
+/** The picker of the repo of a branch typed by its name alone (DESIGN.md C12): its title and help text, and an item for each repo of the Reference list, with no description. */
+export function branchRepoStep(storyKey: string, branch: string, repos: readonly string[]): { title: string; help: string; options: { label: string; description: string }[] } {
+  const options = [...repos].sort(compareNames).map((label) => ({ label, description: '' }));
+  return { title: addSubtaskBox(storyKey).title, help: `Pick the repo of ${branch}`, options };
+}
+
+/** The branch typed by its name alone, in the repo chosen: what the address of that branch gives. */
+export function branchInRepo(place: BranchToPlace, repo: string): SubtaskChoice {
+  return { kind: 'branch', repo, branch: place.branch, key: place.key };
 }
 
 /** The second box of `Add existing Sub-task…` (DESIGN.md C12), for a pull request with no key in its branch nor in its title: the same title as the first, empty. */
