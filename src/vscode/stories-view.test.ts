@@ -969,6 +969,84 @@ describe('the Stories view, keeping up with the Stories folder', () => {
     expect(changes.count).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('does not read the Stories folder again for a notice that comes while the extension is turned off, whichever subscription went first', async () => {
+    const disk = createExampleDisk('/workspace');
+    const listed: string[] = [];
+    const context = open({ ...disk, list: (path) => (listed.push(path), disk.list(path)) });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const before = listed.length;
+    const changes = countTreeChanges();
+
+    // One piece at a time, in the order they were registered: after each, the watcher and the focus that are still alive give their notice.
+    for (const subscription of [...context.subscriptions]) {
+      subscription.dispose();
+      host.fireWatchers('created', '/workspace/z-tickets/ACME-1');
+      host.setWindowFocused(false);
+      host.setWindowFocused(true);
+    }
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(listed.length).toBe(before);
+    expect(changes.count).toBe(0);
+  });
+
+  /** Turns the extension on with a reading of the Stories folder that waits for the disk, and one more asked after it; turns it off and lets the disk answer. What reached the disk and git after the turning off, and what the window was asked. */
+  async function readingsWaitingWhenTurnedOff(queueSecond: boolean): Promise<{ listed: number; asked: number; changes: number; treeChanges: number }> {
+    const disk = createExampleDisk('/workspace');
+    let listed = 0;
+    let asked = 0;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let holding = false;
+    const git = createMemoryGit({});
+    const context = open(
+      {
+        ...disk,
+        list: async (path) => {
+          if (path !== '/workspace/z-tickets') return disk.list(path);
+          listed++;
+          if (holding) await held;
+          return disk.list(path);
+        },
+      },
+      ['/workspace'],
+      { ...git, isWorktreeRoot: (path) => (asked++, git.isWorktreeRoot(path)) },
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+    listed = 0;
+    asked = 0;
+
+    holding = true;
+    host.fireWatchers('created', '/workspace/z-tickets/ACME-2');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(listed).toBe(1);
+    if (queueSecond) {
+      host.setWindowFocused(false);
+      host.setWindowFocused(true);
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    const changes = countChanges();
+    const treeChanges = countTreeChanges();
+    // Without the first one, which stops the ports: it is the reader itself that must not read, not the ports that do not answer.
+    for (const subscription of context.subscriptions.slice(1)) subscription.dispose();
+    release();
+    await vi.advanceTimersByTimeAsync(10_000);
+    return { listed, asked, changes: changes.count, treeChanges: treeChanges.count };
+  }
+
+  it('does not read the Stories folder, nor ask git, for a reading that comes to its turn after the extension was turned off', async () => {
+    const alone = await readingsWaitingWhenTurnedOff(false);
+    host.reset();
+    host.loadConfigurationDefaults(manifest);
+    const withQueued = await readingsWaitingWhenTurnedOff(true);
+
+    expect(withQueued.listed).toBe(alone.listed);
+    expect(withQueued.asked).toBe(alone.asked);
+    expect(withQueued.treeChanges).toBe(0);
+    expect(withQueued.changes).toBe(alone.changes);
+  });
 });
 
 describe('the Stories view, with the real adapters and the sandbox', () => {
