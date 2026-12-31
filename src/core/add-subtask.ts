@@ -74,9 +74,16 @@ export function readSubtaskEntry(text: string): SubtaskEntry {
   const typed = readTypedKey(text);
   if (typed.kind !== 'notAKey') return typed;
   const name = text.trim();
-  // An address with no `http://` nor `https://` is still no name: it would be a branch of folders called `pull` or `tree`.
-  if (/\/(?:pull|tree)\//.test(name) || !isGitBranchName(name)) return { kind: 'invalid' };
+  // An address with no `http://` nor `https://` is still no name: it would be a branch of folders called `pull` or `tree`, or one whose first folder, with a dot, looks like a site
+  // (`github.example/acme/web-app`, `v1.2/fix`). A dot after the first folder, or a name with no slash (`release-1.2`), is a branch.
+  if (/\/(?:pull|tree)\//.test(name) || looksLikeSite(name) || !isGitBranchName(name)) return { kind: 'invalid' };
   return { kind: 'branch', repo: undefined, branch: name, key: prSubtaskKey(name, '') };
+}
+
+/** Whether the text has a slash and a dot before the first one, as a site has. */
+function looksLikeSite(name: string): boolean {
+  const slash = name.indexOf('/');
+  return slash > 0 && name.slice(0, slash).includes('.');
 }
 
 /** The first issue key in a text, read whatever its capitals: `acme-201` in `acme-201-invoice-filters`. */

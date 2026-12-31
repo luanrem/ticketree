@@ -155,6 +155,7 @@ describe('readSubtaskEntry, the address of a branch typed in the box', () => {
     ['a site with a port', 'https://git.example.com:8443/billing/payments-api/tree/ACME-302-pay', branch('ACME-302-pay', 'ACME-302', 'payments-api')],
     ['a repo out of the Reference list', 'https://github.example/acme/payments-api/tree/export-totals', branch('export-totals', undefined, 'payments-api')],
     ['a key made of a word, a hyphen and a number', `${ADDRESS}fix-totals-2`, branch('fix-totals-2', 'TOTALS-2')],
+    ['a dot before the first slash of the branch, which the address carries', `${ADDRESS}v1.2/fix`, branch('v1.2/fix', undefined)],
   ])('reads %s, %j, as the branch in the repo and its key', (_what, text, entry) => {
     expect(readSubtaskEntry(text)).toEqual(entry);
   });
@@ -234,6 +235,8 @@ describe('readSubtaskEntry, the name of a branch typed in the box', () => {
     ['a name that goes on after a key, ACME-302x', 'ACME-302x', named('ACME-302x', 'ACME-302')],
     ['a name of a word, a hyphen and a number', 'fix-totals-2', named('fix-totals-2', 'TOTALS-2')],
     ['a word, which is no key but is a branch', 'acme', named('acme', undefined)],
+    ['a name with a dot and no slash', 'release-1.2', named('release-1.2', 'RELEASE-1')],
+    ['a name with a dot after the first slash', 'feature/v1.2-fix', named('feature/v1.2-fix', undefined)],
   ])('reads %s, %j, as a branch with no repo', (_what, text, entry) => {
     expect(readSubtaskEntry(text)).toEqual(entry);
   });
@@ -259,10 +262,22 @@ describe('readSubtaskEntry, the name of a branch typed in the box', () => {
     ['github.example/acme/billing-api/tree/export-totals', 'an address with no http:// nor https://, of a branch'],
     ['https://github.example/acme/web-app/issues/58', 'an address of another page'],
     ['ftp://github.example/acme/billing-api/tree/export-totals', 'an address of another scheme'],
+    ['github.example/acme/web-app/issues/58', 'an address with no http:// nor https://, of another page'],
+    ['github.example/acme/web-app/blob/main/README.md', 'an address with no http:// nor https://, of a file'],
+    ['github.example/acme/web-app', 'a site and a repo, with no http:// nor https://'],
+    ['www.github.example/acme', 'a site with www and an owner, with no http:// nor https://'],
+    ['v1.2/fix', 'a dot before the first slash'],
+    [' github.example/acme/web-app/issues/58 ', 'an address with no http:// nor https://, with spaces around it'],
+    ['acme/web-app/pull/58', 'a pull address with no site, which has no dot'],
   ])('story 21: refuses %j, with %s, with Type an issue key, a pull request URL or a branch.', (text) => {
     expect(readSubtaskEntry(text)).toEqual({ kind: 'invalid' });
     expect(addSubtaskError(text, 'ACME-300', EXAMPLE)).toBe('Type an issue key, a pull request URL or a branch.');
     expect(subtaskToAdd(text)).toBeUndefined();
+  });
+
+  it.each([['export-totals'], ['acme-302-export'], ['feature/acme-302-export'], ['release-1.2'], ['feature/v1.2-fix']])('takes %j with no message, and asks the repo', (text) => {
+    expect(addSubtaskError(text, 'ACME-300', EXAMPLE)).toBeUndefined();
+    expect(subtaskToAdd(text)).toMatchObject({ kind: 'pickRepo', branch: text });
   });
 
   it('takes a name with a free key, or with none, with no message', () => {
