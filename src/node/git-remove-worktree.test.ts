@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { EXAMPLE_WORKTREES } from '../../sim/ports/example-worktrees.ts';
 import { fakeGit } from './fake-git.ts';
@@ -87,7 +87,7 @@ describe('what the git adapter does to take away a worktree and its branch', () 
     sandbox = await buildSandbox(join(folder, 'sandbox'));
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await rm(folder, { recursive: true, force: true });
   });
 

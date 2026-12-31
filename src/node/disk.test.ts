@@ -609,9 +609,8 @@ describe('the size of a folder on the disk adapter', () => {
     expect(notFolder.kind === 'failed' && notFolder.detail).toMatch(/^ENOTDIR: not a directory/);
   });
 
-  it('fails for a folder inside it that cannot be read', async () => {
-    // A user that can read everything, as root, reads it anyway.
-    if (process.getuid?.() === 0) return;
+  // A user that can read everything, as root, reads it anyway.
+  it.skipIf(process.getuid?.() === 0)('fails for a folder inside it that cannot be read', async () => {
     await mkdir(join(folder, 'locked'));
     await writeFile(join(folder, 'locked', 'a.txt'), 'text');
     await chmod(join(folder, 'locked'), 0o000);
