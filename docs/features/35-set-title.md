@@ -106,7 +106,33 @@ Escolhas que o documento não fazia, decididas pelo dono no mesmo cartão:
 - **O que só o dono vê** (`docs/reference/manual-checks.md`): o `Set title…` como último item do menu de clique direito da Story e da Sub-task, o item no seletor do "More…" e a caixa num VS Code de verdade.
 - **Termos novos:** "Typed title" no `GLOSSARY.md`, e a "State folder" passa a guardar `titles.json` (`docs/reference/file-formats.md` tem a seção própria).
 - **Sem teste dentro de um VS Code de verdade** nesta feature.
-- **Achados da feature, para a triagem com o dono:** SOF-797 e SOF-798.
+- **Achados da feature:** SOF-797 (o disco vivo copiado em cinco testes da camada fina) e SOF-798 (o teste do `Set title…` lia o `when` à mão). Os dois foram corrigidos pela feature de correções SOF-803 (seção "Correções da feature 35", abaixo).
+
+## Correções da feature 35 (SOF-803)
+
+Dois achados da entrega, SOF-797 e SOF-798, aprovados na triagem com o dono (SOF-800), viraram a feature de correções SOF-803, que não tem documento próprio: o que ela mudou fica aqui. Spec e tickets estão nas issues SOF-803, SOF-804 (planejamento), SOF-805 (PR #334) e SOF-806 (PR #335); o fechamento é a SOF-809. As duas correções só mexem em testes, e nada muda para quem usa a extensão.
+
+Os achados:
+
+- **SOF-798.** O teste do manifesto (`src/vscode/manifest.test.ts`) conferia em quais linhas da view Stories o menu do clique direito mostra o `Set title…` interpretando o `when` à mão, com o mesmo lambda escrito duas vezes. O lambda ignorava o `view == ticketree.stories`, e por isso o teste podia passar ou falhar pelo motivo errado se o `when` mudasse de forma.
+- **SOF-797.** O disco vivo das tabelas da camada fina, que relê o registro de arquivos a cada chamada e grava nele o que a extensão escreve, estava copiado em cinco testes (`add-story`, `add-subtask`, `doc-link`, `stories-view` e `titles`), e as cópias já diferiam entre si.
+
+Decisões do planejamento (SOF-804), sem cartão ao dono, porque as duas correções só mexem em testes e não mudam o que ele vê ou faz nem apagam dado:
+
+1. **O teste do `Set title…` pergunta ao simulador.** Os dois `it.each` usam uma função local, `menuShowsSetTitle(viewItem)`, que chama `rowMenuActions(manifest, 'ticketree.stories', viewItem, {})` (`sim/host/manifest.ts`) e confere se o `Set title…` está nos títulos do menu. Os nomes dos testes e as duas listas de `contextValue` não mudaram. O `when` do `Set title…` só usa `view` e `viewItem`, por isso as chaves de contexto vão vazias.
+2. **Um disco vivo só, em `sim/ports/live-disk.ts`.** `createLiveDisk(files, { base, failures })`, com o teste `sim/ports/live-disk.test.ts`, ao lado de `fetched-at.ts` e `failing-git.ts`. O disco de base padrão é o do workspace de exemplo; `createMemoryDisk` entra por `base`. As falhas são criar pasta, listar um caminho e gravar um caminho, lidas do objeto `failures` a cada chamada, para o teste poder ligar a falha depois de abrir a extensão. O produto não o importa.
+3. **O disco comum repassa sempre as opções do `createFolder`**, como o `DiskPort` de verdade. Antes só a cópia do `add-subtask` repassava; nenhum dos cinco testes precisou de correção no registro de arquivos por causa disso.
+4. **Os dois testes do `stories-view` que fazem toda gravação falhar** continuam com o espalhamento (`{ ...disco, writeText: … }`), agora sobre o disco comum: não são cópia do disco vivo.
+5. **Dois tickets em paralelo**, porque não mexem nos mesmos arquivos. **Nenhuma tela, nenhum cenário novo, nenhum roteiro de validação novo** e nenhuma linha nova no índice: o roteiro `docs/validation/35-set-title.md` segue como está.
+
+Mudou: `src/vscode/manifest.test.ts` (SOF-805, PR #334); `sim/ports/live-disk.ts`, `sim/ports/live-disk.test.ts`, a frase do disco vivo no item 2 do `sim/README.md` e os cinco testes da camada fina que usavam a cópia (SOF-806, PR #335). A PR #335 também resolveu o achado antigo SOF-488, sobre o disco vivo repetido em `add-story` e `add-subtask`.
+
+`DESIGN.md`, `GLOSSARY.md`, `docs/reference/` e `fixtures/README.md` não precisaram de mudança, e nenhum termo novo entrou no glossário: o disco vivo é peça de teste, e não termo do domínio.
+
+Achados novos, para a triagem com o dono:
+
+- **SOF-807.** O teste que confere o `Set title…` em último lugar só olha que a maior ordem do grupo `navigation` na view Stories é 9; um empate em `navigation@9` com outro item que viesse depois no `package.json` passaria. Sugestão: conferir que `rowMenuActions(...).at(-1)?.title` é o do `Set title…`.
+- **SOF-808.** `src/vscode/set-title.test.ts` ainda tem a sua própria cópia do disco vivo (`liveDisk`, entrou no #330), que não estava na lista da spec. Sugestão: trocar por `createLiveDisk` com a falha de gravação, como foi feito no `doc-link`.
 
 ## Fora do escopo
 
