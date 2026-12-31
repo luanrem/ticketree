@@ -8,6 +8,15 @@ import { SHOW_OUTPUT, type Warning } from './warning.ts';
 /** The typed titles read, by the whole key of the Story or of the Sub-task. A title that is `""` is kept, and counts as no title. */
 export type Titles = ReadonlyMap<string, string>;
 
+/** The command of the item `Set title…` of the menu of the rows `story` and `subtask`; it takes the row, and is not in the palette (DESIGN.md C4 and C14). */
+export const SET_TITLE = { command: 'ticketree.setTitle', title: 'Set title…' } as const;
+
+/** What `Set title…` of a row needs: the whole key the title is saved under, and the short key the box is titled with. */
+export interface SetTitleTarget {
+  key: string;
+  shortKey: string;
+}
+
 /** The file of the typed titles, inside the state folder. */
 const TITLES_FILE = 'titles.json';
 const TITLES_FILE_VERSION = 1;
@@ -56,4 +65,37 @@ export async function readTitles(disk: DiskPort, storiesRoot: string): Promise<T
   const file: TitlesReading = reading.kind === 'text' ? parseTitles(reading.text) : { kind: 'unreadable', detail: reading.detail };
   if (file.kind === 'readable') return file;
   return { kind: 'unreadable', warning: { text: 'Could not read the titles.', button: SHOW_OUTPUT, outputLine: pathFailureLine(path, file.detail) } };
+}
+
+/** What the box of `Set title…` shows (DESIGN.md C12). There is no placeholder: it comes empty, with no hint, when the key has no typed title. */
+export interface TitleBox {
+  title: string;
+  prompt: string;
+  value: string;
+}
+
+/** The box of `Set title…` of this Story or Sub-task, filled with the typed title it has. */
+export function titleBox(target: SetTitleTarget, current: string | undefined): TitleBox {
+  return { title: `Set title of ${target.shortKey}`, prompt: `Title shown for ${target.key}. Empty removes it.`, value: current ?? '' };
+}
+
+/**
+ * Saves what the box of `Set title…` took as the typed title of the key, without the spaces around it, and removes it when nothing is left; it hands back the notice when that fails.
+ * The file is read again first, so a change by hand since the last reading is kept, and only the key of the click changes: the other entries are written as the reading gave them,
+ * those of folders that are gone too. A file that cannot be read gives the read notice and is never written; the folder and the file are only created for a title to save.
+ */
+export async function saveTitle(disk: DiskPort, storiesRoot: string, key: string, text: string): Promise<Warning | undefined> {
+  const reading = await readTitles(disk, storiesRoot);
+  if (reading.kind === 'unreadable') return reading.warning;
+  const title = text.trim();
+  // Removing a title the file does not have changes nothing, so a missing file is not created for it.
+  if (title === '' && !reading.titles.has(key)) return undefined;
+  const next = new Map(reading.titles);
+  if (title === '') next.delete(key);
+  else next.set(key, title);
+  const path = titlesPath(storiesRoot);
+  return disk.writeText(path, formatTitles(next)).then(
+    () => undefined,
+    (error: unknown): Warning => ({ text: 'Could not save the title.', button: SHOW_OUTPUT, outputLine: pathFailureLine(path, firstLineOf(error)) }),
+  );
 }

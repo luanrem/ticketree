@@ -204,6 +204,11 @@
         "category": "Ticketree"
       },
       {
+        "command": "ticketree.setTitle",
+        "title": "Set title…",
+        "category": "Ticketree"
+      },
+      {
         "command": "ticketree.openLink",
         "title": "Open",
         "icon": "$(link-external)",
@@ -356,6 +361,16 @@
           "group": "navigation@5"
         },
         {
+          "command": "ticketree.setTitle",
+          "when": "view == ticketree.stories && viewItem == story",
+          "group": "navigation@9"
+        },
+        {
+          "command": "ticketree.setTitle",
+          "when": "view == ticketree.stories && viewItem =~ /^subtask/",
+          "group": "navigation@9"
+        },
+        {
           "command": "ticketree.setDocLink",
           "when": "view == ticketree.stories && viewItem == docLink",
           "group": "inline"
@@ -470,6 +485,10 @@
         },
         {
           "command": "ticketree.setDocLink",
+          "when": "false"
+        },
+        {
+          "command": "ticketree.setTitle",
           "when": "false"
         },
         {

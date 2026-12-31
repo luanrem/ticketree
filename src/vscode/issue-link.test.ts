@@ -91,8 +91,8 @@ describe('the row Jira of a Story and Open in Jira of a Sub-task', () => {
     await open(BASE);
     await readView(VIEW, manifest);
     for (const kind of SUBTASK_KINDS) expect(menuOf(kind)[0], kind).toBe('Open in Jira');
-    // The Story has no Sub-task to open in Jira; its menu is that of its own item, Update….
-    expect(menuOf('story')).toEqual(['Update…']);
+    // The Story has no Sub-task to open in Jira; its menu is that of its own items, Update… and Set title….
+    expect(menuOf('story')).toEqual(['Update…', 'Set title…']);
     expect(menuOf('issueLink')).toEqual([]);
   });
 

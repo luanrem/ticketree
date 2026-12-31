@@ -9,6 +9,7 @@ import type { DiskEntry } from '../core/ports.ts';
 import { saveDocLink } from '../core/doc-links.ts';
 import { readNotes } from '../core/notes.ts';
 import { readStoriesFolder } from '../core/stories.ts';
+import { saveTitle } from '../core/titles.ts';
 import { syncWorkspaceSettings } from '../core/workspace-settings.ts';
 import { loadStoriesView } from '../core/stories-view.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
@@ -413,6 +414,68 @@ describe('the disk adapter, with the typed titles', () => {
     expect(loaded.view.warnings.map((warning) => warning.text)).toEqual(['Could not read the titles.']);
     expect(labels(loaded.view.rows)).toEqual(['100 Late fees on invoices', '400']);
     expect((await readdir(join(folder, 'z-tickets', '.ticketree'))).includes('titles.json')).toBe(true);
+  });
+});
+
+describe('the disk adapter, saving the typed titles', () => {
+  let folder: string;
+  const disk = createNodeDisk();
+  const stories = (): string => join(folder, 'z-tickets');
+  const file = (): string => join(stories(), '.ticketree', 'titles.json');
+  const labels = async (): Promise<string[]> => (await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map())).view.rows.map((row) => row.label);
+
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-titles-save-'));
+    await mkdir(join(stories(), 'ACME-400'), { recursive: true });
+    await mkdir(join(stories(), 'ACME-100'), { recursive: true });
+    await writeFile(join(stories(), 'ACME-100', 'ticket.md'), '**Type:** Story\n**Summary:** Late fees on invoices\n');
+  });
+
+  afterEach(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('creates neither the state folder nor the file to remove a title while there is none', async () => {
+    expect(await saveTitle(disk, stories(), 'ACME-400', '')).toBeUndefined();
+    expect((await readdir(stories())).sort()).toEqual(['ACME-100', 'ACME-400']);
+  });
+
+  it('creates the state folder and the file with the first title, by the whole key, and reads it back on the next reading', async () => {
+    expect(await saveTitle(disk, stories(), 'ACME-400', ' Late fee rules ')).toBeUndefined();
+    expect(JSON.parse(await readFile(file(), 'utf8'))).toEqual({ version: 1, titles: { 'ACME-400': 'Late fee rules' } });
+    expect(await readFile(file(), 'utf8')).toBe('{\n  "version": 1,\n  "titles": {\n    "ACME-400": "Late fee rules"\n  }\n}\n');
+    expect(await labels()).toEqual(['100 Late fees on invoices', '400 Late fee rules']);
+  });
+
+  it('changes only the key of the click and keeps the title of a Story whose folder is gone', async () => {
+    await mkdir(join(stories(), '.ticketree'), { recursive: true });
+    await writeFile(file(), '{"version":1,"titles":{"ACME-900":"Gone"}}');
+    await saveTitle(disk, stories(), 'ACME-400', 'Late fee rules');
+    expect(JSON.parse(await readFile(file(), 'utf8'))).toEqual({ version: 1, titles: { 'ACME-900': 'Gone', 'ACME-400': 'Late fee rules' } });
+  });
+
+  it('leaves the file with the titles empty, and does not delete it, when the last title is removed', async () => {
+    await saveTitle(disk, stories(), 'ACME-400', 'Late fee rules');
+    expect(await saveTitle(disk, stories(), 'ACME-400', '')).toBeUndefined();
+    expect(JSON.parse(await readFile(file(), 'utf8'))).toEqual({ version: 1, titles: {} });
+    expect(await labels()).toEqual(['100 Late fees on invoices', '400']);
+  });
+
+  it('writes nothing to remove a title the file does not have: the file stays as it was, byte by byte', async () => {
+    await mkdir(join(stories(), '.ticketree'), { recursive: true });
+    const text = '{"version":1,  "titles":{"ACME-900":"Gone"}}';
+    await writeFile(file(), text);
+    expect(await saveTitle(disk, stories(), 'ACME-400', ' ')).toBeUndefined();
+    expect(await readFile(file(), 'utf8')).toBe(text);
+  });
+
+  it('never writes a file that cannot be read: it gives the read notice and leaves the file byte by byte as it was', async () => {
+    const bytes = Buffer.from([0x7b, 0x22, 0x76, 0xff, 0xfe, 0x0a, 0x0a]);
+    await mkdir(join(stories(), '.ticketree'), { recursive: true });
+    await writeFile(file(), bytes);
+    expect(await saveTitle(disk, stories(), 'ACME-400', 'Late fee rules')).toMatchObject({ text: 'Could not read the titles.', button: 'Show output' });
+    expect(await saveTitle(disk, stories(), 'ACME-400', '')).toMatchObject({ text: 'Could not read the titles.' });
+    expect(await readFile(file())).toEqual(bytes);
   });
 });
 

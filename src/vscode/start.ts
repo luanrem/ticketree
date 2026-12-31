@@ -24,6 +24,7 @@ import { registerOpenDiff } from './open-diff.ts';
 import { registerPull } from './pull.ts';
 import { createUpdatePointStore } from './update-points.ts';
 import { registerUpdate } from './update.ts';
+import { registerSetTitle } from './set-title.ts';
 import { registerStoryMore } from './story-more.ts';
 import { registerUpdatePicker } from './update-picker.ts';
 import { registerReferenceView } from './reference-view.ts';
@@ -142,6 +143,7 @@ function wire(context: vscode.ExtensionContext, ports: Ports): Omit<TestApi, 'wo
   registerIssueLink(context);
   registerCreatePr(context, ports, output, reader);
   registerDocLink(context, ports.disk, output, reader);
+  registerSetTitle(context, ports.disk, output, reader);
   registerAddStory(context, ports.disk, output, reader, stories.treeView);
   registerAddSubtask(context, ports.disk, ports.gh, output, reader, stories.treeView);
   // After the views: it starts when the first of them becomes visible.

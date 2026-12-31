@@ -499,9 +499,9 @@ describe('the button Unshallow, with the port imitated', () => {
     it('gives a Sub-task whose worktree is read in a shallow clone the kind subtask.shallow, with Unshallow after Open in Jira in its menu and Sync this repo as its button', async () => {
       await openedWithWebApp(webAppShallow());
       expect(await snapshot('201 web-app', STORIES)).toMatchObject({ contextValue: 'subtask.shallow', description: 'shallow' });
-      expect(await menuOf('201 web-app')).toEqual(['Open in Jira', 'Add extra repo…', 'Unshallow']);
+      expect(await menuOf('201 web-app')).toEqual(['Open in Jira', 'Add extra repo…', 'Unshallow', 'Set title…']);
       expect(await subtaskButtonsOf('201 web-app')).toEqual(['Sync this repo']);
-      expect(await menuOf('101 billing-api')).toEqual(['Open in Jira', 'Add extra repo…']);
+      expect(await menuOf('101 billing-api')).toEqual(['Open in Jira', 'Add extra repo…', 'Set title…']);
     });
 
     it('keeps Unshallow in the menu of a Sub-task of a shallow clone with a merge in progress, whose description has merging and shallow', async () => {
@@ -547,7 +547,7 @@ describe('the button Unshallow, with the port imitated', () => {
       expect(host.messages).toEqual([]);
       expect(await snapshot('102 web-app', STORIES)).toMatchObject({ contextValue: 'subtask', icon: 'repo', description: '' });
       expect(await snapshot('201 web-app', STORIES)).toMatchObject({ contextValue: 'subtask.update.push', icon: 'repo', description: '↓5 · conflict in 2 files ↑2' });
-      expect(await menuOf('201 web-app')).toEqual(['Open in Jira', 'Add extra repo…']);
+      expect(await menuOf('201 web-app')).toEqual(['Open in Jira', 'Add extra repo…', 'Set title…']);
     });
 
     it.each([
@@ -560,7 +560,7 @@ describe('the button Unshallow, with the port imitated', () => {
       for (const label of ['102 web-app', '201 web-app']) {
         expect(await snapshot(label, STORIES)).toMatchObject({ contextValue: 'subtask.running', icon: 'loading', iconSpin: true, description: 'unshallowing…' });
         expect(await subtaskButtonsOf(label)).toEqual([]);
-        expect(await menuOf(label)).toEqual(['Open in Jira']);
+        expect(await menuOf(label)).toEqual(['Open in Jira', 'Set title…']);
       }
       expect(await snapshot('101 billing-api', STORIES)).toMatchObject({ contextValue: 'subtask.commit', icon: 'repo' });
 

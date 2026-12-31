@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import type { DiskPort } from './ports.ts';
-import { formatTitles, parseTitles, readTitles } from './titles.ts';
+import { formatTitles, parseTitles, readTitles, saveTitle, SET_TITLE, titleBox } from './titles.ts';
 
 const titlesOf = (entries: Record<string, string>): Map<string, string> => new Map(Object.entries(entries));
 
@@ -118,6 +118,120 @@ describe('readTitles', () => {
         kind: 'unreadable',
         warning: { text: 'Could not read the titles.', button: 'Show output', outputLine: `${FILE}: EACCES: permission denied` },
       });
+    });
+  });
+});
+
+describe('SET_TITLE', () => {
+  it('is the command Set title… of the menus of the Story and of the Sub-task', () => {
+    expect(SET_TITLE).toEqual({ command: 'ticketree.setTitle', title: 'Set title…' });
+  });
+});
+
+describe('titleBox', () => {
+  it('titles the box with the short key and says which whole key the title is shown for, with the box empty and no placeholder', () => {
+    expect(titleBox({ key: 'ACME-400', shortKey: '400' }, undefined)).toEqual({ title: 'Set title of 400', prompt: 'Title shown for ACME-400. Empty removes it.', value: '' });
+  });
+
+  it('comes filled with the typed title that is saved', () => {
+    expect(titleBox({ key: 'ACME-100', shortKey: '100' }, 'Fees').value).toBe('Fees');
+  });
+
+  it('comes empty with a typed title that is saved as empty', () => {
+    expect(titleBox({ key: 'ACME-100', shortKey: '100' }, '').value).toBe('');
+  });
+
+  it('names a Sub-task by its own short key', () => {
+    expect(titleBox({ key: 'ACME-302', shortKey: '302' }, undefined)).toMatchObject({ title: 'Set title of 302', prompt: 'Title shown for ACME-302. Empty removes it.' });
+  });
+});
+
+describe('saveTitle', () => {
+  const saved = async (disk: DiskPort): Promise<unknown> => JSON.parse((await disk.readText(FILE)) ?? '');
+
+  it('creates the state folder and the file for the first title, in the format of the file', async () => {
+    const disk = createMemoryDisk({ [`${ROOT}/ACME-400/`]: '' });
+    expect(await saveTitle(disk, ROOT, 'ACME-400', 'Late fee rules')).toBeUndefined();
+    expect(await saved(disk)).toEqual({ version: 1, titles: { 'ACME-400': 'Late fee rules' } });
+    expect(await disk.readText(FILE)).toBe('{\n  "version": 1,\n  "titles": {\n    "ACME-400": "Late fee rules"\n  }\n}\n');
+  });
+
+  it('saves the text without the spaces around it', async () => {
+    const disk = createMemoryDisk({});
+    await saveTitle(disk, ROOT, 'ACME-400', ' Late fee rules ');
+    expect(await saved(disk)).toEqual({ version: 1, titles: { 'ACME-400': 'Late fee rules' } });
+  });
+
+  it('saves a title that is the same as the Summary, as it is', async () => {
+    const disk = createMemoryDisk({ [`${ROOT}/ACME-100/ticket.md`]: '**Summary:** Late fees on invoices\n' });
+    await saveTitle(disk, ROOT, 'ACME-100', 'Late fees on invoices');
+    expect(await saved(disk)).toEqual({ version: 1, titles: { 'ACME-100': 'Late fees on invoices' } });
+  });
+
+  it('changes the title that the key has', async () => {
+    const disk = createMemoryDisk({ [FILE]: '{"version":1,"titles":{"ACME-100":"Fees"}}' });
+    await saveTitle(disk, ROOT, 'ACME-100', 'Late fees');
+    expect(await saved(disk)).toEqual({ version: 1, titles: { 'ACME-100': 'Late fees' } });
+  });
+
+  it('changes only the key of the click, and keeps the title of a Story whose folder is gone, and the entries as they were read', async () => {
+    const disk = createMemoryDisk({ [FILE]: '{"version":1,"titles":{"ACME-900":" Gone ","ACME-100":"Fees","acme-5":"Lower","ACME-6":""}}' });
+    await saveTitle(disk, ROOT, 'ACME-400', 'Late fee rules');
+    expect(await saved(disk)).toEqual({ version: 1, titles: { 'ACME-900': 'Gone', 'ACME-100': 'Fees', 'acme-5': 'Lower', 'ACME-6': '', 'ACME-400': 'Late fee rules' } });
+  });
+
+  it('reads the file again, so an edit by hand since the tree was read is kept', async () => {
+    const disk = createMemoryDisk({ [FILE]: '{"version":1,"titles":{"ACME-100":"Fees"}}' });
+    await readTitles(disk, ROOT);
+    await disk.writeText(FILE, '{"version":1,"titles":{"ACME-100":"Fees","ACME-200":"By hand"}}');
+    await saveTitle(disk, ROOT, 'ACME-400', 'Late fee rules');
+    expect(await saved(disk)).toEqual({ version: 1, titles: { 'ACME-100': 'Fees', 'ACME-200': 'By hand', 'ACME-400': 'Late fee rules' } });
+  });
+
+  it.each([
+    ['empty', ''],
+    ['only spaces', '   '],
+  ])('removes the title when the text is %s, and leaves the file with the other titles', async (_what, text) => {
+    const disk = createMemoryDisk({ [FILE]: '{"version":1,"titles":{"ACME-100":"Fees","ACME-400":"Late fee rules"}}' });
+    expect(await saveTitle(disk, ROOT, 'ACME-400', text)).toBeUndefined();
+    expect(await saved(disk)).toEqual({ version: 1, titles: { 'ACME-100': 'Fees' } });
+  });
+
+  it('leaves the file with the titles empty, and does not delete it, when the last title is removed', async () => {
+    const disk = createMemoryDisk({ [FILE]: '{"version":1,"titles":{"ACME-400":"Late fee rules"}}' });
+    await saveTitle(disk, ROOT, 'ACME-400', '');
+    expect(await saved(disk)).toEqual({ version: 1, titles: {} });
+  });
+
+  it('writes nothing to remove a title that the file does not have, and creates neither the folder nor the file when there is none', async () => {
+    const writes: string[] = [];
+    const disk: DiskPort = { ...createMemoryDisk({}), writeText: (path) => (writes.push(path), Promise.resolve()) };
+    expect(await saveTitle(disk, ROOT, 'ACME-400', '')).toBeUndefined();
+    expect(writes).toEqual([]);
+    expect(await disk.isDirectory(`${ROOT}/.ticketree`)).toBe(false);
+  });
+
+  it('writes nothing to remove a title that the file does not have, when the file has others', async () => {
+    const writes: string[] = [];
+    const disk: DiskPort = { ...createMemoryDisk({ [FILE]: '{"version":1,"titles":{"ACME-100":"Fees"}}' }), writeText: (path) => (writes.push(path), Promise.resolve()) };
+    expect(await saveTitle(disk, ROOT, 'ACME-400', ' ')).toBeUndefined();
+    expect(writes).toEqual([]);
+  });
+
+  it('gives the read notice and does not write a file that cannot be read', async () => {
+    const writes: string[] = [];
+    const disk: DiskPort = { ...createMemoryDisk({ [FILE]: '{ nope' }), writeText: (path) => (writes.push(path), Promise.resolve()) };
+    expect(await saveTitle(disk, ROOT, 'ACME-400', 'Late fee rules')).toMatchObject({ text: 'Could not read the titles.', button: 'Show output' });
+    expect(await saveTitle(disk, ROOT, 'ACME-400', '')).toMatchObject({ text: 'Could not read the titles.', button: 'Show output' });
+    expect(writes).toEqual([]);
+  });
+
+  it('gives the save notice with the path of the file and the first line of the error when the write fails', async () => {
+    const disk: DiskPort = { ...createMemoryDisk({}), writeText: () => Promise.reject(new Error('EACCES: permission denied, open\nmore detail')) };
+    expect(await saveTitle(disk, ROOT, 'ACME-400', 'Late fee rules')).toEqual({
+      text: 'Could not save the title.',
+      button: 'Show output',
+      outputLine: `${FILE}: EACCES: permission denied, open`,
     });
   });
 });
