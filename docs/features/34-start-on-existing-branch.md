@@ -54,33 +54,33 @@ Os da caixa do nome do Start estão escritos com a forma recomendada no item 1 d
 
 ### A branch no `Add existing Sub-task…`
 
-- [ ] A caixa tem o texto de ajuda `Sub-task key, pull request URL or branch`. O texto que não é nenhum dos três é recusado embaixo com `Type an issue key, a pull request URL or a branch.`. (teste da camada fina)
-- [ ] Na Story 300, colar `https://github.example/acme/billing-api/tree/ACME-302-export-totals` cria a pasta `ACME-302`, guarda `{ "repo": "billing-api", "branch": "ACME-302-export-totals" }` para `ACME-302`, e a linha `302 billing-api`, com `no worktree`, aparece selecionada. (teste da camada fina, com o sandbox)
-- [ ] Nesse caminho a extensão não chama o `gh` nem o `git`: com um `gh` que falha sempre, o resultado é o mesmo. (teste do adaptador, com um `gh` falso)
-- [ ] Por tabela, o que sai do endereço: `/acme/billing-api/tree/export-totals` dá o repo `billing-api` e a branch `export-totals`; `/acme/billing-api/tree/feature/acme-302-export` dá a branch `feature/acme-302-export` e a chave `ACME-302`; uma barra no fim, `?` ou `#` com qualquer coisa depois ficam de fora; `/acme/billing-api/tree/`, sem branch, não vale. (teste do núcleo, por tabela)
-- [ ] Com `https://github.example/acme/billing-api/tree/export-totals`, sem chave no nome, abre a segunda caixa, com o mesmo título e o texto de ajuda `No issue key in branch export-totals. Type the Sub-task key.`. Ela recusa o que não é chave e a chave que não vale, com as frases de hoje. Esc não cria nada. (teste da camada fina)
-- [ ] Digitar só `export-totals` abre um seletor com o título `Add existing Sub-task to 300`, o texto de ajuda `Pick the repo of export-totals` e os repos da lista de Reference em ordem alfabética, nenhum marcado. Escolhido `billing-api`, segue para a caixa da chave, e o que fica guardado é o mesmo do endereço. Esc no seletor não cria nada. (teste da camada fina)
-- [ ] Um texto que é uma issue key (`ACME-302`) continua sendo lido como chave, e não como nome de branch. (teste do núcleo, por tabela)
-- [ ] Um nome que o git não aceita como branch (com espaço, `..`, ou terminado em `.lock`) é recusado embaixo da caixa, com a frase do primeiro critério. (teste do núcleo, por tabela)
-- [ ] A chave já ocupada é recusada com as frases de hoje: embaixo da caixa, quando a chave se lê do texto digitado ou da segunda caixa. (teste do núcleo, por tabela)
-- [ ] No Start de `ACME-302`, escolhido `billing-api`, com `export-totals` criada antes no remoto, o passo da branch traz `export-totals`, com `on the remote`, em primeiro, e escolhê-la dá um worktree em que `git status -sb` diz `## export-totals...origin/export-totals`. (teste da camada fina e do adaptador, com o sandbox)
-- [ ] A entrada guardada por uma branch não tem o campo `fork`. O arquivo e a versão dele são os de hoje. (teste do adaptador)
+- [x] A caixa tem o texto de ajuda `Sub-task key, pull request URL or branch`. O texto que não é nenhum dos três é recusado embaixo com `Type an issue key, a pull request URL or a branch.`. (teste da camada fina)
+- [x] Na Story 300, colar `https://github.example/acme/billing-api/tree/ACME-302-export-totals` cria a pasta `ACME-302`, guarda `{ "repo": "billing-api", "branch": "ACME-302-export-totals" }` para `ACME-302`, e a linha `302 billing-api`, com `no worktree`, aparece selecionada. (teste da camada fina, com o sandbox)
+- [x] Nesse caminho a extensão não chama o `gh` nem o `git`: com um `gh` que falha sempre, o resultado é o mesmo. (teste do adaptador, com um `gh` falso)
+- [x] Por tabela, o que sai do endereço: `/acme/billing-api/tree/export-totals` dá o repo `billing-api` e a branch `export-totals`; `/acme/billing-api/tree/feature/acme-302-export` dá a branch `feature/acme-302-export` e a chave `ACME-302`; uma barra no fim, `?` ou `#` com qualquer coisa depois ficam de fora; `/acme/billing-api/tree/`, sem branch, não vale. (teste do núcleo, por tabela)
+- [x] Com `https://github.example/acme/billing-api/tree/export-totals`, sem chave no nome, abre a segunda caixa, com o mesmo título e o texto de ajuda `No issue key in branch export-totals. Type the Sub-task key.`. Ela recusa o que não é chave e a chave que não vale, com as frases de hoje. Esc não cria nada. (teste da camada fina)
+- [x] Digitar só `export-totals` abre um seletor com o título `Add existing Sub-task to 300`, o texto de ajuda `Pick the repo of export-totals` e os repos da lista de Reference em ordem alfabética, nenhum marcado. Escolhido `billing-api`, segue para a caixa da chave, e o que fica guardado é o mesmo do endereço. Esc no seletor não cria nada. (teste da camada fina)
+- [x] Um texto que é uma issue key (`ACME-302`) continua sendo lido como chave, e não como nome de branch. (teste do núcleo, por tabela)
+- [x] Um nome que o git não aceita como branch (com espaço, `..`, ou terminado em `.lock`) é recusado embaixo da caixa, com a frase do primeiro critério. (teste do núcleo, por tabela)
+- [x] A chave já ocupada é recusada com as frases de hoje: embaixo da caixa, quando a chave se lê do texto digitado ou da segunda caixa. (teste do núcleo, por tabela)
+- [x] No Start de `ACME-302`, escolhido `billing-api`, com `export-totals` criada antes no remoto, o passo da branch traz `export-totals`, com `on the remote`, em primeiro, e escolhê-la dá um worktree em que `git status -sb` diz `## export-totals...origin/export-totals`. (teste da camada fina e do adaptador, com o sandbox)
+- [x] A entrada guardada por uma branch não tem o campo `fork`. O arquivo e a versão dele são os de hoje. (teste do adaptador)
 
 ### A caixa do nome do Start
 
-- [ ] Com uma branch `export-totals` criada antes no remoto de `billing-api`, e a Sub-task `ACME-303` registrada pela chave: na caixa do nome do Start, digitar `export-totals` mostra embaixo `Branch export-totals is on the remote. Press Enter to start on it.`, como informação e não como erro. (teste da camada fina)
-- [ ] O Enter fecha a caixa, e o worktree nasce em `z-tickets/ACME-300/ACME-303/billing-api`, na branch `export-totals`: `git status -sb` ali dá `## export-totals...origin/export-totals`. Nenhuma branch nova é criada. (teste do adaptador, com o sandbox)
-- [ ] O mesmo num clone de uma branch só. (teste do adaptador, com o sandbox)
-- [ ] Em clone raso, o mesmo nome é recusado embaixo da caixa com o motivo `shallow clone`, e o Enter não fecha. (teste do núcleo, por tabela; e da camada fina)
-- [ ] Um nome que não existe no remoto cria a branch nova, como hoje. Um nome vazio continua recusado com `Enter a branch name.`. (teste do núcleo, por tabela)
-- [ ] Quando a procura no remoto falhou, a caixa não consulta o remoto e cria a branch nova com o nome digitado, como hoje. (teste da camada fina)
-- [ ] Se o Start na branch existente falha, aparece `Start failed in billing-api (303). {primeira linha do erro}`, com `Show output`, e a pasta da Sub-task fica como estava. (teste do adaptador, com um `git` falso)
+- [x] Com uma branch `export-totals` criada antes no remoto de `billing-api`, e a Sub-task `ACME-303` registrada pela chave: na caixa do nome do Start, digitar `export-totals` mostra embaixo `Branch export-totals is on the remote. Press Enter to start on it.`, como informação e não como erro. (teste da camada fina)
+- [x] O Enter fecha a caixa, e o worktree nasce em `z-tickets/ACME-300/ACME-303/billing-api`, na branch `export-totals`: `git status -sb` ali dá `## export-totals...origin/export-totals`. Nenhuma branch nova é criada. (teste do adaptador, com o sandbox)
+- [x] O mesmo num clone de uma branch só. (teste do adaptador, com o sandbox)
+- [x] Em clone raso, o mesmo nome é recusado embaixo da caixa com o motivo `shallow clone`, e o Enter não fecha. (teste do núcleo, por tabela; e da camada fina)
+- [x] Um nome que não existe no remoto cria a branch nova, como hoje. Um nome vazio continua recusado com `Enter a branch name.`. (teste do núcleo, por tabela)
+- [x] Quando a procura no remoto falhou, a caixa não consulta o remoto e cria a branch nova com o nome digitado, como hoje. (teste da camada fina)
+- [x] Se o Start na branch existente falha, aparece `Start failed in billing-api (303). {primeira linha do erro}`, com `Show output`, e a pasta da Sub-task fica como estava. (teste do adaptador, com um `git` falso)
 
 ### O simulador e os documentos
 
-- [ ] O simulador tem um cenário com o seletor de repo do `Add existing Sub-task…` e outro com a caixa do nome e a mensagem de informação. (captura do simulador)
-- [ ] `docs/features/19-add-existing-subtask.md` e `docs/features/20-start-subtask.md` (com a nota desta feature), o C12 do `DESIGN.md`, o `GLOSSARY.md` ("PR branch"), `docs/reference/file-formats.md` (`pr-branches.json`) e os roteiros `docs/validation/19-add-existing-subtask.md` e `20-start-subtask.md` dizem os textos novos e ganham os passos da branch. (revisão do documento)
-- [ ] `pnpm test`, `pnpm lint` e `pnpm shot` passam. (verificação do GitHub)
+- [x] O simulador tem um cenário com o seletor de repo do `Add existing Sub-task…` e outro com a caixa do nome e a mensagem de informação. (captura do simulador)
+- [x] `docs/features/19-add-existing-subtask.md` e `docs/features/20-start-subtask.md` (com a nota desta feature), o C12 do `DESIGN.md`, o `GLOSSARY.md` ("PR branch"), `docs/reference/file-formats.md` (`pr-branches.json`) e os roteiros `docs/validation/19-add-existing-subtask.md` e `20-start-subtask.md` dizem os textos novos e ganham os passos da branch. (revisão do documento)
+- [x] `pnpm test`, `pnpm lint` e `pnpm shot` passam. (verificação do GitHub)
 
 ## Decisões já tomadas
 
@@ -100,7 +100,9 @@ Os da caixa do nome do Start estão escritos com a forma recomendada no item 1 d
 - **Não se testa:** o desenho do seletor e da mensagem de informação, que são do VS Code.
 - **Só o dono testa à mão:** num Codespace, colar o endereço de uma branch de trabalho num repo que o token do ambiente não enxerga, e dar Start nela.
 
-## Em aberto (para o grill)
+## Em aberto (para o grill, resolvido)
+
+Todos os itens abaixo foram respondidos no planejamento (SOF-731); as respostas estão em "Decisões do planejamento".
 
 1. **A forma da caixa do nome do Start.** Duas saídas:
    - **A caixa do nome aceita a branch do remoto.** O nome que existe no remoto deixa de ser erro: a mensagem vira informação e o Enter começa nela. É o que o dono tentou, não acrescenta passo a quem cria branch nova, e não muda o critério 12 da feature 20. **Recomendada.**
@@ -114,6 +116,44 @@ Os da caixa do nome do Start estão escritos com a forma recomendada no item 1 d
 8. **Marcar um repo no seletor.** Com só o nome, o seletor podia vir com o repo do plano marcado, ou procurar em qual remoto a branch existe. Recomendação: nenhum marcado, sem procura, para a caixa responder na hora.
 9. **Os textos:** `Sub-task key, pull request URL or branch`, `Type an issue key, a pull request URL or a branch.`, `Pick the repo of export-totals` e `No issue key in branch export-totals. Type the Sub-task key.`.
 10. **O nome "PR branch"** no `GLOSSARY.md` e o arquivo `pr-branches.json` passam a guardar também uma branch sem PR. Recomendação: manter o nome do arquivo, para não migrar o que já está gravado, e ajustar só a definição.
+
+## Decisões do planejamento
+
+O planejamento (SOF-731) respondeu os itens de "Em aberto" e as escolhas que o documento não fazia. O dono decidiu em dois cartões de 2026-12-30, e **todas as recomendações do documento foram seguidas**: o primeiro, com 20 perguntas, e o segundo, com seis escolhas que só apareceram na leitura do código. A spec (SOF-715, documento `spec`) tem o texto completo.
+
+Os dez itens de "Em aberto":
+
+1. **A forma da caixa do nome:** a própria caixa aceita a branch do remoto. O nome que existe no remoto deixa de ser erro, a mensagem vira informação (`Branch {nome} is on the remote. Press Enter to start on it.`, `InputBoxValidationSeverity.Info`) e o Enter começa nela. Criar uma branch nova não ganha passo. O critério 12 da feature 20 não muda.
+2. **O texto de ajuda da caixa do nome:** `Name the new branch, made from origin/{default}, or type a branch of the remote`. Num clone raso fica o de hoje, sem o trecho novo, porque a caixa não oferece a branch existente; com a procura que falhou, o de hoje com ` · no access: cannot check the remote`.
+3. **O nome que já existe no clone:** continua recusado com `Branch {nome} already exists.`, antes de olhar o remoto. Usar uma branch que existe só no clone é do Adopt (`31-adopt-reference`).
+4. **A default e a branch em que a Reference está:** aparecem no passo da branch, com `not available: default branch` e `not available: in use by the Reference`, e não se escolhem (escolher deixa o passo aberto, sem aviso). Com mais de um motivo, aparece só o primeiro: `default branch`, `in use by the Reference`, `shallow clone`. Na caixa do nome elas já caíam em `already exists`.
+5. **Guardar depois a branch ou o PR de uma Sub-task que já existe:** fora desta feature; a caixa do nome do Start atende essa Sub-task.
+6. **O endereço com um caminho depois da branch:** tudo o que vem depois de `/tree/` é a branch, até `?` ou `#` e sem a barra do fim; os códigos `%XX` são traduzidos.
+7. **Conferir no remoto ao registrar:** não se confere nem a branch no remoto nem o repo na lista de Reference; quem confere é o Start. Por isso o registro não chama o `gh` nem o `git` e vale onde o token do ambiente não enxerga o repo.
+8. **Marcar um repo no seletor:** nenhum marcado, sem procura no remoto; a lista de Reference inteira, em ordem alfabética, sem descrição. Lista vazia: o seletor abre vazio.
+9. **Os textos:** os quatro do documento, sem mudança.
+10. **O nome "PR branch" e o arquivo `pr-branches.json`:** o nome do arquivo e a versão `1` ficam; a entrada de uma branch não tem o campo `fork`; o `GLOSSARY.md` passa a dizer que a branch pode vir de um endereço de branch ou de um nome.
+
+Escolhas que o documento não fazia, decididas pelo dono no mesmo cartão:
+
+- **A chave sai do nome da branch pela mesma regra do PR** (a primeira chave do nome, em maiúsculas, `fix-totals-2` dá `TOTALS-2`), e a chave ocupada é recusada embaixo da primeira caixa, com as frases de hoje, sem abrir o seletor nem a segunda caixa. Sem chave no nome, a segunda caixa a pede.
+- **O nome da branch segue as regras inteiras do git**, escritas numa função pura do núcleo, sem chamar o git; a tabela é conferida contra `git check-ref-format --branch` num teste do sandbox (`docs/reference/git-commands.md`).
+- **Um endereço sem `http://` nem `https://` continua recusado**, e um texto com `/pull/` ou `/tree/` que não é endereço não vira nome de branch.
+- **O `Add extra repo…` ganha tudo o que o Start ganha**, porque os passos são os mesmos.
+- **O seletor de repo é um `window.createQuickPick` de escolha única**, o que o simulador desenha.
+- **O simulador desenha a caixa de `window.showInputBox`** (título, texto de ajuda, valor e a mensagem embaixo, com a borda de informação ou de erro), e a imitação ganha `InputBoxValidationSeverity` e aceita `{ message, severity }` do `validateInput`.
+- **Roteiro próprio** (`docs/validation/34-start-on-existing-branch.md`), e os roteiros das features 19 e 20 atualizados.
+- **À mão, só o dono:** o caso do Codespace e o Enter com a mensagem de informação.
+
+## Notas
+
+- **Entregue em quatro PRs, em fila** (todos mexem no C12 do `DESIGN.md`): o `+` com o endereço de uma branch (SOF-785, #324), o `+` com só o nome e o seletor de repo (SOF-786, #325), a default e a branch da Reference no passo da branch (SOF-787, #326), e a caixa do nome que aceita a branch do remoto, com o desenho da caixa no simulador e os roteiros (SOF-788, #327).
+- **Cenários novos do simulador:** `add-subtask-pick-repo` (o seletor de repo do `+`) e `start-name-remote-branch` (a caixa do nome com a mensagem de informação).
+- **O roteiro do dono:** `docs/validation/34-start-on-existing-branch.md`, com a linha na tabela de `docs/validation/README.md`; a parte 6 precisa de um Codespace. Os roteiros `19-add-existing-subtask.md` e `20-start-subtask.md` ganharam a parte da branch (a parte 8 de cada um). A feature só passa a "validada" quando o dono marcar.
+- **O que só o dono vê** (`docs/reference/manual-checks.md`): colar o endereço de uma branch de um repo que o token do ambiente não enxerga e dar Start nela; que o Enter fecha a caixa com a mensagem de informação embaixo (a documentação do VS Code diz que só o erro a segura, e a imitação segue a documentação; `docs/reference/vscode-api.md`, não confirmado); a cor da mensagem nos dois temas.
+- **Notas nas features 19 e 20:** as duas têm a nota desta feature (o texto de ajuda e a branch na caixa do `+`; o critério 17 da 20 mudou, e o 29 passou a valer só para o adaptador).
+- **Sem teste dentro de um VS Code de verdade** nesta feature.
+- **Achados da feature, para a triagem com o dono:** SOF-789 (o C12 diz que o endereço sem `http` é recusado, mas o código só recusa o que tem `/pull/` ou `/tree/`) e SOF-790 (o C12 diz que só Esc fecha o seletor de repo vazio, mas clicar fora também fecha).
 
 ## Fora do escopo
 
