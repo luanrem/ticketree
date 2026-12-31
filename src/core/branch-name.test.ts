@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { branchNameRefusal, DEFAULT_BRANCH_NAME_TEMPLATE, proposedBranchName, resolveBranchNameTemplate } from './branch-name.ts';
+import { branchNameAnswer, DEFAULT_BRANCH_NAME_TEMPLATE, proposedBranchName, resolveBranchNameTemplate } from './branch-name.ts';
 
 describe('proposedBranchName, with the template {key}-{slug}', () => {
   it.each([
@@ -51,44 +51,58 @@ describe('resolveBranchNameTemplate, the setting ticketree.branchNameTemplate', 
   });
 });
 
-describe('branchNameRefusal, what the box of the name says under it', () => {
+describe('branchNameAnswer, what the box of the name says under it', () => {
   const clone = ['main', 'ACME-201-invoice-filters', 'ACME-102-show-late-fee'];
+  const remote = { names: ['main', 'ACME-301-export-csv', 'export-totals', 'ACME-501-new-page'], shallow: false };
+  const shallow = { ...remote, shallow: true };
+  const refused = (text: string) => ({ kind: 'refused', text });
+  const onRemote = (name: string) => ({ kind: 'remote', text: `Branch ${name} is on the remote. Press Enter to start on it.` });
+  const fresh = { kind: 'new' };
 
   it.each([
     ['empty', ''],
     ['only spaces', '   '],
   ])('refuses a name %s with Enter a branch name.', (_name, typed) => {
-    expect(branchNameRefusal(typed, clone)).toBe('Enter a branch name.');
+    expect(branchNameAnswer(typed, clone, remote)).toEqual(refused('Enter a branch name.'));
   });
 
-  it('refuses a name that already exists in the clone with Branch {name} already exists.', () => {
-    expect(branchNameRefusal('ACME-201-invoice-filters', clone)).toBe('Branch ACME-201-invoice-filters already exists.');
+  it.each([
+    ['a name the clone has', 'ACME-201-invoice-filters', 'ACME-201-invoice-filters'],
+    ['the default of the clone, which the remote has too', 'main', 'main'],
+    ['a name the clone has, with the spaces of the ends', '  ACME-102-show-late-fee ', 'ACME-102-show-late-fee'],
+  ])('refuses %s with Branch {name} already exists.', (_name, typed, name) => {
+    expect(branchNameAnswer(typed, clone, remote)).toEqual(refused(`Branch ${name} already exists.`));
   });
 
-  it('takes the name without the spaces of the ends, in the refusal too', () => {
-    expect(branchNameRefusal('  main ', clone)).toBe('Branch main already exists.');
-    expect(branchNameRefusal('  ACME-102-other ', clone)).toBeUndefined();
+  it('refuses a name of the clone before it looks at the remote: in a shallow clone too, and with a search that failed', () => {
+    expect(branchNameAnswer('main', clone, shallow)).toEqual(refused('Branch main already exists.'));
+    expect(branchNameAnswer('main', clone, undefined)).toEqual(refused('Branch main already exists.'));
   });
 
-  it('accepts a name that the clone does not have', () => {
-    expect(branchNameRefusal('ACME-102-show-the-fee', clone)).toBeUndefined();
+  it.each([
+    ['a name only the remote has', 'export-totals'],
+    ['the same name, with the spaces of the ends', '  export-totals '],
+  ])('answers %s with the information to press Enter', (_name, typed) => {
+    expect(branchNameAnswer(typed, clone, remote)).toEqual(onRemote('export-totals'));
   });
 
-  describe('with the branches of the remote, when the search of the remote worked', () => {
-    const remote = ['main', 'ACME-301-export-csv'];
+  it('refuses a name only the remote has, in a shallow clone, with the reason of the step of the branch', () => {
+    expect(branchNameAnswer('ACME-501-new-page', clone, shallow)).toEqual(refused('Branch ACME-501-new-page is on the remote, but not available: shallow clone.'));
+  });
 
-    it.each([
-      ['a name that only the remote has', 'ACME-301-export-csv', 'Branch ACME-301-export-csv already exists on the remote.'],
-      ['the same name, with the spaces of the ends', ' ACME-301-export-csv  ', 'Branch ACME-301-export-csv already exists on the remote.'],
-      ['a name both have, which the clone refuses first', 'main', 'Branch main already exists.'],
-      ['an empty name', ' ', 'Enter a branch name.'],
-      ['a name neither has', 'ACME-301-csv-export-endpoint', undefined],
-    ])('refuses %s', (_name, typed, refusal) => {
-      expect(branchNameRefusal(typed, clone, remote)).toBe(refusal);
-    });
+  it('compares the exact name, capitals included: Export-Totals is not export-totals, and is a new branch', () => {
+    expect(branchNameAnswer('Export-Totals', clone, remote)).toEqual(fresh);
+    expect(branchNameAnswer('MAIN', clone, remote)).toEqual(fresh);
+  });
 
-    it('accepts a name of the remote when the search failed, which gives no branches of the remote', () => {
-      expect(branchNameRefusal('ACME-301-export-csv', clone, undefined)).toBeUndefined();
-    });
+  it.each([
+    ['a name neither has', 'ACME-301-csv-export-endpoint'],
+    ['a name that only contains the name of the remote', 'export-totals-2'],
+  ])('answers %s with a new branch', (_name, typed) => {
+    expect(branchNameAnswer(typed, clone, remote)).toEqual(fresh);
+  });
+
+  it('makes a new branch of the name of the remote when the search of the remote failed, which gives no branches of the remote', () => {
+    expect(branchNameAnswer('export-totals', clone, undefined)).toEqual(fresh);
   });
 });

@@ -46,9 +46,10 @@ type Adding = (folder: string, example: () => Promise<AddWorktreeResult>) => Pro
 function workspace(
   added?: Adding,
   extraFiles: Record<string, string> = {},
+  pushed: Record<string, string[]> = {},
 ): { disk: DiskPort; git: GitPort; created: string[] } {
   const disk = createExampleDisk('/workspace', extraFiles);
-  const inner = createExampleGit('/workspace');
+  const inner = createExampleGit('/workspace', undefined, pushed);
   const created: string[] = [];
   const git: GitPort = {
     ...inner,
@@ -141,7 +142,29 @@ describe('the steps of the Add extra repo', () => {
       { title: TITLE, placeholder: 'Pick the repo' },
       { title: TITLE, placeholder: 'Looking for branches of ACME-101 on the remote…' },
     ]);
-    expect(host.inputBoxes.map(({ title, prompt, ignoreFocusOut }) => ({ title, prompt, ignoreFocusOut }))).toEqual([{ title: TITLE, prompt: 'Name the new branch, made from origin/main', ignoreFocusOut: false }]);
+    expect(host.inputBoxes.map(({ title, prompt, ignoreFocusOut }) => ({ title, prompt, ignoreFocusOut }))).toEqual([{ title: TITLE, prompt: 'Name the new branch, made from origin/main, or type a branch of the remote', ignoreFocusOut: false }]);
+  });
+
+  it('criterion 41: has in the box of the name the help text, the information and the refusal of the Start, and the Enter on the information creates the extra worktree on the branch of the remote', async () => {
+    const ws = workspace(undefined, {}, { 'web-app': ['export-totals'] });
+    await open(ws);
+    host.answerQuickPicks('web-app');
+    host.answerInputBoxes('ACME-201-invoice-filters', 'main', 'export-totals');
+    await clickAdd('101 billing-api');
+    expect(host.inputBoxes[0]).toMatchObject({
+      title: TITLE,
+      prompt: 'Name the new branch, made from origin/main, or type a branch of the remote',
+      rejected: [
+        { value: 'ACME-201-invoice-filters', message: 'Branch ACME-201-invoice-filters already exists.' },
+        { value: 'main', message: 'Branch main already exists.' },
+      ],
+      message: { text: 'Branch export-totals is on the remote. Press Enter to start on it.', severity: vscode.InputBoxValidationSeverity.Info },
+      answer: 'export-totals',
+      open: false,
+    });
+    expect(ws.created).toEqual([`${ACME_101}/web-app`]);
+    expect(await snapshot('101 web-app')).toMatchObject({ contextValue: expect.stringMatching(/^subtask/) as string });
+    expect(host.messages).toEqual([]);
   });
 
   it('shows main, saved for ACME-101 with web-app, as not available: default branch, and picking it leaves the step open, with nothing created and no notice: criterion 41', async () => {

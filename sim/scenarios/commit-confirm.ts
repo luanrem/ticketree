@@ -1,7 +1,7 @@
 // The confirmation of the Commit, open over the window: ACME-101 has two files staged, and the button Commit of the row 101 billing-api was clicked and the message
 // ACME-101: calculate the late fee typed in its box. The modal asks Commit 2 files in billing-api?, with the message and the two staged files, src/late-fee.test.ts and
-// src/late-fee.ts, on the lines of its detail, and the button Commit. The user has not answered it, so the scenario stops there and nothing is committed. The box of the message is not drawn:
-// the simulator does not draw window.showInputBox.
+// src/late-fee.ts, on the lines of its detail, and the button Commit. The user has not answered it, so the scenario stops there and nothing is committed. The box of the message is already closed by then,
+// so it is not drawn.
 
 import * as vscode from 'vscode';
 import { COMMIT } from '../../src/core/commit.ts';

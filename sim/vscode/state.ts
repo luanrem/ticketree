@@ -2,7 +2,7 @@ import type * as vs from 'vscode';
 import type { FakeTextDocument } from './documents.ts';
 import { EventEmitter } from './events.ts';
 import type { QuickPickAnswer, ShownQuickPick } from './quick-pick.ts';
-import type { ConfigurationTarget, Selection, StatusBarAlignment, ThemeColor, Uri } from './types.ts';
+import type { ConfigurationTarget, InputBoxValidationSeverity, Selection, StatusBarAlignment, ThemeColor, Uri } from './types.ts';
 
 // Everything the imitation knows. One object, reset between tests and between scenarios.
 
@@ -231,7 +231,13 @@ export interface ShownMessage {
   resolve: (choice: string | undefined) => void;
 }
 
-/** A box of `window.showInputBox`: what it was given, the answers `validateInput` refused, and the answer that closed it. */
+/** The message a box shows under its text, with its severity: what `validateInput` answered with a text (an error) or with an `InputBoxValidationMessage`. */
+export interface InputBoxMessage {
+  text: string;
+  severity: InputBoxValidationSeverity;
+}
+
+/** A box of `window.showInputBox`: what it was given, the answers `validateInput` refused, the message under it, and the answer that closed it. */
 export interface ShownInputBox {
   title: string | undefined;
   prompt: string | undefined;
@@ -241,8 +247,12 @@ export interface ShownInputBox {
   valueSelection: [number, number] | undefined;
   /** Whether the box was given `ignoreFocusOut`: a click outside would not close it. Only kept; the simulator does not click outside. */
   ignoreFocusOut: boolean;
-  /** Each answer `validateInput` refused, with its message, in order; the box stayed open after each. */
+  /** Each answer `validateInput` refused, with its message, in order; the box stayed open after each. A refusal is an error: a text, or a message of severity `Error`. */
   rejected: { value: string; message: string }[];
+  /** The text the user typed without confirming it (`host.typeInInputBox`); undefined when none was typed, and the box shows its `value`. */
+  typed: string | undefined;
+  /** What the box shows under its text: the message of the answer that closed it, when its severity was `Info` or `Warning`, or the message of the text typed last, whatever its severity. A refused answer is in `rejected`, not here. */
+  message: InputBoxMessage | undefined;
   /** The text that closed the box; undefined while open or when closed with Esc. */
   answer: string | undefined;
   open: boolean;
@@ -351,6 +361,8 @@ export interface HostState {
   inputBoxes: ShownInputBox[];
   /** What the next boxes of `window.showInputBox` are answered, in order; undefined is Esc. */
   inputBoxAnswers: (string | undefined)[];
+  /** The `validateInput` each box was given, which `host.typeInInputBox` asks about a text typed; a box without one has none. */
+  inputBoxValidators: WeakMap<ShownInputBox, (value: string) => unknown>;
   /** The dialogs of `window.showOpenDialog` the extension opened, in order, the closed ones too. */
   openDialogs: ShownOpenDialog[];
   /** What the next dialogs of `window.showOpenDialog` are answered, in order: the path chosen, or undefined to cancel. */
@@ -455,6 +467,7 @@ function createState(): HostState {
     messages: [],
     inputBoxes: [],
     inputBoxAnswers: [],
+    inputBoxValidators: new WeakMap(),
     openDialogs: [],
     openDialogAnswers: [],
     openDialogError: undefined,

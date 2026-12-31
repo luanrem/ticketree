@@ -80,6 +80,90 @@ describe('the box of window.showInputBox', () => {
     expect(host.inputBoxes[0]?.rejected).toEqual([{ value: 'docs.example', message: 'Enter an http or https address.' }]);
   });
 
+  describe('with a validateInput that answers an InputBoxValidationMessage { message, severity }', () => {
+    const info = { message: 'Branch export-totals is on the remote. Press Enter to start on it.', severity: vscode.InputBoxValidationSeverity.Info };
+
+    it('has the three severities of VS Code', () => {
+      expect(vscode.InputBoxValidationSeverity).toEqual({ Info: 1, Warning: 2, Error: 3 });
+    });
+
+    it.each([
+      ['Info', vscode.InputBoxValidationSeverity.Info],
+      ['Warning', vscode.InputBoxValidationSeverity.Warning],
+    ])('closes the box with the text when the severity is %s, and keeps the message and the severity', async (_name, severity) => {
+      host.answerInputBoxes('export-totals');
+      await expect(vscode.window.showInputBox({ validateInput: () => ({ ...info, severity }) })).resolves.toBe('export-totals');
+      expect(host.inputBoxes[0]).toMatchObject({ answer: 'export-totals', open: false, rejected: [], message: { text: info.message, severity } });
+    });
+
+    it('keeps the box open when the severity is Error: the answer is refused with its message, and the next answer closes the box', async () => {
+      const validateInput = (value: string): vscode.InputBoxValidationMessage | undefined => (value === 'bad' ? { message: 'Not that.', severity: vscode.InputBoxValidationSeverity.Error } : undefined);
+      host.answerInputBoxes('bad', 'good');
+      await expect(vscode.window.showInputBox({ validateInput })).resolves.toBe('good');
+      expect(host.inputBoxes[0]?.rejected).toEqual([{ value: 'bad', message: 'Not that.' }]);
+      expect(host.inputBoxes[0]?.message).toBeUndefined();
+    });
+
+    it('takes a promise of the message, as it takes one of a text', async () => {
+      host.answerInputBoxes('export-totals');
+      await expect(vscode.window.showInputBox({ validateInput: () => Promise.resolve(info) })).resolves.toBe('export-totals');
+      expect(host.inputBoxes[0]?.message).toEqual({ text: info.message, severity: vscode.InputBoxValidationSeverity.Info });
+    });
+
+    it('takes a message with an empty text as no message', async () => {
+      host.answerInputBoxes('a');
+      await expect(vscode.window.showInputBox({ validateInput: () => ({ message: '', severity: vscode.InputBoxValidationSeverity.Error }) })).resolves.toBe('a');
+      expect(host.inputBoxes[0]).toMatchObject({ rejected: [], message: undefined });
+    });
+  });
+
+  describe('typing without confirming, which is what the user does before the Enter', () => {
+    it('keeps the text typed and the message the box shows under it, with its severity, and leaves the box open', async () => {
+      const validateInput = (value: string): vscode.InputBoxValidationMessage | undefined => (value === 'export-totals' ? { message: 'On the remote.', severity: vscode.InputBoxValidationSeverity.Info } : { message: 'Not found.', severity: vscode.InputBoxValidationSeverity.Error });
+      void vscode.window.showInputBox({ title: 'Start 303', value: 'ACME-303-', validateInput });
+      const box = host.inputBoxes[0]!;
+      await host.typeInInputBox(box, 'export-totals');
+      expect(box).toMatchObject({ value: 'ACME-303-', typed: 'export-totals', message: { text: 'On the remote.', severity: vscode.InputBoxValidationSeverity.Info }, open: true, answer: undefined });
+      await host.typeInInputBox(box, 'other');
+      expect(box).toMatchObject({ typed: 'other', message: { text: 'Not found.', severity: vscode.InputBoxValidationSeverity.Error }, open: true });
+      expect(box.rejected).toEqual([]);
+    });
+
+    it('shows no message when the text is accepted, or when the box has no validateInput', async () => {
+      void vscode.window.showInputBox({ validateInput: (value) => (value === 'a' ? 'No.' : undefined) });
+      void vscode.window.showInputBox({});
+      const [checked, free] = host.inputBoxes;
+      await host.typeInInputBox(checked!, 'a');
+      expect(checked?.message).toEqual({ text: 'No.', severity: vscode.InputBoxValidationSeverity.Error });
+      await host.typeInInputBox(checked!, 'b');
+      expect(checked).toMatchObject({ typed: 'b', message: undefined });
+      await host.typeInInputBox(free!, 'c');
+      expect(free).toMatchObject({ typed: 'c', message: undefined });
+    });
+  });
+
+  describe('untilInputBox', () => {
+    it('resolves at once with a box that is open and wanted', async () => {
+      void vscode.window.showInputBox({ title: 'Start 303' });
+      await expect(host.untilInputBox((box) => box.title === 'Start 303')).resolves.toBe(host.inputBoxes[0]);
+    });
+
+    it('waits for the box the test wants to open, and skips the ones it does not', async () => {
+      const waiting = host.untilInputBox((box) => box.title === 'Start 303');
+      void vscode.window.showInputBox({ title: 'Add a Story' });
+      void vscode.window.showInputBox({ title: 'Start 303' });
+      await expect(waiting).resolves.toBe(host.inputBoxes[1]);
+    });
+
+    it('does not take a box that is closed', async () => {
+      host.answerInputBoxes('ACME-400');
+      await vscode.window.showInputBox({ title: 'Add a Story' });
+      const waiting = host.untilInputBox((box) => box.title === 'Add a Story');
+      void vscode.window.showInputBox({ title: 'Add a Story' });
+      await expect(waiting).resolves.toBe(host.inputBoxes[1]);
+    });
+  });
+
   it('leaves a box open, with no answer, while the test has given it none', () => {
     void vscode.window.showInputBox(ADDRESS_BOX);
     expect(host.inputBoxes.map((box) => [box.answer, box.open])).toEqual([[undefined, true]]);

@@ -5,6 +5,7 @@ import type * as vs from 'vscode';
 import { closeDocument, openDocument, saveDocument, setDocumentDirty } from './documents.ts';
 import type { Disposable } from './events.ts';
 import { globMatches } from './glob.ts';
+import { messageOfValidation } from './input-box.ts';
 import { contextKeyValues, fireConfigurationChanged, resetState, state, viewInProgress, type ConfigurationUpdate, type FakeStatusBarItem, type FakeTab, type FakeTreeView, type ShownInputBox, type ShownMessage, type ShownOpenDialog } from './state.ts';
 import type { QuickPickAnswer, ShownQuickPick } from './quick-pick.ts';
 import { activateTab, closeTab, openTab, type OpenTabOptions } from './tabs.ts';
@@ -329,6 +330,13 @@ export const host = {
     state.inputBoxAnswers.push(...answers);
   },
 
+  /** Acts as the user typing `text` in an open box without confirming it: the box keeps the text, and the message its `validateInput` answers for it, with its severity, and stays open. */
+  async typeInInputBox(box: ShownInputBox, text: string): Promise<void> {
+    box.typed = text;
+    box.message = messageOfValidation(await state.inputBoxValidators.get(box)?.(text));
+    state.changed.fire();
+  },
+
   /** The boxes of `window.showInputBox` the extension opened, in order, the closed ones too. */
   get inputBoxes(): ShownInputBox[] {
     return state.inputBoxes;
@@ -376,6 +384,24 @@ export const host = {
         if (!picker) return;
         listening.dispose();
         resolve(picker);
+      });
+    });
+  },
+
+  /** Resolves with the first open box of text that `wanted` accepts, now or when what the boxes show changes: a scenario waits with it for the box it captures. */
+  untilInputBox(wanted: (box: ShownInputBox) => boolean): Promise<ShownInputBox> {
+    return new Promise((resolve) => {
+      const found = (): ShownInputBox | undefined => state.inputBoxes.find((box) => box.open && wanted(box));
+      const now = found();
+      if (now) {
+        resolve(now);
+        return;
+      }
+      const listening = state.changed.event(() => {
+        const box = found();
+        if (!box) return;
+        listening.dispose();
+        resolve(box);
       });
     });
   },

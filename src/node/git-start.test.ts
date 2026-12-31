@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSandbox, type Sandbox } from '../../scripts/sandbox.ts';
 import { indicatorsOf } from '../core/indicators.ts';
-import { startSubtask, type StartRepo, type StartTarget } from '../core/start-subtask.ts';
+import { nameBoxOf, startSubtask, type StartRepo, type StartTarget } from '../core/start-subtask.ts';
 import { createSystemClock } from './clock.ts';
 import { createNodeDisk } from './disk.ts';
 import { fakeGit } from './fake-git.ts';
@@ -385,6 +385,35 @@ describe('what the git adapter does to start a Sub-task on a branch of the remot
     expect(await git.currentBranch(worktree)).toEqual({ kind: 'branch', name: 'export-totals' });
     expect(await sandbox.git(worktree, 'log', '-1', '--format=%s')).toBe('Export the totals of the invoices');
     expect(await sandbox.git(repo.clone, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/')).toBe('export-totals\nmain');
+  });
+
+  it.each([
+    ['a clone of the usual kind', []],
+    ['a clone of one branch', ['--single-branch']],
+  ])('criteria 30 and 39: the box of the name answers a branch of the remote typed, and the Enter creates the worktree of ACME-303 on it, in %s, with no new branch', async (_kind, options) => {
+    const target = await subtaskFolder('ACME-303');
+    const repo = await cloneOfBillingApi(...options);
+    const search = await git.listRemoteBranches(repo.clone);
+    const box = await nameBoxOf(git, target, repo, '{key}-{slug}', search);
+    const answer = box.kind === 'box' ? box.answer('export-totals') : undefined;
+    expect(answer).toEqual({ kind: 'remote', text: 'Branch export-totals is on the remote. Press Enter to start on it.' });
+    const result = await startSubtask(ports, { target, repo, branch: 'export-totals', existing: answer?.kind === 'remote' });
+    const worktree = join(target.folder, 'billing-api');
+    expect(result).toMatchObject({ kind: 'started', worktree });
+    expect(await sandbox.git(worktree, 'status', '-sb')).toBe('## export-totals...origin/export-totals');
+    expect(await sandbox.git(repo.clone, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/')).toBe('export-totals\nmain');
+  });
+
+  it('criterion 40: shows Start failed in billing-api (303), with the first line of the error and Show output, and leaves the folder of the Sub-task and the fetch of the clone as they were, when git cannot create the worktree on the branch of the remote', async () => {
+    const target = await subtaskFolder('ACME-303');
+    const repo = await cloneOfBillingApi('--single-branch');
+    const failing = createNodeGit({ env: await fakeGit(folder, 'case "$*" in *"worktree add"*) echo "fatal: cannot create the worktree of export-totals" >&2; echo "hint: second line" >&2; exit 128;; esac\nexec "$(PATH=${PATH#*:} command -v git)" "$@"', hermetic) });
+    const [files, lines] = [await readdir(target.folder), await fetchLines(repo.clone)];
+    const result = await startSubtask({ ...ports, git: failing }, { target, repo, branch: 'export-totals', existing: true });
+    expect(result).toMatchObject({ kind: 'failed', warning: { text: 'Start failed in billing-api (303). fatal: cannot create the worktree of export-totals', button: 'Show output' } });
+    expect(await readdir(target.folder)).toEqual(files);
+    expect(await fetchLines(repo.clone)).toEqual(lines);
+    expect(await sandbox.git(repo.clone, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/')).toBe('main');
   });
 
   it('finds the branch of the remote in a clone of one branch, which knows only the default, and creates the worktree on it', async () => {

@@ -1,6 +1,6 @@
 // The picker of the repo of `Add existing Sub-task…` open over the window: the name of a branch, `export-totals`, was typed in the box of the Story 300, and the picker
 // `Add existing Sub-task to 300` lists the six repos of the Reference list, in order, with none marked. The user has not answered it, so the scenario stops there and nothing is
-// created. The simulator does not draw the box (DESIGN.md C12), so the capture shows the picker over the tree as it was.
+// created. The box of the text is already closed by then, so the capture shows the picker over the tree as it was.
 
 import * as vscode from 'vscode';
 import { ADD_EXISTING_SUBTASK } from '../../src/core/add-subtask.ts';

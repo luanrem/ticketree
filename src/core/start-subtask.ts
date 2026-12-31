@@ -1,4 +1,4 @@
-import { branchNameRefusal, proposedBranchName } from './branch-name.ts';
+import { branchNameAnswer, proposedBranchName, type NameAnswer } from './branch-name.ts';
 import type { Clock } from './clock.ts';
 import { firstLineOfFailure, firstLineOfRefusal, refusalWarning } from './first-line.ts';
 import { installCommandAtClick, type InstallTarget } from './install.ts';
@@ -182,30 +182,33 @@ export function branchNameBox(target: StartTarget, repo: StartRepo, template: st
   return { title: startTitle(target), prompt: `Name the new branch, made from origin/${repo.defaultBranch}`, value: proposedBranchName(target.key, target.title, template) };
 }
 
+/** What the help text of the box of the name adds when it offers the branches of the remote. */
+const OR_A_BRANCH_OF_THE_REMOTE = ', or type a branch of the remote';
+
 /** What the help text of the box of the name adds when the search of the remote failed. */
 const CANNOT_CHECK_THE_REMOTE = 'no access: cannot check the remote';
 
-/** The box of the name, ready to open: what it shows, and what it says under it for each name typed. */
+/** The box of the name, ready to open: what it shows, and what it answers for each name typed (`branchNameAnswer`). */
 export type NameBoxReading =
-  | { kind: 'box'; box: { title: string; prompt: string; value: string }; refusal: (typed: string) => string | undefined }
+  | { kind: 'box'; box: { title: string; prompt: string; value: string }; answer: (typed: string) => NameAnswer }
   /** The branches of the clone could not be listed: the Start ends with its error notice, and no box opens. */
   | { kind: 'failed'; warning: Warning };
 
 /**
- * Gets the box of the name ready for the repo chosen: the branches of its clone are listed once, now, so that the box refuses a name the clone has without asking git at each
- * key. A name the remote has is refused too, by the search of the remote of this Start; when the search failed, no name is refused for that, and the help text says the remote
- * could not be checked. A listing that fails ends the Start with its error notice, as a creation that fails does.
+ * Gets the box of the name ready for the repo chosen: the branches of its clone are listed once, now, so that the box answers for a name the clone has without asking git at each
+ * key. A name the remote has is answered by the search of the remote of this Start (`branchNameAnswer`), and the help text offers a branch of the remote, unless the clone is
+ * shallow, where it is refused; when the search failed, the remote answers nothing, and the help text says it could not be checked. A listing that fails ends the Start with its
+ * error notice, as a creation that fails does.
  */
 export async function nameBoxOf(git: GitPort, target: StartTarget, repo: StartRepo, template: string, search: RemoteBranchesReading): Promise<NameBoxReading> {
   const branches = await git.listLocalBranches(repo.clone);
   if (branches.kind === 'failed') return { kind: 'failed', warning: startRefused(target, repo.name, `${target.folder}/${repo.name}`, branches.output) };
   const box = branchNameBox(target, repo, template);
-  const remote = search.kind === 'branches' ? search.names : undefined;
-  return {
-    kind: 'box',
-    box: remote === undefined ? { ...box, prompt: `${box.prompt} · ${CANNOT_CHECK_THE_REMOTE}` } : box,
-    refusal: (typed) => branchNameRefusal(typed, branches.names, remote),
-  };
+  const remote = search.kind === 'branches' ? { names: search.names, shallow: repo.shallow } : undefined;
+  let prompt = box.prompt;
+  if (remote === undefined) prompt = `${prompt} · ${CANNOT_CHECK_THE_REMOTE}`;
+  else if (!repo.shallow) prompt = `${prompt}${OR_A_BRANCH_OF_THE_REMOTE}`;
+  return { kind: 'box', box: { ...box, prompt }, answer: (typed) => branchNameAnswer(typed, branches.names, remote) };
 }
 
 /** What the Start of a Sub-task was asked: the Sub-task, the repo chosen and the branch, the name of the new branch as typed or the name of a branch of the remote. */

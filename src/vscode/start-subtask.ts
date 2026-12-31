@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { resolveBranchNameTemplate } from '../core/branch-name.ts';
+import { resolveBranchNameTemplate, type NameAnswer } from '../core/branch-name.ts';
 import type { RemoteBranchesReading } from '../core/ports.ts';
 import type { Row } from '../core/row.ts';
 import {
@@ -55,6 +55,12 @@ async function pickBranch(ports: Ports, output: vscode.OutputChannel, title: str
   return option.existing === undefined ? { kind: 'new', search: first.search } : { kind: 'existing', branch: option.existing };
 }
 
+/** What the box of the name shows under the name typed: the refusal as a text, which is an error, and the information as a message of severity `Info`, which the Enter does not stop. */
+function validationOf(answer: NameAnswer): string | vscode.InputBoxValidationMessage | undefined {
+  if (answer.kind === 'refused') return answer.text;
+  return answer.kind === 'remote' ? { message: answer.text, severity: vscode.InputBoxValidationSeverity.Info } : undefined;
+}
+
 /** What the steps of the Start gave: the repo, the branch, and true for a branch of the remote. */
 export interface StartSteps {
   repo: StartRepo;
@@ -81,8 +87,9 @@ export async function walkStartSteps(ports: Ports, output: vscode.OutputChannel,
     showWarning(nameBox.warning, output);
     return undefined;
   }
-  const branch = await vscode.window.showInputBox({ ...nameBox.box, title: step.title, validateInput: nameBox.refusal });
-  return branch === undefined ? undefined : { repo, branch, existing: false };
+  const branch = await vscode.window.showInputBox({ ...nameBox.box, title: step.title, validateInput: (typed) => validationOf(nameBox.answer(typed)) });
+  // The name of a branch of the remote is started on, as the branch picked in the step of the branch is.
+  return branch === undefined ? undefined : { repo, branch, existing: nameBox.answer(branch).kind === 'remote' };
 }
 
 /**

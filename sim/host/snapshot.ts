@@ -6,6 +6,7 @@ import { decorationOf } from '../vscode/decorations.ts';
 import { isReadonlyPath } from '../vscode/readonly.ts';
 import { contextKeyValues, state, viewInProgress, type FakeTreeView } from '../vscode/state.ts';
 import {
+  InputBoxValidationSeverity,
   StatusBarAlignment,
   TabInputCustom,
   TabInputNotebook,
@@ -118,6 +119,19 @@ export interface QuickPickSnapshot {
   checked: string[];
 }
 
+/** The box of `window.showInputBox` open at the top of the window. */
+export interface InputBoxSnapshot {
+  title: string;
+  /** The help text, under the field. */
+  prompt: string;
+  /** The grey text of the field while it has no text. */
+  placeholder: string;
+  /** The text in the field: what the user typed, or, with nothing typed, the value the box came with. */
+  text: string;
+  /** The message under the field, with the severity that colours its border; undefined for none. */
+  message: { text: string; severity: 'info' | 'warning' | 'error' } | undefined;
+}
+
 export interface WorkbenchSnapshot {
   containers: ContainerSnapshot[];
   statusLeft: StatusItemSnapshot[];
@@ -126,6 +140,8 @@ export interface WorkbenchSnapshot {
   tabs: TabSnapshot[];
   /** The open picker; undefined when none is. VS Code shows one at a time, the last one shown. */
   quickPick: QuickPickSnapshot | undefined;
+  /** The open box of text; undefined when none is. The window draws it only when no picker is open. */
+  inputBox: InputBoxSnapshot | undefined;
 }
 
 export interface SnapshotOptions {
@@ -284,6 +300,20 @@ function collectQuickPick(): QuickPickSnapshot | undefined {
   };
 }
 
+const SEVERITY_NAMES = { [InputBoxValidationSeverity.Info]: 'info', [InputBoxValidationSeverity.Warning]: 'warning', [InputBoxValidationSeverity.Error]: 'error' } as const;
+
+function collectInputBox(): InputBoxSnapshot | undefined {
+  const open = state.inputBoxes.findLast((box) => box.open);
+  if (!open) return undefined;
+  return {
+    title: open.title ?? '',
+    prompt: open.prompt ?? '',
+    placeholder: open.placeHolder ?? '',
+    text: open.typed ?? open.value ?? '',
+    message: open.message === undefined ? undefined : { text: open.message.text, severity: SEVERITY_NAMES[open.message.severity] },
+  };
+}
+
 /** Everything the workbench would show right now. */
 export async function collectWorkbench(manifest: Manifest, options: SnapshotOptions = {}): Promise<WorkbenchSnapshot> {
   const keys = contextKeyValues();
@@ -316,6 +346,7 @@ export async function collectWorkbench(manifest: Manifest, options: SnapshotOpti
     ),
     tabs,
     quickPick: collectQuickPick(),
+    inputBox: collectInputBox(),
   };
 }
 

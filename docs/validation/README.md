@@ -135,3 +135,4 @@ Depois de validar, troque a primeira linha do roteiro para `Validado pelo dono: 
 | 27 Commit | `docs/validation/27-commit.md` | não |
 | 28 Push and create PR | `docs/validation/28-push-and-create-pr.md` | não |
 | 33 Own GitHub login | `docs/validation/33-own-github-login.md` | não |
+| 34 Start on existing branch | `docs/validation/34-start-on-existing-branch.md` | não |

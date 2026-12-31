@@ -140,7 +140,7 @@ describe('the box of the name', () => {
     host.answerInputBoxes(undefined);
     await pressStart('102 web-app');
     expect(host.inputBoxes.map(({ title, prompt, value, ignoreFocusOut }) => ({ title, prompt, value, ignoreFocusOut }))).toEqual([
-      { title: 'Start 102', prompt: 'Name the new branch, made from origin/main', value: 'ACME-102-show-late-fee', ignoreFocusOut: false },
+      { title: 'Start 102', prompt: 'Name the new branch, made from origin/main, or type a branch of the remote', value: 'ACME-102-show-late-fee', ignoreFocusOut: false },
     ]);
   });
 
@@ -149,7 +149,7 @@ describe('the box of the name', () => {
     host.answerQuickPicks('admin-tools');
     host.answerInputBoxes(undefined);
     await pressStart('102 web-app');
-    expect(host.inputBoxes[0]?.prompt).toBe('Name the new branch, made from origin/master');
+    expect(host.inputBoxes[0]?.prompt).toBe('Name the new branch, made from origin/master, or type a branch of the remote');
   });
 
   it('fills the name with the template of ticketree.branchNameTemplate', async () => {
@@ -352,7 +352,7 @@ describe('the step of the branch', () => {
     host.answerInputBoxes(undefined);
     await pressStart('301');
     expect(host.quickPicks.map(({ open: shown }) => shown)).toEqual([false, false]);
-    expect(host.inputBoxes.map(({ title, prompt, value }) => ({ title, prompt, value }))).toEqual([{ title: 'Start 301', prompt: 'Name the new branch, made from origin/main', value: 'ACME-301-csv-export-endpoint' }]);
+    expect(host.inputBoxes.map(({ title, prompt, value }) => ({ title, prompt, value }))).toEqual([{ title: 'Start 301', prompt: 'Name the new branch, made from origin/main, or type a branch of the remote', value: 'ACME-301-csv-export-endpoint' }]);
     expect(host.outputLines('Ticketree')).toEqual([]);
   });
 
@@ -368,14 +368,17 @@ describe('the step of the branch', () => {
     expect(await readView('ticketree.reference', manifest)).toEqual(before);
   });
 
-  it('opens the box of the name with Create a new branch, and the box refuses a name the remote has', async () => {
+  it('opens the box of the name with Create a new branch, and the box says under it that a name the remote has is on the remote, as information, with no refusal', async () => {
     const ws = workspace(undefined, PUSHED);
     await open(ws);
     host.answerQuickPicks('billing-api', 'Create a new branch');
-    host.answerInputBoxes('ACME-301-export-csv', undefined);
+    host.answerInputBoxes('ACME-301-export-csv');
     await pressStart('301');
-    expect(host.inputBoxes[0]).toMatchObject({ prompt: 'Name the new branch, made from origin/main', rejected: [{ value: 'ACME-301-export-csv', message: 'Branch ACME-301-export-csv already exists on the remote.' }] });
-    expect(ws.created).toEqual([]);
+    expect(host.inputBoxes[0]).toMatchObject({
+      prompt: 'Name the new branch, made from origin/main, or type a branch of the remote',
+      rejected: [],
+      message: { text: 'Branch ACME-301-export-csv is on the remote. Press Enter to start on it.', severity: vscode.InputBoxValidationSeverity.Info },
+    });
   });
 
   it('creates, with ACME-301-export-csv chosen, the worktree of billing-api on it, with no box, and the row turns into 301 billing-api with the branch below it', async () => {
@@ -607,5 +610,104 @@ describe('the shallow clone', () => {
     await pressStart('501');
     expect(ws.created).toEqual([['/workspace/docs-site', '/workspace/z-tickets/ACME-500/ACME-501/docs-site', 'ACME-501-other-page', 'main']]);
     expect(host.messages).toEqual([]);
+  });
+});
+
+describe('the branch of the remote typed in the box of the name', () => {
+  const REMOTE = { 'billing-api': ['export-totals'] };
+  const FOLDER_303 = '/workspace/z-tickets/ACME-300/ACME-303';
+
+  /** The example data with the Sub-task ACME-303, registered by its key, with no worktree, and the branch export-totals, which has no key, on the remote of billing-api. */
+  async function withAcme303(pushed: Record<string, string[]> = REMOTE): Promise<ReturnType<typeof workspace>> {
+    const ws = workspace(undefined, pushed);
+    await ws.disk.writeText(`${FOLDER_303}/ACME-303.md`, '# [billing-api] Export totals\n');
+    await open(ws);
+    return ws;
+  }
+
+  it('criterion 29: shows under the box, as information with the severity Info, Branch export-totals is on the remote. Press Enter to start on it., and the box closes with the text', async () => {
+    await withAcme303();
+    host.answerQuickPicks('billing-api');
+    host.answerInputBoxes('export-totals');
+    await pressStart('303');
+    expect(host.inputBoxes).toHaveLength(1);
+    expect(host.inputBoxes[0]).toMatchObject({
+      title: 'Start 303',
+      prompt: 'Name the new branch, made from origin/main, or type a branch of the remote',
+      rejected: [],
+      message: { text: 'Branch export-totals is on the remote. Press Enter to start on it.', severity: vscode.InputBoxValidationSeverity.Info },
+      answer: 'export-totals',
+      open: false,
+    });
+  });
+
+  it('starts on the branch of the remote, with no new branch, by the same way as the branch picked in the step of the branch, and the row turns into 303 billing-api', async () => {
+    const ws = await withAcme303();
+    host.answerQuickPicks('billing-api');
+    host.answerInputBoxes(' export-totals ');
+    await pressStart('303');
+    expect(ws.created).toEqual([['/workspace/billing-api', `${FOLDER_303}/billing-api`, 'export-totals']]);
+    expect(await snapshot('303 billing-api')).toMatchObject({ icon: 'repo', iconSpin: false, contextValue: 'subtask' });
+    expect(host.messages).toEqual([]);
+  });
+
+  it('is a new branch, from the default, for the same name in other capitals: Export-Totals', async () => {
+    const ws = await withAcme303();
+    host.answerQuickPicks('billing-api');
+    host.answerInputBoxes('Export-Totals');
+    await pressStart('303');
+    expect(host.inputBoxes[0]).toMatchObject({ rejected: [], message: undefined, answer: 'Export-Totals' });
+    expect(ws.created).toEqual([['/workspace/billing-api', `${FOLDER_303}/billing-api`, 'Export-Totals', 'main']]);
+  });
+
+  it('criterion 38: makes a new branch with the same steps as before: the step of the repo, the step of the branch, which closes, and one box', async () => {
+    const ws = await withAcme303();
+    host.answerQuickPicks('billing-api');
+    host.answerInputBoxes('ACME-303-export-totals');
+    await pressStart('303');
+    expect(host.quickPicks.map(({ placeholder, open: shown }) => [placeholder, shown])).toEqual([
+      ['Pick the repo', false],
+      ['Looking for branches of ACME-303 on the remote…', false],
+    ]);
+    expect(host.inputBoxes).toHaveLength(1);
+    expect(host.inputBoxes[0]?.message).toBeUndefined();
+    expect(ws.created).toEqual([['/workspace/billing-api', `${FOLDER_303}/billing-api`, 'ACME-303-export-totals', 'main']]);
+  });
+
+  it('criterion 33: refuses, as an error, the branch of the remote of the shallow clone docs-site, Branch ACME-501-new-page is on the remote, but not available: shallow clone., and the box stays open', async () => {
+    const ws = workspace(undefined, { 'docs-site': ['ACME-501-new-page'] });
+    await ws.disk.writeText('/workspace/z-tickets/ACME-500/ACME-501/ACME-501.md', '# [docs-site] New page\n');
+    await open(ws);
+    host.answerQuickPicks('docs-site', 'Create a new branch');
+    host.answerInputBoxes('ACME-501-new-page', undefined);
+    await pressStart('501');
+    expect(host.inputBoxes[0]).toMatchObject({
+      prompt: 'Name the new branch, made from origin/main',
+      rejected: [{ value: 'ACME-501-new-page', message: 'Branch ACME-501-new-page is on the remote, but not available: shallow clone.' }],
+      message: undefined,
+      answer: undefined,
+      open: false,
+    });
+    expect(ws.created).toEqual([]);
+  });
+
+  it('criterion 35: does not look at the remote when the search of legacy-reports failed, and makes a new branch of the name typed', async () => {
+    const ws = workspace(undefined, { 'legacy-reports': ['export-totals'] });
+    await ws.disk.writeText(`${FOLDER_303}/ACME-303.md`, '# [legacy-reports] Export totals\n');
+    await open(ws);
+    host.answerQuickPicks('legacy-reports');
+    host.answerInputBoxes('export-totals');
+    await pressStart('303');
+    expect(host.inputBoxes[0]).toMatchObject({ prompt: 'Name the new branch, made from origin/main · no access: cannot check the remote', rejected: [], message: undefined, answer: 'export-totals' });
+    expect(ws.created).toEqual([['/workspace/legacy-reports', `${FOLDER_303}/legacy-reports`, 'export-totals', 'main']]);
+  });
+
+  it('refuses the default of the clone, which the remote has too, with Branch main already exists., before it looks at the remote', async () => {
+    const ws = await withAcme303();
+    host.answerQuickPicks('billing-api');
+    host.answerInputBoxes('main', undefined);
+    await pressStart('303');
+    expect(host.inputBoxes[0]?.rejected).toEqual([{ value: 'main', message: 'Branch main already exists.' }]);
+    expect(ws.created).toEqual([]);
   });
 });
