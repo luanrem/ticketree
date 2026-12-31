@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import manifest from '../../package.json';
-import { paletteCommands, titleActions } from '../../sim/host/manifest.ts';
+import { paletteCommands, rowMenuActions, titleActions } from '../../sim/host/manifest.ts';
 import { evaluateWhen } from '../../sim/host/when.ts';
 import { ADD_STORY } from '../core/add-story.ts';
 import { ADD_EXISTING_SUBTASK } from '../core/add-subtask.ts';
@@ -557,14 +557,15 @@ describe('the manifest', () => {
     expect(Math.max(...orders)).toBe(9);
   });
 
+  /** Whether the menu a right click opens on a row of the Stories view with this contextValue has Set title…. Its `when` uses only `view` and `viewItem`, so no other context keys. */
+  const menuShowsSetTitle = (viewItem: string): boolean => rowMenuActions(manifest, 'ticketree.stories', viewItem, {}).some(({ title }) => title === SET_TITLE.title);
+
   it.each(['story', 'subtask', 'subtask.noWorktree', 'subtask.behindRemote', 'subtask.shallow', 'subtask.running', 'subtask.merging.finish', 'subtask.shallow.merging.install'])('shows Set title… on a row with the contextValue %s', (viewItem) => {
-    const when = (manifest.contributes as { menus: Record<string, { command: string; when?: string }[]> }).menus['view/item/context']?.filter((item) => item.command === SET_TITLE.command).map((item) => item.when ?? '');
-    expect(when?.some((clause) => (clause.includes('viewItem == story') ? viewItem === 'story' : new RegExp(/viewItem =~ \/(.*)\//.exec(clause)?.[1] ?? '$^').test(viewItem)))).toBe(true);
+    expect(menuShowsSetTitle(viewItem)).toBe(true);
   });
 
   it.each(['otherFolders', 'otherFolder', 'docLink', 'issueLink', 'notes', 'noteFile', 'branch', 'pr', 'pr.none', 'plan', 'changedFile', 'referenceRepo', 'activeFile', 'copySubtask'])('does not show Set title… on a row with the contextValue %s', (viewItem) => {
-    const when = (manifest.contributes as { menus: Record<string, { command: string; when?: string }[]> }).menus['view/item/context']?.filter((item) => item.command === SET_TITLE.command).map((item) => item.when ?? '');
-    expect(when?.some((clause) => (clause.includes('viewItem == story') ? viewItem === 'story' : new RegExp(/viewItem =~ \/(.*)\//.exec(clause)?.[1] ?? '$^').test(viewItem)))).toBe(false);
+    expect(menuShowsSetTitle(viewItem)).toBe(false);
   });
 
   it('puts Set doc link… as the one button of a docLink row in the Stories view', () => {
