@@ -14,6 +14,7 @@ import { createFailingGit } from '../../sim/ports/failing-git.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
+import { createLiveDisk } from '../../sim/ports/live-disk.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createTurnedOn } from '../../sim/turned-on.ts';
 import { host } from '../../sim/vscode/host.ts';
@@ -41,26 +42,6 @@ function useFakeTimers(): void {
   afterEach(() => {
     vi.useRealTimers();
   });
-}
-
-/** A disk over files that the test changes while the extension runs; what the extension writes lands in the same record. */
-function liveDisk(files: Record<string, string>): DiskPort {
-  const now = (): DiskPort => createMemoryDisk(files);
-  return {
-    list: (path) => now().list(path),
-    isDirectory: (path) => now().isDirectory(path),
-    readText: (path) => now().readText(path),
-    tryReadText: (path) => now().tryReadText(path),
-    tryReadBytes: (path) => now().tryReadBytes(path),
-    writeText: (path, text) => {
-      files[path] = text;
-      return Promise.resolve();
-    },
-    // A path that ends with `/` is an empty folder.
-    createFolder: (path) => now().createFolder(path).then(() => {
-      files[`${path}/`] = '';
-    }),
-  };
 }
 
 function open(disk: DiskPort = createExampleDisk('/workspace'), folders = ['/workspace'], git: GitPort = createExampleGit('/workspace'), turnOn = start): vscode.ExtensionContext {
@@ -201,7 +182,7 @@ describe('the Stories view', () => {
 
   it('does not read the folder again each time the tree asks for its rows, only when the reader says it changed', async () => {
     const files: Record<string, string> = { '/workspace/z-tickets/ACME-1/': '' };
-    const disk = liveDisk(files);
+    const disk = createLiveDisk(files, { base: createMemoryDisk });
     let listings = 0;
     open({ ...disk, list: (path) => (listings++, disk.list(path)) });
     expect((await readView(VIEW, manifest)).rows.map((row) => row.label)).toEqual(['1']);
@@ -546,7 +527,7 @@ describe('the Stories view, colors of the Stories', () => {
 
   it('keeps the color of a Story that is saved, even when a Story with a lower number shows up later', async () => {
     const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/': '', [COLORS_FILE]: '{"version":1,"colors":{"ACME-100":"teal"}}' };
-    open(liveDisk(files));
+    open(createLiveDisk(files, { base: createMemoryDisk }));
     await readView(VIEW, manifest);
     files['/workspace/z-tickets/ACME-50/'] = '';
     await readAgain();
@@ -566,7 +547,7 @@ describe('the Stories view, colors of the Stories', () => {
 
   it('does not create the state folder in a workspace with no Story', async () => {
     const files: Record<string, string> = { '/workspace/z-tickets/scratch/todo.md': 'x' };
-    open(liveDisk(files));
+    open(createLiveDisk(files, { base: createMemoryDisk }));
     await readView(VIEW, manifest);
     expect(Object.keys(files)).toEqual(['/workspace/z-tickets/scratch/todo.md']);
   });
@@ -576,7 +557,7 @@ describe('the Stories view, colors of the Stories', () => {
     ['an unknown version', '{ "version": 2, "colors": { "ACME-100": "pink" } }', 'unknown version 2'],
   ])('warns with a Show output button when the file of colors has %s, gives the Stories their colors in memory and leaves the file as it was', async (_what, text, detail) => {
     const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/': '', '/workspace/z-tickets/ACME-200/': '', [COLORS_FILE]: text };
-    open(liveDisk(files));
+    open(createLiveDisk(files, { base: createMemoryDisk }));
     const view = await readView(VIEW, manifest);
     expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons, message.modal])).toEqual([
       ['error', 'Could not read the Story colors.', ['Show output'], false],
@@ -587,7 +568,7 @@ describe('the Stories view, colors of the Stories', () => {
   });
 
   it('opens the output channel with the path of the file of colors when the user picks Show output', async () => {
-    open(liveDisk({ '/workspace/z-tickets/ACME-100/': '', [COLORS_FILE]: 'nope' }));
+    open(createLiveDisk({ '/workspace/z-tickets/ACME-100/': '', [COLORS_FILE]: 'nope' }, { base: createMemoryDisk }));
     await readView(VIEW, manifest);
     const [message] = host.openMessages;
     if (!message) throw new Error('no warning was shown');
@@ -599,7 +580,7 @@ describe('the Stories view, colors of the Stories', () => {
 
   it('keeps the colors it gave in memory with the file unreadable, and does not change them at the next reading', async () => {
     const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/': '', [COLORS_FILE]: 'nope' };
-    open(liveDisk(files));
+    open(createLiveDisk(files, { base: createMemoryDisk }));
     await readView(VIEW, manifest);
     files['/workspace/z-tickets/ACME-50/'] = '';
     await readAgain();
@@ -612,7 +593,7 @@ describe('the Stories view, colors of the Stories', () => {
 
   it('warns that the colors could not be saved, with a Show output button, and keeps the colors while the saving fails', async () => {
     const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/': '' };
-    open({ ...liveDisk(files), writeText: () => Promise.reject(new Error('EACCES: permission denied')) });
+    open({ ...createLiveDisk(files, { base: createMemoryDisk }), writeText: () => Promise.reject(new Error('EACCES: permission denied')) });
     const first = await readView(VIEW, manifest);
     expect(host.openMessages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Could not save the Story colors.', ['Show output']]]);
     expect(host.outputLines('Ticketree')).toEqual([`${COLORS_FILE}: EACCES: permission denied`]);
@@ -630,7 +611,7 @@ describe('the Stories view, colors of the Stories', () => {
 
   it('gives the same colors in a new reading in the same window when the saving fails and the folder of a Story is gone and comes back', async () => {
     const files: Record<string, string> = { '/workspace/z-tickets/ACME-100/': '', '/workspace/z-tickets/ACME-200/': '' };
-    open({ ...liveDisk(files), writeText: () => Promise.reject(new Error('EIO')) });
+    open({ ...createLiveDisk(files, { base: createMemoryDisk }), writeText: () => Promise.reject(new Error('EIO')) });
     const first = (await readView(VIEW, manifest)).rows.map((row) => [row.label, row.iconColor]);
     expect(first).toEqual([
       ['100', 'ticketree.storyBlue'],
@@ -649,7 +630,7 @@ describe('the Stories view, colors of the Stories', () => {
 
 /** A workspace whose folders and worktrees change under the extension, as they do when a session or the user works. */
 function openChanging(files: Record<string, string>, worktrees: Record<string, BranchReading> = {}): vscode.ExtensionContext {
-  const disk = liveDisk(files);
+  const disk = createLiveDisk(files, { base: createMemoryDisk });
   const git: GitPort = {
     ...createMemoryGit(worktrees),
     // What the worktrees are at each reading, as the test left them.

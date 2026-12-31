@@ -2,10 +2,10 @@ import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../package.json';
 import { collectWorkbench, findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/snapshot.ts';
-import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createLiveDisk, type LiveDiskFailures } from '../../sim/ports/live-disk.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { host } from '../../sim/vscode/host.ts';
@@ -16,39 +16,6 @@ import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 
 const VIEW = 'ticketree.stories';
 const STORIES = '/workspace/z-tickets';
-
-/** The failures a disk of the tests gives from the moment they are set: creating a folder, listing the Stories folder. */
-interface Failures {
-  create?: Error;
-  listStories?: Error;
-}
-
-/** A disk over the example workspace and these files, which the extension changes while it runs: what it writes and the folders it creates land in the record. */
-function liveDisk(files: Record<string, string>, base: (files: Record<string, string>) => DiskPort, failures: Failures = {}): DiskPort {
-  const now = (): DiskPort => base(files);
-  return {
-    list: (path) => (path === STORIES && failures.listStories ? Promise.reject(failures.listStories) : now().list(path)),
-    isDirectory: (path) => now().isDirectory(path),
-    readText: (path) => now().readText(path),
-    tryReadText: (path) => now().tryReadText(path),
-    tryReadBytes: (path) => now().tryReadBytes(path),
-    writeText: (path, text) => {
-      files[path] = text;
-      return Promise.resolve();
-    },
-    createFolder: (path) => {
-      if (failures.create) return Promise.reject(failures.create);
-      // A path that ends with `/` is an empty folder.
-      return now()
-        .createFolder(path)
-        .then(() => {
-          files[`${path}/`] = '';
-        });
-    },
-  };
-}
-
-const example = (files: Record<string, string>): DiskPort => createExampleDisk('/workspace', files);
 
 /** Turns the extension on over the disk, with the example git, and an issue URL base when one is given. */
 function open(disk: DiskPort, issueUrlBase?: string, folders = ['/workspace']): void {
@@ -81,26 +48,26 @@ describe('Add a Story…, with the example data', () => {
   });
 
   it('opens a box titled Add a Story, with the prompt Story key, like ACME-400, empty and with no placeholder', async () => {
-    open(liveDisk(files, example));
+    open(createLiveDisk(files));
     await addStory(undefined);
     expect(host.inputBoxes).toEqual([{ title: 'Add a Story', prompt: 'Story key, like ACME-400', placeHolder: undefined, value: '', ignoreFocusOut: false, rejected: [], answer: undefined, open: false }]);
   });
 
   it('creates the folder ACME-400, empty, in the Stories folder, for acme-400 typed in lower case', async () => {
-    open(liveDisk(files, example));
+    open(createLiveDisk(files));
     await addStory('acme-400');
     expect(Object.keys(files).filter((path) => !path.includes('/.ticketree/'))).toEqual([`${STORIES}/ACME-400/`]);
     expect(host.messages).toEqual([]);
   });
 
   it('shows the Stories 100, 200, 300 and 400 and then Other folders at the first level, after ACME-400 is added', async () => {
-    open(liveDisk(files, example));
+    open(createLiveDisk(files));
     await addStory('ACME-400');
     expect((await firstLevel()).map((row) => row.label)).toEqual(['100 Late fees on invoices', '200 Invoice list filters', '300 Export invoices to CSV', '400', 'Other folders']);
   });
 
   it('gives the row 400 no description, the kind story, the color pink, closed, with the row Doc not set inside', async () => {
-    open(liveDisk(files, example));
+    open(createLiveDisk(files));
     await addStory('ACME-400');
     // The workbench draws the rows as they start; readView opens them all to read what is inside.
     const drawn = (await collectWorkbench(manifest)).containers.flatMap((container) => container.views).find((view) => view.id === VIEW);
@@ -109,7 +76,7 @@ describe('Add a Story…, with the example data', () => {
   });
 
   it('gives the row 400 the row Jira with ACME-400 before the row Doc, with the issue URL base', async () => {
-    open(liveDisk(files, example), 'https://tracker.example/browse/');
+    open(createLiveDisk(files), 'https://tracker.example/browse/');
     await addStory('ACME-400');
     expect(findRow(await firstLevel(), '400')?.children.map((child) => [child.label, child.description])).toEqual([
       ['Jira', 'ACME-400'],
@@ -118,20 +85,20 @@ describe('Add a Story…, with the example data', () => {
   });
 
   it('reveals the row 400 with selection and focus', async () => {
-    open(liveDisk(files, example));
+    open(createLiveDisk(files));
     await addStory('ACME-400');
     expect(host.view(VIEW)?.revealed).toEqual([{ element: await treeRow(VIEW, '400'), options: { select: true, focus: true } }]);
   });
 
   it('keeps a refused text in the box with the message Not an issue key. Example: ACME-400., and the box does not close on it', async () => {
-    open(liveDisk(files, example));
+    open(createLiveDisk(files));
     await addStory('ACME 400', 'acme-400');
     expect(host.inputBoxes[0]?.rejected).toEqual([{ value: 'ACME 400', message: 'Not an issue key. Example: ACME-400.' }]);
     expect(Object.keys(files)).toContain(`${STORIES}/ACME-400/`);
   });
 
   it('leaves the box open and creates nothing while only a text that is no issue key was typed', async () => {
-    open(liveDisk(files, example));
+    open(createLiveDisk(files));
     await firstLevel();
     const before = { ...files };
     host.answerInputBoxes('acme');
@@ -146,7 +113,7 @@ describe('Add a Story…, with the example data', () => {
     ['the empty box confirmed', ''],
     ['a box of only spaces confirmed', '   '],
   ])('leaves the Stories folder and the state folder as they were, and reveals nothing, with %s', async (_what, answer) => {
-    open(liveDisk(files, example));
+    open(createLiveDisk(files));
     await firstLevel();
     const before = { ...files };
     await addStory(answer);
@@ -157,7 +124,7 @@ describe('Add a Story…, with the example data', () => {
   });
 
   it('warns Could not create the Story ACME-400. with Show output, writes the path and the first line of the error to the output channel, and the tree stays as it was, when the folder cannot be created', async () => {
-    open(liveDisk(files, example, { create: new Error("EACCES: permission denied, mkdir '/workspace/z-tickets/ACME-400'\nmore detail") }));
+    open(createLiveDisk(files, { failures: { create: new Error("EACCES: permission denied, mkdir '/workspace/z-tickets/ACME-400'\nmore detail") } }));
     await firstLevel();
     await addStory('ACME-400');
     expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Could not create the Story ACME-400.', ['Show output']]]);
@@ -167,7 +134,7 @@ describe('Add a Story…, with the example data', () => {
   });
 
   it('does nothing with no folder open: no box opens', async () => {
-    open(liveDisk(files, example), undefined, []);
+    open(createLiveDisk(files), undefined, []);
     await addStory('ACME-400');
     expect(host.inputBoxes).toEqual([]);
     expect(files).toEqual({});
@@ -196,7 +163,7 @@ describe('Add a Story…, refusing a key that is taken', () => {
     ['ACME-201', {}, 'ACME-201 is already in Story 200.'],
   ])('keeps %j in the box with a message, and the Stories folder and the state folder stay as they were', async (text, more: Record<string, string>, message) => {
     Object.assign(files, more);
-    open(liveDisk(files, example));
+    open(createLiveDisk(files));
     await firstLevel();
     const before = { ...files };
     await addStory(text, undefined);
@@ -206,11 +173,11 @@ describe('Add a Story…, refusing a key that is taken', () => {
   });
 
   it('writes Could not read z-tickets with the first line of the error to the output channel, opens the box and refuses ACME-100 by the last reading, when the Stories folder cannot be listed', async () => {
-    const failures: Failures = {};
-    open(liveDisk(files, example, failures));
+    const failures: LiveDiskFailures = {};
+    open(createLiveDisk(files, { failures }));
     await firstLevel();
     const before = { ...files };
-    failures.listStories = new Error("EACCES: permission denied, scandir '/workspace/z-tickets'\nmore detail");
+    failures.list = { path: STORIES, error: new Error("EACCES: permission denied, scandir '/workspace/z-tickets'\nmore detail") };
     await addStory('ACME-100', undefined);
     expect(host.outputLines('Ticketree')).toEqual(["Could not read z-tickets: EACCES: permission denied, scandir '/workspace/z-tickets'"]);
     expect(host.inputBoxes[0]?.rejected).toEqual([{ value: 'ACME-100', message: 'ACME-100 already exists.' }]);
@@ -238,7 +205,7 @@ describe('Add a Story…, when a skill writes the issue file afterwards', () => 
 
   /** Adds ACME-400 by the button, then writes its issue file of this type, as the skill does, and lets the watcher report it. */
   async function addThenFetch(type: string): Promise<void> {
-    open(liveDisk(files, example));
+    open(createLiveDisk(files));
     await addStory('ACME-400');
     files[`${STORIES}/ACME-400/ticket.md`] = issueFile(type);
     expect(host.fireWatchers('created', `${STORIES}/ACME-400/ticket.md`)).toBe(1);
@@ -274,7 +241,7 @@ describe('Add a Story…, in a workspace with no Stories folder', () => {
 
   it('creates the Stories folder and the folder ACME-400 in it, and shows the Story 400 alone', async () => {
     const files: Record<string, string> = { '/workspace/readme.md': 'x' };
-    open(liveDisk(files, (now) => createMemoryDisk(now)));
+    open(createLiveDisk(files, { base: createMemoryDisk }));
     expect((await readView(VIEW, manifest)).message).toBe('No Stories found in z-tickets.');
     await addStory('ACME-400');
     expect(Object.keys(files)).toContain(`${STORIES}/ACME-400/`);

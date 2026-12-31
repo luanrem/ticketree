@@ -2,14 +2,13 @@ import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../package.json';
 import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/snapshot.ts';
-import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
+import { createLiveDisk } from '../../sim/ports/live-disk.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { host } from '../../sim/vscode/host.ts';
-import type { DiskPort } from '../core/ports.ts';
 import type { Row } from '../core/row.ts';
 import { start } from './start.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
@@ -19,33 +18,11 @@ const VIEW = 'ticketree.stories';
 const FILE = '/workspace/z-tickets/.ticketree/doc-links.json';
 const LATE_FEES = '{"version":1,"links":{"ACME-100":{"url":"https://docs.example/late-fees","name":"Late fees design"}}}';
 
-/** A disk over the example workspace and these files, which the test changes while the extension runs. */
-function liveDisk(files: Record<string, string>, writeError?: Error): DiskPort {
-  const now = (): DiskPort => createExampleDisk('/workspace', files);
-  return {
-    list: (path) => now().list(path),
-    isDirectory: (path) => now().isDirectory(path),
-    readText: (path) => now().readText(path),
-    tryReadText: (path) => now().tryReadText(path),
-    tryReadBytes: (path) => now().tryReadBytes(path),
-    writeText: (path, text) => {
-      // Only the file of the doc links fails: the colors of the Stories are saved in the same folder.
-      if (writeError && path === FILE) return Promise.reject(writeError);
-      files[path] = text;
-      return Promise.resolve();
-    },
-    // A path that ends with `/` is an empty folder.
-    createFolder: (path) => now().createFolder(path).then(() => {
-      files[`${path}/`] = '';
-    }),
-  };
-}
-
 /** Turns the extension on over the example workspace, with these files on top of it, and an issue URL base when one is given. */
 function open(files: Record<string, string> = {}, issueUrlBase?: string, writeError?: Error): void {
   if (issueUrlBase !== undefined) host.setConfiguration({ 'ticketree.issueUrlBase': issueUrlBase });
   host.setWorkspaceFolders(['/workspace']);
-  start(host.createContext(), { disk: liveDisk(files, writeError), git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
+  start(host.createContext(), { disk: createLiveDisk(files, { failures: writeError ? { write: { path: FILE, error: writeError } } : {} }), git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
 }
 
 /** Acts as the return of the focus of the window, which reads the Stories folder again, and waits for that reading. */
