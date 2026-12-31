@@ -864,3 +864,57 @@ describe('readStoriesFolder, the notes of a Story', () => {
     expect(diagnostics).toEqual([`${STORY}/private: EACCES: permission denied, scandir '${STORY}/private'`]);
   });
 });
+
+describe('readStoriesFolder, the title that counts', () => {
+  const STORY = `${ROOT}/z-tickets/ACME-300`;
+  const SUBTASK = `${STORY}/ACME-302`;
+  const noSummary = 'Fetched from Jira on 2026-11-20\n\n**Type:** Story\n**Status:** To Do\n';
+
+  async function readWithTitles(files: Record<string, string>, titles: Record<string, string>): Promise<StoriesModel> {
+    return readStoriesFolder(createMemoryDisk(files), createMemoryGit({}), ROOT, DEFAULT_STORIES_SETTINGS, new Map(), new Map(), new Map(Object.entries(titles)));
+  }
+
+  it.each([
+    ['no issue file and no typed title', undefined, {}, undefined],
+    ['no issue file and a typed title', undefined, { 'ACME-300': 'Late fee rules' }, 'Late fee rules'],
+    ['no issue file and a typed title of nothing', undefined, { 'ACME-300': '' }, undefined],
+    ['an issue file with a Summary and no typed title', 'Late fees on invoices', {}, 'Late fees on invoices'],
+    ['an issue file with a Summary and a typed title', 'Late fees on invoices', { 'ACME-300': 'Fees' }, 'Fees'],
+    ['an issue file with a Summary and a typed title of nothing', 'Late fees on invoices', { 'ACME-300': '' }, 'Late fees on invoices'],
+    ['an issue file with no Summary and no typed title', '', {}, undefined],
+    ['an issue file with no Summary and a typed title', '', { 'ACME-300': 'Fees' }, 'Fees'],
+    ['a typed title under a key that is not the exact key of the folder', 'Late fees on invoices', { 'acme-300': 'Fees' }, 'Late fees on invoices'],
+    ['a typed title of another Story', 'Late fees on invoices', { 'ACME-100': 'Fees' }, 'Late fees on invoices'],
+  ])('gives a Story with %s the title that counts', async (_what, summary, titles, expected) => {
+    const files: Record<string, string> = summary === undefined ? { [`${STORY}/.keep`]: '' } : { [`${STORY}/ticket.md`]: summary === '' ? noSummary : issueFile('Story', summary) };
+    const story = (await readWithTitles(files, titles)).stories[0];
+    expect(story?.title).toBe(expected);
+  });
+
+  it.each([
+    ['no issue file and no typed title', undefined, {}, undefined],
+    ['no issue file and a typed title', undefined, { 'ACME-302': 'Export totals' }, 'Export totals'],
+    ['no issue file and a typed title of nothing', undefined, { 'ACME-302': '' }, undefined],
+    ['an issue file with a Summary and no typed title', '[billing-api] Export totals', {}, '[billing-api] Export totals'],
+    ['an issue file with a Summary and a typed title', '[billing-api] Export totals', { 'ACME-302': 'Totals' }, 'Totals'],
+    ['an issue file with a Summary and a typed title of nothing', '[billing-api] Export totals', { 'ACME-302': '' }, '[billing-api] Export totals'],
+    ['an issue file with no Summary and a typed title', '', { 'ACME-302': 'Totals' }, 'Totals'],
+    ['an issue file with no Summary and no typed title', '', {}, undefined],
+    ['a typed title of the Story, which does not reach its Sub-task', undefined, { 'ACME-300': 'Fees' }, undefined],
+  ])('gives a Sub-task with %s the title that counts', async (_what, summary, titles, expected) => {
+    const subtaskIssue: Record<string, string> = summary === undefined ? {} : { [`${SUBTASK}/ticket.md`]: `${summary === '' ? noSummary : issueFile('Task', summary)}**Parent:** ACME-300\n` };
+    const files: Record<string, string> = { [`${STORY}/ticket.md`]: issueFile('Story', 'Late fees'), [`${SUBTASK}/.keep`]: '', ...subtaskIssue };
+    const subtask = (await readWithTitles(files, titles)).stories[0]?.subtasks[0];
+    expect(subtask?.title).toBe(expected);
+  });
+
+  it('keeps the issue of a Story with a typed title, because its status and date come only from there', async () => {
+    const story = (await readWithTitles({ [`${STORY}/ticket.md`]: issueFile('Story', 'Late fees') }, { 'ACME-300': 'Fees' })).stories[0];
+    expect(story?.issue).toMatchObject({ summary: 'Late fees', status: 'To Do', fetchedOn: '2026-11-20' });
+  });
+
+  it('does not read a typed title for a folder of Other folders', async () => {
+    const model = await readWithTitles({ [`${ROOT}/z-tickets/OPS-7/ticket.md`]: issueFile('Task') }, { 'OPS-7': 'Rotate logs' });
+    expect(model.otherFolders).toEqual([{ name: 'OPS-7' }]);
+  });
+});

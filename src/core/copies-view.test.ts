@@ -24,17 +24,19 @@ interface CopyOptions {
   active?: boolean;
   comparison?: Comparison;
   summary?: string;
+  /** The title that counts, which the model works out of the typed title and the Summary; it is the Summary when not given. */
+  title?: string;
   repo?: string;
   /** The lines of the copy; undefined is a copy that could not be read. */
   lines?: number;
 }
 
 /** The copy of a Sub-task of the repo `billing-api`, of the file `src/late-fee.ts`. */
-function copy(name: string, { story = 'ACME-100', active = false, comparison, summary, repo = 'billing-api', lines }: CopyOptions = {}): SubtaskCopy {
+function copy(name: string, { story = 'ACME-100', active = false, comparison, summary, title = summary, repo = 'billing-api', lines }: CopyOptions = {}): SubtaskCopy {
   const worktree = { name: repo, path: `${STORIES}/${story}/${name}/${repo}`, branch: { kind: 'branch', name: `${name}-work` } } as const;
   return {
-    story: { key: key(story), issue: undefined, subtasks: [], folder: `${STORIES}/${story}`, notes: [] },
-    subtask: { key: key(name), folder: `${STORIES}/${story}/${name}`, issue: summary === undefined ? undefined : readIssueFile(`Summary: ${summary}\n`), repo, prBranch: undefined, worktree, extras: [], plan: [], blockerFiles: new Map() },
+    story: { key: key(story), issue: undefined, title: undefined, subtasks: [], folder: `${STORIES}/${story}`, notes: [] },
+    subtask: { key: key(name), folder: `${STORIES}/${story}/${name}`, issue: summary === undefined ? undefined : readIssueFile(`Summary: ${summary}\n`), title, repo, prBranch: undefined, worktree, extras: [], plan: [], blockerFiles: new Map() },
     worktree,
     path: `${worktree.path}/src/late-fee.ts`,
     active,
@@ -237,6 +239,14 @@ describe('a copy that cannot be read', () => {
 });
 
 describe('the tooltip of a copy of a Sub-task', () => {
+  it('is the whole key and the title that counts, which a typed title makes of a Sub-task with no issue file', () => {
+    expect(view(copies([copy('ACME-302', { title: 'Export totals' })])).rows[0]?.children[0]?.tooltip).toBe('ACME-302 Export totals');
+  });
+
+  it('is the whole key and the typed title, not the summary, of a Sub-task that has both', () => {
+    expect(view(copies([copy('ACME-302', { summary: '[billing-api] Export totals', title: 'Totals' })])).rows[0]?.children[0]?.tooltip).toBe('ACME-302 Totals');
+  });
+
   it('is the whole key and the summary of its issue file', () => {
     const found = copies([copy('ACME-101', { summary: '[billing-api] Calculate late fees' })]);
     expect(view(found).rows[0]?.children[0]?.tooltip).toBe('ACME-101 [billing-api] Calculate late fees');

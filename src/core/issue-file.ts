@@ -46,8 +46,3 @@ export function readIssueFile(text: string): IssueFile {
   }
   return file;
 }
-
-/** The whole key and the Summary of the issue, as the tooltips show them; only the key when there is no issue file or no Summary. */
-export function keyAndSummary(key: string, issue: IssueFile | undefined): string {
-  return issue?.summary ? `${key} ${issue.summary}` : key;
-}

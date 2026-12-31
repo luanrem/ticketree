@@ -21,13 +21,13 @@ function exampleModel(): Promise<StoriesModel> {
 function subtask(key: string, repo: string, worktree?: string): Subtask {
   const parsed = parseIssueKey(key);
   if (!parsed) throw new Error(`not an issue key: ${key}`);
-  return { key: parsed, folder: `${ROOT}/z-tickets/${key}`, issue: undefined, repo, prBranch: undefined, worktree: worktree === undefined ? undefined : { name: repo, path: worktree, branch: { kind: 'branch', name: `${key}-work` } }, extras: [], plan: [], blockerFiles: new Map() };
+  return { key: parsed, folder: `${ROOT}/z-tickets/${key}`, issue: undefined, title: undefined, repo, prBranch: undefined, worktree: worktree === undefined ? undefined : { name: repo, path: worktree, branch: { kind: 'branch', name: `${key}-work` } }, extras: [], plan: [], blockerFiles: new Map() };
 }
 
 function story(key: string, ...subtasks: Subtask[]): Story {
   const parsed = parseIssueKey(key);
   if (!parsed) throw new Error(`not an issue key: ${key}`);
-  return { key: parsed, issue: undefined, subtasks, folder: `${ROOT}/z-tickets/${key}`, notes: [] };
+  return { key: parsed, issue: undefined, title: undefined, subtasks, folder: `${ROOT}/z-tickets/${key}`, notes: [] };
 }
 
 const modelOf = (...stories: Story[]): StoriesModel => ({ stories, otherFolders: [], diagnostics: [] });

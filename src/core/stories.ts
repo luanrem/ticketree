@@ -28,6 +28,8 @@ export interface Subtask {
   folder: string;
   /** What the issue file says; undefined when the folder has no issue file. */
   issue: IssueFile | undefined;
+  /** The title that counts (`titleThatCounts`); undefined for none. */
+  title: string | undefined;
   /** The name of the folder of the primary worktree; without a worktree, the saved repo of its PR branch, else the repo of the first plan ticket; empty when none is known. */
   repo: string;
   /** The repo and the branch saved for its whole key in the state folder; undefined with no entry. */
@@ -46,6 +48,8 @@ export interface Story {
   key: IssueKey;
   /** What the issue file says; undefined when the folder has no issue file yet. */
   issue: IssueFile | undefined;
+  /** The title that counts (`titleThatCounts`); undefined for none. */
+  title: string | undefined;
   /** In ascending order of number. */
   subtasks: Subtask[];
   /** The folder of the Story. */
@@ -66,6 +70,19 @@ export interface StoriesModel {
   otherFolders: OtherFolder[];
   /** Lines for the output channel about what could not be asked of git, or listed or read on the disk, each once. They do not make a warning. */
   diagnostics: string[];
+}
+
+/**
+ * The title that counts for a key: the typed title when it exists and is not empty; else the Summary of the issue file when it is not empty; else none. `typed` is the map read from `titles.json`,
+ * by the whole key. The status and the date of a tooltip do not follow the title: they come only from the issue file.
+ */
+function titleThatCounts(key: string, typed: ReadonlyMap<string, string>, issue: IssueFile | undefined): string | undefined {
+  return [typed.get(key), issue?.summary].find((title) => title !== undefined && title !== '');
+}
+
+/** The whole key and the title that counts, as the tooltips show them; only the key with no title. */
+export function keyAndTitle(key: string, title: string | undefined): string {
+  return title === undefined ? key : `${key} ${title}`;
 }
 
 /** Every worktree of a Sub-task: the primary first, then the extras in alphabetical order. Empty with no worktree. */
@@ -214,6 +231,7 @@ async function readSubtasks(
   settings: StoriesSettings,
   prBranches: PrBranches,
   primaryRepos: PrimaryRepos,
+  titles: ReadonlyMap<string, string>,
   diagnostics: string[],
 ): Promise<Subtask[]> {
   const subtasks: Subtask[] = [];
@@ -234,7 +252,7 @@ async function readSubtasks(
     const { plan, repo } = await readPlan(disk, folder, settings, worktree !== undefined, diagnostics);
     const blockerFiles = await readBlockerFiles(disk, folder, storiesRoot, plan, planMarkers(settings), diagnostics);
     const prBranch = prBranches.get(key.key);
-    subtasks.push({ key, folder, issue, repo: worktree?.name ?? prBranch?.repo ?? repo, prBranch, worktree, extras, plan, blockerFiles });
+    subtasks.push({ key, folder, issue, title: titleThatCounts(key.key, titles, issue), repo: worktree?.name ?? prBranch?.repo ?? repo, prBranch, worktree, extras, plan, blockerFiles });
   }
   return subtasks.sort((a, b) => a.key.number - b.key.number || compareNames(a.key.key, b.key.key));
 }
@@ -249,15 +267,17 @@ async function readStory(
   settings: StoriesSettings,
   prBranches: PrBranches,
   primaryRepos: PrimaryRepos,
+  titles: ReadonlyMap<string, string>,
   diagnostics: string[],
 ): Promise<Story> {
-  const subtasks = await readSubtasks(disk, git, storiesRoot, folder, key, settings, prBranches, primaryRepos, diagnostics);
-  return { key, issue, subtasks, folder, notes: await readNotes(disk, folder, ISSUE_FILE, diagnostics) };
+  const subtasks = await readSubtasks(disk, git, storiesRoot, folder, key, settings, prBranches, primaryRepos, titles, diagnostics);
+  return { key, issue, title: titleThatCounts(key.key, titles, issue), subtasks, folder, notes: await readNotes(disk, folder, ISSUE_FILE, diagnostics) };
 }
 
 /**
  * Reads the Stories folder: which folders are Stories, their Sub-tasks and worktrees, and which folders are not Stories. `prBranches` are the PR branches, and `primaryRepos`
- * the primary repos, read from the state folder, by the whole key of the Sub-task; an entry whose folder is not there is left out.
+ * the primary repos, read from the state folder, by the whole key of the Sub-task; an entry whose folder is not there is left out. `titles` are the typed titles, read from the state folder
+ * by the whole key too; the ones of folders of Other folders, and of keys that no folder has, are never read.
  */
 export async function readStoriesFolder(
   disk: DiskPort,
@@ -266,6 +286,7 @@ export async function readStoriesFolder(
   settings: StoriesSettings,
   prBranches: PrBranches = new Map(),
   primaryRepos: PrimaryRepos = new Map(),
+  titles: ReadonlyMap<string, string> = new Map(),
 ): Promise<StoriesModel> {
   const storiesRoot = `${workspaceRoot}/${settings.storiesFolder}`;
   const storyTypes = new Set(settings.storyIssueTypes.map((type) => type.trim().toLowerCase()).filter((type) => type !== ''));
@@ -287,12 +308,12 @@ export async function readStoriesFolder(
     if (text === undefined) {
       // The Story that was just created and not fetched yet. A folder with a plan of its own is a ticket without a parent.
       if (await hasOwnPlan(disk, folder, settings.planFolder, diagnostics)) otherFolders.push({ name: entry.name });
-      else stories.push(await readStory(disk, git, storiesRoot, folder, key, undefined, settings, prBranches, primaryRepos, diagnostics));
+      else stories.push(await readStory(disk, git, storiesRoot, folder, key, undefined, settings, prBranches, primaryRepos, titles, diagnostics));
       continue;
     }
 
     const issue = readIssueFile(text);
-    if (storyTypes.has(issue.type.toLowerCase())) stories.push(await readStory(disk, git, storiesRoot, folder, key, issue, settings, prBranches, primaryRepos, diagnostics));
+    if (storyTypes.has(issue.type.toLowerCase())) stories.push(await readStory(disk, git, storiesRoot, folder, key, issue, settings, prBranches, primaryRepos, titles, diagnostics));
     else otherFolders.push({ name: entry.name });
   }
 

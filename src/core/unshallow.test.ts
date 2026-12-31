@@ -67,12 +67,12 @@ function twoWorktrees(): StoriesModel {
   const subtask = (key: string, path: string): Subtask => {
     const parsed = parseIssueKey(key);
     if (!parsed) throw new Error(`not an issue key: ${key}`);
-    return { key: parsed, folder: path.replace(/\/docs-site$/, ''), issue: undefined, repo: 'docs-site', prBranch: undefined, worktree: { name: 'docs-site', path, branch: { kind: 'branch', name: `${key}-work` } }, extras: [], plan: [], blockerFiles: new Map() };
+    return { key: parsed, folder: path.replace(/\/docs-site$/, ''), issue: undefined, title: undefined, repo: 'docs-site', prBranch: undefined, worktree: { name: 'docs-site', path, branch: { kind: 'branch', name: `${key}-work` } }, extras: [], plan: [], blockerFiles: new Map() };
   };
   const story = (key: string, ...subtasks: Subtask[]) => {
     const parsed = parseIssueKey(key);
     if (!parsed) throw new Error(`not an issue key: ${key}`);
-    return { key: parsed, issue: undefined, subtasks, folder: `${ROOT}/z-tickets/${key}`, notes: [] };
+    return { key: parsed, issue: undefined, title: undefined, subtasks, folder: `${ROOT}/z-tickets/${key}`, notes: [] };
   };
   return { stories: [story('ACME-300', subtask('ACME-301', FIRST)), story('ACME-400', subtask('ACME-401', SECOND))], otherFolders: [], diagnostics: [] };
 }

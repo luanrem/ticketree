@@ -1,12 +1,11 @@
 import { branchPrOf } from './branch-pr.ts';
 import { indicatorsOf } from './indicators.ts';
-import { keyAndSummary } from './issue-file.ts';
 import type { IssueKey } from './issue-key.ts';
 import type { NoAccess } from './no-access.ts';
 import type { DiskPort } from './ports.ts';
 import { currentPrReading, type PrReadings } from './pr-watch.ts';
 import type { ReferenceClone } from './reference-view.ts';
-import { worktreesOf, type StoriesModel, type Story, type Subtask, type Worktree } from './stories.ts';
+import { keyAndTitle, worktreesOf, type StoriesModel, type Story, type Subtask, type Worktree } from './stories.ts';
 import { storyColorId, type StoryColor } from './story-colors.ts';
 import type { WorktreeState } from './worktree-state.ts';
 
@@ -74,7 +73,7 @@ function decorationOf(owner: Extract<FileOwner, { kind: 'subtask' }>, colors: Re
   return {
     badge: badgeOf(owner.subtask.key),
     colorId: color === undefined ? undefined : storyColorId(color),
-    tooltip: keyAndSummary(owner.subtask.key.key, owner.subtask.issue),
+    tooltip: keyAndTitle(owner.subtask.key.key, owner.subtask.title),
   };
 }
 
@@ -145,7 +144,7 @@ export function fileItemOf(
   return {
     text: pieces.join(' · '),
     colorId: color === undefined ? undefined : storyColorId(color),
-    tooltip: keyAndSummary(owner.subtask.key.key, owner.subtask.issue),
+    tooltip: keyAndTitle(owner.subtask.key.key, owner.subtask.title),
   };
 }
 

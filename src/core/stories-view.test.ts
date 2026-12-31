@@ -1646,6 +1646,106 @@ describe('loadStoriesView, the doc links', () => {
   });
 });
 
+describe('loadStoriesView, the typed titles', () => {
+  const FILE = `${ROOT}/z-tickets/.ticketree/titles.json`;
+  const titlesText = (titles: Record<string, string>): string => JSON.stringify({ version: 1, titles });
+  const loadExample = (files: Record<string, string>): ReturnType<typeof loadStoriesView> =>
+    loadStoriesView(createExampleDisk(ROOT, files), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+  const rowOfStory = (view: StoriesView, key: string): Row | undefined => view.rows.find((row) => row.id.endsWith(key));
+  const walk = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...walk(row.children)]);
+
+  it('gives the Story ACME-400, with no issue file and a typed title, the label 400 Late fee rules, with the short key highlighted, and the whole key and the title as the only tooltip line', async () => {
+    const { view } = await loadExample({ [`${ROOT}/z-tickets/ACME-400/`]: '', [FILE]: titlesText({ 'ACME-400': 'Late fee rules' }) });
+    const story = rowOfStory(view, 'ACME-400');
+    expect(story).toMatchObject({ label: '400 Late fee rules', highlights: [[0, 3]], tooltip: 'ACME-400 Late fee rules' });
+    expect(view.warnings).toEqual([]);
+  });
+
+  it('gives the Story ACME-100, with a Summary and the typed title Fees, the label 100 Fees and keeps the status and the date as the second line of the tooltip', async () => {
+    const { view } = await loadExample({ [FILE]: titlesText({ 'ACME-100': 'Fees' }) });
+    expect(rowOfStory(view, 'ACME-100')).toMatchObject({ label: '100 Fees', tooltip: 'ACME-100 Fees\nIn Progress, as of 2026-11-20' });
+  });
+
+  it('gives the Story ACME-100 back the label with its Summary without the typed title', async () => {
+    const { view } = await loadExample({});
+    expect(rowOfStory(view, 'ACME-100')).toMatchObject({ label: '100 Late fees on invoices', tooltip: 'ACME-100 Late fees on invoices\nIn Progress, as of 2026-11-20' });
+  });
+
+  it('gives the Story ACME-100 the label with its Summary when the typed title is empty or only spaces', async () => {
+    const { view } = await loadExample({ [FILE]: titlesText({ 'ACME-100': '   ' }) });
+    expect(rowOfStory(view, 'ACME-100')?.label).toBe('100 Late fees on invoices');
+  });
+
+  it('gives the Sub-task ACME-302, with no issue file and a typed title, the tooltip with the whole key and the title, and keeps the label 302', async () => {
+    const files = { [`${ROOT}/z-tickets/ACME-300/ACME-302/`]: '', [FILE]: titlesText({ 'ACME-302': 'Export totals' }) };
+    const subtask = walk((await loadExample(files)).view.rows).find((row) => row.id.endsWith('ACME-302'));
+    expect(subtask).toMatchObject({ kind: 'subtask.noWorktree', label: '302', tooltip: 'ACME-302 Export totals' });
+  });
+
+  it('keeps the label of a Sub-task with its repo, whatever its title', async () => {
+    const { view } = await loadExample({ [FILE]: titlesText({ 'ACME-101': 'Late fees' }) });
+    const subtask = walk(view.rows).find((row) => row.id.endsWith('ACME-101'));
+    expect(subtask?.label).toBe('101 billing-api');
+    expect(subtask?.tooltip?.split('\n')[0]).toBe('ACME-101 Late fees');
+  });
+
+  it('gives the Start of ACME-302 the typed title as the title that the name of the branch comes from', async () => {
+    const files = { [`${ROOT}/z-tickets/ACME-300/ACME-302/`]: '', [FILE]: titlesText({ 'ACME-302': 'Export totals' }) };
+    const subtask = walk((await loadExample(files)).view.rows).find((row) => row.id.endsWith('ACME-302'));
+    expect(subtask?.start).toMatchObject({ key: 'ACME-302', title: 'Export totals' });
+  });
+
+  it('gives the Start of ACME-102 its Summary as the title when it has no typed title', async () => {
+    const subtask = walk((await loadExample({})).view.rows).find((row) => row.id.endsWith('ACME-102'));
+    expect(subtask?.start).toMatchObject({ key: 'ACME-102', title: '[web-app] Show late fee' });
+  });
+
+  it('gives the Add extra repo of ACME-101 the typed title as the title that the name of the branch comes from', async () => {
+    const { view } = await loadExample({ [FILE]: titlesText({ 'ACME-101': 'Late fees' }) });
+    const subtask = walk(view.rows).find((row) => row.id.endsWith('ACME-101'));
+    expect(subtask?.addExtraRepo).toMatchObject({ key: 'ACME-101', title: 'Late fees' });
+  });
+
+  it('does not change a folder of Other folders with a title of its key in the file', async () => {
+    const before = (await loadExample({})).view.rows.at(-1);
+    const after = (await loadExample({ [FILE]: titlesText({ 'OPS-7': 'Rotate logs' }) })).view.rows.at(-1);
+    expect(after).toEqual(before);
+    expect(after?.children.map((row) => row.label)).toContain('OPS-7');
+  });
+
+  it('shows nothing of a title under a key that is not the exact key of a folder, and no warning', async () => {
+    const { view } = await loadExample({ [FILE]: titlesText({ 'acme-100': 'Fees' }) });
+    expect(rowOfStory(view, 'ACME-100')?.label).toBe('100 Late fees on invoices');
+    expect(view.warnings).toEqual([]);
+  });
+
+  it('gives no warning for a file that is not there', async () => {
+    expect((await loadExample({})).view.warnings).toEqual([]);
+  });
+
+  it.each([
+    ['invalid JSON', '{ "version": 1, ', `${FILE}: not valid JSON: `],
+    ['an unknown version', '{"version":2,"titles":{"ACME-100":"Fees"}}', `${FILE}: unknown version 2`],
+    ['a title that is not text', '{"version":1,"titles":{"ACME-100":"Fees","ACME-200":3}}', `${FILE}: the title of ACME-200 is not text`],
+  ])('warns once with the file with %s, keeps the Summary on every row and leaves the file as it was', async (_what, text, line) => {
+    const disk = createExampleDisk(ROOT, { [FILE]: text });
+    const { view } = await loadStoriesView(disk, createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const warnings = view.warnings.filter((warning) => warning.text === 'Could not read the titles.');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]?.button).toBe('Show output');
+    expect(warnings[0]?.outputLine.startsWith(line)).toBe(true);
+    expect(view.rows.slice(0, 3).map((row) => row.label)).toEqual(['100 Late fees on invoices', '200 Invoice list filters', '300 Export invoices to CSV']);
+    expect(await disk.readText(FILE)).toBe(text);
+  });
+
+  it('warns again at each reading of the tree while the file stays unreadable', async () => {
+    const disk = createExampleDisk(ROOT, { [FILE]: '{ nope' });
+    const warningsOf = async (): Promise<number> =>
+      (await loadStoriesView(disk, createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map())).view.warnings.filter((warning) => warning.text === 'Could not read the titles.').length;
+    expect([await warningsOf(), await warningsOf()]).toEqual([1, 1]);
+  });
+});
+
 describe('loadStoriesView, the PR branches', () => {
   const FILE = `${ROOT}/z-tickets/.ticketree/pr-branches.json`;
   const labelOf102 = (view: StoriesView): string | undefined => view.rows[0]?.children.find((row) => row.id.endsWith('ACME-102'))?.label;

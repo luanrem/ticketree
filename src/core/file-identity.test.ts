@@ -26,8 +26,8 @@ const ACME_101 = `${STORIES}/ACME-100/ACME-101/billing-api`;
 const ACME_201 = `${STORIES}/ACME-200/ACME-201/web-app`;
 const ACME_202 = `${STORIES}/ACME-200/ACME-202/shared-types`;
 
-async function identityOf(disk: DiskPort, git: GitPort, known: ReadonlyMap<string, StoryColor> = new Map()): Promise<StoriesIdentity> {
-  const model = await readStoriesFolder(disk, git, ROOT, DEFAULT_STORIES_SETTINGS);
+async function identityOf(disk: DiskPort, git: GitPort, known: ReadonlyMap<string, StoryColor> = new Map(), titles: ReadonlyMap<string, string> = new Map()): Promise<StoriesIdentity> {
+  const model = await readStoriesFolder(disk, git, ROOT, DEFAULT_STORIES_SETTINGS, new Map(), new Map(), titles);
   return { model, colors: giveStoryColors(model.stories.map((story) => story.key.key), known) };
 }
 
@@ -169,6 +169,19 @@ describe('decorateFile', () => {
     expect((await decorateFile(disk, identity, file(`${worktree}/src/index.ts`)))?.tooltip).toBe('ACME-7');
   });
 
+  it('gives a Sub-task with no issue file and a typed title the whole key and the typed title as the tooltip', async () => {
+    const worktree = `${STORIES}/ACME-300/ACME-302/web-app`;
+    const disk = createMemoryDisk({ [`${worktree}/src/index.ts`]: '' });
+    const identity = await identityOf(disk, createMemoryGit({ [worktree]: { kind: 'branch', name: 'work' } }), new Map(), new Map([['ACME-302', 'Export totals']]));
+    expect((await decorateFile(disk, identity, file(`${worktree}/src/index.ts`)))?.tooltip).toBe('ACME-302 Export totals');
+  });
+
+  it('gives a Sub-task with a Summary and a typed title the typed title as the tooltip', async () => {
+    const disk = createExampleDisk(ROOT);
+    const identity = await identityOf(disk, createExampleGit(ROOT), new Map(), new Map([['ACME-101', 'Late fees']]));
+    expect((await decorateFile(disk, identity, file(`${ACME_101}/src/late-fee.ts`)))?.tooltip).toBe('ACME-101 Late fees');
+  });
+
   it('gives a Sub-task whose issue file has no Summary only its whole key as the tooltip', async () => {
     const worktree = `${STORIES}/ACME-1/ACME-7/web-app`;
     const disk = createMemoryDisk({ [`${STORIES}/ACME-1/ACME-7/ticket.md`]: '**Type:** Sub-task\n', [`${worktree}/src/index.ts`]: '' });
@@ -237,6 +250,12 @@ describe('fileItemOf', () => {
     const worktree = `${STORIES}/ACME-1/ACME-7/web-app`;
     const identity = await identityOf(createMemoryDisk({ [`${worktree}/src/index.ts`]: '' }), createMemoryGit({ [worktree]: { kind: 'branch', name: 'work' } }));
     expect(fileItemOf(identity, file(`${worktree}/src/index.ts`))?.tooltip).toBe('ACME-7');
+  });
+
+  it('gives a Sub-task with no issue file and a typed title the whole key and the typed title as the tooltip of the item', async () => {
+    const worktree = `${STORIES}/ACME-300/ACME-302/web-app`;
+    const identity = await identityOf(createMemoryDisk({ [`${worktree}/src/index.ts`]: '' }), createMemoryGit({ [worktree]: { kind: 'branch', name: 'work' } }), new Map(), new Map([['ACME-302', 'Export totals']]));
+    expect(fileItemOf(identity, file(`${worktree}/src/index.ts`))?.tooltip).toBe('ACME-302 Export totals');
   });
 
   it('gives no color when the Story has none, and keeps the text and the tooltip', async () => {
@@ -473,6 +492,13 @@ describe('decorationKey', () => {
   it('is the same for two readings that decorate every file the same way', async () => {
     const disk = createMemoryDisk({ [`${A}/a.ts`]: '' });
     expect(decorationKey(await identityOf(disk, git(A)))).toBe(decorationKey(await identityOf(disk, git(A))));
+  });
+
+  it('changes when a typed title is set, so the tab is drawn again with the new tooltip', async () => {
+    const disk = createMemoryDisk({ [`${A}/a.ts`]: '' });
+    const untitled = await identityOf(disk, git(A));
+    const titled = await identityOf(disk, git(A), new Map(), new Map([['ACME-2', 'Export totals']]));
+    expect(decorationKey(untitled)).not.toBe(decorationKey(titled));
   });
 
   it('is the same when the branch changes, which no decoration shows', async () => {

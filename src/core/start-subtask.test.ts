@@ -131,6 +131,15 @@ describe('branchNameBox, the box of the name of the new branch', () => {
   it('fills the value with the template of the setting', () => {
     expect(branchNameBox(ACME_102, repo('web-app'), 'feature/{key}-{slug}').value).toBe('feature/ACME-102-show-late-fee');
   });
+
+  it.each([
+    ['the typed title Export totals of a Sub-task with no issue file', 'Export totals', 'ACME-302-export-totals'],
+    ['a title that still has the repo label of its Summary', '[billing-api] Export totals', 'ACME-302-export-totals'],
+    ['no title that counts', undefined, 'ACME-302-'],
+  ])('proposes, for %s, the name %s', (_what, title, name) => {
+    const target: StartTarget = { key: 'ACME-302', shortKey: '302', folder: '/workspace/z-tickets/ACME-300/ACME-302', repo: '', title, prBranch: undefined };
+    expect(branchNameBox(target, repo('billing-api'), '{key}-{slug}').value).toBe(name);
+  });
 });
 
 describe('startRepos, the repos the Start can create a worktree of', () => {
