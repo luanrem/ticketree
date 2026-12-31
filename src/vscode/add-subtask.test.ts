@@ -2,10 +2,10 @@ import * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../package.json';
 import { findRow, readView, treeRow, type RowSnapshot } from '../../sim/host/snapshot.ts';
-import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createLiveDisk, type LiveDiskFailures } from '../../sim/ports/live-disk.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryDisk } from '../../sim/ports/memory-disk.ts';
 import { createMemoryGit } from '../../sim/ports/memory-git.ts';
@@ -21,42 +21,6 @@ const STORIES = '/workspace/z-tickets';
 const STORY_100 = '100 Late fees on invoices';
 const STORY_300 = '300 Export invoices to CSV';
 const URL_58 = 'https://github.example/acme/web-app/pull/58';
-
-/** The failures a disk of the tests gives from the moment they are set: creating a folder, listing a folder. */
-interface Failures {
-  create?: Error;
-  list?: { path: string; error: Error };
-}
-
-/** The disk of the example workspace with these files more. */
-function exampleDisk(files: Record<string, string>): DiskPort {
-  return createExampleDisk('/workspace', files);
-}
-
-/** A disk that this factory makes over these files at each call, which the extension changes while it runs: the folders it creates and the files it writes land in them. */
-function liveDisk(files: Record<string, string>, failures: Failures = {}, diskOf: (files: Record<string, string>) => DiskPort = exampleDisk): DiskPort {
-  const now = (): DiskPort => diskOf(files);
-  return {
-    list: (path) => (path === failures.list?.path ? Promise.reject(failures.list.error) : now().list(path)),
-    isDirectory: (path) => now().isDirectory(path),
-    readText: (path) => now().readText(path),
-    tryReadText: (path) => now().tryReadText(path),
-    tryReadBytes: (path) => now().tryReadBytes(path),
-    writeText: (path, text) => {
-      files[path] = text;
-      return Promise.resolve();
-    },
-    createFolder: (path, options) => {
-      if (failures.create) return Promise.reject(failures.create);
-      // A path that ends with `/` is an empty folder.
-      return now()
-        .createFolder(path, options)
-        .then(() => {
-          files[`${path}/`] = '';
-        });
-    },
-  };
-}
 
 function open(disk: DiskPort): void {
   host.setWorkspaceFolders(['/workspace']);
@@ -96,7 +60,7 @@ describe('Add existing Sub-task…, by the key, with the example data', () => {
   });
 
   it('criterion 1: gives the row of the Story 300 the button add, Add existing Sub-task…, after sync, Sync this Story, and before ellipsis, More…', async () => {
-    open(liveDisk(files));
+    open(createLiveDisk(files));
     expect(findRow(await rows(), STORY_300)?.actions.map(({ command, title, icon }) => [command, title, icon])).toEqual([
       ['ticketree.syncStory', 'Sync this Story', 'sync'],
       ['ticketree.addExistingSubtask', 'Add existing Sub-task…', 'add'],
@@ -105,7 +69,7 @@ describe('Add existing Sub-task…, by the key, with the example data', () => {
   });
 
   it('criteria 2 and 3: opens a box titled Add existing Sub-task to 300, with the prompt Sub-task key, pull request URL or branch, empty, with no placeholder and no message', async () => {
-    open(liveDisk(files));
+    open(createLiveDisk(files));
     await addSubtask(STORY_300, undefined);
     expect(host.inputBoxes).toEqual([
       { title: 'Add existing Sub-task to 300', prompt: 'Sub-task key, pull request URL or branch', placeHolder: undefined, value: '', ignoreFocusOut: false, rejected: [], answer: undefined, open: false },
@@ -113,7 +77,7 @@ describe('Add existing Sub-task…, by the key, with the example data', () => {
   });
 
   it('criterion 6: shows the Sub-tasks 301 and 302 in the Story 300, the new one 302 with no worktree and the icon repo in disabledForeground, after ACME-302, with no notice', async () => {
-    open(liveDisk(files));
+    open(createLiveDisk(files));
     await addSubtask(STORY_300, 'ACME-302');
     expect(await subtasksOf(STORY_300)).toEqual([
       ['301', 'no worktree'],
@@ -124,19 +88,19 @@ describe('Add existing Sub-task…, by the key, with the example data', () => {
   });
 
   it('criterion 6: reveals the row 302 with selection and focus, which opens the Story 300', async () => {
-    open(liveDisk(files));
+    open(createLiveDisk(files));
     await addSubtask(STORY_300, 'ACME-302');
     expect(host.view(VIEW)?.revealed).toEqual([{ element: await treeRow(VIEW, '302'), options: { select: true, focus: true } }]);
   });
 
   it('criterion 7: creates the folder ACME-302, empty, in the folder of ACME-300, for acme-302 typed with spaces around it', async () => {
-    open(liveDisk(files));
+    open(createLiveDisk(files));
     await addSubtask(STORY_300, ' acme-302 ');
     expect(Object.keys(files).filter((path) => !path.includes('/.ticketree/'))).toEqual([`${STORIES}/ACME-300/ACME-302/`]);
   });
 
   it('criterion 8: creates the folder OPS-302 in the folder of ACME-300, a key of another project', async () => {
-    open(liveDisk(files));
+    open(createLiveDisk(files));
     await addSubtask(STORY_300, 'OPS-302');
     expect(Object.keys(files).filter((path) => !path.includes('/.ticketree/'))).toEqual([`${STORIES}/ACME-300/OPS-302/`]);
   });
@@ -146,7 +110,7 @@ describe('Add existing Sub-task…, by the key, with the example data', () => {
     ['the empty box confirmed', ''],
     ['a box of only spaces confirmed', '   '],
   ])('criteria 3 and 4: leaves the Stories folder and the state folder as they were, and reveals nothing, with %s', async (_what, answer) => {
-    open(liveDisk(files));
+    open(createLiveDisk(files));
     await rows();
     const before = { ...files };
     await addSubtask(STORY_300, answer);
@@ -157,14 +121,14 @@ describe('Add existing Sub-task…, by the key, with the example data', () => {
   });
 
   it('criterion 9: keeps a text that is no key, no pull request address and no branch address in the box with Type an issue key, a pull request URL or a branch., and the box does not close on it', async () => {
-    open(liveDisk(files));
+    open(createLiveDisk(files));
     await addSubtask(STORY_300, 'ACME 302', 'ACME-302');
     expect(host.inputBoxes[0]?.rejected).toEqual([{ value: 'ACME 302', message: 'Type an issue key, a pull request URL or a branch.' }]);
     expect(Object.keys(files)).toContain(`${STORIES}/ACME-300/ACME-302/`);
   });
 
   it('leaves the box open and creates nothing while only a refused text was typed', async () => {
-    open(liveDisk(files));
+    open(createLiveDisk(files));
     await rows();
     const before = { ...files };
     host.answerInputBoxes('ACME-101');
@@ -175,7 +139,7 @@ describe('Add existing Sub-task…, by the key, with the example data', () => {
   });
 
   it('criterion 27: warns Could not create the folder of ACME-302. with Show output, writes the path and the first line of the error to the output channel, and the tree stays as it was', async () => {
-    open(liveDisk(files, { create: new Error("EACCES: permission denied, mkdir '/workspace/z-tickets/ACME-300/ACME-302'\nmore detail") }));
+    open(createLiveDisk(files, { failures: { create: new Error("EACCES: permission denied, mkdir '/workspace/z-tickets/ACME-300/ACME-302'\nmore detail") } }));
     await rows();
     await addSubtask(STORY_300, 'ACME-302');
     expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([['error', 'Could not create the folder of ACME-302.', ['Show output']]]);
@@ -185,7 +149,7 @@ describe('Add existing Sub-task…, by the key, with the example data', () => {
   });
 
   it('does nothing with no row: no box opens', async () => {
-    open(liveDisk(files));
+    open(createLiveDisk(files));
     await vscode.commands.executeCommand('ticketree.addExistingSubtask');
     expect(host.inputBoxes).toEqual([]);
   });
@@ -213,7 +177,7 @@ describe('Add existing Sub-task…, refusing a key that is taken', () => {
     ['ACME-302', STORY_300, { [`${STORIES}/ACME-300/ACME-302/ticket.md`]: HIDDEN_302 }, 'ACME-302 already has a folder in this Story.'],
   ])('criteria 10 and 11: keeps %s in the box of %s with a message, and the Stories folder and the state folder stay as they were', async (text, story, more: Record<string, string>, message) => {
     Object.assign(files, more);
-    open(liveDisk(files));
+    open(createLiveDisk(files));
     await rows();
     const before = { ...files };
     await addSubtask(story, text, undefined);
@@ -223,8 +187,8 @@ describe('Add existing Sub-task…, refusing a key that is taken', () => {
   });
 
   it('writes the path of the folder of the Story and the first line of the error to the output channel, opens the box and refuses ACME-101 by the last reading, when the folder of the Story cannot be listed', async () => {
-    const failures: Failures = {};
-    open(liveDisk(files, failures));
+    const failures: LiveDiskFailures = {};
+    open(createLiveDisk(files, { failures }));
     await rows();
     failures.list = { path: `${STORIES}/ACME-100`, error: new Error("EACCES: permission denied, scandir '/workspace/z-tickets/ACME-100'\nmore detail") };
     await addSubtask(STORY_100, 'ACME-101', undefined);
@@ -308,7 +272,7 @@ describe('Add existing Sub-task…, by the address of a pull request', () => {
   /** The Story 200 without the Sub-task 201, with this gh. */
   function openStory200(gh: GhPort = createExampleGh()): void {
     host.setWorkspaceFolders(['/workspace']);
-    start(host.createContext(), { disk: liveDisk(files, {}, createMemoryDisk), git: fetchedAt(createMemoryGit({})), gh, install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
+    start(host.createContext(), { disk: createLiveDisk(files, { base: createMemoryDisk }), git: fetchedAt(createMemoryGit({})), gh, install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   }
 
   /** A gh that reads every address as this pull request, and records the addresses it was asked. */
@@ -491,7 +455,7 @@ describe('Add existing Sub-task…, by the address of a branch', () => {
 
   function openStory300(gh: GhPort = createExampleGh()): void {
     host.setWorkspaceFolders(['/workspace']);
-    start(host.createContext(), { disk: liveDisk(files), git: fetchedAt(createExampleGit('/workspace')), gh, install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
+    start(host.createContext(), { disk: createLiveDisk(files), git: fetchedAt(createExampleGit('/workspace')), gh, install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   }
 
   beforeEach(() => {
@@ -607,7 +571,7 @@ describe('Add existing Sub-task…, by the address of a branch', () => {
   it('warns Could not create the folder of ACME-302. with Show output when the folder is not created, and leaves the saved file as it was', async () => {
     files[FILE] = '{"version":1,"subtasks":{"ACME-901":{"repo":"billing-api","branch":"ACME-901-totals"}}}';
     host.setWorkspaceFolders(['/workspace']);
-    const disk = liveDisk(files, { create: new Error('EACCES: permission denied') });
+    const disk = createLiveDisk(files, { failures: { create: new Error('EACCES: permission denied') } });
     start(host.createContext(), { disk, git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
     await addSubtask(STORY_300, `${ADDRESS}ACME-302-export-totals`);
     expect(host.messages.map((message) => [message.severity, message.text])).toEqual([['error', 'Could not create the folder of ACME-302.']]);
@@ -634,7 +598,7 @@ describe('Add existing Sub-task…, by the name of a branch', () => {
   async function openStory300(gh: GhPort = createExampleGh(), repos: readonly string[] = REPOS): Promise<void> {
     host.setWorkspaceFolders(['/workspace']);
     await vscode.workspace.getConfiguration('ticketree').update('referenceRepos', [...repos]);
-    start(host.createContext(), { disk: liveDisk(files), git: fetchedAt(createExampleGit('/workspace')), gh, install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
+    start(host.createContext(), { disk: createLiveDisk(files), git: fetchedAt(createExampleGit('/workspace')), gh, install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   }
 
   beforeEach(() => {
@@ -824,7 +788,7 @@ describe('Add existing Sub-task…, refusing the key of a pull request that is t
     [STORY_100, 'ACME-201 is already in Story 200.'],
     ['200 Invoice list filters', 'ACME-201 is already in this Story.'],
   ])('criterion 22: refuses the pull request #58 pasted in the Story %s in a notice with no button, creates nothing and saves nothing', async (story, text) => {
-    open(liveDisk(files));
+    open(createLiveDisk(files));
     await rows();
     const before = { ...files };
     await addSubtask(story, URL_58);

@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../../package.json';
 import { readView } from '../../sim/host/snapshot.ts';
-import { createExampleDisk } from '../../sim/ports/example-disk.ts';
 import { createExampleGh } from '../../sim/ports/example-gh.ts';
 import { createExampleGit } from '../../sim/ports/example-git.ts';
 import { fetchedAt } from '../../sim/ports/fetched-at.ts';
+import { createLiveDisk } from '../../sim/ports/live-disk.ts';
 import { createManualClock } from '../../sim/ports/manual-clock.ts';
 import { createMemoryClaudeCli } from '../../sim/ports/memory-claude-cli.ts';
 import { createMemoryInstall } from '../../sim/ports/memory-install.ts';
 import { host } from '../../sim/vscode/host.ts';
-import type { DiskPort } from '../core/ports.ts';
 import { start } from './start.ts';
 
 const VIEW = 'ticketree.stories';
@@ -18,28 +17,9 @@ const LATE_FEE_RULES = '{"version":1,"titles":{"ACME-400":"Late fee rules"}}';
 /** An empty folder is a path that ends with `/`. */
 const STORY_400 = '/workspace/z-tickets/ACME-400/';
 
-/** A disk over the example workspace and these files, which the test changes while the extension runs. */
-function liveDisk(files: Record<string, string>): DiskPort {
-  const now = (): DiskPort => createExampleDisk('/workspace', files);
-  return {
-    list: (path) => now().list(path),
-    isDirectory: (path) => now().isDirectory(path),
-    readText: (path) => now().readText(path),
-    tryReadText: (path) => now().tryReadText(path),
-    tryReadBytes: (path) => now().tryReadBytes(path),
-    writeText: (path, text) => {
-      files[path] = text;
-      return Promise.resolve();
-    },
-    createFolder: (path) => now().createFolder(path).then(() => {
-      files[`${path}/`] = '';
-    }),
-  };
-}
-
 function open(files: Record<string, string>): void {
   host.setWorkspaceFolders(['/workspace']);
-  start(host.createContext(), { disk: liveDisk(files), git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
+  start(host.createContext(), { disk: createLiveDisk(files), git: fetchedAt(createExampleGit('/workspace')), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
 }
 
 /** Acts as the return of the focus of the window, which reads the Stories folder again, and waits for that reading. */
