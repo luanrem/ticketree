@@ -153,7 +153,28 @@ Escolhas que o documento não fazia, decididas pelo dono no mesmo cartão:
 - **O que só o dono vê** (`docs/reference/manual-checks.md`): colar o endereço de uma branch de um repo que o token do ambiente não enxerga e dar Start nela; que o Enter fecha a caixa com a mensagem de informação embaixo (a documentação do VS Code diz que só o erro a segura, e a imitação segue a documentação; `docs/reference/vscode-api.md`, não confirmado); a cor da mensagem nos dois temas.
 - **Notas nas features 19 e 20:** as duas têm a nota desta feature (o texto de ajuda e a branch na caixa do `+`; o critério 17 da 20 mudou, e o 29 passou a valer só para o adaptador).
 - **Sem teste dentro de um VS Code de verdade** nesta feature.
-- **Achados da feature, para a triagem com o dono:** SOF-789 (o C12 diz que o endereço sem `http` é recusado, mas o código só recusa o que tem `/pull/` ou `/tree/`) e SOF-790 (o C12 diz que só Esc fecha o seletor de repo vazio, mas clicar fora também fecha).
+- **Achados da feature:** SOF-789 (o C12 diz que o endereço sem `http` é recusado, mas o código só recusava o que tem `/pull/` ou `/tree/`) e SOF-790 (o C12 diz que só Esc fecha o seletor de repo vazio, mas clicar fora também fecha). Os dois foram corrigidos pela feature de correções SOF-795 (seção "Correções da feature 34", abaixo).
+
+## Correções da feature 34 (SOF-795)
+
+Dois achados da entrega, SOF-789 e SOF-790, aprovados na triagem com o dono, viraram a feature de correções SOF-795, que não tem documento próprio: o que ela mudou fica aqui. Spec e ticket estão nas issues SOF-795, SOF-796 (planejamento) e SOF-801 (PR #332); o fechamento é a SOF-802. O dono decidiu em 2026-12-31, num cartão do planejamento (SOF-796).
+
+Os achados:
+
+- **SOF-789.** O C12 dizia que o endereço sem `http://` nem `https://` é recusado na caixa do `Add existing Sub-task…`, mas o código só recusava o texto com `/pull/` ou `/tree/`. Um link como `github.example/acme/web-app/issues/58` passava como nome de branch: a caixa fechava, abria o seletor de repo e depois a segunda caixa pedia a chave.
+- **SOF-790.** O C12 dizia, sobre o seletor de repo do `+`, que clicar fora o fecha e, com a lista de Reference vazia, que só o Esc o fecha. O comportamento (clicar fora fecha sempre) estava certo; a frase se contradizia.
+
+Do dono:
+
+1. **A regra do primeiro trecho com ponto.** A caixa recusa, com a mensagem de sempre (`Type an issue key, a pull request URL or a branch.`), o texto que não é issue key nem endereço com `http://` ou `https://` e que tem uma barra cujo primeiro trecho, antes da primeira barra, tem um ponto, porque parece um site. `github.example/acme/web-app/issues/58`, `github.example/acme/web-app`, `www.github.example/acme` e `v1.2/fix` são recusados; `export-totals`, `feature/acme-302-export`, `release-1.2` (sem barra) e `feature/v1.2-fix` (ponto depois da primeira barra) continuam nomes de branch.
+2. **`v1.2/fix` entra só pelo endereço.** Uma branch cujo primeiro trecho tem ponto deixa de ser aceita pelo nome sozinho e continua entrando pelo endereço com `https://` (`https://github.example/acme/billing-api/tree/v1.2/fix`).
+3. **A regra vale só na caixa do `Add existing Sub-task…`.** Ela fica na leitura do texto da caixa (`readSubtaskEntry`), e não na conferência de nome de branch do git (`isGitBranchName`): a caixa do nome do Start não muda. A recusa do `/pull/` e do `/tree/` sem `http://` nem `https://` continua junto da regra nova (`acme/web-app/pull/58` segue recusado).
+4. **A frase do seletor vazio**, como o achado sugeria: com a lista de Reference vazia, o seletor abre sem item e sem texto novo, o Enter não faz nada, e só Esc ou clicar fora o fecha. O código do seletor não mudou.
+5. **Um ticket só**, SOF-801, testado por tabela no núcleo, com um passo novo no roteiro da feature 34.
+
+Mudou (SOF-801, PR #332): `src/core/add-subtask.ts` (a regra, `looksLikeSite`) e `src/core/add-subtask.test.ts` (as tabelas dos textos recusados e dos aceitos), o C12 do `DESIGN.md` (as duas frases) e o roteiro `docs/validation/34-start-on-existing-branch.md`, com o passo 7 novo na parte 1 (o link sem `https://` recusado, o Enter que não fecha a caixa, a mensagem que some com `feature/export-totals`, e o Esc que não cria nada). Os passos seguintes e as referências a eles (partes 2 a 6 e "Só dá para conferir aqui") foram renumerados, e o roteiro segue com "Validado pelo dono: não".
+
+Nenhum texto, ícone, cor ou medida mudou, e não há cenário novo no simulador: a mensagem é a que já existia. `GLOSSARY.md`, `docs/reference/` e `fixtures/README.md` não precisaram de mudança, e nenhum termo novo entrou no glossário. Nenhum achado novo.
 
 ## Fora do escopo
 
