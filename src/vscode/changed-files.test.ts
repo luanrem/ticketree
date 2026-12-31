@@ -239,6 +239,7 @@ describe('Open diff, the button and the click of a changed file row, with the sa
       'ticketree.push',
       'ticketree.runSetupAgain',
       'ticketree.setDocLink',
+      'ticketree.setTitle',
       'ticketree.startSubtask',
       'ticketree.storyMore',
       'ticketree.syncAll',

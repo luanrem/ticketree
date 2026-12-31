@@ -1,3 +1,4 @@
+import { SET_TITLE } from './titles.ts';
 import { UPDATE_STORY } from './update-picker.ts';
 
 /** The command of the button `ellipsis` "More…" of the row `story`; it takes the row, whose label is the title of the picker (DESIGN.md C4 and C14). */
@@ -10,4 +11,7 @@ export interface StoryMoreItem {
 }
 
 /** The items of the picker of "More…", in order: the ones of the context menu of the row `story`, which the features that come after this one only add to (DESIGN.md C14). */
-export const STORY_MORE_ITEMS: readonly StoryMoreItem[] = [{ label: UPDATE_STORY.title, command: UPDATE_STORY.command }];
+export const STORY_MORE_ITEMS: readonly StoryMoreItem[] = [
+  { label: UPDATE_STORY.title, command: UPDATE_STORY.command },
+  { label: SET_TITLE.title, command: SET_TITLE.command },
+];

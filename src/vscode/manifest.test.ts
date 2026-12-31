@@ -8,6 +8,7 @@ import { ADD_EXISTING_SUBTASK } from '../core/add-subtask.ts';
 import { COMPARE_COPY, COMPARE_WITH_REFERENCE, OPEN_COPY, OPEN_IN_REFERENCE, REFERENCE_COPY_KEY } from '../core/copy-target.ts';
 import { COMMIT, COPY_COMMIT_COMMAND, DEFAULT_COMMIT_MESSAGE_TEMPLATE } from '../core/commit.ts';
 import { SET_DOC_LINK } from '../core/doc-links.ts';
+import { SET_TITLE } from '../core/titles.ts';
 import { OPEN_DIFF } from '../core/file-diff.ts';
 import { CHOOSE_REFERENCE_REPOS, RUN_SETUP_AGAIN } from '../core/first-run.ts';
 import { INSTALL, INSTALL_COMMANDS_SETTING } from '../core/install.ts';
@@ -16,7 +17,7 @@ import { DIAGNOSE } from '../core/no-access.ts';
 import { CREATE_PR } from '../core/create-pr.ts';
 import { PULL } from '../core/pull.ts';
 import { PUSH } from '../core/push.ts';
-import { RESTRICTED_MODE_NOTICE } from '../core/restricted-mode.ts';
+import { RESTRICTED_MODE_COMMANDS, RESTRICTED_MODE_NOTICE } from '../core/restricted-mode.ts';
 import { DEFAULT_STORIES_SETTINGS } from '../core/settings.ts';
 import { DEFAULT_BRANCH_NAME_TEMPLATE } from '../core/branch-name.ts';
 import { START } from '../core/start-subtask.ts';
@@ -282,7 +283,7 @@ describe('the manifest', () => {
     expect(STORY_COLORS.map(storyColorId)).toEqual(declared);
   });
 
-  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Start with play, Install with desktop-download, Abort update with close, Finish update with check, Undo update with discard, Pull with repo-pull, Update with git-merge, Copy command with copy, Update… with no icon, Unshallow with cloud-download, Add extra repo… with no icon, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, Open with link-external, Add a Story… with add, Add existing Sub-task… with add, then Run setup again and Choose repos…, both with no icon, all with the category Ticketree, and no other command', () => {
+  it('declares the commands of the buttons, in order: Open diff with the icon diff, Open with go-to-file and Compare with Reference with diff on the rows, then Open in Reference with go-to-file and Compare with Reference with diff at the top of the editor, then Start with play, Install with desktop-download, Abort update with close, Finish update with check, Undo update with discard, Pull with repo-pull, Update with git-merge, Copy command with copy, Update… with no icon, Unshallow with cloud-download, Add extra repo… with no icon, then Sync this repo, Sync this Story and Sync all repos, all with sync, Diagnose with question, Open in Jira with no icon, Set doc link… with edit, Set title… with no icon, Open with link-external, Add a Story… with add, Add existing Sub-task… with add, then Run setup again and Choose repos…, both with no icon, all with the category Ticketree, and no other command', () => {
     expect((manifest.contributes as { commands?: unknown }).commands).toEqual([
       { command: 'ticketree.openDiff', title: 'Open diff', icon: '$(diff)', category: 'Ticketree' },
       { command: 'ticketree.openCopy', title: 'Open', icon: '$(go-to-file)', category: 'Ticketree' },
@@ -309,6 +310,7 @@ describe('the manifest', () => {
       { command: 'ticketree.diagnose', title: 'Diagnose', icon: '$(question)', category: 'Ticketree' },
       { command: 'ticketree.openInJira', title: 'Open in Jira', category: 'Ticketree' },
       { command: 'ticketree.setDocLink', title: 'Set doc link…', icon: '$(edit)', category: 'Ticketree' },
+      { command: 'ticketree.setTitle', title: 'Set title…', category: 'Ticketree' },
       { command: 'ticketree.openLink', title: 'Open', icon: '$(link-external)', category: 'Ticketree' },
       { command: 'ticketree.createPr', title: 'Create PR', icon: '$(git-pull-request-create)', category: 'Ticketree' },
       { command: 'ticketree.addStory', title: 'Add a Story…', icon: '$(add)', category: 'Ticketree' },
@@ -326,7 +328,7 @@ describe('the manifest', () => {
 
   it('declares the commands with the text and the id of the core, so that the row and the manifest name the same commands', () => {
     const commands = (manifest.contributes as { commands: { command: string; title: string }[] }).commands;
-    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, COMMIT, COPY_COMMIT_COMMAND, PUSH, UPDATE_STORY, STORY_MORE, UNSHALLOW, ADD_EXTRA_REPO, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, OPEN_LINK, CREATE_PR, ADD_STORY, ADD_EXISTING_SUBTASK, RUN_SETUP_AGAIN, CHOOSE_REFERENCE_REPOS].map(({ command, title }) => [command, title]));
+    expect(commands.map(({ command, title }) => [command, title])).toEqual([OPEN_DIFF, OPEN_COPY, COMPARE_COPY, OPEN_IN_REFERENCE, COMPARE_WITH_REFERENCE, START, INSTALL, ABORT_UPDATE, FINISH_UPDATE, UNDO_UPDATE, PULL, UPDATE, COMMIT, COPY_COMMIT_COMMAND, PUSH, UPDATE_STORY, STORY_MORE, UNSHALLOW, ADD_EXTRA_REPO, SYNC_SUBTASK, SYNC_STORY, SYNC_ALL, DIAGNOSE, OPEN_IN_JIRA, SET_DOC_LINK, SET_TITLE, OPEN_LINK, CREATE_PR, ADD_STORY, ADD_EXISTING_SUBTASK, RUN_SETUP_AGAIN, CHOOSE_REFERENCE_REPOS].map(({ command, title }) => [command, title]));
   });
 
   it('puts Open diff as the one button of a changedFile row in the Stories view', () => {
@@ -540,6 +542,31 @@ describe('the manifest', () => {
     ]);
   });
 
+  it('puts Set title… last in the context menu of the story row and of every kind of Sub-task row, out of the palette, and on no other row, "Other folders" included', () => {
+    const menus = (manifest.contributes as { menus: Record<string, { command: string; when?: string; group?: string }[]> }).menus;
+    const entries = Object.entries(menus).flatMap(([menu, items]) => items.filter((item) => item.command === SET_TITLE.command).map((item) => ({ menu, ...item })));
+    expect(entries).toEqual([
+      { menu: 'view/item/context', command: 'ticketree.setTitle', when: 'view == ticketree.stories && viewItem == story', group: 'navigation@9' },
+      { menu: 'view/item/context', command: 'ticketree.setTitle', when: 'view == ticketree.stories && viewItem =~ /^subtask/', group: 'navigation@9' },
+      { menu: 'commandPalette', command: 'ticketree.setTitle', when: 'false' },
+    ]);
+    expect(SET_TITLE.title).toBe('Set title\u2026');
+    // The tree has no rows in Restricted Mode, and the command is out of the palette: there is nothing to show a notice for.
+    expect(RESTRICTED_MODE_COMMANDS).not.toContain(SET_TITLE.command);
+    const orders = (menus['view/item/context'] ?? []).filter((item) => item.group?.startsWith('navigation@') && item.when?.includes('ticketree.stories')).map((item) => Number(item.group?.split('@')[1]));
+    expect(Math.max(...orders)).toBe(9);
+  });
+
+  it.each(['story', 'subtask', 'subtask.noWorktree', 'subtask.behindRemote', 'subtask.shallow', 'subtask.running', 'subtask.merging.finish', 'subtask.shallow.merging.install'])('shows Set title… on a row with the contextValue %s', (viewItem) => {
+    const when = (manifest.contributes as { menus: Record<string, { command: string; when?: string }[]> }).menus['view/item/context']?.filter((item) => item.command === SET_TITLE.command).map((item) => item.when ?? '');
+    expect(when?.some((clause) => (clause.includes('viewItem == story') ? viewItem === 'story' : new RegExp(/viewItem =~ \/(.*)\//.exec(clause)?.[1] ?? '$^').test(viewItem)))).toBe(true);
+  });
+
+  it.each(['otherFolders', 'otherFolder', 'docLink', 'issueLink', 'notes', 'noteFile', 'branch', 'pr', 'pr.none', 'plan', 'changedFile', 'referenceRepo', 'activeFile', 'copySubtask'])('does not show Set title… on a row with the contextValue %s', (viewItem) => {
+    const when = (manifest.contributes as { menus: Record<string, { command: string; when?: string }[]> }).menus['view/item/context']?.filter((item) => item.command === SET_TITLE.command).map((item) => item.when ?? '');
+    expect(when?.some((clause) => (clause.includes('viewItem == story') ? viewItem === 'story' : new RegExp(/viewItem =~ \/(.*)\//.exec(clause)?.[1] ?? '$^').test(viewItem)))).toBe(false);
+  });
+
   it('puts Set doc link… as the one button of a docLink row in the Stories view', () => {
     expect(buttons().filter((item) => item.command === 'ticketree.setDocLink')).toEqual([{ command: 'ticketree.setDocLink', when: 'view == ticketree.stories && viewItem == docLink', group: 'inline' }]);
   });
@@ -624,6 +651,7 @@ describe('the manifest', () => {
       { command: 'ticketree.addExtraRepo', when: 'false' },
       { command: 'ticketree.openInJira', when: 'false' },
       { command: 'ticketree.setDocLink', when: 'false' },
+      { command: 'ticketree.setTitle', when: 'false' },
       { command: 'ticketree.openLink', when: 'false' },
       { command: 'ticketree.createPr', when: 'false' },
       { command: 'ticketree.addExistingSubtask', when: 'false' },

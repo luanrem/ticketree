@@ -13,6 +13,7 @@ Os exemplos estão em `fixtures/workspace/z-tickets/`, no formato que as skills 
     .ticketree/                 state folder: um dos lugares em que a extensão grava
       story-colors.json         a cor de cada Story
       doc-links.json            o link do doc de cada Story
+      titles.json               o título digitado de cada Story e de cada Sub-task
       pr-branches.json          o repo e a branch guardados de cada Sub-task registrada por PR ou por uma branch
       primary-repos.json        o repo principal de cada Sub-task com um extra repo
       vscode-settings.json      o que a extensão gravou nas configurações do VS Code
@@ -37,7 +38,7 @@ A extensão usa só cinco campos e a data. Quem busca a issue e grava este arqui
 
 | Campo | Vira |
 |---|---|
-| `Summary` | o título na linha da Story |
+| `Summary` | o título na linha da Story, enquanto a chave não tem título digitado (`titles.json`, abaixo) |
 | `Status` e a data da primeira linha | a segunda linha do tooltip: `In Progress, as of 2026-11-20` |
 | `Type` | o que decide se a pasta é uma Story: vale quando é um dos tipos de `ticketree.storyIssueTypes` |
 | `Key`, `Parent` | conferência; não aparecem na tela |
@@ -166,6 +167,27 @@ O link do doc de cada Story, que a linha `Doc` da Story mostra e abre (C4 do `DE
 - Arquivo ausente vale como sem links, sem aviso. Arquivo ilegível (JSON inválido, `version` desconhecida, `links` que não é objeto, link que não é objeto, link sem `url` de texto, `name` que não é texto, `url` que não vale pela regra acima) dá o aviso `Could not read the doc links.`, a cada leitura da árvore enquanto a falha durar, e toda Story mostra `not set`. A extensão nunca o apaga nem o reescreve: "Set doc link…" repete o aviso e não abre as caixas.
 - "Set doc link…" relê o arquivo antes de gravar, e grava só a Story do clique: os links das outras, inclusive os de Stories cuja pasta sumiu, ficam como estavam. Endereço vazio apaga o link; apagar o último deixa `"links": {}`, sem apagar o arquivo. Apagar um link que o arquivo não tem não grava nada.
 - Gravação que falha dá o aviso `Could not save the doc link.`, e a linha `Doc` fica como estava antes do clique.
+
+#### `titles.json`
+
+O título digitado ("typed title" no `GLOSSARY.md`) de cada Story e de cada Sub-task, que vale no lugar do `Summary` do issue file enquanto existe (C4 do `DESIGN.md`, "O título que vale"). A extensão grava o arquivo pelo "Set title…" da linha (C12), e ele também se edita à mão; uma edição aparece na leitura seguinte da árvore. A pasta `.ticketree` e o arquivo só são criados quando há um título para gravar.
+
+```json
+{ "version": 1, "titles": { "ACME-400": "Late fee rules", "ACME-302": "Export totals" } }
+```
+
+O arquivo é escrito com dois espaços de recuo e uma quebra de linha no fim, como `doc-links.json`.
+
+| Campo | O que é |
+|---|---|
+| `version` | `1`. Outra versão torna o arquivo ilegível |
+| `titles` | objeto da issue key inteira da Story ou da Sub-task para o título, que é texto |
+
+- Só vale a chave exata: `acme-400` não acha a Story `ACME-400` e fica no arquivo, sem aviso. O título de uma Story ou Sub-task cuja pasta sumiu fica no arquivo e volta a valer com a pasta. "Other folders" não lê o arquivo: o título de `OPS-7` nele não muda a linha.
+- A extensão lê cada título sem os espaços das pontas, como o "Set title…" o grava. Um título vazio, ou só com espaços, vale como sem título, sem aviso, e fica no arquivo como `""` até outra gravação da mesma chave. Um título à mão com quebra de linha vale como está escrito.
+- Arquivo ausente vale como sem títulos, sem aviso. Arquivo ilegível (JSON inválido, algo que não é objeto, `version` desconhecida, `titles` que não é objeto, título que não é texto) dá o aviso `Could not read the titles.`, a cada leitura da árvore enquanto a falha durar, e as linhas ficam com o `Summary`. A extensão nunca o apaga nem o reescreve: "Set title…" repete o aviso e não abre a caixa.
+- "Set title…" relê o arquivo antes de gravar, e muda só a chave do clique: as outras entradas, inclusive as de pastas que sumiram, ficam como a leitura as deu. Texto vazio apaga a entrada; apagar o último título deixa `"titles": {}`, sem apagar o arquivo. Apagar um título que o arquivo não tem não grava nada, e um arquivo ausente não é criado por isso.
+- Gravação que falha dá o aviso `Could not save the title.`, e a linha fica como estava antes do clique.
 
 #### `pr-branches.json`
 

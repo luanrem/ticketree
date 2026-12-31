@@ -1576,6 +1576,7 @@ describe('buildStoriesView, the doc link of a Story', () => {
       docLinkStory: 'ACME-100',
       addSubtaskStory: undefined,
       updateStory: undefined,
+      setTitle: undefined,
       fileClick: undefined,
       initialState: 'none',
       children: [],
@@ -1598,6 +1599,7 @@ describe('buildStoriesView, the doc link of a Story', () => {
       docLinkStory: 'ACME-100',
       addSubtaskStory: undefined,
       updateStory: undefined,
+      setTitle: undefined,
       fileClick: undefined,
     });
     expect(rows[1]?.children[0]).toMatchObject({ kind: 'docLink', description: 'not set', tooltip: undefined, link: undefined, docLinkStory: 'ACME-200' });
@@ -1746,6 +1748,75 @@ describe('loadStoriesView, the typed titles', () => {
   });
 });
 
+describe('buildStoriesView, the target of Set title… on the rows', () => {
+  const billing = `${ROOT}/z-tickets/ACME-100/ACME-101/billing-api`;
+  const walk = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...walk(row.children)]);
+  const targets = (rows: Row[]): [string, string, Row['setTitle']][] => walk(rows).filter((row) => row.setTitle !== undefined).map((row) => [row.kind, row.label, row.setTitle]);
+
+  it('gives every Story row its whole key and short key, and every Sub-task row of the example, with and without a worktree', async () => {
+    expect(targets((await exampleView()).rows)).toEqual([
+      ['story', '100 Late fees on invoices', { key: 'ACME-100', shortKey: '100' }],
+      ['subtask', '101 billing-api', { key: 'ACME-101', shortKey: '101' }],
+      ['subtask.noWorktree', '102 web-app', { key: 'ACME-102', shortKey: '102' }],
+      ['story', '200 Invoice list filters', { key: 'ACME-200', shortKey: '200' }],
+      ['subtask', '201 web-app', { key: 'ACME-201', shortKey: '201' }],
+      ['subtask', '202 shared-types', { key: 'ACME-202', shortKey: '202' }],
+      ['story', '300 Export invoices to CSV', { key: 'ACME-300', shortKey: '300' }],
+      ['subtask.noWorktree', '301', { key: 'ACME-301', shortKey: '301' }],
+    ]);
+  });
+
+  it('gives a Story with no issue file, and a Sub-task with none, the target too', async () => {
+    const view = await exampleView({}, { [`${ROOT}/z-tickets/ACME-400/`]: '', [`${ROOT}/z-tickets/ACME-300/ACME-302/`]: '' });
+    expect(targets(view.rows)).toContainEqual(['story', '400', { key: 'ACME-400', shortKey: '400' }]);
+    expect(targets(view.rows)).toContainEqual(['subtask.noWorktree', '302', { key: 'ACME-302', shortKey: '302' }]);
+  });
+
+  it('gives the two rows of a Sub-task with two repos, 101 billing-api and 101 web-app, the same key', async () => {
+    const disk = createExampleDisk(ROOT, { [`${ROOT}/${EXTRA_WORKTREE_101.path}/${EXTRA_WORKTREE_101.file}`]: '' });
+    const { view } = await loadStoriesView(disk, createExampleGit(ROOT, [...EXAMPLE_WORKTREES, EXTRA_WORKTREE_101]), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const rows = subtaskRows(view).filter((row) => row.label.startsWith('101'));
+    expect(rows.map((row) => [row.label, row.setTitle])).toEqual([
+      ['101 billing-api', { key: 'ACME-101', shortKey: '101' }],
+      ['101 web-app', { key: 'ACME-101', shortKey: '101' }],
+    ]);
+  });
+
+  it.each([
+    ['pull', 'pulling…'],
+    ['install', 'installing…'],
+    ['update', 'updating…'],
+    ['commit', 'committing…'],
+    ['push', 'pushing…'],
+    ['start', 'starting…'],
+  ] as const)('keeps the target while an action runs on the row: %s, %s', async (action, description) => {
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const path = action === 'start' ? `${ROOT}/z-tickets/ACME-100/ACME-102/web-app` : billing;
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { running: new Map([[path, action]]) });
+    const running = subtaskRows(view).find((row) => row.description === description);
+    expect(running).toMatchObject({ kind: 'subtask.running', setTitle: { key: action === 'start' ? 'ACME-102' : 'ACME-101' } });
+  });
+
+  it.each([
+    ['a shallow clone', { shallow: true }, 'subtask.shallow'],
+    ['a merge in progress', { merging: true }, 'subtask'],
+    ['a worktree behind its remote', { behindRemote: 2 }, 'subtask.behindRemote'],
+  ] as const)('keeps the target on the row of %s', async (_what, changes, kind) => {
+    const example = EXAMPLE_WORKTREES.find(({ path }) => path.endsWith('/ACME-101/billing-api'))?.status as Extract<WorktreeStatus, { kind: 'read' }>;
+    const { identity } = await loadStoriesView(createExampleDisk(ROOT), createExampleGit(ROOT), ROOT, DEFAULT_STORIES_SETTINGS, new Map());
+    const view = buildStoriesView(identity.model, DEFAULT_STORIES_SETTINGS, identity.colors, [], { statuses: withoutPreviews([[billing, { ...example, ...changes }]]) });
+    expect(subtaskRows(view)[0]).toMatchObject({ kind, setTitle: { key: 'ACME-101', shortKey: '101' } });
+  });
+
+  it('gives none of the other rows the target: Jira, Doc, Notes, notes, branch, PR, Plan, files, Other folders and their folders', async () => {
+    const view = await exampleView({}, { [`${ROOT}/z-tickets/OPS-7/`]: '' });
+    const others = walk(view.rows).filter((row) => row.kind !== 'story' && !row.kind.startsWith('subtask'));
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.map((row) => row.setTitle)).toEqual(others.map(() => undefined));
+    expect(others.map((row) => row.kind)).toEqual(expect.arrayContaining(['docLink', 'otherFolders', 'otherFolder']));
+  });
+});
+
 describe('loadStoriesView, the PR branches', () => {
   const FILE = `${ROOT}/z-tickets/.ticketree/pr-branches.json`;
   const labelOf102 = (view: StoriesView): string | undefined => view.rows[0]?.children.find((row) => row.id.endsWith('ACME-102'))?.label;
@@ -1828,6 +1899,7 @@ describe('buildStoriesView, the row Notes of a Story', () => {
       docLinkStory: undefined,
       addSubtaskStory: undefined,
       updateStory: undefined,
+      setTitle: undefined,
       fileClick: { file: `${STORY}/docs/adr/0001-round-late-fees-per-invoice.md`, column: 'active', preview: true },
       tooltip: undefined,
       initialState: 'none',
@@ -1933,6 +2005,7 @@ describe('buildStoriesView, the row Plan of a Sub-task', () => {
       docLinkStory: undefined,
       addSubtaskStory: undefined,
       updateStory: undefined,
+      setTitle: undefined,
       fileClick: { file: `${plan('ACME-101')}/01-calculate-late-fee.md`, column: 'active', preview: true },
       tooltip: '01: Calculate the late fee of an overdue invoice',
       initialState: 'none',
@@ -2018,6 +2091,7 @@ describe('buildStoriesView, the row of the pull request of a Sub-task', () => {
       docLinkStory: undefined,
       addSubtaskStory: undefined,
       updateStory: undefined,
+      setTitle: undefined,
       fileClick: undefined,
       tooltip: 'ACME-101: add late fee calculation',
       initialState: 'none',

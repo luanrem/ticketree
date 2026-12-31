@@ -9,6 +9,7 @@ import type { PullTarget } from './pull.ts';
 import type { PushTarget } from './push.ts';
 import type { StartTarget } from './start-subtask.ts';
 import type { SyncScope } from './sync-repos.ts';
+import type { SetTitleTarget } from './titles.ts';
 import type { UpdateStoryTarget } from './update-picker.ts';
 import type { UpdateTarget } from './update.ts';
 
@@ -146,6 +147,8 @@ export interface Row {
   addSubtaskStory: string | undefined;
   /** What the item `Update…` of the menu of the row needs, in a `story` row: the Story whose worktrees it lists; undefined for any other. The thin layer then hands the row to the command of the item. */
   updateStory: UpdateStoryTarget | undefined;
+  /** What the item `Set title…` of the menu of the row needs, in a `story` row and in a `subtask` row of any kind, running an action or not: the whole key and the short key of the Story or Sub-task; undefined for any other. The thin layer then hands the row to the command of the item. */
+  setTitle: SetTitleTarget | undefined;
   /** The file a click on the row opens, in a `noteFile` row, in a `plan` row and in a `changedFile.conflicted` row; undefined for any other. The thin layer then gives the row the command `OPEN_FILE`. */
   fileClick: FileClick | undefined;
   /** Undefined for no tooltip. */

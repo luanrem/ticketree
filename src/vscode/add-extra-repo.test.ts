@@ -88,8 +88,8 @@ beforeEach(() => {
 describe('the item Add extra repo… of the menu of a Sub-task', () => {
   it('is in the menu of ACME-101, after Open in Jira, and not in the menu of ACME-102, which has no worktree: criterion 23', async () => {
     await open();
-    expect(await menuOf('101 billing-api')).toEqual(['Open in Jira', 'Add extra repo…']);
-    expect(await menuOf('102 web-app')).toEqual(['Open in Jira']);
+    expect(await menuOf('101 billing-api')).toEqual(['Open in Jira', 'Add extra repo…', 'Set title…']);
+    expect(await menuOf('102 web-app')).toEqual(['Open in Jira', 'Set title…']);
   });
 
   it.each([
@@ -107,7 +107,7 @@ describe('the item Add extra repo… of the menu of a Sub-task', () => {
   });
 
   it('comes before Unshallow in a shallow row, has the category Ticketree and stays out of the command palette', () => {
-    expect(rowMenuActions(manifest, VIEW, 'subtask.shallow', {}).map(({ title }) => title)).toEqual(['Add extra repo…', 'Unshallow']);
+    expect(rowMenuActions(manifest, VIEW, 'subtask.shallow', {}).map(({ title }) => title)).toEqual(['Add extra repo…', 'Unshallow', 'Set title…']);
     expect(manifest.contributes.commands.find(({ command }) => command === ADD_EXTRA_REPO.command)).toEqual({ command: ADD_EXTRA_REPO.command, title: 'Add extra repo…', category: 'Ticketree' });
     expect(paletteCommands(manifest, {}).map(({ command }) => command)).not.toContain(ADD_EXTRA_REPO.command);
   });
@@ -237,7 +237,7 @@ describe('the Add extra repo of web-app to ACME-101', () => {
     const clicked = clickAdd('101 billing-api');
     await settle();
     expect(await snapshot('101 billing-api')).toMatchObject({ icon: 'loading', iconSpin: true, description: 'adding web-app…', contextValue: 'subtask.running', actions: [] });
-    expect(await menuOf('101 billing-api')).toEqual(['Open in Jira']);
+    expect(await menuOf('101 billing-api')).toEqual(['Open in Jira', 'Set title…']);
     release({ kind: 'added' });
     await clicked;
   });
@@ -250,7 +250,7 @@ describe('the Add extra repo of web-app to ACME-101', () => {
     host.answerInputBoxes('ACME-101-invoice');
     await clickAdd('101 billing-api');
     const before = await snapshot('101 billing-api');
-    expect(await menuOf('101 web-app')).toEqual(['Open in Jira', 'Add extra repo…']);
+    expect(await menuOf('101 web-app')).toEqual(['Open in Jira', 'Add extra repo…', 'Set title…']);
 
     host.answerQuickPicks('admin-tools');
     host.answerInputBoxes('ACME-101-admin');

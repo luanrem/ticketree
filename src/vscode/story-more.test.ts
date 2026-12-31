@@ -45,12 +45,12 @@ async function pressMore(story: string): Promise<void> {
 }
 
 describe('More… of the Story', () => {
-  it('opens a picker of one item, titled with the label of the row of the Story, with no help text, and the one item Update…', async () => {
+  it('opens a picker of one item, titled with the label of the row of the Story, with no help text, and the items Update… and Set title…', async () => {
     await open();
     host.answerQuickPicks(undefined);
     await pressMore(STORY_200);
     expect(host.quickPicks).toHaveLength(1);
-    expect(host.quickPicks[0]).toMatchObject({ title: '200 Invoice list filters', placeholder: undefined, items: [{ label: 'Update…', description: undefined }], canSelectMany: false, busy: false, ignoreFocusOut: false });
+    expect(host.quickPicks[0]).toMatchObject({ title: '200 Invoice list filters', placeholder: undefined, items: [{ label: 'Update…', description: undefined }, { label: 'Set title…', description: undefined }], canSelectMany: false, busy: false, ignoreFocusOut: false });
   });
 
   it('titles the picker of another Story with the label of its row', async () => {
@@ -75,6 +75,26 @@ describe('More… of the Story', () => {
     expect(host.quickPicks).toHaveLength(2);
     expect(host.quickPicks[0]).toMatchObject({ title: '200 Invoice list filters', open: false, answer: 'Update…' });
     expect(host.quickPicks[1]).toMatchObject({ title: 'Update 200 with the default branch', placeholder: 'Pick worktrees', canSelectMany: true });
+  });
+
+  it('opens the box of the title of the same Story when Set title… is chosen, as the menu of the row does', async () => {
+    await open();
+    host.answerQuickPicks('Set title…');
+    host.answerInputBoxes(undefined);
+    await pressMore(STORY_200);
+    expect(host.quickPicks).toHaveLength(1);
+    expect(host.quickPicks[0]).toMatchObject({ title: '200 Invoice list filters', open: false, answer: 'Set title…' });
+    expect(host.inputBoxes).toEqual([
+      { title: 'Set title of 200', prompt: 'Title shown for ACME-200. Empty removes it.', value: '', ignoreFocusOut: false, rejected: [], answer: undefined, open: false },
+    ]);
+  });
+
+  it('opens the box of the Story whose button was clicked, and not of another, with its typed title', async () => {
+    await open({ '/workspace/z-tickets/.ticketree/titles.json': '{"version":1,"titles":{"ACME-300":"Export"}}' });
+    host.answerQuickPicks('Set title…');
+    host.answerInputBoxes(undefined);
+    await pressMore('300 Export');
+    expect(host.inputBoxes[0]).toMatchObject({ title: 'Set title of 300', value: 'Export' });
   });
 
   it('opens the picker of the Update of the Story whose button was clicked, and not of another', async () => {
@@ -114,6 +134,9 @@ describe('More… of the Story', () => {
     const order = (group: string | undefined): number => Number(group?.split('@')[1]);
     const menu = entries.sort((a, b) => order(a.group) - order(b.group)).map(({ command }) => ({ command, label: commands.find((item) => item.command === command)?.title }));
     expect(STORY_MORE_ITEMS.map(({ command, label }) => ({ command, label }))).toEqual(menu);
-    expect(STORY_MORE_ITEMS[0]).toEqual({ command: UPDATE_STORY.command, label: UPDATE_STORY.title });
+    expect(STORY_MORE_ITEMS).toEqual([
+      { command: UPDATE_STORY.command, label: UPDATE_STORY.title },
+      { command: 'ticketree.setTitle', label: 'Set title…' },
+    ]);
   });
 });

@@ -103,6 +103,7 @@ describe('the contextValue of a row', () => {
     docLinkStory: undefined,
     addSubtaskStory: undefined,
     updateStory: undefined,
+    setTitle: undefined,
     fileClick: undefined,
     tooltip: undefined,
     initialState: 'none',
