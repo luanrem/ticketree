@@ -137,10 +137,12 @@ describe('what the git adapter does to take away a worktree and its branch', () 
   it('refuses ACME-201-invoice-filters as not merged, and the branch stays in the clone', async () => {
     const clone = sandbox.reference('web-app');
     await git.removeRegisteredWorktree(clone, acme201());
-    expect(await git.deleteBranchIfMerged(clone, 'ACME-201-invoice-filters')).toEqual({
-      kind: 'notMerged',
-      output: "error: the branch 'ACME-201-invoice-filters' is not fully merged\nhint: If you are sure you want to delete it, run 'git branch -D ACME-201-invoice-filters'\nhint: Disable this message with \"git config advice.forceDeleteBranch false\"",
-    });
+    const result = await git.deleteBranchIfMerged(clone, 'ACME-201-invoice-filters');
+    // The first line is the one the core reads; the lines of advice after it change with the version of git, so only the one that says how to force the deletion is checked.
+    expect(result.kind).toBe('notMerged');
+    const output = result.kind === 'notMerged' ? result.output : '';
+    expect(output.split('\n')[0]).toBe("error: the branch 'ACME-201-invoice-filters' is not fully merged");
+    expect(output).toContain("hint: If you are sure you want to delete it, run 'git branch -D ACME-201-invoice-filters'");
     expect(await branchesOf(clone)).toContain('ACME-201-invoice-filters');
   });
 
