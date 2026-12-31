@@ -33,6 +33,7 @@ export function createLiveDisk(files: Record<string, string>, options: LiveDiskO
     readText: (path) => now().readText(path),
     tryReadText: (path) => now().tryReadText(path),
     tryReadBytes: (path) => now().tryReadBytes(path),
+    sizeOf: (path) => now().sizeOf(path),
     writeText: (path, text) => {
       if (path === failures.write?.path) return Promise.reject(failures.write.error);
       files[path] = text;

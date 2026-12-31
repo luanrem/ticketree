@@ -61,6 +61,13 @@ describe('a git that fails at everything', () => {
     expect(await git.deleteBranch('/a', 'ACME-1-x')).toEqual({ kind: 'failed', output: 'some detail' });
   });
 
+  it('fails the listing of the ignored files and the folder of the clone with the detail, and the removal without a fallback and the safe deletion of a branch with the detail as the whole output', async () => {
+    expect(await git.listIgnoredFiles('/a')).toEqual({ kind: 'failed', detail: 'some detail' });
+    expect(await git.readCloneFolder('/a')).toEqual({ kind: 'failed', detail: 'some detail' });
+    expect(await git.removeRegisteredWorktree('/a', '/b/a')).toEqual({ kind: 'failed', output: 'some detail' });
+    expect(await git.deleteBranchIfMerged('/a', 'ACME-1-x')).toEqual({ kind: 'failed', output: 'some detail' });
+  });
+
   it('cannot read when the last fetch was', async () => {
     expect(await git.readLastFetch('/a')).toEqual({ kind: 'unreadable', detail: 'some detail' });
   });

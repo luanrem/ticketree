@@ -84,4 +84,16 @@ describe('a disk over a record of files that a test changes', () => {
       expect(files['/w/a.json']).toBe('x');
     });
   });
+
+  it('measures a folder over the record as it is now, with the files the test added', async () => {
+    const files: Record<string, string> = {};
+    const disk = createLiveDisk(files, { base: createMemoryDisk });
+    expect(await disk.sizeOf('/a')).toMatchObject({ kind: 'failed' });
+    files['/a/b.txt'] = 'hello';
+    expect(await disk.sizeOf('/a')).toEqual({ kind: 'size', bytes: 5 });
+  });
+
+  it('gives the size of the example for the worktree of ACME-101 over the example workspace', async () => {
+    expect(await createLiveDisk({}).sizeOf('/workspace/z-tickets/ACME-100/ACME-101/billing-api')).toEqual({ kind: 'size', bytes: 440401920 });
+  });
 });

@@ -19,11 +19,13 @@ const MOST_LINKS = 40;
 /**
  * `files` maps a path to its text, or to its bytes for a file that is not text. The folders are the paths above the files.
  * A path that ends with `/` is an empty folder. `links` maps the path of a symbolic link to the path it points to, which can be
- * a folder, a file or nothing; the disk follows a link as the real one does.
+ * a folder, a file or nothing; the disk follows a link as the real one does. `sizes` maps the path of a folder to the bytes `sizeOf` says it takes, whatever is in it, as a made-up size
+ * for a folder the example does not hold the files of; any other folder is the sum of the bytes of the files in it, as the real disk counts them.
  */
-export function createMemoryDisk(files: Record<string, string | Uint8Array>, links: Record<string, string> = {}): DiskPort {
+export function createMemoryDisk(files: Record<string, string | Uint8Array>, links: Record<string, string> = {}, sizes: Record<string, number> = {}): DiskPort {
   const children = new Map<string, Map<string, DiskEntry['kind']>>();
   const contents = new Map<string, string | Uint8Array>();
+  const given = new Map(Object.entries(sizes).map(([path, bytes]) => [normalize(path), bytes]));
   const targets = new Map(Object.entries(links).map(([path, target]) => [normalize(path), normalize(target)]));
 
   /** The path with every link in it replaced by what it points to. */
@@ -91,6 +93,17 @@ export function createMemoryDisk(files: Record<string, string | Uint8Array>, lin
       contents.set(key, text);
       addPath(key, false);
       return Promise.resolve();
+    },
+    sizeOf(folder) {
+      const path = resolve(folder);
+      const bytes = given.get(path);
+      if (bytes !== undefined) return Promise.resolve({ kind: 'size', bytes });
+      // The messages of the real disk for a folder that is missing and for a file, which `readdir` fails on.
+      if (!isFolder(path)) return Promise.resolve({ kind: 'failed', detail: contents.has(path) ? `ENOTDIR: not a directory, scandir '${folder}'` : `ENOENT: no such file or directory, scandir '${folder}'` });
+      const inside = path === '' ? '' : `${path}/`;
+      // A link is not in `contents`, so what it points to is not counted below the folder that has it.
+      const total = [...contents].filter(([file]) => file.startsWith(inside)).reduce((sum, [, content]) => sum + (typeof content === 'string' ? new TextEncoder().encode(content).length : content.length), 0);
+      return Promise.resolve({ kind: 'size', bytes: total });
     },
     createFolder(path, options) {
       const parts = resolve(path).split('/');

@@ -566,3 +566,60 @@ describe('the disk adapter, with the file of the tab labels', () => {
     expect(await readFile(registry(), 'utf8')).toBe(before);
   });
 });
+
+describe('the size of a folder on the disk adapter', () => {
+  let folder: string;
+  const disk = createNodeDisk();
+
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-disk-size-'));
+  });
+
+  afterEach(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('sums the files in the folder and in the folders below it, and not what a symbolic link points to', async () => {
+    const outside = join(folder, 'outside');
+    const worktree = join(folder, 'worktree');
+    await mkdir(join(outside, 'big'), { recursive: true });
+    await writeFile(join(outside, 'big', 'file.bin'), Buffer.alloc(5000));
+    await mkdir(join(worktree, 'src', 'deep'), { recursive: true });
+    await writeFile(join(worktree, 'a.txt'), Buffer.alloc(100));
+    await writeFile(join(worktree, 'src', 'b.txt'), Buffer.alloc(2000));
+    await writeFile(join(worktree, 'src', 'deep', 'c.txt'), Buffer.alloc(30));
+    await writeFile(join(worktree, 'empty.txt'), '');
+    await symlink(join(outside, 'big'), join(worktree, 'link-to-folder'));
+    await symlink(join(outside, 'big', 'file.bin'), join(worktree, 'link-to-file'));
+    await symlink(worktree, join(worktree, 'src', 'link-to-itself'));
+    await symlink(join(folder, 'missing'), join(worktree, 'link-to-nothing'));
+    expect(await disk.sizeOf(worktree)).toEqual({ kind: 'size', bytes: 2130 });
+  });
+
+  it('gives 0 for an empty folder', async () => {
+    expect(await disk.sizeOf(folder)).toEqual({ kind: 'size', bytes: 0 });
+  });
+
+  it('fails, with the first line of the error, for a folder that is missing and for a path that is a file', async () => {
+    const file = join(folder, 'a.txt');
+    await writeFile(file, 'text');
+    const missing = await disk.sizeOf(join(folder, 'missing'));
+    expect(missing.kind === 'failed' && missing.detail).toMatch(/^ENOENT: no such file or directory/);
+    const notFolder = await disk.sizeOf(file);
+    expect(notFolder.kind === 'failed' && notFolder.detail).toMatch(/^ENOTDIR: not a directory/);
+  });
+
+  it('fails for a folder inside it that cannot be read', async () => {
+    // A user that can read everything, as root, reads it anyway.
+    if (process.getuid?.() === 0) return;
+    await mkdir(join(folder, 'locked'));
+    await writeFile(join(folder, 'locked', 'a.txt'), 'text');
+    await chmod(join(folder, 'locked'), 0o000);
+    try {
+      const reading = await disk.sizeOf(folder);
+      expect(reading.kind === 'failed' && reading.detail).toMatch(/^EACCES: permission denied/);
+    } finally {
+      await chmod(join(folder, 'locked'), 0o755);
+    }
+  });
+});

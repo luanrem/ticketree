@@ -6,12 +6,14 @@ import type {
   AdvanceResult,
   BranchMessagesReading,
   BranchReading,
+  CloneFolderReading,
   CommitResult,
   CommittedFileReading,
   ConflictPreviewResult,
   FetchResult,
   FinishMergeResult,
   GitPort,
+  IgnoredFilesReading,
   LastFetchReading,
   LocalBranchesReading,
   MergeDefaultResult,
@@ -21,6 +23,7 @@ import type {
   ReferenceReading,
   RemoteBranchesReading,
   RemovalResult,
+  SafeBranchDeletion,
   UndoMergeResult,
   UnshallowResult,
   WorktreeGitFoldersReading,
@@ -29,7 +32,7 @@ import type {
 } from '../../src/core/ports.ts';
 
 /**
- * A git that answers every folder as git does when it cannot run: no folder is a worktree root, and every reading, fetch, advance, pull, push, merge of the default branch, abort, finish and undo of a merge, commit, reading of the messages of the branch, Unshallow, listing of branches of the clone or of the remote, preparation of a branch of the remote, creation of a worktree, removal of a worktree and deletion of a branch fails with `detail`. A folder is no repo for
+ * A git that answers every folder as git does when it cannot run: no folder is a worktree root, and every reading, fetch, advance, pull, push, merge of the default branch, abort, finish and undo of a merge, commit, reading of the messages of the branch, Unshallow, listing of branches of the clone or of the remote, preparation of a branch of the remote, creation of a worktree, removal of a worktree, deletion of a branch, listing of the ignored files and reading of the folder of the clone fails with `detail`. A folder is no repo for
  * `readReference`, which is how the Reference list goes on without git. Each answer is written with the type of the port, so that the typecheck fails when a type gets a property it
  * does not have, as it did when a copy of this in a test went on with the old one.
  */
@@ -58,6 +61,9 @@ export function createFailingGit(detail: string): GitPort {
   const remoteBranches: RemoteBranchesReading = { kind: 'failed', output: detail };
   const prepared: PrepareBranchResult = { kind: 'failed', output: detail, addedFetchLine: false };
   const removal: RemovalResult = { kind: 'failed', output: detail };
+  const ignored: IgnoredFilesReading = { kind: 'failed', detail };
+  const cloneFolder: CloneFolderReading = { kind: 'failed', detail };
+  const safeDeletion: SafeBranchDeletion = { kind: 'failed', output: detail };
   return {
     isWorktreeRoot: () => Promise.resolve(notRoot),
     currentBranch: () => Promise.resolve(branch),
@@ -86,5 +92,9 @@ export function createFailingGit(detail: string): GitPort {
     removeWorktree: () => Promise.resolve(removal),
     deleteBranch: () => Promise.resolve(removal),
     removeFetchLine: () => Promise.resolve(removal),
+    listIgnoredFiles: () => Promise.resolve(ignored),
+    readCloneFolder: () => Promise.resolve(cloneFolder),
+    removeRegisteredWorktree: () => Promise.resolve(removal),
+    deleteBranchIfMerged: () => Promise.resolve(safeDeletion),
   };
 }
