@@ -33,19 +33,19 @@ Hoje a saída é escrever um `ticket.md` à mão na pasta, com a linha `Summary`
 
 Escritos com as recomendações de "Em aberto". Cada critério diz onde é verificado.
 
-- [ ] O comando "Set title…" está no menu de contexto das linhas `story` e `subtask`, fora da paleta, e escondido no Restricted Mode. (teste do manifesto e da camada fina)
-- [ ] Numa Story `ACME-400` sem issue file, a caixa tem o título `Set title of 400` e vem vazia. Digitar ` Late fee rules ` e Enter muda o rótulo da linha para `400 Late fee rules` e o tooltip para `ACME-400 Late fee rules`, sem segunda linha. (teste da camada fina)
-- [ ] Na Story `ACME-100`, com `Summary: Late fees on invoices`, digitar `Fees` muda o rótulo para `100 Fees`, e a segunda linha do tooltip continua `In Progress, as of 2026-11-20`. Abrir a caixa de novo traz `Fees` preenchido; apagar o texto e dar Enter volta o rótulo a `100 Late fees on invoices`. (teste da camada fina)
-- [ ] Numa Sub-task `ACME-302` sem issue file, com o título digitado `Export totals`, o tooltip é `ACME-302 Export totals` e o rótulo continua `302`. (teste do núcleo)
-- [ ] No Start dessa Sub-task, o nome proposto da branch nova é `ACME-302-export-totals`. (teste do núcleo, por tabela)
-- [ ] O arquivo `titles.json` da state folder guarda `{ "version": 1, "titles": { "ACME-400": "Late fee rules" } }`. A pasta `.ticketree` e o arquivo só são criados quando há um título para gravar. (teste do adaptador)
-- [ ] A gravação relê o arquivo antes e muda só a chave do clique: os títulos das outras chaves, inclusive os de pastas que sumiram, ficam como estavam. Apagar o último deixa `"titles": {}`. Apagar um título que o arquivo não tem não grava nada. (teste do adaptador)
-- [ ] Arquivo ausente vale como sem títulos. Arquivo ilegível (JSON inválido, `version` desconhecida, `titles` que não é objeto, título que não é texto) dá o aviso `Could not read the titles.`, com `Show output`, as linhas ficam com o título do issue file, e a extensão não apaga nem reescreve o arquivo. (teste do adaptador e da camada fina)
-- [ ] Gravação que falha dá o aviso `Could not save the title.`, com `Show output`, e a linha fica como estava. (teste da camada fina)
-- [ ] Esc na caixa não grava nada. (teste da camada fina)
-- [ ] O simulador tem um cenário com a caixa e outro com a Story de título digitado. (captura do simulador)
-- [ ] `DESIGN.md` (C4, C11 e C12), `GLOSSARY.md`, `docs/reference/file-formats.md` (`titles.json`) e um roteiro `docs/validation/35-set-title.md` dizem o que mudou. (revisão do documento)
-- [ ] `pnpm test`, `pnpm lint` e `pnpm shot` passam. (verificação do GitHub)
+- [x] O comando "Set title…" está no menu de contexto das linhas `story` e `subtask`, fora da paleta, e escondido no Restricted Mode. (teste do manifesto e da camada fina)
+- [x] Numa Story `ACME-400` sem issue file, a caixa tem o título `Set title of 400` e vem vazia. Digitar ` Late fee rules ` e Enter muda o rótulo da linha para `400 Late fee rules` e o tooltip para `ACME-400 Late fee rules`, sem segunda linha. (teste da camada fina)
+- [x] Na Story `ACME-100`, com `Summary: Late fees on invoices`, digitar `Fees` muda o rótulo para `100 Fees`, e a segunda linha do tooltip continua `In Progress, as of 2026-11-20`. Abrir a caixa de novo traz `Fees` preenchido; apagar o texto e dar Enter volta o rótulo a `100 Late fees on invoices`. (teste da camada fina)
+- [x] Numa Sub-task `ACME-302` sem issue file, com o título digitado `Export totals`, o tooltip é `ACME-302 Export totals` e o rótulo continua `302`. (teste do núcleo)
+- [x] No Start dessa Sub-task, o nome proposto da branch nova é `ACME-302-export-totals`. (teste do núcleo, por tabela)
+- [x] O arquivo `titles.json` da state folder guarda `{ "version": 1, "titles": { "ACME-400": "Late fee rules" } }`. A pasta `.ticketree` e o arquivo só são criados quando há um título para gravar. (teste do adaptador)
+- [x] A gravação relê o arquivo antes e muda só a chave do clique: os títulos das outras chaves, inclusive os de pastas que sumiram, ficam como estavam. Apagar o último deixa `"titles": {}`. Apagar um título que o arquivo não tem não grava nada. (teste do adaptador)
+- [x] Arquivo ausente vale como sem títulos. Arquivo ilegível (JSON inválido, `version` desconhecida, `titles` que não é objeto, título que não é texto) dá o aviso `Could not read the titles.`, com `Show output`, as linhas ficam com o título do issue file, e a extensão não apaga nem reescreve o arquivo. (teste do adaptador e da camada fina)
+- [x] Gravação que falha dá o aviso `Could not save the title.`, com `Show output`, e a linha fica como estava. (teste da camada fina)
+- [x] Esc na caixa não grava nada. (teste da camada fina)
+- [x] O simulador tem um cenário com a caixa e outro com a Story de título digitado. (captura do simulador)
+- [x] `DESIGN.md` (C4, C11 e C12), `GLOSSARY.md`, `docs/reference/file-formats.md` (`titles.json`) e um roteiro `docs/validation/35-set-title.md` dizem o que mudou. (revisão do documento)
+- [x] `pnpm test`, `pnpm lint` e `pnpm shot` passam. (verificação do GitHub)
 
 ## Decisões já tomadas
 
@@ -61,7 +61,9 @@ Escritos com as recomendações de "Em aberto". Cada critério diz onde é verif
 - **Não se testa:** o desenho da caixa de texto e do menu de contexto, que são do VS Code.
 - **Só o dono testa à mão:** o menu de contexto e a caixa num VS Code de verdade.
 
-## Em aberto (para o grill)
+## Em aberto (para o grill, resolvido)
+
+Todos os itens abaixo foram respondidos no planejamento (SOF-782); as respostas estão em "Decisões do planejamento".
 
 1. **Qual título vale quando há os dois.** Recomendação: o digitado, enquanto existir, porque é o nome que o usuário escolheu. A outra saída é o `Summary` vencer assim que o issue file aparece, e o digitado valer só como provisório.
 2. **Onde fica o comando.** Recomendação: o menu de contexto das duas linhas, que a `subtask` já tem. Na Story ele pode ir também para o menu "More…", quando esse menu nascer com a `26-update-picker` ou a `29-remove-worktree`.
@@ -70,6 +72,41 @@ Escritos com as recomendações de "Em aberto". Cada critério diz onde é verif
 5. **Os textos:** `Set title…`, `Set title of 400`, o texto de ajuda `Title shown for ACME-400. Empty removes it.`, `Could not read the titles.` e `Could not save the title.`.
 6. **Tamanho do título.** Recomendação: sem limite na caixa; a linha corta o que não cabe, como já faz com o `Summary`.
 7. **A linha de "Other folders".** Recomendação: fora, porque ali a extensão só lista.
+
+## Decisões do planejamento
+
+O planejamento (SOF-782) respondeu os itens de "Em aberto" e as escolhas que o documento não fazia. O dono decidiu num cartão de 2026-12-30, com 20 perguntas, e **todas as recomendações do documento foram seguidas**. A spec (SOF-716, documento `spec`) tem o texto completo.
+
+Os sete itens de "Em aberto":
+
+1. **Qual título vale quando há os dois:** o digitado, enquanto existir. Apagado, volta o `Summary`; sem os dois, a linha fica só com a short key. O status e a data do tooltip continuam vindo só do issue file.
+2. **Onde fica o comando:** o menu de contexto da `story` e o da `subtask`, por último (grupo `navigation@9`), fora da paleta. Na Story ele também é item do "More…", depois de `Update…`, porque o seletor repete o menu da Story. Em toda linha de Sub-task, ação rodando e as duas linhas de uma Sub-task com dois repos inclusive: dar título não mexe no worktree, e a chave é a mesma.
+3. **Pedir o título ao criar:** não. O `Add a Story…` e o `Add existing Sub-task…` continuam pedindo só a chave.
+4. **O arquivo:** `titles.json`, com `version` e `titles`, no molde de `doc-links.json`, pela chave inteira.
+5. **Os textos:** `Set title…`, `Set title of {shortKey}`, `Title shown for {chave inteira}. Empty removes it.`, `Could not read the titles.` e `Could not save the title.`, sem mudança.
+6. **Tamanho do título:** sem limite na caixa; a linha corta o que não cabe com `…`, como com o `Summary`.
+7. **"Other folders":** fora. Ali a extensão só lista, e não lê `titles.json`.
+
+Escolhas que o documento não fazia, decididas pelo dono no mesmo cartão:
+
+- **O título digitado vale também** na sigla da aba, no item Arquivo da status bar e na linha da cópia da Sub-task na `Where am I`, e na proposta de branch do `Add extra repo…`, além do rótulo, dos tooltips e do slug do Start que o documento já listava. Uma regra só, no modelo das Stories.
+- **A caixa abre vazia, sem dica**, quando não há título digitado, mesmo que o issue file tenha `Summary`. O título igual ao `Summary` é gravado assim mesmo, para não mudar se o rastreador mudar depois.
+- **Nada na tela mostra de onde veio o título**: nem marca, nem linha a mais no tooltip.
+- **No arquivo editado à mão**, os espaços das pontas saem e o título vazio vale como sem título, sem aviso. Só a chave exata vale: `acme-400` não acha a Story `ACME-400` e fica no arquivo, sem aviso.
+- **Com o arquivo ilegível**, o clique repete o aviso `Could not read the titles.` e não abre a caixa, como o `Set doc link…`.
+- **A caixa não tem `validateInput` nem `ignoreFocusOut`**, como as outras caixas da extensão: tudo é aceito, e clicar fora a fecha.
+- **Cenários do simulador** com a Story `400` e `Late fee rules`, os dados do documento.
+- **Caso raro, decidido no planejamento, sem pergunta:** a caixa não aceita quebra de linha. Um título editado à mão com quebra de linha vale como está escrito, sem regra própria, como qualquer outro texto do arquivo. Fica registrado para o dono rever, se quiser.
+
+## Notas
+
+- **Entregue em dois PRs, em fila** (os dois mexem no `DESIGN.md`): o título digitado aparece, com a leitura de `titles.json`, o aviso de leitura e o cenário `set-title-story` (SOF-793, #329); e o `Set title…`, com a gravação, a caixa, o manifesto, o "More…", o aviso de gravação e o cenário `set-title-box` (SOF-794, #330).
+- **Cenários novos do simulador:** `set-title-story` (a árvore com a linha `400 Late fee rules`) e `set-title-box` (a caixa `Set title of 400` com `Late fee rules` digitado). Os dados estão em `fixtures/README.md`.
+- **O roteiro do dono:** `docs/validation/35-set-title.md`, com a linha na tabela de `docs/validation/README.md`. A feature só passa a "validada" quando o dono marcar.
+- **O que só o dono vê** (`docs/reference/manual-checks.md`): o `Set title…` como último item do menu de clique direito da Story e da Sub-task, o item no seletor do "More…" e a caixa num VS Code de verdade.
+- **Termos novos:** "Typed title" no `GLOSSARY.md`, e a "State folder" passa a guardar `titles.json` (`docs/reference/file-formats.md` tem a seção própria).
+- **Sem teste dentro de um VS Code de verdade** nesta feature.
+- **Achados da feature, para a triagem com o dono:** SOF-797 e SOF-798.
 
 ## Fora do escopo
 
