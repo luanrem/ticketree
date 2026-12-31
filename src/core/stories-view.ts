@@ -9,7 +9,6 @@ import type { StoriesIdentity } from './file-identity.ts';
 import { HOOKS_MISSING_TOOLTIP, indicatorsOf, SEVERITY_COLORS } from './indicators.ts';
 import { commitApplies, commitUnavailableLines, type CommitTarget } from './commit.ts';
 import { installOfHooks, installUnavailableLine } from './install.ts';
-import { keyAndSummary } from './issue-file.ts';
 import { issueAddress } from './issue-link.ts';
 import { compareNames } from './issue-key.ts';
 import { notesOf, type Notes } from './notes.ts';
@@ -19,13 +18,14 @@ import { pathFailureLine } from './output-lines.ts';
 import type { DiskPort, GitPort, PrListReading, WorktreeStatus } from './ports.ts';
 import { readPrBranches } from './pr-branches.ts';
 import { readPrimaryRepos } from './primary-repos.ts';
+import { readTitles } from './titles.ts';
 import { currentPrReading, type PrReadings } from './pr-watch.ts';
 import { pullApplies } from './pull.ts';
 import { pushApplies } from './push.ts';
 import type { WorktreeState } from './worktree-state.ts';
 import type { Row } from './row.ts';
 import type { StoriesSettings } from './settings.ts';
-import { readStoriesFolder, worktreesOf, type OtherFolder, type StoriesModel, type Story, type Subtask, type Worktree } from './stories.ts';
+import { keyAndTitle, readStoriesFolder, worktreesOf, type OtherFolder, type StoriesModel, type Story, type Subtask, type Worktree } from './stories.ts';
 import { resolveStoryColors, storyColorId, type StoryColor } from './story-colors.ts';
 import { unshallowAppliesToSubtask } from './unshallow.ts';
 import type { UpdatePoints } from './update-point.ts';
@@ -48,8 +48,8 @@ export interface StoriesView {
   subtaskKeys: Map<string, string[]>;
 }
 
-function tooltipOf(key: string, issue: Story['issue']): string {
-  const first = keyAndSummary(key, issue);
+function tooltipOf(key: string, title: string | undefined, issue: Story['issue']): string {
+  const first = keyAndTitle(key, title);
   return issue?.status && issue.fetchedOn ? `${first}\n${issue.status}, as of ${issue.fetchedOn}` : first;
 }
 
@@ -346,7 +346,7 @@ function addExtraRepoTarget(subtask: Subtask, worktree: Worktree): AddExtraRepoT
     shortKey: subtask.key.shortKey,
     folder: subtask.folder,
     repo: worktree.name,
-    title: subtask.issue?.summary,
+    title: subtask.title,
     prBranch: subtask.prBranch,
     worktree: worktree.path,
     used: worktreesOf(subtask).map(({ name }) => name),
@@ -377,7 +377,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
   const state = worktree && worktrees.statuses?.get(worktree.path);
   const status = state?.status;
   const indicators = state && worktree ? indicatorsOf(state.status, worktree.path, worktrees.noAccess?.get(worktree.name), state.preview) : undefined;
-  const tooltip = tooltipOf(subtask.key.key, subtask.issue);
+  const tooltip = tooltipOf(subtask.key.key, subtask.title, subtask.issue);
   // A row stays in `pulling…`, `installing…`, `updating…`, `committing…`, `pushing…` or `starting…` until its worktree leaves the set, whatever the reading says: the row goes back to `repo` only after the reading that the end of the action asked for.
   // Only the row of that worktree is in it: the other rows of the Sub-task keep their buttons. The Start runs on a Sub-task with none, which has one by the reading of its end, and
   // so does the install that the Start goes on with, until the reading finds the new worktree, so the row turns from `starting…` straight to `installing…`.
@@ -386,7 +386,7 @@ function subtaskRow(storyKey: string, subtask: Subtask, worktree: Worktree | und
   const unshallowing = worktree !== undefined && worktrees.unshallowing?.has(worktree.name) === true;
   const running = acting !== undefined || unshallowing;
   const pull = !running && worktree && pullApplies(status) ? { worktree: worktree.path, repo, shortKey } : undefined;
-  const start = !running && !withWorktree ? { key: subtask.key.key, shortKey, folder: subtask.folder, repo: subtask.repo, title: subtask.issue?.summary, prBranch: subtask.prBranch } : undefined;
+  const start = !running && !withWorktree ? { key: subtask.key.key, shortKey, folder: subtask.folder, repo: subtask.repo, title: subtask.title, prBranch: subtask.prBranch } : undefined;
   // The Pull never applies to a shallow clone, so the two never apply together.
   const unshallow = worktree && unshallowAppliesToSubtask(status, running) ? worktree.name : undefined;
   const hooks = worktree && installOfHooks(status, worktree.path, worktrees.installCommands, repo);
@@ -604,7 +604,6 @@ function notesRow(story: Story, notes: Notes): Row {
 function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktrees: StoriesWorktrees, issueUrlBase: string | undefined, docLinks: DocLinks): Row {
   const color = colorIdOf(story, colors);
   const { shortKey } = story.key;
-  const summary = story.issue?.summary;
   const hasWorktree = story.subtasks.some((subtask) => subtask.worktree !== undefined);
   const notes = notesOf(story.notes);
   const children = [
@@ -619,7 +618,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
   return {
     id: storyRowId(story.key.key),
     kind: 'story',
-    label: summary ? `${shortKey} ${summary}` : shortKey,
+    label: story.title === undefined ? shortKey : `${shortKey} ${story.title}`,
     highlights: [[0, shortKey.length]],
     description: '',
     icon: 'circle-filled',
@@ -647,7 +646,7 @@ function storyRow(story: Story, colors: ReadonlyMap<string, StoryColor>, worktre
     addSubtaskStory: story.key.key,
     updateStory: { story: story.key.key, shortKey },
     fileClick: undefined,
-    tooltip: tooltipOf(story.key.key, story.issue),
+    tooltip: tooltipOf(story.key.key, story.title, story.issue),
     initialState: children.length === 0 ? 'none' : hasWorktree ? 'expanded' : 'collapsed',
     children,
   };
@@ -806,7 +805,7 @@ export interface LoadedStoriesView {
 }
 
 /**
- * Reads the PR branches, the primary repos and the Stories folder, gives the Stories their colors, reads their doc links and builds the view. With no workspace folder open it is the same as a
+ * Reads the PR branches, the primary repos, the typed titles and the Stories folder, gives the Stories their colors, reads their doc links and builds the view. With no workspace folder open it is the same as a
  * Stories folder that is not there. `remembered` is what the last reading gave back, and `worktrees` what is known of the worktrees: what was last read of each, the repos whose last fetch failed, and the Sub-tasks on which an action is running. `issueUrlBase` is the issue URL base when it is valid.
  */
 export async function loadStoriesView(
@@ -825,6 +824,7 @@ export async function loadStoriesView(
   const storiesRoot = `${workspaceRoot}/${settings.storiesFolder}`;
   const branches = await readPrBranches(disk, storiesRoot);
   const primaries = await readPrimaryRepos(disk, storiesRoot);
+  const typedTitles = await readTitles(disk, storiesRoot);
   // An unreadable file shows every Sub-task with the repo it would have with no file, and every Sub-task with two worktrees with the primary of no entry, until a reading finds it readable again.
   const model = await readStoriesFolder(
     disk,
@@ -833,12 +833,14 @@ export async function loadStoriesView(
     settings,
     branches.kind === 'readable' ? branches.branches : new Map(),
     primaries.kind === 'readable' ? primaries.repos : new Map(),
+    // An unreadable file leaves every row with the Summary of its issue file, until a reading finds it readable again.
+    typedTitles.kind === 'readable' ? typedTitles.titles : new Map(),
   );
   const resolved = await resolveStoryColors(disk, storiesRoot, model.stories.map((story) => story.key.key), remembered);
   const links = await readDocLinks(disk, storiesRoot);
   // An unreadable file shows every Story with no link, until a reading finds it readable again.
   const docLinks = links.kind === 'readable' ? links.links : new Map<string, DocLink>();
-  const warnings = [...resolved.warnings, ...(links.kind === 'readable' ? [] : [links.warning]), ...(branches.kind === 'readable' ? [] : [branches.warning]), ...(primaries.kind === 'readable' ? [] : [primaries.warning])];
+  const warnings = [...resolved.warnings, ...(links.kind === 'readable' ? [] : [links.warning]), ...(branches.kind === 'readable' ? [] : [branches.warning]), ...(primaries.kind === 'readable' ? [] : [primaries.warning]), ...(typedTitles.kind === 'readable' ? [] : [typedTitles.warning])];
   return {
     view: buildStoriesView(model, settings, resolved.colors, warnings, worktrees, issueUrlBase, docLinks),
     identity: { model, colors: resolved.colors },

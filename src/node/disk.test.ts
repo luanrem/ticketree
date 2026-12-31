@@ -355,6 +355,67 @@ describe('the disk adapter, with the doc links', () => {
   });
 });
 
+describe('the disk adapter, with the typed titles', () => {
+  let folder: string;
+  const disk = createNodeDisk();
+  const stateFile = (): string => join(folder, 'z-tickets', '.ticketree', 'titles.json');
+  const labels = (rows: { label: string }[]): string[] => rows.map((row) => row.label);
+
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ticketree-titles-'));
+    await mkdir(join(folder, 'z-tickets', 'ACME-100'), { recursive: true });
+    await writeFile(join(folder, 'z-tickets', 'ACME-100', 'ticket.md'), '**Type:** Story\n**Summary:** Late fees on invoices\n');
+    // A Story that was just added: the folder, and nothing in it.
+    await mkdir(join(folder, 'z-tickets', 'ACME-400'), { recursive: true });
+  });
+
+  afterEach(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('shows the Summary and creates nothing while the file is not there, with no notice', async () => {
+    const loaded = await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(labels(loaded.view.rows)).toEqual(['100 Late fees on invoices', '400']);
+    expect(loaded.view.warnings).toEqual([]);
+    await expect(readFile(stateFile(), 'utf8')).rejects.toThrow();
+  });
+
+  it('shows the typed title of the file in the state folder, 400 Late fee rules, and reads it again on a later activation', async () => {
+    const text = '{\n  "version": 1,\n  "titles": {\n    "ACME-100": "Fees",\n    "ACME-400": " Late fee rules "\n  }\n}\n';
+    await mkdir(join(folder, 'z-tickets', '.ticketree'), { recursive: true });
+    await writeFile(stateFile(), text);
+
+    const first = await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(labels(first.view.rows)).toEqual(['100 Fees', '400 Late fee rules']);
+    const next = await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(labels(next.view.rows)).toEqual(['100 Fees', '400 Late fee rules']);
+    expect(await readFile(stateFile(), 'utf8')).toBe(text);
+  });
+
+  it('warns that the file cannot be read, with the path and the first line of the error, shows the Summary and leaves the file as it was, byte by byte', async () => {
+    // The bytes that no text of JSON has, in a file that cannot be read.
+    const bytes = Buffer.from([0x7b, 0x22, 0x76, 0xff, 0xfe, 0x0a, 0x0a]);
+    await mkdir(join(folder, 'z-tickets', '.ticketree'), { recursive: true });
+    await writeFile(stateFile(), bytes);
+
+    const loaded = await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(labels(loaded.view.rows)).toEqual(['100 Late fees on invoices', '400']);
+    expect(loaded.view.warnings).toHaveLength(1);
+    expect(loaded.view.warnings[0]).toMatchObject({ text: 'Could not read the titles.', button: 'Show output' });
+    expect(loaded.view.warnings[0]?.outputLine.startsWith(`${stateFile()}: `)).toBe(true);
+    expect(loaded.view.warnings[0]?.outputLine).not.toContain('\n');
+    expect(await readFile(stateFile())).toEqual(bytes);
+  });
+
+  it('warns that the file cannot be read when it is a folder, and leaves it there', async () => {
+    await mkdir(stateFile(), { recursive: true });
+    const loaded = await loadStoriesView(disk, createMemoryGit({}), folder, DEFAULT_STORIES_SETTINGS, new Map());
+    expect(loaded.view.warnings.map((warning) => warning.text)).toEqual(['Could not read the titles.']);
+    expect(labels(loaded.view.rows)).toEqual(['100 Late fees on invoices', '400']);
+    expect((await readdir(join(folder, 'z-tickets', '.ticketree'))).includes('titles.json')).toBe(true);
+  });
+});
+
 describe('the disk adapter, saving the doc links', () => {
   let folder: string;
   const disk = createNodeDisk();

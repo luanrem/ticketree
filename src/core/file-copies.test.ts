@@ -24,6 +24,7 @@ function subtask(story: string, name: string, repo = 'billing-api'): Subtask {
     key: key(name),
     folder: `${STORIES}/${story}/${name}`,
     issue: undefined,
+    title: undefined,
     repo,
     prBranch: undefined,
     worktree: { name: repo, path: `${STORIES}/${story}/${name}/${repo}`, branch: { kind: 'branch', name: `${name}-work` } },
@@ -35,7 +36,7 @@ function subtask(story: string, name: string, repo = 'billing-api'): Subtask {
 
 function modelOf(...stories: [string, Subtask[]][]): StoriesModel {
   return {
-    stories: stories.map(([name, subtasks]): Story => ({ key: key(name), issue: undefined, subtasks, folder: `${STORIES}/${name}`, notes: [] })),
+    stories: stories.map(([name, subtasks]): Story => ({ key: key(name), issue: undefined, title: undefined, subtasks, folder: `${STORIES}/${name}`, notes: [] })),
     otherFolders: [],
     diagnostics: [],
   };

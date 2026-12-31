@@ -52,6 +52,7 @@ function subtask(storyNumber: number, subtaskNumber: number, repos: string[]): S
     key: parseIssueKey(`ACME-${subtaskNumber}`) as Subtask['key'],
     folder: `${ROOT}/ACME-${storyNumber}/ACME-${subtaskNumber}`,
     issue: undefined,
+    title: undefined,
     repo: repos[0] ?? '',
     prBranch: undefined,
     worktree: primary,
@@ -62,7 +63,7 @@ function subtask(storyNumber: number, subtaskNumber: number, repos: string[]): S
 }
 
 function story(number: number, subtasks: Subtask[]): Story {
-  return { key: parseIssueKey(`ACME-${number}`) as Story['key'], issue: undefined, subtasks, folder: `${ROOT}/ACME-${number}`, notes: [] };
+  return { key: parseIssueKey(`ACME-${number}`) as Story['key'], issue: undefined, title: undefined, subtasks, folder: `${ROOT}/ACME-${number}`, notes: [] };
 }
 
 /** What the window read of the worktrees, by path, with the preview each has. A worktree not given was not read. */

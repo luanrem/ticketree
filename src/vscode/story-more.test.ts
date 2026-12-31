@@ -30,10 +30,10 @@ beforeEach(() => {
   host.loadConfigurationDefaults(manifest);
 });
 
-async function open(): Promise<void> {
+async function open(files: Record<string, string> = {}): Promise<void> {
   host.setWorkspaceFolders(['/workspace']);
   host.setConfiguration({ 'ticketree.referenceRepos': REFERENCE_REPOS });
-  const api = start(host.createContext(), { disk: createExampleDisk('/workspace'), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
+  const api = start(host.createContext(), { disk: createExampleDisk('/workspace', files), git: createExampleGit('/workspace'), gh: createExampleGh(), install: createMemoryInstall(), claudeCli: createMemoryClaudeCli(), clock: createManualClock() });
   await api.statusesRead();
   await api.referencesWritten();
 }
@@ -58,6 +58,14 @@ describe('More… of the Story', () => {
     host.answerQuickPicks(undefined);
     await pressMore(STORY_300);
     expect(host.quickPicks[0]?.title).toBe('300 Export invoices to CSV');
+  });
+
+  it('titles the picker of a Story with a typed title with the label of its row, 400 Late fee rules', async () => {
+    // An empty folder is a path that ends with `/`.
+    await open({ '/workspace/z-tickets/ACME-400/': '', '/workspace/z-tickets/.ticketree/titles.json': '{"version":1,"titles":{"ACME-400":"Late fee rules"}}' });
+    host.answerQuickPicks(undefined);
+    await pressMore('400 Late fee rules');
+    expect(host.quickPicks[0]?.title).toBe('400 Late fee rules');
   });
 
   it('opens the picker of the Update of the same Story when Update… is chosen, as the menu of the row does', async () => {

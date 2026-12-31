@@ -1,10 +1,10 @@
 import { copyNameOf } from './copy-name.ts';
 import { compareTitle } from './copy-target.ts';
 import type { Comparison, FileCopies, SubtaskCopy } from './file-copies.ts';
-import { keyAndSummary } from './issue-file.ts';
 import { compareNames } from './issue-key.ts';
 import { ERROR_COLOR } from './reference-view.ts';
 import type { Row } from './row.ts';
+import { keyAndTitle } from './stories.ts';
 import { storyColorId, type StoryColor } from './story-colors.ts';
 
 /** The text of an empty `Where am I` view (DESIGN.md C10). */
@@ -86,7 +86,7 @@ function copySubtaskRow(copy: SubtaskCopy, colors: ReadonlyMap<string, StoryColo
     addSubtaskStory: undefined,
     updateStory: undefined,
     fileClick: undefined,
-    tooltip: keyAndSummary(copy.subtask.key.key, copy.subtask.issue),
+    tooltip: keyAndTitle(copy.subtask.key.key, copy.subtask.title),
     initialState: 'none',
     children: [],
   };
