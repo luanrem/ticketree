@@ -45,7 +45,7 @@ async function pressMore(story: string): Promise<void> {
 }
 
 describe('More… of the Story', () => {
-  it('opens a picker of one item, titled with the label of the row of the Story, with no help text, and the items Update… and Set title…', async () => {
+  it('opens a picker of two items, titled with the label of the row of the Story, with no help text, and the items Update… and Set title…', async () => {
     await open();
     host.answerQuickPicks(undefined);
     await pressMore(STORY_200);
