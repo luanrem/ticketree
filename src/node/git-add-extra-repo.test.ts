@@ -40,7 +40,7 @@ describe('what the git adapter does to add a worktree of web-app to ACME-101, wh
       planRepos: ['billing-api'],
     };
   };
-  const webApp = () => ({ name: 'web-app', clone: sandbox.reference('web-app'), defaultBranch: 'main', shallow: false, noAccess: false });
+  const webApp = () => ({ name: 'web-app', clone: sandbox.reference('web-app'), defaultBranch: 'main', shallow: false, referenceBranch: undefined, noAccess: false });
   const primaryFile = () => join(sandbox.storiesRoot, '.ticketree', 'primary-repos.json');
   /** What git says of a worktree: its commit, its branch and its changed files. */
   const stateOf = async (worktree: string) => [

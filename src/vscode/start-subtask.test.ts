@@ -390,18 +390,6 @@ describe('the step of the branch', () => {
     expect(row.children.map((child) => [child.contextValue, child.label])).toContainEqual(['branch', 'ACME-301-export-csv']);
     expect(host.messages).toEqual([]);
   });
-
-  it("shows the error notice of the Start when the branch chosen is open in another folder: the Reference of admin-tools is on ACME-104-audit-log", async () => {
-    const ws = workspace(undefined, { 'admin-tools': ['ACME-104-audit-log'] });
-    await ws.disk.writeText('/workspace/z-tickets/ACME-100/ACME-104/ACME-104.md', '# [admin-tools] Audit log\n');
-    await open(ws);
-    host.answerQuickPicks('admin-tools', 'ACME-104-audit-log');
-    await pressStart('104');
-    expect(host.messages.map((message) => [message.severity, message.text, message.buttons])).toEqual([
-      ['error', "Start failed in admin-tools (104). fatal: 'ACME-104-audit-log' is already used by worktree at '/workspace/admin-tools'", ['Show output']],
-    ]);
-    expect(await snapshot('104')).toMatchObject({ description: 'no worktree', contextValue: 'subtask.noWorktree' });
-  });
 });
 
 describe('the branch of the pull request saved for the Sub-task', () => {
@@ -519,6 +507,68 @@ describe('the branch saved by the address of a branch', () => {
     void pressStart('302 billing-api');
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(host.quickPicks[1]?.items.map((item) => item.label)).toEqual(['ACME-302-export-csv', 'Create a new branch']);
+  });
+});
+
+describe('the default branch and the branch of the Reference', () => {
+  const FILE = '/workspace/z-tickets/.ticketree/pr-branches.json';
+
+  /** The example data with ACME-302 registered in the Story 300 by the address of a branch of billing-api, as the + box does, which keeps the address as it is. */
+  async function registeredBy(branch: string): Promise<ReturnType<typeof workspace>> {
+    const ws = workspace();
+    await open(ws);
+    host.answerInputBoxes(`https://github.example/acme/billing-api/tree/${branch}`, 'ACME-302');
+    await vscode.commands.executeCommand('ticketree.addExistingSubtask', await treeRow(VIEW, '300 Export invoices to CSV'));
+    host.answerInputBoxes();
+    return ws;
+  }
+
+  it('shows main, saved by the address …/tree/main, as not available: default branch, and picking it leaves the step open, with nothing created and no notice: criterion 42', async () => {
+    const ws = await registeredBy('main');
+    expect(JSON.parse((await ws.disk.readText(FILE)) ?? '')).toEqual({ version: 1, subtasks: { 'ACME-302': { repo: 'billing-api', branch: 'main' } } });
+    host.answerQuickPicks('billing-api', 'main');
+    void pressStart('302 billing-api');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(host.quickPicks[1]).toMatchObject({
+      title: 'Start 302',
+      placeholder: 'Pick the branch',
+      items: [
+        { label: 'main', description: 'not available: default branch' },
+        { label: 'Create a new branch', description: 'from origin/main' },
+      ],
+      answer: 'main',
+      open: true,
+    });
+    expect([host.inputBoxes.filter((box) => box.title === 'Start 302'), ws.created, host.messages]).toEqual([[], [], []]);
+    expect(await snapshot('302 billing-api')).toMatchObject({ description: 'no worktree', contextValue: 'subtask.noWorktree' });
+  });
+
+  it('still creates a new branch, with Create a new branch picked after main, which is not available', async () => {
+    const ws = await registeredBy('main');
+    host.answerQuickPicks('billing-api', 'main', 'Create a new branch');
+    host.answerInputBoxes('ACME-302-export-totals');
+    await pressStart('302 billing-api');
+    expect(ws.created).toEqual([['/workspace/billing-api', '/workspace/z-tickets/ACME-300/ACME-302/billing-api', 'ACME-302-export-totals', 'main']]);
+    expect(host.messages).toEqual([]);
+  });
+
+  it('shows ACME-104-audit-log as not available: in use by the Reference, with the Reference of admin-tools on it, and picking it creates nothing and shows no notice', async () => {
+    const ws = workspace(undefined, { 'admin-tools': ['ACME-104-audit-log'] });
+    await ws.disk.writeText('/workspace/z-tickets/ACME-100/ACME-104/ACME-104.md', '# [admin-tools] Audit log\n');
+    await open(ws);
+    host.answerQuickPicks('admin-tools', 'ACME-104-audit-log');
+    void pressStart('104');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(host.quickPicks[1]).toMatchObject({
+      items: [
+        { label: 'ACME-104-audit-log', description: 'not available: in use by the Reference' },
+        { label: 'Create a new branch', description: 'from origin/master' },
+      ],
+      answer: 'ACME-104-audit-log',
+      open: true,
+    });
+    expect([host.inputBoxes, ws.created, host.messages]).toEqual([[], [], []]);
+    expect(await snapshot('104')).toMatchObject({ description: 'no worktree', contextValue: 'subtask.noWorktree' });
   });
 });
 

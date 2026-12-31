@@ -19,12 +19,13 @@ import {
   type StartTarget,
 } from './start-subtask.ts';
 
-const repo = (name: string, defaultBranch = 'main', more: Partial<StartRepo> = {}): StartRepo => ({ name, clone: `/workspace/${name}`, defaultBranch, shallow: false, noAccess: false, ...more });
+const repo = (name: string, defaultBranch = 'main', more: Partial<StartRepo> = {}): StartRepo => ({ name, clone: `/workspace/${name}`, defaultBranch, shallow: false, noAccess: false, referenceBranch: undefined, ...more });
 
 /** The repos of the sandbox, out of order, as the Reference list may have them. */
 const SANDBOX = [repo('web-app'), repo('admin-tools', 'master'), repo('shared-types'), repo('billing-api'), repo('legacy-reports'), repo('docs-site')];
 
 const ACME_102: StartTarget = { key: 'ACME-102', shortKey: '102', folder: '/workspace/z-tickets/ACME-100/ACME-102', repo: 'web-app', title: '[web-app] Show late fee', prBranch: undefined };
+const ACME_201: StartTarget = { key: 'ACME-201', shortKey: '201', folder: '/workspace/z-tickets/ACME-200/ACME-201', repo: 'web-app', title: 'Invoice list filters', prBranch: undefined };
 const ACME_301: StartTarget = { key: 'ACME-301', shortKey: '301', folder: '/workspace/z-tickets/ACME-300/ACME-301', repo: '', title: '[billing-api] CSV export endpoint', prBranch: undefined };
 
 /** What the search of the remote of web-app finds in the sandbox: its default and the branch of ACME-201. */
@@ -145,18 +146,23 @@ describe('startRepos, the repos the Start can create a worktree of', () => {
     ];
     expect(startRepos({ items, clones })).toEqual({
       repos: [
-        { name: 'web-app', clone: '/workspace/web-app', defaultBranch: 'main', shallow: false, noAccess: false },
-        { name: 'admin-tools', clone: '/workspace/admin-tools', defaultBranch: 'master', shallow: false, noAccess: false },
-        { name: 'docs-site', clone: '/workspace/docs-site', defaultBranch: 'main', shallow: true, noAccess: false },
-        { name: 'legacy-reports', clone: '/workspace/legacy-reports', defaultBranch: 'main', shallow: false, noAccess: true },
+        { name: 'web-app', clone: '/workspace/web-app', defaultBranch: 'main', shallow: false, noAccess: false, referenceBranch: 'main' },
+        { name: 'admin-tools', clone: '/workspace/admin-tools', defaultBranch: 'master', shallow: false, noAccess: false, referenceBranch: 'ACME-104-audit-log' },
+        { name: 'docs-site', clone: '/workspace/docs-site', defaultBranch: 'main', shallow: true, noAccess: false, referenceBranch: 'main' },
+        { name: 'legacy-reports', clone: '/workspace/legacy-reports', defaultBranch: 'main', shallow: false, noAccess: true, referenceBranch: 'main' },
       ],
       unavailable: [],
     });
   });
 
+  it('takes the branch the Reference is on, and none for a Reference on no branch, a detached HEAD', () => {
+    const repos = startRepos({ items: [upToDate('web-app'), upToDate('shared-types')], clones: [clone('web-app', { branch: 'ACME-201-invoice-filters' }), clone('shared-types', { branch: undefined })] }).repos;
+    expect(repos.map(({ name, referenceBranch }) => [name, referenceBranch])).toEqual([['web-app', 'ACME-201-invoice-filters'], ['shared-types', undefined]]);
+  });
+
   it('says shallow also for a shallow clone in alert, which the item does not say', () => {
     expect(startRepos({ items: [alert('docs-site', 'localChanges', 'noAccess')], clones: [clone('docs-site', { shallow: true })] }).repos).toEqual([
-      { name: 'docs-site', clone: '/workspace/docs-site', defaultBranch: 'main', shallow: true, noAccess: true },
+      { name: 'docs-site', clone: '/workspace/docs-site', defaultBranch: 'main', shallow: true, noAccess: true, referenceBranch: 'main' },
     ]);
   });
 
@@ -168,7 +174,7 @@ describe('startRepos, the repos the Start can create a worktree of', () => {
       { name: 'odd', status: { kind: 'alert', reasons: ['defaultBranchUnknown', 'notOnDefault'], defaultBranch: undefined } },
     ];
     expect(startRepos({ items, clones: [clone('web-app'), clone('odd', { defaultBranch: undefined, reasons: ['default branch unknown'] })] })).toEqual({
-      repos: [{ name: 'web-app', clone: '/workspace/web-app', defaultBranch: 'main', shallow: false, noAccess: false }],
+      repos: [{ name: 'web-app', clone: '/workspace/web-app', defaultBranch: 'main', shallow: false, noAccess: false, referenceBranch: 'main' }],
       unavailable: [
         { name: 'old-tool', reason: 'not a git repo' },
         { name: 'broken', reason: 'not a git repo' },
@@ -310,6 +316,51 @@ describe('the step of the branch', () => {
 
     it('goes to the box of the name, with the line for the output channel, when the search failed', () => {
       expect(branchStep(SAVED, repo('web-app'), { kind: 'failed', output: 'timed out after 30 seconds' })).toEqual({ kind: 'box', outputLine: '/workspace/web-app: timed out after 30 seconds' });
+    });
+  });
+
+  describe('the default branch of the clone and the branch the Reference is on', () => {
+    const SAVED_MAIN: StartTarget = { ...ACME_102, prBranch: { repo: 'web-app', branch: 'main' } };
+    const SAVED_KEY: StartTarget = { ...ACME_201, prBranch: { repo: 'web-app', branch: 'ACME-201-invoice-filters' } };
+    const first = (step: ReturnType<typeof branchStep>) => (step.kind === 'pick' ? step.options[0] : undefined);
+
+    it.each([
+      ['the saved default branch', SAVED_MAIN, repo('web-app'), found('main', 'ACME-102-show-late-fee'), 'main', 'not available: default branch'],
+      ['the saved default branch of a clone whose default is master', { ...SAVED_MAIN, prBranch: { repo: 'admin-tools', branch: 'master' } }, repo('admin-tools', 'master'), found('master', 'ACME-102-x'), 'master', 'not available: default branch'],
+      ['the saved branch the Reference is on', SAVED_KEY, repo('web-app', 'main', { referenceBranch: 'ACME-201-invoice-filters' }), found('main', 'ACME-201-invoice-filters'), 'ACME-201-invoice-filters', 'not available: in use by the Reference'],
+      ['a key branch the Reference is on', ACME_201, repo('web-app', 'main', { referenceBranch: 'ACME-201-invoice-filters' }), found('main', 'ACME-201-invoice-filters'), 'ACME-201-invoice-filters', 'not available: in use by the Reference'],
+      ['the default branch in a shallow clone', SAVED_MAIN, repo('web-app', 'main', { shallow: true }), found('main'), 'main', 'not available: default branch'],
+      ['the branch the Reference is on in a shallow clone', ACME_201, repo('web-app', 'main', { shallow: true, referenceBranch: 'ACME-201-invoice-filters' }), found('ACME-201-invoice-filters'), 'ACME-201-invoice-filters', 'not available: in use by the Reference'],
+      ['a branch that is the default and the one the Reference is on', SAVED_MAIN, repo('web-app', 'main', { referenceBranch: 'main' }), found('main'), 'main', 'not available: default branch'],
+    ] as [string, StartTarget, StartRepo, RemoteBranchesReading, string, string][])('says, for %s, that the branch is not available, with the reason, and offers Create a new branch as it is', (_name, target, chosen, search, label, description) => {
+      const step = branchStep(target, chosen, search);
+      expect(first(step)).toEqual({ label, description, existing: label, available: false });
+      expect(step.kind === 'pick' && step.options.at(-1)).toEqual({ label: 'Create a new branch', description: `from origin/${chosen.defaultBranch}`, existing: undefined, available: true });
+    });
+
+    it('marks each branch with its own reason, the default and the one of the Reference, with the saved branch first', () => {
+      const chosen = repo('web-app', 'main', { referenceBranch: 'ACME-201-invoice-filters' });
+      const step = branchStep({ ...ACME_201, prBranch: { repo: 'web-app', branch: 'main' } }, chosen, found('main', 'ACME-201-invoice-filters', 'ACME-201-other'));
+      expect(step.kind === 'pick' && step.options.map(({ label, description, available }) => [label, description, available])).toEqual([
+        ['main', 'not available: default branch', false],
+        ['ACME-201-invoice-filters', 'not available: in use by the Reference', false],
+        ['ACME-201-other', 'on the remote', true],
+        ['Create a new branch', 'from origin/main', true],
+      ]);
+    });
+
+    it('marks nothing for a Reference with no branch, a detached HEAD', () => {
+      const step = branchStep(ACME_201, repo('web-app', 'main', { referenceBranch: undefined }), found('main', 'ACME-201-invoice-filters'));
+      expect(first(step)).toEqual({ label: 'ACME-201-invoice-filters', description: 'on the remote', existing: 'ACME-201-invoice-filters', available: true });
+    });
+
+    it('marks nothing for a branch that is neither the default nor the one the Reference is on', () => {
+      const step = branchStep({ ...SAVED_MAIN, prBranch: { repo: 'web-app', branch: 'trunk' } }, repo('web-app', 'main', { referenceBranch: 'ACME-999-other' }), found('trunk', 'ACME-102-a'));
+      expect(step.kind === 'pick' && step.options.map(({ description }) => description)).toEqual(['on the remote', 'on the remote', 'from origin/main']);
+    });
+
+    it('goes to the box of the name when the only branch of the remote is not offered, as before', () => {
+      expect(branchStep(ACME_102, repo('web-app', 'main', { referenceBranch: 'main' }), found('main'))).toEqual({ kind: 'box', outputLine: undefined });
     });
   });
 
