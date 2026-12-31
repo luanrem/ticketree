@@ -648,6 +648,33 @@ body {
   content: '';
 }
 
+/* The box of text, which uses the frame of the picker: the field with the text, the help text under it, and the message of validation, with the border of its severity. */
+.quick-input-text {
+  white-space: pre;
+}
+
+.quick-input-prompt {
+  padding: 4px 12px 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: var(--sim-font-size-small);
+}
+
+.quick-input-validation {
+  margin: 4px 6px 0;
+  padding: 4px 6px;
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-inputValidation-errorBorder);
+  font-size: var(--sim-font-size-small);
+}
+
+.quick-input-validation.is-info {
+  border-color: var(--vscode-inputValidation-infoBorder);
+}
+
+.quick-input-validation.is-warning {
+  border-color: var(--vscode-inputValidation-warningBorder);
+}
+
 .quick-input-list {
   margin-top: 4px;
   padding: 0 6px;

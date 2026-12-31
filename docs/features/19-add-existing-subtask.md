@@ -147,6 +147,7 @@ Decisões técnicas da spec, decorrentes das respostas:
 
 ## Notas
 
+- **A branch (feature 34):** a caixa desta feature aceita hoje também uma branch, pelo endereço (`http(s)://{site}/{dono}/{repo}/tree/{branch}`) ou só pelo nome, com um seletor de repo e uma segunda caixa para a chave, e o texto de ajuda passou a `Sub-task key, pull request URL or branch`. O que esta feature diz da caixa vale com essa troca; a regra completa está em `docs/features/34-start-on-existing-branch.md` e no C12 do `DESIGN.md`, e o roteiro tem os passos na parte 8.
 - **A chave na branch:** uma branch sem chave de verdade, mas com palavra, hífen e número (`fix-totals-2`), dá a chave `TOTALS-2`. Isso decorre das decisões 1, 7 e 8. A linha nova mostra a chave, e uma pasta errada se apaga à mão.
 - **A entrada que fica:** um registro pela chave de uma Sub-task que já teve entrada guardada (registrada antes por PR, pasta apagada depois) volta a mostrar o repo guardado. A entrada fica de propósito (decisão 18).
 - **O Start:** esta feature só guarda e mostra o repo e a branch. Propor os dois no Start é da feature 20 (`20-start-subtask`), que lê o repo e a branch do modelo da Sub-task.

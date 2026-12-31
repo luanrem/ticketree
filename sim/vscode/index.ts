@@ -8,6 +8,7 @@ import type * as vs from 'vscode';
 import { keepDecorations } from './decorations.ts';
 import { isSaveOrRevertCommand, saveAllByWorkspace, saveByWorkspace, type FakeTextDocument } from './documents.ts';
 import { Disposable, EventEmitter } from './events.ts';
+import { messageOfValidation } from './input-box.ts';
 import { FakeQuickPick } from './quick-pick.ts';
 import {
   FakeOutputChannel,
@@ -25,7 +26,7 @@ import {
   type TabGroupsChange,
   type TabsChange,
 } from './state.ts';
-import { ConfigurationTarget, FileSystemError, Range, StatusBarAlignment, Uri, type RelativePattern } from './types.ts';
+import { ConfigurationTarget, FileSystemError, InputBoxValidationSeverity, Range, StatusBarAlignment, Uri, type RelativePattern } from './types.ts';
 
 export { Disposable, EventEmitter } from './events.ts';
 export { extensions } from './extensions.ts';
@@ -37,6 +38,7 @@ export {
   FileType,
   MarkdownString,
   Position,
+  InputBoxValidationSeverity,
   Range,
   RelativePattern,
   Selection,
@@ -146,18 +148,22 @@ function showMessage(severity: ShownMessage['severity'], text: string, rest: unk
   });
 }
 
-/** Answers the box with the answers the test gave, in order: each text goes through `validateInput`, and a refused one keeps the box open for the next. With no answer left, the box stays open. */
+/**
+ * Answers the box with the answers the test gave, in order: each text goes through `validateInput`, and an error, a text or a message of severity `Error`, keeps the box open for the
+ * next. A message of severity `Info` or `Warning` does not: the box closes with the text, as the Enter closes it in VS Code, and keeps the message. With no answer left, the box stays open.
+ */
 async function answerInputBox(box: ShownInputBox, validateInput: (value: string) => unknown): Promise<string | undefined> {
   for (;;) {
     if (state.inputBoxAnswers.length === 0) return new Promise<never>(() => undefined);
     const answer = state.inputBoxAnswers.shift();
     if (answer !== undefined) {
-      const message = await validateInput(answer);
-      if (typeof message === 'string' && message !== '') {
-        box.rejected.push({ value: answer, message });
+      const message = messageOfValidation(await validateInput(answer));
+      if (message?.severity === InputBoxValidationSeverity.Error) {
+        box.rejected.push({ value: answer, message: message.text });
         state.changed.fire();
         continue;
       }
+      box.message = message;
     }
     box.open = false;
     box.answer = answer;
@@ -251,9 +257,10 @@ export const window = {
     return showMessage('error', message, rest);
   },
 
-  /** Only `title`, `prompt`, `placeHolder`, `value`, `valueSelection`, `ignoreFocusOut` (kept, never clicked outside) and a `validateInput` that answers with a text; Esc answers undefined. */
+  /** Only `title`, `prompt`, `placeHolder`, `value`, `valueSelection`, `ignoreFocusOut` (kept, never clicked outside) and a `validateInput` that answers with a text or an `InputBoxValidationMessage`; Esc answers undefined. */
   showInputBox(options: vs.InputBoxOptions = {}): Promise<string | undefined> {
-    const box: ShownInputBox = { title: options.title, prompt: options.prompt, placeHolder: options.placeHolder, value: options.value, valueSelection: options.valueSelection, ignoreFocusOut: options.ignoreFocusOut ?? false, rejected: [], answer: undefined, open: true };
+    const box: ShownInputBox = { title: options.title, prompt: options.prompt, placeHolder: options.placeHolder, value: options.value, valueSelection: options.valueSelection, ignoreFocusOut: options.ignoreFocusOut ?? false, rejected: [], typed: undefined, message: undefined, answer: undefined, open: true };
+    if (options.validateInput !== undefined) state.inputBoxValidators.set(box, (value) => options.validateInput?.(value));
     state.inputBoxes.push(box);
     state.changed.fire();
     return answerInputBox(box, (value) => options.validateInput?.(value));

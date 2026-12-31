@@ -2,7 +2,7 @@
 // already in the snapshot. Measures and colours come from sim/workbench.css and sim/theme.css.
 
 import { colorVariable, type Action } from './manifest.ts';
-import type { MessageSnapshot, QuickPickSnapshot, RowSnapshot, StatusItemSnapshot, ViewSnapshot, WorkbenchSnapshot } from './snapshot.ts';
+import type { InputBoxSnapshot, MessageSnapshot, QuickPickSnapshot, RowSnapshot, StatusItemSnapshot, ViewSnapshot, WorkbenchSnapshot } from './snapshot.ts';
 
 export interface RenderHandlers {
   toggle(view: string, path: string): void;
@@ -238,6 +238,22 @@ function renderQuickPick(quickPick: QuickPickSnapshot): HTMLElement {
   );
 }
 
+/**
+ * The box of text at the top of the window, in the frame of the picker: the title, the field with the text typed (or, with none, its placeholder), the help text under it and, under
+ * that, the message of validation with the border of its severity.
+ */
+function renderInputBox(box: InputBoxSnapshot): HTMLElement {
+  const field = el('div', { class: 'quick-input-box' }, box.text !== '' ? el('span', { class: 'quick-input-text' }, box.text) : el('span', { class: 'quick-input-placeholder' }, box.placeholder));
+  return el(
+    'div',
+    { class: 'quick-input', role: 'dialog', 'aria-label': box.title },
+    box.title !== '' && el('div', { class: 'quick-input-title' }, box.title),
+    el('div', { class: 'quick-input-header' }, field),
+    box.prompt !== '' && el('div', { class: 'quick-input-prompt' }, box.prompt),
+    box.message !== undefined && el('div', { class: `quick-input-validation is-${box.message.severity}`, role: 'alert' }, box.message.text),
+  );
+}
+
 /** Replaces the content of `root` with the drawing of `snapshot`. */
 export function renderWorkbench(root: HTMLElement, snapshot: WorkbenchSnapshot, handlers: RenderHandlers, options: RenderOptions = {}): void {
   const active = snapshot.containers[0];
@@ -298,7 +314,7 @@ export function renderWorkbench(root: HTMLElement, snapshot: WorkbenchSnapshot, 
     sidebar,
     editor,
     status,
-    ...(snapshot.quickPick ? [renderQuickPick(snapshot.quickPick)] : []),
+    ...(snapshot.quickPick ? [renderQuickPick(snapshot.quickPick)] : snapshot.inputBox ? [renderInputBox(snapshot.inputBox)] : []),
     ...(toasts.length > 0 ? [el('div', { class: 'toasts' }, ...toasts.map((message) => renderToast(message, handlers)))] : []),
     ...(dialog ? [renderDialog(dialog, handlers)] : []),
   );

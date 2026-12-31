@@ -26,6 +26,8 @@ const SANDBOX = [repo('web-app'), repo('admin-tools', 'master'), repo('shared-ty
 
 const ACME_102: StartTarget = { key: 'ACME-102', shortKey: '102', folder: '/workspace/z-tickets/ACME-100/ACME-102', repo: 'web-app', title: '[web-app] Show late fee', prBranch: undefined };
 const ACME_201: StartTarget = { key: 'ACME-201', shortKey: '201', folder: '/workspace/z-tickets/ACME-200/ACME-201', repo: 'web-app', title: 'Invoice list filters', prBranch: undefined };
+const ACME_303: StartTarget = { key: 'ACME-303', shortKey: '303', folder: '/workspace/z-tickets/ACME-300/ACME-303', repo: '', title: undefined, prBranch: undefined };
+const ACME_501: StartTarget = { key: 'ACME-501', shortKey: '501', folder: '/workspace/z-tickets/ACME-500/ACME-501', repo: '', title: 'New page', prBranch: undefined };
 const ACME_301: StartTarget = { key: 'ACME-301', shortKey: '301', folder: '/workspace/z-tickets/ACME-300/ACME-301', repo: '', title: '[billing-api] CSV export endpoint', prBranch: undefined };
 
 /** What the search of the remote of web-app finds in the sandbox: its default and the branch of ACME-201. */
@@ -185,16 +187,21 @@ describe('startRepos, the repos the Start can create a worktree of', () => {
 });
 
 describe('nameBoxOf, the box of the name ready to open', () => {
-  it('has the box of the name, and refuses by the branches of the clone of the repo chosen, listed once', async () => {
+  it('has the box of the name, and answers by the branches of the clone of the repo chosen, listed once', async () => {
     const { git, calls } = recording();
     const reading = await nameBoxOf(git, ACME_102, repo('web-app'), '{key}-{slug}', REMOTE_OF_WEB_APP);
-    expect(reading.kind === 'box' && reading.box).toEqual({ title: 'Start 102', prompt: 'Name the new branch, made from origin/main', value: 'ACME-102-show-late-fee' });
-    expect(reading.kind === 'box' && [reading.refusal('ACME-201-invoice-filters'), reading.refusal(''), reading.refusal('ACME-102-show-late-fee')]).toEqual([
-      'Branch ACME-201-invoice-filters already exists.',
-      'Enter a branch name.',
-      undefined,
+    expect(reading.kind === 'box' && reading.box).toEqual({ title: 'Start 102', prompt: 'Name the new branch, made from origin/main, or type a branch of the remote', value: 'ACME-102-show-late-fee' });
+    expect(reading.kind === 'box' && [reading.answer('ACME-201-invoice-filters'), reading.answer(''), reading.answer('ACME-102-show-late-fee')]).toEqual([
+      { kind: 'refused', text: 'Branch ACME-201-invoice-filters already exists.' },
+      { kind: 'refused', text: 'Enter a branch name.' },
+      { kind: 'new' },
     ]);
     expect(calls).toEqual([['listLocalBranches', '/workspace/web-app']]);
+  });
+
+  it('says the default of the clone chosen in the help text: origin/master for admin-tools', async () => {
+    const reading = await nameBoxOf(recording().git, ACME_102, repo('admin-tools', 'master'), '{key}-{slug}', { kind: 'branches', names: ['master'] });
+    expect(reading.kind === 'box' && reading.box.prompt).toBe('Name the new branch, made from origin/master, or type a branch of the remote');
   });
 
   it('ends the Start with its error notice when the branches of the clone cannot be listed', async () => {
@@ -211,15 +218,33 @@ describe('nameBoxOf, the box of the name ready to open', () => {
     });
   });
 
-  it('refuses a name that already exists on the remote, when the search of the remote worked', async () => {
-    const reading = await nameBoxOf(recording().git, ACME_301, repo('billing-api'), '{key}-{slug}', { kind: 'branches', names: ['main', 'ACME-301-export-csv'] });
-    expect(reading.kind === 'box' && reading.refusal(' ACME-301-export-csv')).toBe('Branch ACME-301-export-csv already exists on the remote.');
+  it('answers a name that is on the remote with the information to press Enter, when the search of the remote worked', async () => {
+    const reading = await nameBoxOf(recording().git, ACME_303, repo('billing-api'), '{key}-{slug}', { kind: 'branches', names: ['main', 'export-totals'] });
+    expect(reading.kind === 'box' && [reading.answer('export-totals'), reading.answer(' export-totals '), reading.answer('Export-Totals')]).toEqual([
+      { kind: 'remote', text: 'Branch export-totals is on the remote. Press Enter to start on it.' },
+      { kind: 'remote', text: 'Branch export-totals is on the remote. Press Enter to start on it.' },
+      { kind: 'new' },
+    ]);
   });
 
-  it('says in the help text that the remote could not be checked, and refuses no name for being on the remote, when the search failed', async () => {
+  it('refuses a name that is on the remote, as not available, in a shallow clone, and keeps the help text of before, with no branch of the remote offered', async () => {
+    const reading = await nameBoxOf(recording().git, ACME_501, repo('docs-site', 'main', { shallow: true }), '{key}-{slug}', { kind: 'branches', names: ['main', 'ACME-501-new-page'] });
+    expect(reading.kind === 'box' && reading.box.prompt).toBe('Name the new branch, made from origin/main');
+    expect(reading.kind === 'box' && reading.answer('ACME-501-new-page')).toEqual({ kind: 'refused', text: 'Branch ACME-501-new-page is on the remote, but not available: shallow clone.' });
+  });
+
+  it('says in the help text that the remote could not be checked, and makes the name a new branch, when the search failed', async () => {
     const reading = await nameBoxOf(recording().git, ACME_301, repo('legacy-reports'), '{key}-{slug}', { kind: 'failed', output: 'timed out after 30 seconds' });
     expect(reading.kind === 'box' && reading.box).toEqual({ title: 'Start 301', prompt: 'Name the new branch, made from origin/main · no access: cannot check the remote', value: 'ACME-301-csv-export-endpoint' });
-    expect(reading.kind === 'box' && reading.refusal('ACME-301-export-csv')).toBeUndefined();
+    expect(reading.kind === 'box' && reading.answer('ACME-301-export-csv')).toEqual({ kind: 'new' });
+  });
+
+  it('keeps the two refusals of the clone when the search failed: empty, and a name the clone has', async () => {
+    const reading = await nameBoxOf(recording().git, ACME_102, repo('web-app'), '{key}-{slug}', { kind: 'failed', output: 'timed out after 30 seconds' });
+    expect(reading.kind === 'box' && [reading.answer(' '), reading.answer('ACME-201-invoice-filters')]).toEqual([
+      { kind: 'refused', text: 'Enter a branch name.' },
+      { kind: 'refused', text: 'Branch ACME-201-invoice-filters already exists.' },
+    ]);
   });
 });
 

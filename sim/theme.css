@@ -74,6 +74,9 @@
   --vscode-quickInputList-focusForeground: #ffffff;
   --vscode-input-background: #313131;
   --vscode-input-placeholderForeground: #989898;
+  --vscode-inputValidation-infoBorder: #007fd4;
+  --vscode-inputValidation-warningBorder: #bf8803;
+  --vscode-inputValidation-errorBorder: #be1100;
   --sim-page-background: #0d0d0d;
   --sim-page-foreground: #b4b4b4;
 }
@@ -147,6 +150,9 @@
   --vscode-quickInputList-focusForeground: #000000;
   --vscode-input-background: #ffffff;
   --vscode-input-placeholderForeground: #767676;
+  --vscode-inputValidation-infoBorder: #007acc;
+  --vscode-inputValidation-warningBorder: #bf8803;
+  --vscode-inputValidation-errorBorder: #be1100;
   --sim-page-background: #dcdcdc;
   --sim-page-foreground: #3b3b3b;
 }

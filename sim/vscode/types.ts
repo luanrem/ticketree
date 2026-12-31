@@ -165,6 +165,9 @@ export type TreeItemCollapsibleState = (typeof TreeItemCollapsibleState)[keyof t
 export const StatusBarAlignment = { Left: 1, Right: 2 } as const;
 export type StatusBarAlignment = (typeof StatusBarAlignment)[keyof typeof StatusBarAlignment];
 
+export const InputBoxValidationSeverity = { Info: 1, Warning: 2, Error: 3 } as const;
+export type InputBoxValidationSeverity = (typeof InputBoxValidationSeverity)[keyof typeof InputBoxValidationSeverity];
+
 export const ConfigurationTarget = { Global: 1, Workspace: 2, WorkspaceFolder: 3 } as const;
 export type ConfigurationTarget = (typeof ConfigurationTarget)[keyof typeof ConfigurationTarget];
 

@@ -36,14 +36,22 @@ export function proposedBranchName(key: string, title: string | undefined, templ
 }
 
 /**
- * What the box of the name of the new branch says under it (DESIGN.md C12), or undefined when the name is accepted. The name counts without the spaces of its ends: empty is
- * `Enter a branch name.`, a name the clone already has among its branches is `Branch {name} already exists.`, and a name the remote has is `Branch {name} already exists on the remote.`.
- * The branches of the remote are undefined when the search of the remote failed: then no name is refused for being on the remote.
+ * What the box of the name of the new branch answers for a name typed (DESIGN.md C12): a refusal, in error, which keeps the box open; the information that the name is a branch of the
+ * remote, which the Enter then starts on; or a new branch, with no text.
  */
-export function branchNameRefusal(typed: string, cloneBranches: readonly string[], remoteBranches?: readonly string[]): string | undefined {
+export type NameAnswer = { kind: 'refused'; text: string } | { kind: 'remote'; text: string } | { kind: 'new' };
+
+/**
+ * The answer of the box of the name to a name typed, the first that holds in this order: empty, `Enter a branch name.`; a name the clone already has among its branches (the default
+ * and the one the Reference is on among them), `Branch {name} already exists.`; a name the remote has, in a shallow clone, `Branch {name} is on the remote, but not available: shallow
+ * clone.`; a name the remote has, the information `Branch {name} is on the remote. Press Enter to start on it.`; the rest is a new branch. The name counts without the spaces of its
+ * ends and by its exact name, capitals included. The remote is undefined when the search of the remote failed: then only the first two hold.
+ */
+export function branchNameAnswer(typed: string, cloneBranches: readonly string[], remote: { names: readonly string[]; shallow: boolean } | undefined): NameAnswer {
   const name = typed.trim();
-  if (name === '') return 'Enter a branch name.';
-  if (cloneBranches.includes(name)) return `Branch ${name} already exists.`;
-  if (remoteBranches?.includes(name)) return `Branch ${name} already exists on the remote.`;
-  return undefined;
+  if (name === '') return { kind: 'refused', text: 'Enter a branch name.' };
+  if (cloneBranches.includes(name)) return { kind: 'refused', text: `Branch ${name} already exists.` };
+  if (remote?.names.includes(name) !== true) return { kind: 'new' };
+  if (remote.shallow) return { kind: 'refused', text: `Branch ${name} is on the remote, but not available: shallow clone.` };
+  return { kind: 'remote', text: `Branch ${name} is on the remote. Press Enter to start on it.` };
 }

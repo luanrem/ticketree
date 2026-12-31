@@ -229,6 +229,55 @@ describe('the snapshot of a picker of window.createQuickPick', () => {
   });
 });
 
+describe('the snapshot of a box of window.showInputBox', () => {
+  beforeEach(() => host.reset());
+
+  it('has no box when none is open, and none once it is answered', async () => {
+    expect((await collectWorkbench({})).inputBox).toBeUndefined();
+    host.answerInputBoxes('ACME-102-show-late-fee');
+    await vscode.window.showInputBox({ title: 'Start 102' });
+    expect((await collectWorkbench({})).inputBox).toBeUndefined();
+  });
+
+  it('has the open box: its title, help text and the value it came with, and no message', async () => {
+    void vscode.window.showInputBox({ title: 'Start 102', prompt: 'Name the new branch, made from origin/main', value: 'ACME-102-show-late-fee' });
+    expect((await collectWorkbench({})).inputBox).toEqual({
+      title: 'Start 102',
+      prompt: 'Name the new branch, made from origin/main',
+      placeholder: '',
+      text: 'ACME-102-show-late-fee',
+      message: undefined,
+    });
+  });
+
+  it('shows the text typed in place of the value, with the message under it and its severity', async () => {
+    const validateInput = (value: string): vscode.InputBoxValidationMessage | string | undefined =>
+      value === 'export-totals' ? { message: 'Branch export-totals is on the remote. Press Enter to start on it.', severity: vscode.InputBoxValidationSeverity.Info } : value === '' ? 'Enter a branch name.' : undefined;
+    void vscode.window.showInputBox({ title: 'Start 303', value: 'ACME-303-', validateInput });
+    const box = host.inputBoxes[0]!;
+    await host.typeInInputBox(box, 'export-totals');
+    expect((await collectWorkbench({})).inputBox).toMatchObject({ text: 'export-totals', message: { text: 'Branch export-totals is on the remote. Press Enter to start on it.', severity: 'info' } });
+    await host.typeInInputBox(box, '');
+    expect((await collectWorkbench({})).inputBox).toMatchObject({ text: '', message: { text: 'Enter a branch name.', severity: 'error' } });
+  });
+
+  it('names the three severities as the border of the message draws them: info, warning and error', async () => {
+    void vscode.window.showInputBox({ validateInput: (value) => ({ message: value, severity: { i: vscode.InputBoxValidationSeverity.Info, w: vscode.InputBoxValidationSeverity.Warning, e: vscode.InputBoxValidationSeverity.Error }[value] ?? vscode.InputBoxValidationSeverity.Error }) });
+    const box = host.inputBoxes[0]!;
+    const severities: string[] = [];
+    for (const typed of ['i', 'w', 'e']) {
+      await host.typeInInputBox(box, typed);
+      severities.push((await collectWorkbench({})).inputBox?.message?.severity ?? '');
+    }
+    expect(severities).toEqual(['info', 'warning', 'error']);
+  });
+
+  it('has the placeholder, which the field shows while it has no text', async () => {
+    void vscode.window.showInputBox({ title: 'Set doc link of 100', placeHolder: 'https://docs.example/late-fees' });
+    expect((await collectWorkbench({})).inputBox).toMatchObject({ placeholder: 'https://docs.example/late-fees', text: '' });
+  });
+});
+
 describe('the imitation of vscode', () => {
   beforeEach(() => host.reset());
 

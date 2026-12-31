@@ -1,6 +1,6 @@
 // A Sub-task just registered by the address of a pull request with the button Add existing Sub-task…: the example workspace without the folder ACME-201, the address of the
 // pull request #58 typed in the box, and the example gh, which reads it. The Story 200 is open and its new row 201 web-app, no worktree, with the repo saved from the pull
-// request, is selected. The simulator does not draw the box (DESIGN.md C12): the capture shows the tree after it.
+// request, is selected. The box is already closed by then: the capture shows the tree after it.
 
 import * as vscode from 'vscode';
 import { ADD_EXISTING_SUBTASK } from '../../src/core/add-subtask.ts';
