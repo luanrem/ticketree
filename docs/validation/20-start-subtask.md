@@ -110,7 +110,7 @@ Esta parte precisa do que o "Preparar" diz. Os passos de terminal partem da raiz
 
 ### Parte 8: a branch que não tem a chave no nome (tema `Dark Modern`)
 
-Vale o exemplo limpo, como depois da parte 6, e a feature 34. Os passos de terminal preparam, no remoto de cada repo, o que um colega teria enviado.
+Vale o exemplo limpo, como depois da parte 6, e a feature 34. Esse exemplo não tem a linha que desliga a instalação (o "Preparar" diz): antes do passo 44, em `.vscode/settings.json`, acrescente `"ticketree.installCommands": { "billing-api": "", "web-app": "" },` logo depois da `{` do começo e salve, ou os Starts abaixo passam por `installing…` antes de virar a linha do worktree. Os passos de terminal preparam, no remoto de cada repo, o que um colega teria enviado.
 
 | # | Faça | Deve aparecer |
 |---|---|---|
