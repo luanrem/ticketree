@@ -122,4 +122,27 @@ describe('the in-memory disk', () => {
     await expect(disk.createFolder('/ws/z-tickets/ACME-400')).rejects.toThrow('ENOTDIR');
     expect(await disk.readText('/ws/z-tickets')).toBe('a file');
   });
+
+  describe('the size of a folder', () => {
+    const sized = createMemoryDisk(
+      { '/ws/a/ticket.md': 'text', '/ws/a/b/c.md': 'deep', '/ws/a/b/bytes.bin': new Uint8Array(10), '/ws/a/accents.md': 'é', '/ws/empty/': '', '/ws/outside/big.bin': new Uint8Array(500) },
+      { '/ws/a/link': '/ws/outside' },
+      { '/ws/a/heavy': 440401920 },
+    );
+
+    it('sums the bytes of the files in the folder and below it, as the real disk counts them, and not what a link points to', async () => {
+      expect(await sized.sizeOf('/ws/a')).toEqual({ kind: 'size', bytes: 4 + 4 + 10 + 2 });
+      expect(await sized.sizeOf('/ws/a/b/')).toEqual({ kind: 'size', bytes: 14 });
+      expect(await sized.sizeOf('/ws/empty')).toEqual({ kind: 'size', bytes: 0 });
+    });
+
+    it('gives the size it was given for a folder, whatever is in it', async () => {
+      expect(await sized.sizeOf('/ws/a/heavy')).toEqual({ kind: 'size', bytes: 440401920 });
+    });
+
+    it('fails, as the real disk does, for a folder that is missing and for a file', async () => {
+      expect(await sized.sizeOf('/ws/nowhere')).toEqual({ kind: 'failed', detail: "ENOENT: no such file or directory, scandir '/ws/nowhere'" });
+      expect(await sized.sizeOf('/ws/a/ticket.md')).toEqual({ kind: 'failed', detail: "ENOTDIR: not a directory, scandir '/ws/a/ticket.md'" });
+    });
+  });
 });

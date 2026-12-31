@@ -19,5 +19,7 @@ export function createExampleDisk(workspaceRoot: string, extraFiles: Record<stri
   const withContent = Object.fromEntries(Object.entries(EXAMPLE_FILES).map(([path, text]) => [`${root}/${path}`, text]));
   const left = without.map((folder) => `${root}/${folder.replace(/\/+$/, '')}/`);
   const example = Object.entries({ ...placed, ...worktrees, ...withContent }).filter(([path]) => !left.some((folder) => path.startsWith(folder)));
-  return createMemoryDisk({ ...Object.fromEntries(example), ...extraFiles });
+  // What the worktrees that have a size of the example take; the others are measured by their files, which are few.
+  const sizes = Object.fromEntries(EXAMPLE_WORKTREES.flatMap(({ path, bytes }) => (bytes === undefined ? [] : [[`${root}/${path}`, bytes]])));
+  return createMemoryDisk({ ...Object.fromEntries(example), ...extraFiles }, {}, sizes);
 }

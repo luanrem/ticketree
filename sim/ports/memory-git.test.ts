@@ -869,3 +869,103 @@ describe('the in-memory git, for the Start', () => {
     });
   });
 });
+
+describe('the in-memory git, for the removal of a worktree', () => {
+  const clone = (branch: string): ReferenceReading => ({ kind: 'repo', branch: { kind: 'branch', name: branch }, defaultBranch: 'main', localChanges: false, localCommits: 0, shallow: false });
+  const WEB_APP = '/ws/z/ACME-1/ACME-11/web-app';
+  const BILLING_API = '/ws/z/ACME-1/ACME-12/billing-api';
+  const level = (branch: string, counts: Partial<Extract<WorktreeStatus, { kind: 'read' }>>): WorktreeStatus => ({
+    kind: 'read',
+    branch: { kind: 'branch', name: branch },
+    defaultBranch: 'main',
+    commit: '1'.repeat(40),
+    defaultCommit: '1'.repeat(40),
+    behindDefault: 0,
+    behindRemote: 0,
+    unpushed: 0,
+    localOnly: false,
+    localChanges: [],
+    shallow: false,
+    merging: false,
+    huskyCommitted: false,
+    huskyGenerated: false,
+    hooksPath: undefined,
+    lockfiles: [],
+    dependenciesCommitted: false,
+    ...counts,
+  });
+  const create = () =>
+    createMemoryGit(
+      { [WEB_APP]: { kind: 'branch', name: 'ACME-11-work' }, [BILLING_API]: { kind: 'branch', name: 'ACME-12-other' } },
+      { '/ws/web-app': clone('main'), '/ws/billing-api': clone('main') },
+      { [WEB_APP]: level('ACME-11-work', { unpushed: 2 }), [BILLING_API]: level('ACME-12-other', {}) },
+      { [WEB_APP]: { gitDir: '/ws/web-app/.git/worktrees/web-app', commonDir: '/ws/web-app/.git' }, [BILLING_API]: { gitDir: '/ws/billing-api/.git/worktrees/billing-api', commonDir: '/ws/billing-api/.git' } },
+      {},
+      {},
+      {},
+      {},
+      {},
+      { [WEB_APP]: ['.env', 'node_modules/x/index.js'] },
+    );
+
+  it('lists the ignored files it was given for a worktree, none for one it was given none, and fails for a folder that is no worktree', async () => {
+    const git = create();
+    expect(await git.listIgnoredFiles(WEB_APP)).toEqual({ kind: 'files', paths: ['.env', 'node_modules/x/index.js'] });
+    expect(await git.listIgnoredFiles(BILLING_API)).toEqual({ kind: 'files', paths: [] });
+    expect(await git.listIgnoredFiles('/ws/nothing')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
+  });
+
+  it('gives the folder that holds the folder of git of a worktree as its clone, and fails for a folder that is no worktree', async () => {
+    const git = create();
+    expect(await git.readCloneFolder(WEB_APP)).toEqual({ kind: 'clone', folder: '/ws/web-app' });
+    expect(await git.readCloneFolder('/ws/billing-api')).toEqual({ kind: 'clone', folder: '/ws/billing-api' });
+    expect(await git.readCloneFolder('/ws/nothing')).toEqual({ kind: 'failed', detail: 'fatal: not a git repository (or any of the parent directories): .git' });
+  });
+
+  it('takes away a worktree and keeps its branch in the clone, which the removal of the Start does not', async () => {
+    const git = create();
+    expect(await git.removeRegisteredWorktree('/ws/web-app', WEB_APP)).toEqual({ kind: 'removed' });
+    expect(await git.isWorktreeRoot(WEB_APP)).toEqual({ root: false });
+    expect(await git.listLocalBranches('/ws/web-app')).toEqual({ kind: 'branches', names: ['main', 'ACME-11-work'] });
+    // The other worktree of the repo of billing-api, and the one of web-app that the Start takes away, are as they were.
+    expect(await git.isWorktreeRoot(BILLING_API)).toEqual({ root: true });
+    expect(await git.removeWorktree('/ws/billing-api', BILLING_API)).toEqual({ kind: 'removed' });
+    expect(await git.listLocalBranches('/ws/billing-api')).toEqual({ kind: 'branches', names: ['main'] });
+  });
+
+  it.each([
+    ['a folder that is no clone', '/ws/nothing', WEB_APP, 'fatal: not a git repository (or any of the parent directories): .git'],
+    ['a worktree of another clone', '/ws/billing-api', WEB_APP, `fatal: '${WEB_APP}' is not a working tree`],
+    ['a folder that is no worktree', '/ws/web-app', '/ws/z/ACME-1/ACME-13/web-app', "fatal: '/ws/z/ACME-1/ACME-13/web-app' is not a working tree"],
+  ])('refuses to take away a worktree of %s, with the first line git gives, and nothing changes', async (_name, from, folder, output) => {
+    const git = create();
+    expect(await git.removeRegisteredWorktree(from, folder)).toEqual({ kind: 'failed', output });
+    expect(await git.isWorktreeRoot(WEB_APP)).toEqual({ root: true });
+  });
+
+  it('deletes the branch of a worktree that was level with its remote and refuses the branch that has commits not pushed, as not merged, which stays', async () => {
+    const git = create();
+    await git.removeRegisteredWorktree('/ws/web-app', WEB_APP);
+    await git.removeRegisteredWorktree('/ws/billing-api', BILLING_API);
+    expect(await git.deleteBranchIfMerged('/ws/billing-api', 'ACME-12-other')).toEqual({ kind: 'deleted' });
+    expect(await git.listLocalBranches('/ws/billing-api')).toEqual({ kind: 'branches', names: ['main'] });
+    const refused = await git.deleteBranchIfMerged('/ws/web-app', 'ACME-11-work');
+    expect(refused.kind === 'notMerged' && refused.output).toBe(
+      "error: the branch 'ACME-11-work' is not fully merged\nhint: If you are sure you want to delete it, run 'git branch -D ACME-11-work'\nhint: Disable this message with \"git config advice.forceDeleteBranch false\"",
+    );
+    expect(await git.listLocalBranches('/ws/web-app')).toEqual({ kind: 'branches', names: ['main', 'ACME-11-work'] });
+  });
+
+  it('refuses the branch to delete, as git does, when a worktree is on it, when the clone does not have it and when the folder is no clone', async () => {
+    const git = create();
+    expect(await git.deleteBranchIfMerged('/ws/web-app', 'ACME-11-work')).toEqual({ kind: 'failed', output: `error: cannot delete branch 'ACME-11-work' used by worktree at '${WEB_APP}'` });
+    expect(await git.deleteBranchIfMerged('/ws/web-app', 'ACME-99-none')).toEqual({ kind: 'failed', output: "error: branch 'ACME-99-none' not found" });
+    expect(await git.deleteBranchIfMerged('/ws/nothing', 'ACME-11-work')).toEqual({ kind: 'failed', output: 'fatal: not a git repository (or any of the parent directories): .git' });
+  });
+
+  it('keeps the name of a branch that is kept taken: a new worktree on that name is refused as the clone has it', async () => {
+    const git = create();
+    await git.removeRegisteredWorktree('/ws/web-app', WEB_APP);
+    expect(await git.addWorktreeOnNewBranch('/ws/web-app', '/ws/z/ACME-1/ACME-13/web-app', 'ACME-11-work', 'main')).toEqual({ kind: 'failed', output: "fatal: a branch named 'ACME-11-work' already exists" });
+  });
+});

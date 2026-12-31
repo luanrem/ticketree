@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process';
 import { readdir, realpath, rm, stat } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { promisify } from 'node:util';
 import type { CallEnvironmentSource, Credential } from '../core/call-environment.ts';
 import { conflictedFiles } from '../core/conflicted-file.ts';
 import { GIT_FAILED } from '../core/git-failed.ts';
 import { LOCKFILE_COMMANDS } from '../core/install.ts';
-import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchMessagesReading, BranchReading, ChangedFile, CommittedFileReading, CommitResult, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, PushResult, ReferenceReading, RemoteBranchesReading, RemovalResult, UndoMergeResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
+import type { AbortMergeResult, AddWorktreeResult, AdvanceResult, BranchMessagesReading, BranchReading, ChangedFile, CloneFolderReading, CommittedFileReading, CommitResult, ConflictPreviewResult, FetchResult, FinishMergeResult, GitPort, IgnoredFilesReading, LastFetchReading, LocalBranchesReading, MergeDefaultResult, PrepareBranchResult, PullResult, PushResult, ReferenceReading, RemoteBranchesReading, RemovalResult, SafeBranchDeletion, UndoMergeResult, UnshallowResult, WorktreeGitFoldersReading, WorktreeRootReading, WorktreeStatus } from '../core/ports.ts';
 import { askCallSource } from './call-source.ts';
 
 const run = promisify(execFile);
@@ -606,6 +607,39 @@ export function createNodeGit(
       const answer = await guarded(clone, ['branch', '-D', branch]);
       if (answer.kind === 'done') return { kind: 'removed' };
       return { kind: 'failed', output: describeFailureInFull(answer.error) };
+    },
+
+    async listIgnoredFiles(worktree): Promise<IgnoredFilesReading> {
+      // `--others --ignored` lists what git does not follow and ignores; without `--directory` it names each file and not the folder that holds them, so that the files are counted. `-z` keeps
+      // a name as it is, with no quotes and no codes for a space or an accent. It reads and asks nothing of the remote; the guards are there so that no command of the removal goes without them.
+      const answer = await guarded(worktree, ['ls-files', '--others', '--ignored', '--exclude-standard', '-z']);
+      if (answer.kind === 'failed') return { kind: 'failed', detail: describeFailure(answer.error) };
+      return { kind: 'files', paths: answer.stdout.split('\0').filter((path) => path !== '') };
+    },
+
+    async readCloneFolder(worktree): Promise<CloneFolderReading> {
+      // The folder of git that the worktrees of a clone share is the `.git` of the clone, whichever of them the folder is; the clone is the folder that holds it.
+      const answer = await guarded(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+      if (answer.kind === 'failed') return { kind: 'failed', detail: describeFailure(answer.error) };
+      const commonDir = answer.stdout.trim();
+      if (commonDir === '') return { kind: 'failed', detail: 'git did not say where its folders are' };
+      return { kind: 'clone', folder: dirname(commonDir) };
+    },
+
+    async removeRegisteredWorktree(clone, folder): Promise<RemovalResult> {
+      // `--force` takes the worktree away with its changed, new and ignored files: the user has seen the list. A folder that git did not register is refused with `is not a working tree`
+      // and it stays as it is: unlike the undo of the Start, nothing here deletes a folder that the extension did not make.
+      const answer = await guarded(clone, ['worktree', 'remove', '--force', folder]);
+      if (answer.kind === 'done') return { kind: 'removed' };
+      return { kind: 'failed', output: describeFailureInFull(answer.error) };
+    },
+
+    async deleteBranchIfMerged(clone, branch): Promise<SafeBranchDeletion> {
+      // `-d` deletes the branch only when it counts as merged: in the remote branch it tracks or, with none, in the `HEAD` of the clone (docs/reference/git-commands.md).
+      const answer = await guarded(clone, ['branch', '-d', branch]);
+      if (answer.kind === 'done') return { kind: 'deleted' };
+      const output = describeFailureInFull(answer.error);
+      return output.includes(`the branch '${branch}' is not fully merged`) ? { kind: 'notMerged', output } : { kind: 'failed', output };
     },
 
     async worktreeGitFolders(path): Promise<WorktreeGitFoldersReading> {

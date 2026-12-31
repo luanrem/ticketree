@@ -32,5 +32,6 @@ export function createExampleGit(workspaceRoot: string, worktrees: readonly Exam
     {},
     Object.fromEntries(worktrees.map(({ path, preview }) => [`${root}/${path}`, preview])),
     Object.fromEntries(Object.entries(EXAMPLE_REMOTES).map(([name, branches]) => [`${root}/${name}`, [...branches, ...(pushed[name] ?? [])]])),
+    Object.fromEntries(worktrees.map(({ path, ignored }) => [`${root}/${path}`, ignored ?? []])),
   );
 }

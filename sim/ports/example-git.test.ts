@@ -83,4 +83,38 @@ describe('the example git, fetching as the sandbox does', () => {
       expect(afterCommit(status).commit).toBe('0'.repeat(40));
     });
   });
+
+  describe('taking away a worktree and its branch', () => {
+    const ACME_101 = '/workspace/z-tickets/ACME-100/ACME-101/billing-api';
+    const ACME_201 = '/workspace/z-tickets/ACME-200/ACME-201/web-app';
+
+    it('lists the ignored files of ACME-101 and ACME-201 as the sandbox does, the one Husky generates, and none for ACME-202', async () => {
+      expect(await git.listIgnoredFiles(ACME_101)).toEqual({ kind: 'files', paths: ['.husky/_/.gitignore'] });
+      expect(await git.listIgnoredFiles(ACME_201)).toEqual({ kind: 'files', paths: ['.husky/_/.gitignore'] });
+      expect(await git.listIgnoredFiles('/workspace/z-tickets/ACME-200/ACME-202/shared-types')).toEqual({ kind: 'files', paths: [] });
+    });
+
+    it('gives the Reference of billing-api as the clone of the worktree of ACME-101', async () => {
+      expect(await git.readCloneFolder(ACME_101)).toEqual({ kind: 'clone', folder: '/workspace/billing-api' });
+      expect(await git.readCloneFolder(ACME_201)).toEqual({ kind: 'clone', folder: '/workspace/web-app' });
+    });
+
+    it('takes away the worktree of ACME-101, then deletes its branch, which is the same as its remote one', async () => {
+      const example = createExampleGit('/workspace');
+      expect(await example.removeRegisteredWorktree('/workspace/billing-api', ACME_101)).toEqual({ kind: 'removed' });
+      expect(await example.isWorktreeRoot(ACME_101)).toEqual({ root: false });
+      expect(await example.listLocalBranches('/workspace/billing-api')).toEqual({ kind: 'branches', names: expect.arrayContaining(['main', 'ACME-101-late-fee']) as unknown });
+      expect(await example.deleteBranchIfMerged('/workspace/billing-api', 'ACME-101-late-fee')).toEqual({ kind: 'deleted' });
+      expect(await example.listLocalBranches('/workspace/billing-api')).toEqual({ kind: 'branches', names: ['main'] });
+    });
+
+    it('takes away the worktree of ACME-201 and refuses to delete its branch as not merged, which stays', async () => {
+      const example = createExampleGit('/workspace');
+      expect(await example.removeRegisteredWorktree('/workspace/web-app', ACME_201)).toEqual({ kind: 'removed' });
+      const result = await example.deleteBranchIfMerged('/workspace/web-app', 'ACME-201-invoice-filters');
+      expect(result.kind === 'notMerged' && result.output.split('\n')[0]).toBe("error: the branch 'ACME-201-invoice-filters' is not fully merged");
+      const branches = await example.listLocalBranches('/workspace/web-app');
+      expect(branches.kind === 'branches' && branches.names).toContain('ACME-201-invoice-filters');
+    });
+  });
 });

@@ -34,6 +34,7 @@ function liveDisk(files: Record<string, string>, writeError?: Error): DiskPort {
     readText: (path) => now().readText(path),
     tryReadText: (path) => now().tryReadText(path),
     tryReadBytes: (path) => now().tryReadBytes(path),
+    sizeOf: (path) => now().sizeOf(path),
     writeText: (path, text) => {
       // Only the file of the titles fails: the colors of the Stories are saved in the same folder.
       if (writeError && path === FILE) return Promise.reject(writeError);

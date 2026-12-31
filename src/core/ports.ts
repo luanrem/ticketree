@@ -43,7 +43,18 @@ export interface DiskPort {
    * folder or file, fails, as does any other failure: a failure is thrown.
    */
   createFolder(path: string, options?: { parents: boolean }): Promise<void>;
+  /**
+   * How much a folder takes on the disk: the sum of the sizes of the files in it and in every folder below it, in bytes. A symbolic link is not followed and counts for nothing, so what
+   * it points to is not counted, and a link to a folder above does not loop. A folder that is missing, a path that is no folder or one that cannot be read is a failure, not an exception.
+   */
+  sizeOf(folder: string): Promise<SizeReading>;
 }
+
+/** What the disk says about how much a folder takes. */
+export type SizeReading =
+  | { kind: 'size'; bytes: number }
+  /** The folder is missing, is no folder, or cannot be read; `detail` is the first line of the error. */
+  | { kind: 'failed'; detail: string };
 
 /** What `git` says about the branch a worktree is on. */
 export type BranchReading =
@@ -343,6 +354,28 @@ export type RemovalResult =
   /** `git` did not run, or refused: `output` is all of its error, as git said it, and empty when git ran and said nothing. The line to show of it is chosen by the core (`firstLineOfRefusal`). */
   | { kind: 'failed'; output: string };
 
+/** What `git` says about the files a worktree ignores. */
+export type IgnoredFilesReading =
+  /** The path of each file that the worktree has and git ignores, relative to the root of the worktree, as git lists them, whole: no filter of any kind, and one path for each file, never for a folder. */
+  | { kind: 'files'; paths: string[] }
+  /** `git` did not run, or failed: `detail` is the first line of its error. */
+  | { kind: 'failed'; detail: string };
+
+/** What `git` says about the folder of the clone of a worktree. */
+export type CloneFolderReading =
+  /** The folder of the clone the worktree belongs to, as an absolute path: the folder that holds the folder of git that the clone shares among its worktrees. */
+  | { kind: 'clone'; folder: string }
+  /** `git` did not run, or failed: `detail` is the first line of its error. */
+  | { kind: 'failed'; detail: string };
+
+/** What `git` says about deleting a branch only when it counts as merged (`git branch -d`). */
+export type SafeBranchDeletion =
+  | { kind: 'deleted' }
+  /** git refused: the branch has commits that neither the remote branch it tracks nor, with none, the `HEAD` of the clone has. The branch stays. `output` is all of what git said. */
+  | { kind: 'notMerged'; output: string }
+  /** `git` did not run, or refused for any other reason, such as a branch that is not there or one a worktree is on: `output` is all of its error, as git said it, and empty when git ran and said nothing. */
+  | { kind: 'failed'; output: string };
+
 /** `git`, as the core sees it. Paths are text, with `/` as the separator. */
 export interface GitPort {
   /** Whether `git` confirms the folder is the root of a worktree, not a folder inside one, nor a repo with no work tree, nor a folder with a fake `.git`. */
@@ -471,6 +504,25 @@ export interface GitPort {
    * a fetch left, stay. It never waits for a password. A refusal is a result, not an exception.
    */
   removeFetchLine(clone: string, branch: string): Promise<RemovalResult>;
+  /**
+   * The files of the worktree in this folder that git ignores, one path for each file and none for a folder, relative to the root of the worktree: `git ls-files --others --ignored
+   * --exclude-standard -z`, without `--directory`. The list is whole, with `node_modules` and the folders that tools generate in it: what counts is the core's to say. It never waits
+   * for a password. A failure of `git` is a reading, not an exception.
+   */
+  listIgnoredFiles(worktree: string): Promise<IgnoredFilesReading>;
+  /** The folder of the clone that the worktree in this folder belongs to. It is read before the worktree is taken away, as after that the folder of the worktree is not there. A failure of `git` is a reading, not an exception. */
+  readCloneFolder(worktree: string): Promise<CloneFolderReading>;
+  /**
+   * Takes away, from the clone in this folder, the worktree in `folder`, with all that is in it, changed or not: git forgets it and deletes its folder. Unlike `removeWorktree`, it has
+   * no fallback: a folder that git has not registered as a worktree of the clone is not deleted, and the refusal of git is the result. It never waits for a password and has no limit
+   * of time. A refusal is a result, not an exception.
+   */
+  removeRegisteredWorktree(clone: string, folder: string): Promise<RemovalResult>;
+  /**
+   * Deletes, from the clone in this folder, the branch `branch` the safe way (`git branch -d`): only when it counts as merged, in the remote branch it tracks or, with none, in the `HEAD` of
+   * the clone. It never waits for a password. A refusal is a result, not an exception.
+   */
+  deleteBranchIfMerged(clone: string, branch: string): Promise<SafeBranchDeletion>;
 }
 
 /** What one check of a pull request says, as the core reads it from `statusCheckRollup`: passing, failing or still running. */

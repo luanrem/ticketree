@@ -5,12 +5,14 @@ import type {
   AddWorktreeResult,
   BranchMessagesReading,
   BranchReading,
+  CloneFolderReading,
   CommitResult,
   CommittedFileReading,
   ConflictPreviewResult,
   FetchResult,
   FinishMergeResult,
   GitPort,
+  IgnoredFilesReading,
   LastFetchReading,
   LocalBranchesReading,
   MergeDefaultResult,
@@ -20,6 +22,7 @@ import type {
   ReferenceReading,
   RemoteBranchesReading,
   RemovalResult,
+  SafeBranchDeletion,
   UndoMergeResult,
   UnshallowResult,
   WorktreeGitFoldersReading,
@@ -72,6 +75,10 @@ const NOT_FAST_FORWARD = [
 ].join('\n');
 
 const NOT_A_REPO = 'fatal: not a git repository (or any of the parent directories): .git';
+
+/** What `git branch -d` says of a branch that has commits the branch it is compared with has not, as the sandbox gives it, with the two lines of advice. */
+const notFullyMerged = (branch: string): string =>
+  [`error: the branch '${branch}' is not fully merged`, `hint: If you are sure you want to delete it, run 'git branch -D ${branch}'`, 'hint: Disable this message with "git config advice.forceDeleteBranch false"'].join('\n');
 
 /** What git 2.47 says when `update-ref` finds the branch on another commit than the one it was given as the old value. */
 const branchMoved = (branch: string, at: string, expected: string): string =>
@@ -132,7 +139,12 @@ export type GitFolders = Extract<WorktreeGitFoldersReading, { kind: 'folders' }>
  * holds data and not a disk: a test that reads the Stories again creates the folder on its disk.
  * `removeWorktree` forgets a worktree of the clone, with its branch, as the branches of the port are those of its worktrees; a folder that is no worktree is taken away as the adapter
  * takes away one git did not register, which here is nothing to do. `deleteBranch` refuses the branch of a worktree or of the clone, as git does, and one the clone does not have,
- * which is any other: the port keeps no branch without a worktree.
+ * which is any other: the port keeps no branch without a worktree, except one that `removeRegisteredWorktree` left.
+ * `ignored` maps the folder of a worktree to the files it has that git ignores, by path relative to the worktree, as `listIgnoredFiles` gives them whole; a worktree that is not there has none.
+ * `readCloneFolder` gives the folder that holds the folder of git of a worktree, and the clone itself for a clone. `removeRegisteredWorktree` takes away a worktree of the clone, with no
+ * fallback: a folder that is no worktree of the clone is refused, as git refuses it, and the branch of the worktree stays in the clone, remembered as merged when the worktree had no commit not pushed
+ * and as not merged when it had one. `deleteBranchIfMerged` deletes a branch that stayed and was merged, refuses one that was not merged, and refuses the branch of a worktree or of the
+ * clone and one the clone does not have, as git does.
  * `remotes` maps the folder of a clone to the branches of its remote; a clone that is not there has only its default on the remote. `listRemoteBranches` gives them, and fails as the
  * fetch of the folder fails (`fetches`). `prepareExistingBranch` refuses a branch the remote has not, and fails as the fetch does; the port keeps no line of fetch, so it says it
  * added none, and `removeFetchLine` has nothing to take away in a clone it has. `addWorktreeOnExistingBranch` makes the folder a
@@ -149,6 +161,7 @@ export function createMemoryGit(
   lastFetches: Record<string, LastFetchReading> = {},
   previews: Record<string, ConflictPreviewResult> = {},
   remotes: Record<string, string[]> = {},
+  ignored: Record<string, string[]> = {},
 ): MemoryGit {
   const known = new Map(Object.entries(worktrees).map(([path, branch]) => [normalize(path), branch]));
   const clones = new Map(Object.entries(references).map(([path, reading]) => [normalize(path), reading]));
@@ -161,6 +174,9 @@ export function createMemoryGit(
   const previewed = new Map(Object.entries(previews).map(([path, result]) => [normalize(path), result]));
   const refused = new Map(Object.entries(fetches).map(([path, failure]) => [normalize(path), failure]));
   const onRemote = new Map(Object.entries(remotes).map(([path, names]) => [normalize(path), names]));
+  const ignoredIn = new Map(Object.entries(ignored).map(([path, paths]) => [normalize(path), paths]));
+  /** The branches that stayed in a clone when its worktree was taken away, by clone, each with whether git counts it as merged. */
+  const kept = new Map<string, Map<string, boolean>>();
   /** The folder of git a clone or a worktree shares with the others of its repo. */
   const commonDirOf = (root: string): string => (clones.has(root) ? `${root}/.git` : (placed.get(root)?.commonDir ?? `/git-of-memory${root}/common`));
   /** The branches of a clone: the one it is on, its default and the one of each worktree of its repo, each once. */
@@ -168,7 +184,7 @@ export function createMemoryGit(
     const reading = clones.get(clone);
     const own = reading?.kind === 'repo' ? [...(reading.branch.kind === 'branch' ? [reading.branch.name] : []), ...(reading.defaultBranch === undefined ? [] : [reading.defaultBranch])] : [];
     const ofWorktrees = [...known].filter(([path, branch]) => branch.kind === 'branch' && !clones.has(path) && commonDirOf(path) === `${clone}/.git`).map(([, branch]) => (branch.kind === 'branch' ? branch.name : ''));
-    return [...new Set([...own, ...ofWorktrees])];
+    return [...new Set([...own, ...ofWorktrees, ...(kept.get(clone)?.keys() ?? [])])];
   };
   /** The branches of the remote of a clone: the ones given, else its default. */
   const remoteBranchesOf = (clone: string): string[] => {
@@ -416,6 +432,43 @@ export function createMemoryGit(
       if (known.has(path) && commonDirOf(path) !== `${root}/.git`) return Promise.resolve({ kind: 'failed', output: `fatal: '${path}' is not a working tree` });
       for (const map of [known, placed, told]) map.delete(path);
       return Promise.resolve({ kind: 'removed' });
+    },
+    listIgnoredFiles(worktree): Promise<IgnoredFilesReading> {
+      const root = normalize(worktree);
+      if (!known.has(root)) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO });
+      return Promise.resolve({ kind: 'files', paths: ignoredIn.get(root) ?? [] });
+    },
+    readCloneFolder(worktree): Promise<CloneFolderReading> {
+      const root = normalize(worktree);
+      if (clones.get(root)?.kind === 'repo') return Promise.resolve({ kind: 'clone', folder: root });
+      if (!known.has(root)) return Promise.resolve({ kind: 'failed', detail: NOT_A_REPO });
+      return Promise.resolve({ kind: 'clone', folder: commonDirOf(root).replace(/\/[^/]*$/, '') });
+    },
+    removeRegisteredWorktree(clone, folder): Promise<RemovalResult> {
+      const root = normalize(clone);
+      const path = normalize(folder);
+      if (!clones.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      if (!known.has(path) || commonDirOf(path) !== `${root}/.git`) return Promise.resolve({ kind: 'failed', output: `fatal: '${path}' is not a working tree` });
+      const branch = known.get(path);
+      const status = told.get(path);
+      // git compares the branch with the remote branch it tracks: with a commit that no remote branch has, it is not merged.
+      if (branch?.kind === 'branch') {
+        const stayed = kept.get(root) ?? new Map<string, boolean>();
+        kept.set(root, stayed.set(branch.name, !(status?.kind === 'read' && status.unpushed > 0)));
+      }
+      for (const map of [known, placed, told]) map.delete(path);
+      return Promise.resolve({ kind: 'removed' });
+    },
+    deleteBranchIfMerged(clone, branch): Promise<SafeBranchDeletion> {
+      const root = normalize(clone);
+      if (!clones.has(root)) return Promise.resolve({ kind: 'failed', output: NOT_A_REPO });
+      const on = folderOn(root, branch);
+      if (on !== undefined) return Promise.resolve({ kind: 'failed', output: `error: cannot delete branch '${branch}' used by worktree at '${on}'` });
+      const merged = kept.get(root)?.get(branch);
+      if (merged === undefined) return Promise.resolve({ kind: 'failed', output: `error: branch '${branch}' not found` });
+      if (!merged) return Promise.resolve({ kind: 'notMerged', output: notFullyMerged(branch) });
+      kept.get(root)?.delete(branch);
+      return Promise.resolve({ kind: 'deleted' });
     },
     removeFetchLine(clone): Promise<RemovalResult> {
       return Promise.resolve(clones.has(normalize(clone)) ? { kind: 'removed' } : { kind: 'failed', output: NOT_A_REPO });

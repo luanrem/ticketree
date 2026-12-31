@@ -62,6 +62,7 @@ async function openChanging(): Promise<ReturnType<typeof start>> {
     readText: (path) => live().readText(path),
     tryReadText: (path) => live().tryReadText(path),
     tryReadBytes: (path) => live().tryReadBytes(path),
+    sizeOf: (path) => live().sizeOf(path),
     writeText: (path, text) => {
       files[path] = text;
       return Promise.resolve();

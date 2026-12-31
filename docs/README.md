@@ -34,7 +34,7 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/26-update-picker.md`: o "Update…" da Story, que deixa escolher quais worktrees atualizar. Estado: entregue.
 - `docs/features/27-commit.md`: comitar o que está staged com a mensagem sugerida, ou copiar o comando. Estado: entregue.
 - `docs/features/28-push-and-create-pr.md`: o Push, com aviso de versão alpha, e a criação do PR. Estado: entregue.
-- `docs/features/29-remove-worktree.md`: remover o worktree de uma Sub-task e fechar uma Story. Estado: rascunho.
+- `docs/features/29-remove-worktree.md`: remover o worktree de uma Sub-task e fechar uma Story. Estado: em implementação.
 - `docs/features/30-move-under-story.md`: levar uma pasta de "Other folders" para dentro de uma Story. Estado: rascunho.
 - `docs/features/31-adopt-reference.md`: o Adopt, que transforma uma Reference fora da default em worktree. Estado: rascunho.
 - `docs/features/32-search-filter.md`: o filtro opcional que restringe a busca a uma Story. Estado: rascunho.
