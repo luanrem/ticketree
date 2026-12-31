@@ -39,7 +39,7 @@ Só o que está em "Features" entra na fila. "Backlog" não entra.
 - `docs/features/31-adopt-reference.md`: o Adopt, que transforma uma Reference fora da default em worktree. Estado: rascunho.
 - `docs/features/32-search-filter.md`: o filtro opcional que restringe a busca a uma Story. Estado: rascunho.
 - `docs/features/33-own-github-login.md`: a configuração que faz as chamadas da extensão usarem o login do usuário no GitHub. Estado: entregue.
-- `docs/features/34-start-on-existing-branch.md`: registrar uma Sub-task pela branch, sem PR, e o Start numa branch que já existe no remoto e não tem a chave no nome, achados no primeiro uso num Codespace em 2026-12-16. Estado: em implementação.
+- `docs/features/34-start-on-existing-branch.md`: registrar uma Sub-task pela branch, sem PR, e o Start numa branch que já existe no remoto e não tem a chave no nome, achados no primeiro uso num Codespace em 2026-12-16. Estado: entregue.
 - `docs/features/35-set-title.md`: o "Set title…", que dá à Story ou à Sub-task um título digitado, sem depender do issue file. Estado: rascunho.
 
 ## Backlog
